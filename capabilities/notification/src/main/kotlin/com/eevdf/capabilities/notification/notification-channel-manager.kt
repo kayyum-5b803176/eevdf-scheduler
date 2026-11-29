@@ -20,6 +20,7 @@ object NotificationChannelManager {
         name: String,
         importance: Int,
         description: String? = null,
+        showBadge: Boolean = false,
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -28,6 +29,7 @@ object NotificationChannelManager {
             description?.let { this.description = it }
             setSound(null, null)
             enableVibration(false)
+            setShowBadge(showBadge)
         }
         nm.createNotificationChannel(channel)
     }

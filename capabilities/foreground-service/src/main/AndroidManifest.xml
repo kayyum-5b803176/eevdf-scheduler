@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-capability manifest fragment; AGP merges these at build time. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <application>
+        <!-- The one foreground service of the app. It declares every type a claim
+             may use; at runtime it only passes the types its current claims need. -->
+        <service
+            android:name="com.eevdf.capabilities.foregroundservice.ForegroundHostService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|connectedDevice|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps long-running features (timers, alarms, sync, call handling) alive while the app is closed" />
+        </service>
+    </application>
+</manifest>

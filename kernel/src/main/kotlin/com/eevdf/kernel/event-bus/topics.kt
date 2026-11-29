@@ -270,22 +270,63 @@ object Topics {
 
     // ── Notification (published+subscribed by capabilities/notification) ─────
     //
-    // Deliberately just cancel, not "build"/"post": building a Notification
-    // needs Android types (Notification, PendingIntent) that can never
-    // appear in a kernel-declared Topic's payload (rule 1 — kernel stays
-    // pure Kotlin/JVM, no Android import is ever valid here, permanently).
-    // notification's builder classes are reached as plain direct calls
-    // instead (see NotificationManifest's KDoc) — the same category as
-    // SoundPrefs/VibrationPrefs: deterministic, side-effect-free
-    // construction, not a capability action. Cancelling an already-posted
-    // notification IS a real action with a plain (Int id) payload, so that
-    // part fits the bus exactly like sound/vibration's stop.
+    // A built Notification needs Android types (Notification, PendingIntent)
+    // that can never appear in a kernel-declared Topic's payload (rule 1 —
+    // kernel stays pure Kotlin/JVM, no Android import is ever valid here,
+    // permanently). So requesters send PLAIN DATA ([NotificationContent]) and
+    // `notification` does the platform work; cancel has a plain (Int id)
+    // payload. Post/update and cancel are the one route into the platform.
 
     /** Published by whoever wants a notification gone. Payload: the notification id. */
     val NOTIFICATION_CANCEL_REQUESTED = Topic<Int>("notification.cancel-requested")
 
     /** Published by `notification`, right after it actually cancels. Payload: the notification id. */
     val NOTIFICATION_CANCELLED = Topic<Int>("notification.cancelled")
+
+    // ── Notification: post / update ───────────────────────────────────────────
+    //
+    // The "build" half the note above says cannot be on the bus is solved by
+    // sending PLAIN DATA instead of a built `Notification`: [NotificationContent]
+    // holds only Strings, Ints and enums. The notification capability turns it
+    // into the real platform notification (channel, icon, PendingIntent) — it is
+    // the only code that does. Posting the same `id` again updates in place.
+
+    /** Published by whoever wants a notification shown or updated. Handled by `notification`. */
+    val NOTIFICATION_POST_REQUESTED = Topic<NotificationContent>("notification.post-requested")
+
+    /** Published by `notification`, right after it posted. Payload: the notification id. */
+    val NOTIFICATION_POSTED = Topic<Int>("notification.posted")
+
+    // ── Foreground service (published+subscribed by capabilities/foreground-service) ──
+    //
+    // Android makes "keep this process alive" a service that must call
+    // startForeground() itself, with a real Notification, within ~5 s. That is
+    // platform plumbing every long-running feature needs identically, so ONE
+    // capability owns the service and every feature just asks over the bus:
+    // "keep me alive, showing this" / "I no longer need to be alive".
+    // An owner is one feature's claim (e.g. "sync-link"); the service runs for
+    // as long as at least one owner holds a claim. Requesting an owner that is
+    // already held replaces its content (that is how a notification is updated).
+
+    /** Acquire or update a claim. Handled by `foreground-service`. */
+    val FOREGROUND_SERVICE_START_REQUESTED =
+        Topic<ForegroundServiceRequest>("foreground-service.start-requested")
+
+    /** Release a claim. Payload: the owner id. Handled by `foreground-service`. */
+    val FOREGROUND_SERVICE_STOP_REQUESTED = Topic<String>("foreground-service.stop-requested")
+
+    /** The claim is in force: the service is foreground and showing the owner's content. Payload: owner id. */
+    val FOREGROUND_SERVICE_STARTED = Topic<String>("foreground-service.started")
+
+    /** The claim was released. Payload: owner id. */
+    val FOREGROUND_SERVICE_STOPPED = Topic<String>("foreground-service.stopped")
+
+    /**
+     * Android refused to run the service (app not allowed to start it from the
+     * background, missing permission for its type, ...). Payload: owner id.
+     * The claim is dropped; the owner decides what to tell the user.
+     */
+    val FOREGROUND_SERVICE_REFUSED = Topic<String>("foreground-service.refused")
 
     // ── App foreground (published by capabilities/app-foreground) ────────────
     //
@@ -572,6 +613,42 @@ data class AlarmTimerStartRequest(
 )
 
 data class AlarmTimerExpireRequest(val taskName: String, val taskType: String = "DEFAULT")
+
+/** How loudly a notification's channel interrupts. Mapped to the platform's importance by `notification`. */
+enum class NotificationImportance { MIN, LOW, DEFAULT, HIGH }
+
+/** Which small icon to use. The drawables live in `notification`; requesters never name a resource. */
+enum class NotificationIconKind { TIMER, CALL, SYNC }
+
+/**
+ * Everything needed to show one notification, as plain data (see
+ * [Topics.NOTIFICATION_POST_REQUESTED]). [channelId] is created on first use
+ * by `notification`; keep an id stable once shipped, because users' per-channel
+ * settings are stored against it.
+ */
+data class NotificationContent(
+    val id: Int,
+    val channelId: String,
+    val channelName: String,
+    val importance: NotificationImportance,
+    val title: String,
+    val text: String = "",
+    val icon: NotificationIconKind,
+    /** Cannot be swiped away. */
+    val ongoing: Boolean = true,
+    /** Tapping it opens the app's main screen. */
+    val opensApp: Boolean = false,
+)
+
+/** Which foreground-service type a claim needs; the host service declares all of them. */
+enum class ForegroundServiceType { DATA_SYNC, CONNECTED_DEVICE, SPECIAL_USE }
+
+/** One feature's claim on the foreground service — see [Topics.FOREGROUND_SERVICE_START_REQUESTED]. */
+data class ForegroundServiceRequest(
+    val ownerId: String,
+    val type: ForegroundServiceType,
+    val content: NotificationContent,
+)
 
 data class AlarmDelayStartRequest(val taskName: String, val delaySecs: Long)
 

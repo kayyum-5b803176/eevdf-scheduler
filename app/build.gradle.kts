@@ -34,7 +34,7 @@ android {
         minSdk = 31
         targetSdk = 34
         versionCode = 1
-        versionName = "6.61.1"
+        versionName = "6.62.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -116,6 +116,7 @@ dependencies {
     implementation(project(":capabilities:task-scheduling"))
     implementation(project(":capabilities:run-history"))
     implementation(project(":capabilities:notification"))
+    implementation(project(":capabilities:foreground-service"))
     implementation(project(":capabilities:settings-storage"))
     implementation(project(":capabilities:group-picker"))
     implementation(project(":capabilities:navigation-routes"))

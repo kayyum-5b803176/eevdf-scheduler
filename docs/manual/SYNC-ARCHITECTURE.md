@@ -204,9 +204,12 @@ sync then reads them, so the merge engine does not know a second phone exists.
 - **Duplicate credit:** both phones may credit the same expired run;
   `TaskRunInvariants.dedupeRecentRuns` keeps one row per (task, start) in the
   last 48 h, chosen identically on every phone.
-- **Background sync:** `SyncLinkService` (foreground service, type
-  connectedDevice, permanent silent notification) keeps the process — and so
-  the live link — alive while the app is closed. Started only while on screen.
+- **Background sync:** a claim (owner `sync-link`, type connectedDevice,
+  permanent silent notification) on the shared `foreground-service`
+  capability, made with `foreground-service.start-requested`, keeps the
+  process — and so the live link — alive while the app is closed. Started
+  only while on screen; if Android refuses, `foreground-service.refused`
+  comes back and the status line says so.
   With the app closed, a merged timer start/pause schedules/cancels this
   phone's alarm (`ALARM_TIMER_START/PAUSE_REQUESTED`), which the task list
   screen would otherwise do.

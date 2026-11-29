@@ -5,51 +5,45 @@ import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 
 /**
- * Purely mechanical: builds and cancels notifications given fully-formed
- * content. Knows nothing about alarms, tasks, sound/vibration, or any
- * suppress/exclude-app decision — that logic lives with whichever
- * capability actually needs to make it (see alarm-ringer's
- * `AlarmNotificationPolicy`, moved there from here).
+ * The ONLY capability that touches the platform notification API. Everything
+ * else asks over the bus, with plain data, and hears the result back:
  *
- * RESOLVED (redecomposition): this capability used to hold
- * `AlarmNotificationPolicy`, `AlarmDeliveryLog`, `AlarmDeliveryHandler`,
- * `AlarmNotificationDecisionResponder`, `AppForegroundTracker`,
- * `ForegroundAppDetector`, and `AlarmReliabilityChecker` — every one of
- * them alarm-specific (or, for the permission checks, generically Android
- * but not notification-specific) despite this capability's name. All seven
- * moved out: the first five to alarm-ringer (the only capability that ever
- * needed them), the permission checks to a new neutral `permissions`
- * capability (see its own manifest.kt for why). What's left here is what
- * the name always should have meant: generic notification construction —
- * [NotificationChannelManager], [BannerNotificationBuilder],
- * [FullScreenNotificationBuilder] — plus [NOTIFICATION_CANCEL_REQUESTED],
- * the one genuine capability *action* (cancelling has a side effect;
- * building a Notification object does not) this capability performs, which
- * is why it's the only thing wired through the bus below.
+ *   notification.post-requested   (NotificationContent)  → notification.posted (id)
+ *   notification.cancel-requested (id)                   → notification.cancelled (id)
  *
- * Building/posting is deliberately NOT bus-mediated — see
- * `notification-specs.kt`'s KDoc: a `Notification`/`PendingIntent` can never
- * legally appear in a kernel-declared [Topic]'s payload (kernel stays pure
- * Kotlin/JVM permanently), so "build me a notification" is a plain direct
- * call to this capability's builder classes instead, the same category as
- * settings-storage's `SoundPrefs` — deterministic, side-effect-free
- * construction, not a bus action. Posting itself (`startForeground()`/
- * `NotificationManager.notify()`) stays with whichever Service/Activity
- * owns that OS-level call; it can never be this capability's job, in any
- * architecture — a foreground service must post its own notification
- * synchronously, in-process.
+ * Purely mechanical: knows nothing about alarms, tasks, sound/vibration, or
+ * any suppress/exclude-app decision — that logic lives with whichever
+ * capability needs to make it (see alarm-ringer's `AlarmNotificationPolicy`).
+ * It turns [NotificationContent] into a platform notification (channel, icon,
+ * PendingIntent) in [NotificationContentBuilder] and posts it.
+ *
+ * One seam remains that cannot be a bus message: a foreground service must
+ * hand `startForeground()` a real `Notification` object, in-process. The
+ * `foreground-service` capability, which owns that call, therefore asks
+ * [NotificationContentBuilder.build] for the finished object — build only,
+ * never post; the platform call stays in the one service that Android
+ * requires to make it.
+ *
+ * Still unused, left in place until a separate clean-up:
+ * [BannerNotificationBuilder] and [FullScreenNotificationBuilder] (the old
+ * `Notification`-typed builders) — nothing calls them.
  */
 object NotificationManifest : CapabilityManifest {
     override val capabilityId = "notification"
-    override val publishes: Set<Topic<*>> = setOf(Topics.NOTIFICATION_CANCELLED)
-    override val subscribes: Set<Topic<*>> = setOf(Topics.NOTIFICATION_CANCEL_REQUESTED)
+    override val publishes: Set<Topic<*>> = setOf(
+        Topics.NOTIFICATION_CANCELLED,
+        Topics.NOTIFICATION_POSTED,
+    )
+    override val subscribes: Set<Topic<*>> = setOf(
+        Topics.NOTIFICATION_CANCEL_REQUESTED,
+        Topics.NOTIFICATION_POST_REQUESTED,
+    )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
-        // If unavailable: a requested cancel never happens, so a stale
+        // If unavailable: a requested post never appears (the requester's own
+        // work is unaffected) and a requested cancel never happens, so a stale
         // notification could linger until the user dismisses it manually.
-        // Building notifications (the majority of this capability's actual
-        // work) isn't bus-mediated at all, so it has no "unavailable" case —
-        // a direct call either succeeds or the caller's own try/catch
-        // handles it, same as any other local function call.
+        // A notification that a foreground service holds is built by a direct
+        // call to NotificationContentBuilder and so does not depend on this.
     }
 }

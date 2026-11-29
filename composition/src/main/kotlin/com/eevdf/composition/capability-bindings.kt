@@ -16,7 +16,9 @@ import com.eevdf.capabilities.featuretoggles.FeatureFlags
 import com.eevdf.capabilities.featuretoggles.SharedPrefsFeatureFlags
 import com.eevdf.capabilities.multidevicesync.logic.SyncCoordinator
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
+import com.eevdf.capabilities.foregroundservice.ForegroundServiceController
 import com.eevdf.capabilities.notification.NotificationCancelHandler
+import com.eevdf.capabilities.notification.NotificationPostHandler
 import com.eevdf.capabilities.runhistory.RunLogDao
 import com.eevdf.capabilities.runhistory.RunLogRepository
 import com.eevdf.capabilities.runhistory.TaskSavedCompactionHandler
@@ -169,6 +171,22 @@ object CapabilityBindings {
         @ApplicationContext context: Context,
         bus: EventBus,
     ): NotificationCancelHandler = NotificationCancelHandler(context, bus)
+
+    /** notification: posts / updates a notification on notification.post-requested. */
+    @Provides
+    @Singleton
+    fun provideNotificationPostHandler(
+        @ApplicationContext context: Context,
+        bus: EventBus,
+    ): NotificationPostHandler = NotificationPostHandler(context, bus)
+
+    /** foreground-service: owns the one foreground service; handles foreground-service.start/stop-requested. */
+    @Provides
+    @Singleton
+    fun provideForegroundServiceController(
+        @ApplicationContext context: Context,
+        bus: EventBus,
+    ): ForegroundServiceController = ForegroundServiceController(context, bus)
 
     /** app-foreground: publishes app.foreground-changed on every 0<->1 Activity-count transition. */
     @Provides

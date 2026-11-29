@@ -21,6 +21,9 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Topics.ALARM_STOP_REQUESTED,
         Topics.ALARM_TIMER_START_REQUESTED,
         Topics.ALARM_TIMER_PAUSE_REQUESTED,
+        // "Keep syncing when the app is closed": a claim on the shared foreground service.
+        Topics.FOREGROUND_SERVICE_START_REQUESTED,
+        Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
     )
 
     override val subscribes: Set<Topic<*>> = setOf(
@@ -31,6 +34,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         // v6.42.0 — learn which alarm rings here, and that it was stopped here.
         Topics.ALARM_RINGING,
         Topics.ALARM_STOPPED,
+        Topics.FOREGROUND_SERVICE_REFUSED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
@@ -45,6 +49,9 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         //  backup.restore-requested missed
         //      → the restore does not happen and the backup screen reports
         //        that nothing was changed; the user's data is untouched.
+        //  foreground-service.refused missed (or foreground-service unavailable)
+        //      → the link just is not kept alive while the app is closed; sync
+        //        works while the app is open, as before the setting was turned on.
     }
 }
 

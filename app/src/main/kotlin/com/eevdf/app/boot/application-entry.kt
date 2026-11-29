@@ -8,7 +8,9 @@ import com.eevdf.capabilities.featuretoggles.LogcatCrashReporter
 import com.eevdf.capabilities.sound.SoundCueHandler
 import com.eevdf.capabilities.vibration.VibrationCueHandler
 import com.eevdf.capabilities.multidevicesync.logic.SyncCoordinator
+import com.eevdf.capabilities.foregroundservice.ForegroundServiceController
 import com.eevdf.capabilities.notification.NotificationCancelHandler
+import com.eevdf.capabilities.notification.NotificationPostHandler
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
 import com.eevdf.capabilities.runhistory.TaskSavedCompactionHandler
 import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
@@ -62,6 +64,8 @@ class ApplicationEntry : Application() {
     @Inject lateinit var soundCueHandler: SoundCueHandler
     @Inject lateinit var vibrationCueHandler: VibrationCueHandler
     @Inject lateinit var notificationCancelHandler: NotificationCancelHandler
+    @Inject lateinit var notificationPostHandler: NotificationPostHandler
+    @Inject lateinit var foregroundServiceController: ForegroundServiceController
     @Inject lateinit var timerExpiryHandler: TimerExpiryHandler
     @Inject lateinit var appForegroundTracker: AppForegroundTracker
     @Inject lateinit var timerCardController: TimerCardController   // hears card.show / card.hide from the first moment

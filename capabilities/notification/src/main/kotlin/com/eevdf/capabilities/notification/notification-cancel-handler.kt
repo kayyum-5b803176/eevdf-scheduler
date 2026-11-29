@@ -13,11 +13,7 @@ import com.eevdf.kernel.eventbus.Topics
  * had — every cancel now shows up as a `notification.cancel-requested` /
  * `notification.cancelled` pair, not silently.
  *
- * Building/posting notifications is deliberately NOT wired here — see
- * `notification-specs.kt`'s KDoc for why an Android-typed request/response
- * (a `Notification` object crossing the bus) isn't architecturally possible,
- * and this capability's manifest.kt for why building is a plain direct call
- * to [BannerNotificationBuilder]/[FullScreenNotificationBuilder] instead.
+ * Its post-side sibling is [NotificationPostHandler].
  */
 class NotificationCancelHandler(
     private val appContext: Context,

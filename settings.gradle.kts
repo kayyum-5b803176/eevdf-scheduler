@@ -38,6 +38,7 @@ include(
     ":capabilities:task-scheduling",
     ":capabilities:run-history",
     ":capabilities:notification",
+    ":capabilities:foreground-service",
     ":capabilities:permissions",
     ":capabilities:settings-storage",
     ":capabilities:group-picker",

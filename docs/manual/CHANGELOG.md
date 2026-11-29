@@ -5,6 +5,44 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.62.0 — Shared foreground-service capability; notifications can be requested over the bus
+
+Includes everything in 6.61.1. No database change, `versionCode` untouched. **Stage 1 of 2** — the timer's "Starting…" notification is
+fixed in stage 2 (the alarm service is not touched here).
+
+### Added
+- **`foreground-service` capability** — owns the app's one Android foreground service and every `startForeground` / `stopForeground` call.
+  A feature sends a claim (`foreground-service.start-requested`: owner, type, plain-data notification content) and hears back `started`,
+  `refused` or `stopped`. The service runs while any claim is held; sending the same owner again updates its notification.
+  There is **no placeholder notification**: every `startForeground` carries real content, and it stops with `stopSelf(startId)` so a
+  release followed straight by a new claim (pause-then-start) cannot destroy the new one.
+- **`notification.post-requested` / `notification.posted`** — a feature asks `notification` to show or update a notification with plain
+  data (`NotificationContent`); `notification` builds the channel, icon and tap action and posts it. `NotificationContentBuilder` is the
+  one place that builds a notification; `NotificationPostHandler` is the bus handler.
+- Kernel: `NotificationContent`, `ForegroundServiceRequest` and their enums; five `foreground-service.*` topics and two `notification.*` topics.
+- Unit tests for the claim rules (`ForegroundServiceRegistryTest`).
+
+### Changed
+- **The background sync link is now a claim on `foreground-service`** instead of its own `SyncLinkService`. Notification id, channel id,
+  text and tap behaviour are unchanged; "could not start" now arrives as `foreground-service.refused`.
+- `NotificationChannelManager.ensureChannel` takes `showBadge` (default false, as before).
+
+### Removed
+- `SyncLinkService` (and its manifest entry). `scripts/apply-6.62.0-deletions.sh` removes the file.
+
+### Behaviour change
+The shared service is not sticky: if Android kills the process, the sync link is not restarted by the system; it comes back when the app
+next opens (the coordinator asks again). The old service was sticky, but its in-memory peer name did not survive a kill either.
+
+### Not changed (stage 2 / later)
+`AlarmForegroundService`, `CallSwitchService`, `BubbleOverlayService` and `WakeNotifier` still post directly; the old
+`BannerNotificationBuilder` / `FullScreenNotificationBuilder` are still unused and in place.
+
+### Verified / not verified
+**Not built, not run** (no Android SDK / Kotlin compiler here). Check on the phone: turn on "Keep syncing when the app is closed" and
+confirm the "Syncing with …" notification appears, stays when the app is closed, and goes when the setting is turned off; with the app
+in the background, turning it on from elsewhere should report "Background sync could not start". Run `ForegroundServiceRegistryTest`.
+
 ## 6.61.1 — Group picker drill-down keeps the original picker structure
 
 Includes everything in 6.61.0. No database change, `versionCode` untouched.

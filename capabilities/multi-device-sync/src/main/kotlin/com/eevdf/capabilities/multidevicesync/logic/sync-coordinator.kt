@@ -10,6 +10,11 @@ import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.BackupRestoreRequest
 import com.eevdf.kernel.eventbus.BackupRestoreResult
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.ForegroundServiceRequest
+import com.eevdf.kernel.eventbus.ForegroundServiceType
+import com.eevdf.kernel.eventbus.NotificationContent
+import com.eevdf.kernel.eventbus.NotificationIconKind
+import com.eevdf.kernel.eventbus.NotificationImportance
 import com.eevdf.kernel.eventbus.RestoreMode
 import com.eevdf.kernel.eventbus.SyncDeviceExchanged
 import com.eevdf.kernel.eventbus.SyncLocalPublished
@@ -178,6 +183,10 @@ class SyncCoordinator(
             }
         }
         bus.subscribe(Topics.SYNC_NOW_REQUESTED, CAPABILITY_ID) { syncNow() }
+        bus.subscribe(Topics.FOREGROUND_SERVICE_REFUSED, CAPABILITY_ID) { owner ->
+            // Android refused to run the background link (for example the app is not on screen).
+            if (owner == LINK_OWNER) setBtStatus("Background sync could not start — open the app and try again")
+        }
         bus.subscribe(Topics.BACKUP_RESTORE_REQUESTED, CAPABILITY_ID) { request ->
             scope.launch { restore(request) }
         }
@@ -588,16 +597,42 @@ class SyncCoordinator(
         return s?.keepAlive == true && bluetoothReady(s)
     }
 
-    /** Starts or stops the background link service to match the setting. Only works while on screen. */
+    /**
+     * Asks the foreground-service capability to start or stop the background link to match the
+     * setting. Starting only works while on screen; if Android refuses, FOREGROUND_SERVICE_REFUSED
+     * comes back (handled in init). This capability no longer owns a service or a notification.
+     */
     private fun updateLinkService() {
-        if (keepAliveOn()) {
-            if (!SyncLinkService.start(appContext, bluetoothSettings()?.peerName)) {
-                setBtStatus("Background sync could not start — open the app and try again")
+        scope.launch {
+            if (keepAliveOn()) {
+                val peer = bluetoothSettings()?.peerName ?: lastPeerName ?: "the other phone"
+                lastPeerName = peer
+                bus.publish(
+                    Topics.FOREGROUND_SERVICE_START_REQUESTED,
+                    ForegroundServiceRequest(
+                        ownerId = LINK_OWNER,
+                        type = ForegroundServiceType.CONNECTED_DEVICE,
+                        content = NotificationContent(
+                            id = LINK_NOTIFICATION_ID,
+                            channelId = LINK_CHANNEL_ID,
+                            channelName = "Sync with another phone",
+                            importance = NotificationImportance.LOW,
+                            title = "Syncing with $peer",
+                            text = "Keeps timers and alarms in step while the app is closed",
+                            icon = NotificationIconKind.SYNC,
+                            ongoing = true,
+                            opensApp = true,
+                        ),
+                    ),
+                    CAPABILITY_ID,
+                )
+            } else {
+                bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, LINK_OWNER, CAPABILITY_ID)
             }
-        } else {
-            SyncLinkService.stop(appContext)
         }
     }
+
+    @Volatile private var lastPeerName: String? = null
 
     /** "Sync now" also tries the other phone straight away. */
     private fun syncPhoneNow() {
@@ -1055,6 +1090,12 @@ class SyncCoordinator(
 
     companion object {
         const val CAPABILITY_ID = "multi-device-sync"
+
+        // The background link's claim on the foreground service. Ids kept from the old
+        // SyncLinkService so the user's notification-channel settings carry over.
+        private const val LINK_OWNER = "sync-link"
+        private const val LINK_NOTIFICATION_ID = 7421
+        private const val LINK_CHANNEL_ID = "eevdf_sync_link"
 
         private const val PREFS = "eevdf_sync"
         private const val KEY_ENABLED = "enabled"
