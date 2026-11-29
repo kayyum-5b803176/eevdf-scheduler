@@ -22,17 +22,11 @@ import kotlinx.coroutines.launch
 class ForegroundServiceController(
     private val appContext: Context,
     private val bus: EventBus,
-) : ForegroundServiceHub.Listener {
+) {
 
     private val registry get() = ForegroundServiceHub.registry
     // Callbacks from the service are not suspend; publish is.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    init {
-        ForegroundServiceHub.listener = this
-        bus.subscribe(Topics.FOREGROUND_SERVICE_START_REQUESTED, CAPABILITY_ID) { start(it) }
-        bus.subscribe(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, CAPABILITY_ID) { stop(it) }
-    }
 
     private fun start(request: ForegroundServiceRequest) {
         val isNew = registry.put(request)
@@ -58,26 +52,40 @@ class ForegroundServiceController(
     }
 
     // ── From the service ─────────────────────────────────────────────────────
+    //
+    // A private object, not a supertype of this class: the listener and the
+    // snapshot are module-internal, this class is public.
 
-    override fun onForeground(snapshot: ForegroundServiceRegistry.Snapshot) {
-        scope.launch {
-            for (request in listOfNotNull(snapshot.primary) + snapshot.others) {
-                if (registry.markAnnounced(request.ownerId)) {
-                    bus.publish(Topics.FOREGROUND_SERVICE_STARTED, request.ownerId, CAPABILITY_ID)
+    private val serviceListener = object : ForegroundServiceHub.Listener {
+
+        override fun onForeground(snapshot: ForegroundServiceRegistry.Snapshot) {
+            scope.launch {
+                for (request in listOfNotNull(snapshot.primary) + snapshot.others) {
+                    if (registry.markAnnounced(request.ownerId)) {
+                        bus.publish(Topics.FOREGROUND_SERVICE_STARTED, request.ownerId, CAPABILITY_ID)
+                    }
+                }
+                for (request in snapshot.others) {
+                    if (registry.markPosted(request.ownerId, request.content)) {
+                        bus.publish(Topics.NOTIFICATION_POST_REQUESTED, request.content, CAPABILITY_ID)
+                    }
                 }
             }
-            for (request in snapshot.others) {
-                if (registry.markPosted(request.ownerId, request.content)) {
-                    bus.publish(Topics.NOTIFICATION_POST_REQUESTED, request.content, CAPABILITY_ID)
-                }
+        }
+
+        override fun onRefused(ownerIds: List<String>) {
+            scope.launch {
+                for (owner in ownerIds) bus.publish(Topics.FOREGROUND_SERVICE_REFUSED, owner, CAPABILITY_ID)
             }
         }
     }
 
-    override fun onRefused(ownerIds: List<String>) {
-        scope.launch {
-            for (owner in ownerIds) bus.publish(Topics.FOREGROUND_SERVICE_REFUSED, owner, CAPABILITY_ID)
-        }
+    // Last member before the companion: property initializers above (scope, serviceListener)
+    // must have run before this registers anything.
+    init {
+        ForegroundServiceHub.listener = serviceListener
+        bus.subscribe(Topics.FOREGROUND_SERVICE_START_REQUESTED, CAPABILITY_ID) { start(it) }
+        bus.subscribe(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, CAPABILITY_ID) { stop(it) }
     }
 
     private companion object {

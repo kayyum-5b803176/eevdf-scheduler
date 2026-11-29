@@ -5,6 +5,21 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.62.1 — Fix: foreground-service did not compile
+
+Includes everything in 6.62.0. No database change, `versionCode` untouched.
+
+### Fixed
+- `ForegroundServiceController` (public) implemented the module-internal `ForegroundServiceHub.Listener`, which Kotlin rejects
+  ("Function 'public' exposes its 'internal' parameter type 'Snapshot'"). The listener is now a private object inside the controller.
+- The controller registers its listener and bus subscriptions in an `init` block placed after the properties it uses, so none of them can
+  be registered before it exists.
+- `ForegroundServiceRegistry` uses labelled `return@synchronized` instead of bare `return` inside its expression-bodied functions.
+
+### Verified / not verified
+**Not built** (no Android SDK / Kotlin compiler here); this fixes the one compile error reported from Android Studio and the same class of
+problem found by reading the module again. Other errors, if any, will only show on the next build.
+
 ## 6.62.0 — Shared foreground-service capability; notifications can be requested over the bus
 
 Includes everything in 6.61.1. No database change, `versionCode` untouched. **Stage 1 of 2** — the timer's "Starting…" notification is

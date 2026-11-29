@@ -39,7 +39,7 @@ internal class ForegroundServiceRegistry {
 
     /** Releases a claim; returns what it held, or null if the owner held none. */
     fun remove(ownerId: String): ForegroundServiceRequest? = synchronized(lock) {
-        val removed = owners.remove(ownerId) ?: return null
+        val removed = owners.remove(ownerId) ?: return@synchronized null
         announced.remove(ownerId)
         posted.remove(ownerId)
         lastReleased = removed
@@ -75,8 +75,8 @@ internal class ForegroundServiceRegistry {
 
     /** True if [content] differs from what was last posted for the owner (so unchanged content is not re-posted). */
     fun markPosted(ownerId: String, content: NotificationContent): Boolean = synchronized(lock) {
-        if (!owners.containsKey(ownerId)) return false
-        if (posted[ownerId] == content) return false
+        if (!owners.containsKey(ownerId)) return@synchronized false
+        if (posted[ownerId] == content) return@synchronized false
         posted[ownerId] = content
         true
     }
