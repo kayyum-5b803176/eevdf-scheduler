@@ -22,9 +22,8 @@ import com.eevdf.kernel.eventbus.Topics
  * turning into a countdown) re-sends it, which updates the notification in
  * place. Every step is visible in the event log as `foreground-service.*`.
  *
- * AlarmManager scheduling stays with [AlarmScheduler]; the expiry alarm itself
- * (wake lock, ring decision, expired notification) stays in
- * [AlarmForegroundService].
+ * AlarmManager scheduling stays with [AlarmScheduler]; the expiry (ring decision, the expired
+ * notification as a claim) is [AlarmExpiry], and [AlarmForegroundService] is the worker that rings.
  */
 class AlarmCommandHandler(
     private val context: Context,
@@ -41,13 +40,17 @@ class AlarmCommandHandler(
             releaseTimerNotification()
         }
         bus.subscribe(Topics.ALARM_TIMER_EXPIRE_REQUESTED, CAPABILITY_ID) { req: AlarmTimerExpireRequest ->
-            // Start the alarm service first so the process always has a foreground service,
-            // then release the countdown, which the expired notification replaces.
-            AlarmForegroundService.timerExpire(context, req.taskName, req.taskType)
+            // Release the countdown first, in the same main-thread step as the expired alarm's
+            // claim below, so the expired notification becomes the foreground service's own at
+            // once instead of first appearing as a second, plain notification and being updated.
             releaseTimerNotification()
+            AlarmExpiry.requestRing(context, bus, clock, req.taskName, req.taskType)
         }
         bus.subscribe(Topics.ALARM_STOP_REQUESTED, CAPABILITY_ID) {
             AlarmForegroundService.stopAlarm(context)
+            // Also when the worker service is not running (stopped before it started): the
+            // notification is a claim, so let go of it here too. Safe if it is not held.
+            bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, AlarmNotificationContent.EXPIRE_OWNER, CAPABILITY_ID)
         }
         bus.subscribe(Topics.ALARM_CANCEL_SCHEDULED_REQUESTED, CAPABILITY_ID) {
             AlarmForegroundService.cancelScheduledAlarm(context)
@@ -56,10 +59,18 @@ class AlarmCommandHandler(
             claimTimerNotification(AlarmNotificationContent.delay(req.taskName, req.delaySecs, clock.nowEpochMillis()))
         }
         bus.subscribe(Topics.FOREGROUND_SERVICE_REFUSED, CAPABILITY_ID) { owner ->
-            // Android refused to keep the countdown alive in the background. The timer and its
-            // AlarmManager alarm are unaffected; only the ongoing notification is missing.
-            if (owner == AlarmNotificationContent.TIMER_OWNER) {
-                Log.w(TAG, "Countdown notification refused by Android (foreground-service.refused)")
+            when (owner) {
+                // Android refused to keep the countdown alive in the background. The timer and its
+                // AlarmManager alarm are unaffected; only the ongoing notification is missing.
+                AlarmNotificationContent.TIMER_OWNER ->
+                    Log.w(TAG, "Countdown notification refused by Android (foreground-service.refused)")
+                // The expired alarm could not be shown or its worker started. Do not leave the
+                // "already ringing" guard set or the wake lock held; a later expiry must still ring.
+                AlarmNotificationContent.EXPIRE_OWNER -> {
+                    Log.e(TAG, "Expired alarm refused by Android (foreground-service.refused)")
+                    AlarmRingHandoff.clear()
+                    AlarmWakeLock.release()
+                }
             }
         }
     }

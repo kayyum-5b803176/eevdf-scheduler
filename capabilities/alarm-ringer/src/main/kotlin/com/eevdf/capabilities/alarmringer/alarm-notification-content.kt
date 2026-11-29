@@ -27,6 +27,9 @@ internal object AlarmNotificationContent {
     /** The owner id of the countdown/delay claim on `foreground-service`. */
     const val TIMER_OWNER = "alarm-timer"
 
+    /** The owner id of the expired-alarm claim on `foreground-service`. */
+    const val EXPIRE_OWNER = "alarm-expired"
+
     private const val STOP_REQUEST_CODE = 20
     private const val FULL_SCREEN_REQUEST_CODE = 30
 

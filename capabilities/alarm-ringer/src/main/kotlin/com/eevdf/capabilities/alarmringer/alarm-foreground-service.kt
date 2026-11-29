@@ -3,17 +3,12 @@ package com.eevdf.capabilities.alarmringer
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
-import androidx.core.app.ServiceCompat
-import com.eevdf.capabilities.notification.NotificationContentBuilder
-import com.eevdf.capabilities.permissions.PermissionChecker
-import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.AlarmRingingEvent
 import com.eevdf.kernel.eventbus.EventBus
@@ -24,20 +19,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 
 /**
- * Foreground service that owns the notification UI and alarm sound/wake.
+ * The alarm worker: holds the ringing alarm's wake lock, announces it (`alarm.ringing`, the ALARM_ALERT
+ * broadcast, the full-screen fallback) and ends it. It is NOT a foreground service and posts no
+ * notification: the "Timer expired" notification is a claim on the foreground-service capability,
+ * made over the bus by [AlarmExpiry], which then starts this service.
  *
  * ── Responsibilities ──────────────────────────────────────────────────────────
  *
- *  (The countdown and delay notifications are no longer this service's: they are
- *  claims on the foreground-service capability, sent by [AlarmCommandHandler].)
- *  ACTION_TIMER_PAUSE  → remove notification, stop self.
- *  ACTION_TIMER_EXPIRE → acquire WakeLock, play alarm sound, show expired UI.
- *  ACTION_STOP         → stop sound, release WakeLock, stop self.
+ *  (The countdown, delay and expired notifications are no longer this service's: they are
+ *  claims on the foreground-service capability, sent by [AlarmCommandHandler] and [AlarmExpiry].)
+ *  ACTION_TIMER_PAUSE  → end the ringing state, let go of the notification claim, stop self.
+ *  ACTION_TIMER_EXPIRE → take the long WakeLock, announce the alarm (sound/vibration hear it on the bus).
+ *  ACTION_STOP         → stop sound, release WakeLock, let go of the claim, stop self.
  *
  * ── Non-responsibilities ──────────────────────────────────────────────────────
  *
@@ -51,8 +48,8 @@ import javax.inject.Inject
  *
  *  START_NOT_STICKY: if Android kills the service, it is NOT restarted.
  *  The AlarmManager entry in the system process is unaffected by service death —
- *  it will still fire and deliver to TimerAlarmReceiver, which will restart the
- *  service via startForegroundService.
+ *  it will still fire and deliver to TimerAlarmReceiver, which asks AlarmExpiry to
+ *  ring again (a claim on foreground-service, then this service).
  *
  *  onDestroy: releases sound and WakeLock only.  Must NOT cancel the alarm.
  *  Cancelling in onDestroy would silently remove the alarm on process death,
@@ -77,8 +74,6 @@ class AlarmForegroundService : Service() {
     companion object {
         private const val TAG = "SchedulerAlarm"
 
-        /** How long to wait for the multi-device ring decision before ringing anyway. */
-        private const val SHOULD_RING_TIMEOUT_MS = 1_000L
 
         const val ACTION_TIMER_EXPIRE = "com.eevdf.scheduler.TIMER_EXPIRE"
         const val ACTION_TIMER_PAUSE  = "com.eevdf.scheduler.TIMER_PAUSE"
@@ -110,46 +105,20 @@ class AlarmForegroundService : Service() {
          *  ACTION_TIMER_EXPIRE for why this exists. */
         private const val FULLSCREEN_FALLBACK_DELAY_MS = 2_000L
 
-        private const val WAKE_TAG     = "EEVDFScheduler:AlarmWake"
-        private const val WAKE_TIMEOUT = 3_600_000L   // 1 hour max
 
         // ── Public API — called from ViewModel only ───────────────────────────
 
-        /**
-         * Call when the timer starts.
-         * Schedules the Doze-immune alarm via AlarmScheduler (not inline here),
-         * then starts the foreground service to show the countdown notification.
-         *
-         * @param remainingSecs  Seconds shown in the countdown notification (current execute slice).
-         * @param alarmSecs      Seconds until the AlarmManager fires.  For NOTIFICATION tasks this
-         *                       equals the sum of all remaining (execute + wait) cycles so the alarm
-         *                       is set ONCE for the full cycle duration rather than being cancelled
-         *                       and re-set on every execute→wait→execute transition.
-         *                       Defaults to [remainingSecs] for all non-NOTIFICATION tasks.
-         */
         /** The countdown pause. The AlarmManager alarm is cancelled here; the countdown notification is released by the command handler (foreground-service). */
         fun timerPause(context: Context) {
             AlarmScheduler.cancel(context)
             sendIfRunning(context, ACTION_TIMER_PAUSE)
         }
 
-        fun timerExpire(context: Context, taskName: String, taskType: String = "DEFAULT") {
-            val intent = Intent(context, AlarmForegroundService::class.java).apply {
-                action = ACTION_TIMER_EXPIRE
-                putExtra(EXTRA_TASK_NAME, taskName)
-                putExtra(EXTRA_TASK_TYPE, taskType)
-            }
-            // Started with startForegroundService, so onStartCommand promotes with the REAL
-            // expired notification (there is no placeholder).
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
-        }
-
         fun stopAlarm(context: Context) {
             AlarmScheduler.stop(context)
+            // The next expiry may ring (this is also the path a stop that arrives before the
+            // service has started takes).
+            AlarmRingHandoff.clear()
             sendIfRunning(context, ACTION_STOP)
         }
 
@@ -174,7 +143,6 @@ class AlarmForegroundService : Service() {
 
     // ── Service state ─────────────────────────────────────────────────────────
 
-    private var wakeLock: PowerManager.WakeLock? = null
     private var isAlarmRinging = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -183,149 +151,76 @@ class AlarmForegroundService : Service() {
         super.onCreate()
         running = true
         scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
-        // There is deliberately NO startForeground() here and no placeholder notification.
-        // The old "Starting…" placeholder was posted here and the real notification was
-        // posted separately a moment later by a different route (NotificationManager.notify);
-        // when the placeholder reached the system last it replaced the real one and stayed.
-        // Now the only command that makes this service foreground is EXPIRE, and it promotes
-        // with the real expired notification (see promoteExpired). The countdown and delay
-        // notifications are claims on the foreground-service capability, not this service.
+        // Nothing is promoted or posted here: the "Timer expired" notification and keeping the
+        // process alive are a claim on the foreground-service capability, made over the bus
+        // before this service is started (see AlarmExpiry).
         Log.d(TAG, "onCreate: fresh service instance")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null) {
             // No action to act on — just tear down.
-            stopForegroundCompat()
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        val taskName   = intent.getStringExtra(EXTRA_TASK_NAME) ?: ""
-        val taskType   = intent.getStringExtra(EXTRA_TASK_TYPE) ?: "DEFAULT"
-
         when (intent.action) {
             ACTION_TIMER_PAUSE -> {
                 // Alarm is already cancelled (AlarmScheduler.cancel called in timerPause).
-                // Just remove the notification and stop. stopSelf(startId), not stopSelf():
-                // a newer command (a quick EXPIRE) must keep the service alive.
-                stopForegroundCompat()
+                // Stop ringing state and go. stopSelf(startId), not stopSelf(): a newer command
+                // must keep the service alive.
+                isAlarmRinging = false
+                AlarmRingHandoff.clear()
+                releaseExpiredClaim()
                 stopSelf(startId)
             }
 
             ACTION_TIMER_EXPIRE -> {
-                // Guard: only ring once even if the intent is delivered twice.
-                // AlarmScheduler.onAlarmFired() is the primary guard (in receiver),
-                // isAlarmRinging is the secondary in-process guard.
-                if (!isAlarmRinging) {
+                // The decision (silent? full-screen screen?) was made by AlarmExpiry, which also
+                // asked foreground-service — over the bus — to show the "Timer expired"
+                // notification and keep this process alive BEFORE this service was started.
+                // Guard: only ring once even if the command is delivered twice.
+                val pending = AlarmRingHandoff.take()
+                if (pending != null && !isAlarmRinging) {
                     isAlarmRinging = true
-                    Log.d(TAG, "EXPIRE fired: taskName=$taskName isDeviceLocked=${isDeviceLocked()}")
+                    Log.d(TAG, "EXPIRE fired: taskName=${pending.taskName} isDeviceLocked=${isDeviceLocked()}")
+                    // Replaces the short lock taken at expiry with the long one.
                     acquireWakeLock()
 
-                    // app.foreground-changed (rule 3): app-foreground is a
-                    // genuinely generic capability now (no per-Activity
-                    // exceptions — see its manifest.kt) — reached via the bus
-                    // retained value, never a direct import. AlarmActivity
-                    // itself would otherwise flip that flag true while the
-                    // alarm overlay is showing and could suppress the very
-                    // notification whose full-screen intent launched it, or a
-                    // second alarm racing shortly after the first is
-                    // dismissed — see AlarmOverlayTracker's KDoc for the full
-                    // history of that bug. The fix stays local to this
-                    // capability: AND the bus value with our own overlay
-                    // signal, rather than the generic tracker learning our
-                    // screen names.
-                    //
-                    // Foreground-app detection is a best-effort UsageStatsManager
-                    // read for the Exclude App feature only. Isolated in its own
-                    // try/catch: if it throws on some OEM/edge case, that must
-                    // degrade to "no match" — it must never take down the alarm
-                    // itself, which is a far worse failure than one missed
-                    // Exclude App check.
-                    val appForeground = (bus.getLast(Topics.APP_FOREGROUND_CHANGED) ?: false) &&
-                        !AlarmOverlayTracker.isShowing
-                    val foregroundPkg = if (appForeground) null else try {
-                        ForegroundAppDetector.getForegroundPackage(this)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "getForegroundPackage failed, treating as no match", e)
-                        null
+                    // alarm.ringing (rule 3): `sound` and `vibration` (two fully independent
+                    // capabilities, each reachable ONLY via the bus) own the playback. This
+                    // service has zero import of either. The visual alarm (the notification,
+                    // plus AlarmActivity's full-screen intent) does NOT depend on either being
+                    // available.
+                    scope.launch {
+                        bus.publish(
+                            Topics.ALARM_RINGING,
+                            AlarmRingingEvent(pending.taskName, pending.taskType, pending.silent),
+                            "alarm-ringer",
+                        )
                     }
-                    val excludeAppMatch = !appForeground &&
-                        NotificationPrefs.isAppExcluded(this, foregroundPkg)
 
-                    // Multi-device sync (rule 3: asked over the bus, never
-                    // imported): in Handover mode only the phone used last
-                    // rings; this one then shows the alarm WITHOUT sound,
-                    // vibration, banner or full-screen screen, and stops when
-                    // the ringing phone is stopped. No answer within a second
-                    // (sync not set up, or slow) means ring as always.
-                    val silent = try {
-                        runBlocking {
-                            withTimeoutOrNull(SHOULD_RING_TIMEOUT_MS) {
-                                bus.request(Topics.ALARM_SHOULD_RING_REQUESTED, taskName, "alarm-ringer")
-                            }
-                        } == false
-                    } catch (e: Exception) {
-                        false
-                    }
-                    val policy = AlarmNotificationPolicy.decide(
-                        appForeground = appForeground,
-                        excludeAppMatch = excludeAppMatch,
-                        lockScreenOverlayEnabled = NotificationPrefs.isLockScreenOverlayEnabled(this),
-                    )
-                    val decision = if (silent) policy.copy(suppressBanner = true, attachFullScreenIntent = false) else policy
-                    AlarmDeliveryLog.recordRinging(this, taskName, clock.nowEpochMillis())
-
-                    Log.d(
-                        TAG,
-                        "EXPIRE decision: appForeground=$appForeground foregroundPkg=$foregroundPkg " +
-                            "excludeAppMatch=$excludeAppMatch suppressBanner=${decision.suppressBanner} " +
-                            "attachFullScreenIntent=${decision.attachFullScreenIntent} " +
-                            "canUseFullScreenIntent=${PermissionChecker.canUseFullScreenIntent(this)}"
-                    )
-
-                    promoteExpired(taskName, decision.suppressBanner, decision.attachFullScreenIntent)
-
-                    // alarm.ringing (rule 3): `sound` and `vibration` (two
-                    // fully independent capabilities, each reachable ONLY via
-                    // the bus) own this playback now — this used to be a
-                    // direct SoundManager.startAlarmForType()/VibrationManager.
-                    // startAlarmForType() call right here. This service has
-                    // zero import of either capability. The visual alarm
-                    // (this notification, plus AlarmActivity's full-screen
-                    // intent below) does NOT depend on either being available
-                    // — only the sound/vibration layers do, matching their
-                    // own fallbackWhenUnavailable KDocs ("never load-bearing
-                    // for alarm delivery").
-                    scope.launch { bus.publish(Topics.ALARM_RINGING, AlarmRingingEvent(taskName, taskType, silent), "alarm-ringer") }
-
-                    // AOSP-parity: broadcast that the alarm started ringing so any
-                    // listener (overlay, external apps / Tasker) can react.  Sent
-                    // unrestricted (exported, no permission) for max interop.
-                    if (!silent) sendBroadcast(
+                    // AOSP-parity: broadcast that the alarm started ringing so any listener
+                    // (overlay, external apps / Tasker) can react. Sent unrestricted (exported,
+                    // no permission) for max interop.
+                    if (!pending.silent) sendBroadcast(
                         Intent(ACTION_ALARM_ALERT).apply {
-                            putExtra(EXTRA_TASK_NAME, taskName)
-                            putExtra(EXTRA_TASK_TYPE, taskType)
+                            putExtra(EXTRA_TASK_NAME, pending.taskName)
+                            putExtra(EXTRA_TASK_TYPE, pending.taskType)
                         }
                     )
 
-                    // Bounded fallback — nothing more than this one check. The
-                    // full-screen intent is the primary, correct mechanism (see
-                    // promoteExpired); the platform can still decline
-                    // to honor it for reasons outside app control (OEM policy,
-                    // battery/standby state, rapid repeat throttling — all
-                    // observed in practice). If we asked for full-screen and
-                    // AlarmActivity genuinely never appeared, a manual
-                    // startActivity() is attempted once, best-effort: it may
-                    // itself be blocked by background-start restrictions, but
-                    // costs nothing to try, since acquireWakeLock() has already
-                    // woken the screen either way.
-                    if (decision.attachFullScreenIntent) {
+                    // Bounded fallback — nothing more than this one check. The full-screen intent
+                    // is the primary mechanism; the platform can still decline to honor it (OEM
+                    // policy, battery/standby state, rapid repeat throttling). If we asked for
+                    // full-screen and AlarmActivity genuinely never appeared, a manual
+                    // startActivity() is attempted once, best-effort.
+                    if (pending.attachFullScreenIntent) {
                         Handler(Looper.getMainLooper()).postDelayed({
                             if (isAlarmRinging && !AlarmActivity.isShowing) {
                                 Log.d(TAG, "Fallback: AlarmActivity never appeared, attempting direct launch")
                                 try {
-                                    startActivity(AlarmActivity.createIntent(this, taskName))
+                                    startActivity(AlarmActivity.createIntent(this, pending.taskName))
                                 } catch (e: Exception) {
                                     Log.w(TAG, "Fallback direct launch failed", e)
                                 }
@@ -333,10 +228,9 @@ class AlarmForegroundService : Service() {
                         }, FULLSCREEN_FALLBACK_DELAY_MS)
                     }
                 } else {
-                    Log.d(TAG, "EXPIRE ignored: isAlarmRinging guard already true (duplicate delivery?)")
-                    // A second startForegroundService() call still expects a startForeground():
-                    // repeat the one already built (same id, same content — nothing changes).
-                    expiredNotification?.let { promote(it) }
+                    Log.d(TAG, "EXPIRE ignored: nothing handed over, or already ringing (duplicate delivery?)")
+                    // A duplicate must not stop an alarm that is ringing; a stray start with nothing to do just ends.
+                    if (!isAlarmRinging) stopSelf(startId)
                 }
             }
 
@@ -380,47 +274,21 @@ class AlarmForegroundService : Service() {
      * screen wake whatsoever. Reverting to a known-working baseline while the
      * actual full-screen-intent launch issue is investigated separately.
      */
-    private fun acquireWakeLock() {
-        releaseWakeLock()
-        val pm = getSystemService(POWER_SERVICE) as PowerManager
-        @Suppress("DEPRECATION")
-        wakeLock = pm.newWakeLock(
-            PowerManager.FULL_WAKE_LOCK          or
-            PowerManager.ACQUIRE_CAUSES_WAKEUP   or
-            PowerManager.ON_AFTER_RELEASE,
-            WAKE_TAG
-        ).also { it.acquire(WAKE_TIMEOUT) }
-    }
+    private fun acquireWakeLock() = AlarmWakeLock.acquire(this, AlarmWakeLock.RING_TIMEOUT_MS)
 
-    private fun releaseWakeLock() {
-        wakeLock?.let { if (it.isHeld) it.release() }
-        wakeLock = null
-    }
+    private fun releaseWakeLock() = AlarmWakeLock.release()
 
-    // ── Notifications ─────────────────────────────────────────────────────────
+    // ── Notification ──────────────────────────────────────────────────────────
     //
-    // This service builds and posts NOTHING itself. The expired notification is described
-    // as plain data ([AlarmNotificationContent.expired]), built by the notification
-    // capability's builder, and handed to the one startForeground() call that Android
-    // requires this service to make for the alarm.
+    // This service builds, posts and promotes NOTHING. The "Timer expired" notification is a claim
+    // on the foreground-service capability, made over the bus by AlarmExpiry before this service
+    // starts; this service only lets go of the claim when the alarm ends, which takes the
+    // notification down.
 
-    private var expiredNotification: android.app.Notification? = null
-
-    private fun promoteExpired(taskName: String, suppressBanner: Boolean, attachFullScreenIntent: Boolean) {
-        val content = AlarmNotificationContent.expired(taskName, clock.nowEpochMillis(), suppressBanner, attachFullScreenIntent)
-        val notification = NotificationContentBuilder.build(this, content)
-        Log.d(TAG, "Posting notification: hasFullScreenIntent=${notification.fullScreenIntent != null} isSilent=$suppressBanner")
-        expiredNotification = notification
-        promote(notification)
-    }
-
-    private fun promote(notification: android.app.Notification) {
-        ServiceCompat.startForeground(
-            this, NOTIF_ID_EXPIRE, notification,
-            // The manifest declares specialUse; only API 34+ knows that type constant.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            else ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST,
-        )
+    private fun releaseExpiredClaim() {
+        runBlocking {
+            bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, AlarmNotificationContent.EXPIRE_OWNER, "alarm-ringer")
+        }
     }
 
     private fun isDeviceLocked(): Boolean {
@@ -439,7 +307,7 @@ class AlarmForegroundService : Service() {
 
         if (wasRinging) {
             // Own lookup of the ringing task's name, same as
-            // AlarmStopReceiver's — needed BEFORE stopForegroundCompat()/
+            // AlarmStopReceiver's — needed BEFORE releaseExpiredClaim()/
             // stopSelf() below, since stopping clears the persisted
             // AlarmState. Falls back to empty string on the (rare) chance
             // persisted state and this service's own isAlarmRinging flag
@@ -465,8 +333,9 @@ class AlarmForegroundService : Service() {
         }
 
         isAlarmRinging = false
+        AlarmRingHandoff.clear()
         releaseWakeLock()
-        stopForegroundCompat()
+        releaseExpiredClaim()
         // AOSP-parity: broadcast that the alarm finished (stopped/dismissed) so any
         // listener stays in sync.  Only emit if it was actually ringing, to avoid
         // spurious DONE events on pause/start teardown.
@@ -474,17 +343,5 @@ class AlarmForegroundService : Service() {
             sendBroadcast(Intent(ACTION_ALARM_DONE))
         }
         stopSelf(startId)
-    }
-
-    private fun stopForegroundCompat() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
-        // Belt and braces, over the bus like every other cancel: the expired notification
-        // (the countdown one belongs to the foreground-service capability now).
-        runBlocking { bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, NOTIF_ID_EXPIRE, "alarm-ringer") }
     }
 }

@@ -24,13 +24,10 @@
             android:name="com.eevdf.capabilities.alarmringer.TimerAlarmReceiver"
             android:exported="false" />
 
+        <!-- The alarm worker. Not a foreground service: the "Timer expired" notification and the
+             foreground state are a claim on the foreground-service capability. -->
         <service
             android:name="com.eevdf.capabilities.alarmringer.AlarmForegroundService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Used to ring and display the timer-expiry alarm" />
-        </service>
+            android:exported="false" />
     </application>
 </manifest>

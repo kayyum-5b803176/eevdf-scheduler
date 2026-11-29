@@ -58,6 +58,9 @@ class AlarmStopReceiver : BroadcastReceiver() {
         runBlocking {
             bus.publish(Topics.ALARM_STOPPED, ringingTaskName, "alarm-ringer")
             bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, AlarmForegroundService.NOTIF_ID_EXPIRE, "alarm-ringer")
+            // The expired notification is a claim on foreground-service: let go of it too, in case the
+            // worker service is not running to do it. Safe if it is not held.
+            bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, AlarmNotificationContent.EXPIRE_OWNER, "alarm-ringer")
         }
     }
 

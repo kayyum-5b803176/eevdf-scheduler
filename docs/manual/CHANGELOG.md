@@ -5,6 +5,44 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.66.0 — The "Timer expired" notification goes over the event bus
+
+Includes everything in 6.65.0. No database change, `versionCode` untouched. **Step 3 of 3.** After this, no capability other than
+`notification` and `foreground-service` calls the platform notification API.
+
+### Changed
+- **`AlarmForegroundService` is no longer a foreground service and posts, builds and promotes nothing.** It is the alarm *worker*: it holds
+  the ringing alarm's long wake lock, announces the alarm (`alarm.ringing`, the ALARM_ALERT broadcast, the full-screen fallback check) and
+  ends it. It is declared as a plain service in the manifest.
+- **The "Timer expired" notification is a claim on `foreground-service`** (owner `alarm-expired`), requested over the bus by the new
+  `AlarmExpiry`: `foreground-service.start-requested` (with the full notification content: title, task name, Stop button, full-screen
+  target, silent flag), then `foreground-service.started`, with `launched: AlarmForegroundService/...` — the worker is started inside the
+  claim. Tapping Stop or stopping from the alarm screen releases it (`foreground-service.stopped`, `notification.cancel-requested` 3001).
+  **This notification is persistent**: ongoing, until Stop.
+- **Both ways an alarm expires use the same path.** `TimerAlarmReceiver` (AlarmManager, works from a dead process) is now a Hilt receiver:
+  it checks the ghost-alarm guard and, holding the broadcast open with `goAsync`, hands over to `AlarmExpiry`. The app's own
+  `alarm.timer-expire-requested` does the same. `AlarmExpiry` makes the ring decision that used to be made inside the service, **unchanged**
+  (app on screen, Exclude App, another phone rings instead — asked over the bus with the same 1 s limit —, lock-screen overlay setting),
+  then makes the claim. Only the first expiry rings; the "already ringing" guard moved out of the service (`AlarmRingHandoff`) so both
+  entry points share it.
+- **Wake lock.** There is now a short hop between the alarm firing and the worker starting, so the screen-on wake lock is taken first
+  thing in `AlarmExpiry` (15 s, self-releasing) and replaced by the worker's 1 h lock when it takes over (`AlarmWakeLock`). The lock
+  flags are the ones the service used.
+- When the expired alarm replaces the countdown, the countdown claim is released and the expired claim made in the same step, so the
+  expired notification becomes the service's own at once.
+- Behaviour unchanged: ids 3000 / 3001, channels, texts, Stop button, full-screen intent, silent/banner rules, delivery log, `alarm.ringing`
+  with the `silent` flag, the ALARM_ALERT / ALARM_DONE broadcasts, pause-while-ringing still ends the alarm.
+- If Android refuses the claim (`foreground-service.refused`), the "already ringing" guard and the wake lock are released so a later expiry
+  can still ring, and a line is logged.
+
+### Verified / not verified
+**Not built, not run** (no Android SDK / Kotlin compiler here). **Check the alarm on the phone before trusting it** — it is the path
+that must work with the phone asleep and the app closed: (1) start a short timer, close the app, lock the phone, let it expire — the
+screen wakes, the alarm rings, the notification and full-screen screen appear, Stop works from both; (2) same with the app open and on
+screen (banner suppressed, as before); (3) pause and restart timers around expiry; (4) with Handover sync, the silent phone shows no sound.
+In the event log you should see, for an expiry: `foreground-service.start-requested` (owner `alarm-expired`),
+`foreground-service.started` (with `launched`), `alarm.ringing`, and on Stop `alarm.stopped` and `foreground-service.stopped`.
+
 ## 6.65.0 — The call-switch and bubble notifications go over the event bus
 
 Includes everything in 6.64.0. No database change, `versionCode` untouched. **Step 2 of 3.**

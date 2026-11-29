@@ -9,7 +9,7 @@ object AlarmRingerManifest : CapabilityManifest {
     override val publishes: Set<Topic<*>> = setOf(
         Topics.ALARM_RINGING,
         Topics.ALARM_STOPPED,
-        // The countdown / delay notification is a claim on `foreground-service`.
+        // The countdown / delay / expired notifications are claims on `foreground-service`.
         Topics.FOREGROUND_SERVICE_START_REQUESTED,
         Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
         Topics.NOTIFICATION_CANCEL_REQUESTED,
