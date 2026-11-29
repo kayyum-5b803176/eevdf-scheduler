@@ -3,6 +3,7 @@ package com.eevdf.capabilities.foregroundservice
 import android.content.Context
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
+import com.eevdf.kernel.eventbus.ForegroundServiceStarted
 import com.eevdf.kernel.eventbus.Topics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +13,7 @@ import kotlinx.coroutines.launch
 /**
  * This capability's bus wiring. Features ask; the answer comes back as an event:
  *
- *   foreground-service.start-requested (ForegroundServiceRequest) → started (owner) | refused (owner)
+ *   foreground-service.start-requested (ForegroundServiceRequest) → started (owner, notification) | refused (owner)
  *   foreground-service.stop-requested  (owner)                    → stopped (owner)
  *
  * A claim for an owner that is already held replaces its content — that is how
@@ -62,7 +63,16 @@ class ForegroundServiceController(
             scope.launch {
                 for (request in listOfNotNull(snapshot.primary) + snapshot.others) {
                     if (registry.markAnnounced(request.ownerId)) {
-                        bus.publish(Topics.FOREGROUND_SERVICE_STARTED, request.ownerId, CAPABILITY_ID)
+                        bus.publish(
+                            Topics.FOREGROUND_SERVICE_STARTED,
+                            ForegroundServiceStarted(
+                                ownerId = request.ownerId,
+                                notificationId = request.content.id,
+                                title = request.content.title,
+                                text = request.content.text,
+                            ),
+                            CAPABILITY_ID,
+                        )
                     }
                 }
                 for (request in snapshot.others) {

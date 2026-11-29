@@ -5,6 +5,46 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.63.0 — The timer notification goes over the event bus; no more "Starting…"
+
+Includes everything in 6.62.1. No database change, `versionCode` untouched. **Stage 2** — fixes the notification that sometimes
+showed "Starting…" instead of the task name and countdown.
+
+### Fixed
+- **"Starting…" instead of the task name and countdown.** `AlarmForegroundService` posted a "Starting…" placeholder in `onCreate()` with
+  `startForeground()`, then posted the real notification a moment later by a *different* route (`NotificationManager.notify`). Android
+  delivers the first through the system and the second straight from the app, so on some starts the placeholder arrived last, replaced
+  the real notification, and stayed until the next update. On Android 13 and below the same placeholder also stayed next to the expired
+  alarm. **There is no placeholder now**, and the countdown no longer has two routes to the screen.
+
+### Changed
+- **The countdown and delay notifications are claims on `foreground-service`** (owner `alarm-timer`), sent over the bus by
+  `AlarmCommandHandler` with plain-data content (`AlarmNotificationContent`). Start/resume sends the claim, a delay turning into a
+  countdown re-sends it (the notification updates in place), pause and expiry release it. **In the event log you will see
+  `foreground-service.start-requested` (with the full notification content), then `foreground-service.started` (id, title, text) when it
+  is really showing, `foreground-service.stopped` on pause/expiry, and `notification.cancel-requested` for the notification id.**
+  `foreground-service.refused` appears if Android will not run it.
+- **`AlarmForegroundService` builds and posts nothing itself.** The expired alarm is described as plain data and built by the
+  notification capability's builder; the service only makes the one `startForeground()` call Android requires of it. It stops with
+  `stopSelf(startId)`; a plain command (stop, pause) never creates an instance, so it can never owe Android a `startForeground()`.
+  Channels, icons and tap actions come from `NotificationContentBuilder`. Channel ids and names, notification ids 3000 / 3001, text,
+  Stop button, full-screen intent, silent / banner rules and the ring decision are unchanged.
+- Kernel: `NotificationContent` can carry a chronometer, silent flag, alarm style, one broadcast action and a full-screen target;
+  `foreground-service.started` now carries id, title and text (`ForegroundServiceStarted`).
+- Tapping a notification built by `notification` opens the main screen with `SINGLE_TOP` (the alarm's behaviour); the sync notification,
+  which used the package launch intent, now does the same.
+
+### Not changed (still posts directly)
+`CallSwitchService`, `BubbleOverlayService` and `WakeNotifier` — and the expired alarm's own `startForeground()` call, which stays in
+`AlarmForegroundService` because that service must start itself from a dead process (AlarmManager → `TimerAlarmReceiver`). Those do not
+appear as notification events in the log yet.
+
+### Verified / not verified
+**Not built, not run** (no Android SDK / Kotlin compiler here). Check on the phone: start a timer — the event log shows
+`foreground-service.start-requested` and `foreground-service.started` for it, and the notification shows the task name and countdown
+every time; start/stop/restart timers quickly, switch tasks, and let one expire (the expired alarm, Stop button and full-screen screen
+behave as before; the countdown notification is gone).
+
 ## 6.62.1 — Fix: foreground-service did not compile
 
 Includes everything in 6.62.0. No database change, `versionCode` untouched.

@@ -32,7 +32,8 @@ import android.os.Build
  *  from a background BroadcastReceiver throws IllegalStateException silently.
  *  startForegroundService() is explicitly permitted within a BroadcastReceiver's
  *  10-second execution window and requires the service to call startForeground()
- *  within 5 seconds — AlarmForegroundService does this in onCreate().
+ *  within 5 seconds — AlarmForegroundService does this in onStartCommand, with the
+ *  real expired notification (there is no placeholder any more).
  */
 class TimerAlarmReceiver : BroadcastReceiver() {
 

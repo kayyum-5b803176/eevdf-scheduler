@@ -6,7 +6,14 @@ import com.eevdf.kernel.eventbus.Topics
 
 object AlarmRingerManifest : CapabilityManifest {
     override val capabilityId = "alarm-ringer"
-    override val publishes: Set<Topic<*>> = setOf(Topics.ALARM_RINGING, Topics.ALARM_STOPPED)
+    override val publishes: Set<Topic<*>> = setOf(
+        Topics.ALARM_RINGING,
+        Topics.ALARM_STOPPED,
+        // The countdown / delay notification is a claim on `foreground-service`.
+        Topics.FOREGROUND_SERVICE_START_REQUESTED,
+        Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
+        Topics.NOTIFICATION_CANCEL_REQUESTED,
+    )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.ALARM_TIMER_START_REQUESTED,
         Topics.ALARM_TIMER_PAUSE_REQUESTED,
@@ -16,6 +23,7 @@ object AlarmRingerManifest : CapabilityManifest {
         Topics.ALARM_DELAY_START_REQUESTED,
         Topics.TIMER_EXPIRED,
         Topics.REALTIME_WINDOW_EXPIRED,
+        Topics.FOREGROUND_SERVICE_REFUSED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

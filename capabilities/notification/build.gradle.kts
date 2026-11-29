@@ -7,5 +7,6 @@ android {
 }
 dependencies {
     implementation(project(":kernel"))
+    implementation(project(":capabilities:navigation-routes"))
     implementation(libs.androidx.core.ktx)
 }

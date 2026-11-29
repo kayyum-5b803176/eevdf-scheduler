@@ -4,7 +4,9 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import androidx.core.app.NotificationCompat
+import com.eevdf.capabilities.navigationroutes.AppRoutes
 import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.NotificationIconKind
 import com.eevdf.kernel.eventbus.NotificationImportance
@@ -16,10 +18,12 @@ import com.eevdf.kernel.eventbus.NotificationImportance
  * never name an icon resource, a channel setting or a PendingIntent.
  *
  * BUILD ONLY — it never posts. Posting is [NotificationPostHandler] (bus), or
- * `startForeground()` in the foreground-service capability's service, which
- * Android requires to be called by the service itself.
+ * `startForeground()` in a foreground service, which Android requires to be
+ * called by the service itself.
  */
 object NotificationContentBuilder {
+
+    private const val PI_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
     fun build(context: Context, content: NotificationContent): Notification {
         NotificationChannelManager.ensureChannel(
@@ -27,6 +31,7 @@ object NotificationContentBuilder {
             channelId = content.channelId,
             name = content.channelName,
             importance = importanceOf(content.importance),
+            showBadge = content.showBadge,
         )
         val builder = NotificationCompat.Builder(context, content.channelId)
             .setSmallIcon(iconOf(content.icon))
@@ -34,13 +39,45 @@ object NotificationContentBuilder {
             .setContentText(content.text)
             .setPriority(priorityOf(content.importance))
             .setOngoing(content.ongoing)
-        if (content.opensApp) {
-            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
-                builder.setContentIntent(
-                    PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE)
-                )
-            }
+
+        if (content.silent) builder.setSilent(true)
+
+        content.chronometerEpochMs?.let { whenMs ->
+            builder.setWhen(whenMs).setShowWhen(true).setUsesChronometer(true)
+            if (content.chronometerCountDown) builder.setChronometerCountDown(true)
         }
+
+        if (content.alarmStyle) {
+            builder.setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        }
+
+        if (content.opensApp) {
+            val open = AppRoutes.main(context).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP }
+            builder.setContentIntent(PendingIntent.getActivity(context, content.id, open, PI_FLAGS))
+        }
+
+        content.action?.let { action ->
+            val send = Intent().setClassName(context.packageName, action.receiverClassName)
+                .apply { this.action = action.intentAction }
+            builder.addAction(
+                android.R.drawable.ic_media_pause,
+                action.label,
+                PendingIntent.getBroadcast(context, action.requestCode, send, PI_FLAGS),
+            )
+        }
+
+        content.fullScreen?.let { target ->
+            val screen = Intent().setClassName(context.packageName, target.className).apply {
+                target.stringExtras.forEach { (k, v) -> putExtra(k, v) }
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
+            }
+            builder.setFullScreenIntent(
+                PendingIntent.getActivity(context, target.requestCode, screen, PI_FLAGS),
+                true,
+            )
+        }
+
         return builder.build()
     }
 
@@ -55,7 +92,7 @@ object NotificationContentBuilder {
         NotificationImportance.MIN     -> NotificationCompat.PRIORITY_MIN
         NotificationImportance.LOW     -> NotificationCompat.PRIORITY_LOW
         NotificationImportance.DEFAULT -> NotificationCompat.PRIORITY_DEFAULT
-        NotificationImportance.HIGH    -> NotificationCompat.PRIORITY_HIGH
+        NotificationImportance.HIGH    -> NotificationCompat.PRIORITY_MAX
     }
 
     private fun iconOf(kind: NotificationIconKind): Int = when (kind) {

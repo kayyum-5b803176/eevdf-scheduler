@@ -315,8 +315,13 @@ object Topics {
     /** Release a claim. Payload: the owner id. Handled by `foreground-service`. */
     val FOREGROUND_SERVICE_STOP_REQUESTED = Topic<String>("foreground-service.stop-requested")
 
-    /** The claim is in force: the service is foreground and showing the owner's content. Payload: owner id. */
-    val FOREGROUND_SERVICE_STARTED = Topic<String>("foreground-service.started")
+    /**
+     * The claim is in force: the service is foreground and showing the owner's notification.
+     * The payload names the notification (id, title, text) so the event log shows what the
+     * user is actually looking at. Announced once per claim; later updates are visible as
+     * further [FOREGROUND_SERVICE_START_REQUESTED] events.
+     */
+    val FOREGROUND_SERVICE_STARTED = Topic<ForegroundServiceStarted>("foreground-service.started")
 
     /** The claim was released. Payload: owner id. */
     val FOREGROUND_SERVICE_STOPPED = Topic<String>("foreground-service.stopped")
@@ -638,6 +643,43 @@ data class NotificationContent(
     val ongoing: Boolean = true,
     /** Tapping it opens the app's main screen. */
     val opensApp: Boolean = false,
+    /** No sound, vibration or heads-up even if the channel would allow it. */
+    val silent: Boolean = false,
+    /** Whether the launcher icon shows a badge for it. Only applied when the channel is first created. */
+    val showBadge: Boolean = false,
+    /** When set, shows a live chronometer based on this epoch-millis time (see [chronometerCountDown]). */
+    val chronometerEpochMs: Long? = null,
+    /** true: counts DOWN to [chronometerEpochMs]; false: counts UP from it. */
+    val chronometerCountDown: Boolean = false,
+    /** Alarm category, visible on the lock screen. */
+    val alarmStyle: Boolean = false,
+    /** One button that fires a broadcast. */
+    val action: NotificationAction? = null,
+    /** Screen to take over the display with (needs the full-screen-intent permission to be honoured). */
+    val fullScreen: NotificationActivityTarget? = null,
+)
+
+/** A notification button that sends a broadcast to [receiverClassName] (a class of this app) with [intentAction]. */
+data class NotificationAction(
+    val label: String,
+    val receiverClassName: String,
+    val intentAction: String,
+    val requestCode: Int,
+)
+
+/** An Activity of this app, named by class, opened with string extras — by name so no Android type crosses the bus. */
+data class NotificationActivityTarget(
+    val className: String,
+    val stringExtras: Map<String, String> = emptyMap(),
+    val requestCode: Int,
+)
+
+/** Payload of [Topics.FOREGROUND_SERVICE_STARTED]: which claim is now showing which notification. */
+data class ForegroundServiceStarted(
+    val ownerId: String,
+    val notificationId: Int,
+    val title: String,
+    val text: String,
 )
 
 /** Which foreground-service type a claim needs; the host service declares all of them. */

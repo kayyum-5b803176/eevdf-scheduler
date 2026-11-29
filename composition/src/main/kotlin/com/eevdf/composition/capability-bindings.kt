@@ -115,7 +115,8 @@ object CapabilityBindings {
     fun provideAlarmCommandHandler(
         @ApplicationContext context: Context,
         bus: EventBus,
-    ): AlarmCommandHandler = AlarmCommandHandler(context, bus)
+        clock: Clock,
+    ): AlarmCommandHandler = AlarmCommandHandler(context, bus, clock)
 
     /** call-autoswitch: the 2 overlay command topics. */
     @Provides
