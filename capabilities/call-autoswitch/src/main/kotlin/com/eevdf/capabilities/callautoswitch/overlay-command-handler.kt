@@ -2,7 +2,6 @@ package com.eevdf.capabilities.callautoswitch
 
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
@@ -24,17 +23,14 @@ import com.eevdf.kernel.eventbus.Topics
  */
 class OverlayCommandHandler(
     private val context: Context,
-    bus: EventBus,
+    private val bus: EventBus,
 ) {
     init {
         bus.subscribe(Topics.OVERLAY_CALL_STARTED_REQUESTED, CAPABILITY_ID) {
             if (!AutoSwitchPrefs.isBubbleEnabled(context)) return@subscribe
-            // Foreground start: a call may arrive while the app is backgrounded.
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, BubbleOverlayService::class.java)
-                    .apply { action = BubbleOverlayService.ACTION_CALL_STARTED },
-            )
+            // A call may arrive while the app is backgrounded: the bubble service is kept alive by
+            // a claim on foreground-service, which starts it once the process is foreground.
+            CallServiceClaims.requestBubble(bus)
         }
         bus.subscribe(Topics.OVERLAY_CALL_ENDED_REQUESTED, CAPABILITY_ID) {
             // Plain startService — the service is already running and this

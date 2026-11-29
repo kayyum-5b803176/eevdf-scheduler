@@ -1,15 +1,10 @@
 package com.eevdf.capabilities.callautoswitch
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
-import com.eevdf.capabilities.callautoswitch.R
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.TaskTimerState
 import com.eevdf.capabilities.taskstorage.timerState
@@ -28,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
 import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
@@ -115,8 +111,6 @@ class CallSwitchService : Service() {
 
         private const val CAPABILITY_ID = "call-autoswitch"
 
-        private const val CHANNEL_ID = "eevdf_callswitch_channel"
-        private const val NOTIF_ID   = 9_003
 
         // Prefs keys for state we need to persist across the call
         private const val KEY_SAVED_TASK_ID      = "cs_saved_task_id"
@@ -135,11 +129,8 @@ class CallSwitchService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onCreate() {
-        super.onCreate()
-        createNotificationChannel()
-        startForeground(NOTIF_ID, buildNotification("Handling call…"))
-    }
+    // No startForeground() and no notification here: this service is kept alive by a claim on the
+    // foreground-service capability (see CallServiceClaims), which also starts it.
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -152,6 +143,9 @@ class CallSwitchService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // Handling is finished (or the service was killed): let go of the claim, which takes the
+        // notification down. Safe if it is not held.
+        runBlocking { CallServiceClaims.release(bus, CallServiceClaims.OWNER_SWITCH) }
         scope.cancel()
     }
 
@@ -235,11 +229,7 @@ class CallSwitchService : Service() {
 
             // ── 3. Start bubble overlay ───────────────────────────────────────
             if (AutoSwitchPrefs.isBubbleEnabled(this@CallSwitchService)) {
-                androidx.core.content.ContextCompat.startForegroundService(
-                    this@CallSwitchService,
-                    Intent(this@CallSwitchService, BubbleOverlayService::class.java)
-                        .apply { action = BubbleOverlayService.ACTION_CALL_STARTED }
-                )
+                CallServiceClaims.requestBubble(bus)
             }
 
             // ── 4. Publish timer.running-changed ────────────────────────────────────────
@@ -321,10 +311,7 @@ class CallSwitchService : Service() {
             }
 
             // ── 3. Stop bubble ────────────────────────────────────────────────
-            this@CallSwitchService.startService(
-                Intent(this@CallSwitchService, BubbleOverlayService::class.java)
-                    .apply { action = BubbleOverlayService.ACTION_CALL_ENDED }
-            )
+            bus.publish(Topics.OVERLAY_CALL_ENDED_REQUESTED, Unit, CAPABILITY_ID)
 
             // ── 4. Publish timer.running-changed ────────────────────────────────────────
             val restoredRunning = wasRunning && savedTaskId != null
@@ -375,24 +362,4 @@ class CallSwitchService : Service() {
             .remove(KEY_CALL_TASK_ID_ACTIVE)
             .apply()
     }
-
-    // ── Notification ──────────────────────────────────────────────────────────
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel(CHANNEL_ID, "Call Switch", NotificationManager.IMPORTANCE_MIN)
-                .apply { setShowBadge(false) }
-                .also { getSystemService(NotificationManager::class.java)
-                    ?.createNotificationChannel(it) }
-        }
-    }
-
-    private fun buildNotification(text: String): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Scheduler – call task switch")
-            .setContentText(text)
-            .setSmallIcon(R.drawable.outline_skip_next_24)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setOngoing(false)
-            .build()
 }

@@ -1,6 +1,8 @@
 package com.eevdf.capabilities.foregroundservice
 
 import android.content.Context
+import android.content.Intent
+import android.util.Log
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceStarted
@@ -60,8 +62,26 @@ class ForegroundServiceController(
     private val serviceListener = object : ForegroundServiceHub.Listener {
 
         override fun onForeground(snapshot: ForegroundServiceRegistry.Snapshot) {
+            val all = listOfNotNull(snapshot.primary) + snapshot.others
+            // Worker services first, on the service's own (main) thread: the process is foreground
+            // now, so these plain starts are allowed even though the request came from the background.
+            val launched = HashMap<String, List<String>>()
+            for (request in all) {
+                val started = registry.drainLaunches(request.ownerId).mapNotNull { launch ->
+                    try {
+                        appContext.startService(
+                            Intent().setClassName(appContext.packageName, launch.className).setAction(launch.action)
+                        )
+                        "${launch.className.substringAfterLast('.')}/${launch.action}"
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not start ${launch.className} for ${request.ownerId}", e)
+                        null
+                    }
+                }
+                if (started.isNotEmpty()) launched[request.ownerId] = started
+            }
             scope.launch {
-                for (request in listOfNotNull(snapshot.primary) + snapshot.others) {
+                for (request in all) {
                     if (registry.markAnnounced(request.ownerId)) {
                         bus.publish(
                             Topics.FOREGROUND_SERVICE_STARTED,
@@ -70,6 +90,7 @@ class ForegroundServiceController(
                                 notificationId = request.content.id,
                                 title = request.content.title,
                                 text = request.content.text,
+                                launched = launched[request.ownerId].orEmpty(),
                             ),
                             CAPABILITY_ID,
                         )
@@ -100,5 +121,6 @@ class ForegroundServiceController(
 
     private companion object {
         const val CAPABILITY_ID = "foreground-service"
+        const val TAG = "ForegroundService"
     }
 }

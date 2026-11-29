@@ -1,8 +1,5 @@
 package com.eevdf.capabilities.callautoswitch
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -23,7 +20,6 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import androidx.core.app.NotificationCompat
 import com.eevdf.capabilities.callautoswitch.R
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.runhistory.RunSession
@@ -41,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
 import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
@@ -108,8 +105,6 @@ class BubbleOverlayService : Service() {
         /** Send to signal the call ended; service will clean up and stop. */
         const val ACTION_CALL_ENDED   = "com.eevdf.bubble.CALL_ENDED"
 
-        private const val CHANNEL_ID = "eevdf_bubble_channel"
-        private const val NOTIF_ID   = 9_002
         private const val POLL_MS    = 1_000L
         private const val EEVDF_PKG  = "com.eevdf.scheduler"
 
@@ -145,8 +140,8 @@ class BubbleOverlayService : Service() {
         super.onCreate()
         isRunning     = true
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        createNotificationChannel()
-        startForeground(NOTIF_ID, buildNotification())
+        // No startForeground() and no notification here: this service is kept alive by a claim on
+        // the foreground-service capability (see CallServiceClaims), which also starts it.
         handler.post(pollRunnable)
     }
 
@@ -155,7 +150,9 @@ class BubbleOverlayService : Service() {
             ACTION_CALL_STARTED -> { callActive = true;  recheckVisibility() }
             ACTION_CALL_ENDED   -> { callActive = false; hideBubble();  stopSelf() }
         }
-        return START_STICKY
+        // Not sticky: after a process kill nothing is keeping this alive (the claim is gone with
+        // the process) and the call state it needs is gone too; the next call starts it again.
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -163,6 +160,8 @@ class BubbleOverlayService : Service() {
         isRunning = false
         handler.removeCallbacks(pollRunnable)
         hideBubble()
+        // Let go of the claim, which takes the notification down. Safe if it is not held.
+        runBlocking { CallServiceClaims.release(bus, CallServiceClaims.OWNER_BUBBLE) }
         scope.cancel()
     }
 
@@ -475,24 +474,4 @@ class BubbleOverlayService : Service() {
         val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 5_000L, now)
         return stats?.maxByOrNull { it.lastTimeUsed }?.packageName
     }
-
-    // ── Notification ──────────────────────────────────────────────────────────
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel(CHANNEL_ID, "Call Bubble", NotificationManager.IMPORTANCE_MIN)
-                .apply { setShowBadge(false) }
-                .also { getSystemService(NotificationManager::class.java)
-                    ?.createNotificationChannel(it) }
-        }
-    }
-
-    private fun buildNotification(): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Scheduler – call bubble active")
-            .setContentText("Tap the bubble to switch between call task and current task")
-            .setSmallIcon(R.drawable.outline_skip_next_24)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setOngoing(true)
-            .build()
 }

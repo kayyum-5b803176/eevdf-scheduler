@@ -5,6 +5,7 @@ import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.NotificationIconKind
 import com.eevdf.kernel.eventbus.NotificationImportance
+import com.eevdf.kernel.eventbus.ServiceLaunch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,8 +14,9 @@ import org.junit.Test
 
 class ForegroundServiceRegistryTest {
 
-    private fun claim(owner: String, id: Int, type: ForegroundServiceType, text: String = "") =
+    private fun claim(owner: String, id: Int, type: ForegroundServiceType, text: String = "", launch: ServiceLaunch? = null) =
         ForegroundServiceRequest(
+            launch = launch,
             ownerId = owner,
             type = type,
             content = NotificationContent(
@@ -87,15 +89,37 @@ class ForegroundServiceRegistryTest {
         assertTrue(r.isEmpty())
     }
 
-    @Test fun `started is announced once per live claim`() {
+    @Test fun `each request is announced once`() {
         val r = ForegroundServiceRegistry()
         r.put(claim("a", 1, ForegroundServiceType.DATA_SYNC))
         assertTrue(r.markAnnounced("a"))
         assertFalse(r.markAnnounced("a"))
         assertFalse(r.markAnnounced("ghost"))
+        // The same owner asking again is a new request and is announced again.
+        r.put(claim("a", 1, ForegroundServiceType.DATA_SYNC, text = "update"))
+        assertTrue(r.markAnnounced("a"))
         r.remove("a")
         r.put(claim("a", 1, ForegroundServiceType.DATA_SYNC))
         assertTrue(r.markAnnounced("a"))
+    }
+
+    @Test fun `launches are returned once, in the order requested`() {
+        val r = ForegroundServiceRegistry()
+        val started = ServiceLaunch("com.x.Worker", "START")
+        val ended = ServiceLaunch("com.x.Worker", "END")
+        r.put(claim("a", 1, ForegroundServiceType.DATA_SYNC, launch = started))
+        r.put(claim("a", 1, ForegroundServiceType.DATA_SYNC, launch = ended))
+        assertEquals(listOf(started, ended), r.drainLaunches("a"))
+        assertTrue(r.drainLaunches("a").isEmpty())
+    }
+
+    @Test fun `a request without a launch queues nothing, and release drops pending launches`() {
+        val r = ForegroundServiceRegistry()
+        r.put(claim("a", 1, ForegroundServiceType.DATA_SYNC))
+        assertTrue(r.drainLaunches("a").isEmpty())
+        r.put(claim("a", 1, ForegroundServiceType.DATA_SYNC, launch = ServiceLaunch("com.x.Worker", "START")))
+        r.remove("a")
+        assertTrue(r.drainLaunches("a").isEmpty())
     }
 
     @Test fun `unchanged content is not posted twice`() {

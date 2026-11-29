@@ -19,12 +19,10 @@
 
         <service
             android:name="com.eevdf.capabilities.callautoswitch.BubbleOverlayService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:exported="false" />
 
         <service
             android:name="com.eevdf.capabilities.callautoswitch.CallSwitchService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:exported="false" />
     </application>
 </manifest>

@@ -13,6 +13,11 @@ object CallAutoswitchManifest : CapabilityManifest {
         Topics.BUBBLE_TAPPED,
         Topics.ALARM_TIMER_START_REQUESTED,
         Topics.ALARM_TIMER_PAUSE_REQUESTED,
+        // Switching tasks at call end asks the overlay handler to take the bubble down.
+        Topics.OVERLAY_CALL_ENDED_REQUESTED,
+        // The two call services are kept alive by claims on `foreground-service`.
+        Topics.FOREGROUND_SERVICE_START_REQUESTED,
+        Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
     )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.OVERLAY_CALL_STARTED_REQUESTED,

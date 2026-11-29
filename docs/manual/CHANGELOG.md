@@ -5,6 +5,38 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.65.0 — The call-switch and bubble notifications go over the event bus
+
+Includes everything in 6.64.0. No database change, `versionCode` untouched. **Step 2 of 3.**
+
+### Changed
+- **`CallSwitchService` and `BubbleOverlayService` are no longer foreground services and build no notification.** Whoever wants one to run
+  (the call receiver, the overlay handler, and the call-switch service when it starts the bubble) sends a claim on `foreground-service`
+  over the bus, with the notification as plain data (`CallServiceClaims`). The process becomes foreground first, then `foreground-service`
+  starts the worker service inside it — so Android's background-start rules never apply to the worker. The worker releases its claim when
+  it is destroyed, which takes the notification down.
+- **In the event log:** `foreground-service.start-requested` (owner `call-switch` or `call-bubble`, including which service it will
+  start), then `foreground-service.started` (notification id, title, text and `launched: CallSwitchService/...`), and
+  `foreground-service.stopped` when the worker ends. Ending the bubble from the call-switch service now goes over the bus too
+  (`overlay.call-ended-requested`) instead of a direct `startService`.
+- **Persistence:** the call-switch notification ("Handling call…", lowest importance, silent) is shown only while the service runs, a
+  few seconds at call start and at call end. The bubble notification is ongoing for as long as the call bubble is active.
+  Channel ids, names, notification ids 9003 / 9002, wording and importance are unchanged.
+- **A claim can now carry a worker service to start** (`ServiceLaunch` on `ForegroundServiceRequest`); launches run once each, in the
+  order requested, right after the claim is showing. Every request is now announced with `foreground-service.started`, not only the
+  first for an owner, so repeated updates are visible in the log.
+- `BubbleOverlayService` returns `START_NOT_STICKY` (was `START_STICKY`): after a process kill nothing keeps it alive and the call
+  state it needs is gone; the next call starts it again. The two services no longer declare a foreground-service type in the manifest.
+
+### Not changed (still posts directly)
+The expired alarm's own `startForeground()` (`AlarmForegroundService`) — step 3.
+
+### Verified / not verified
+**Not built, not run** (no Android SDK / Kotlin compiler here). Check on the phone: with Quick Switch on, receive a call with the app
+closed — the task switches as before, the "Handling call…" notification flashes, and the event log shows the claim, `started` with
+`launched`, and `stopped`; with the bubble on, the bubble appears and its notification stays until the call ends. The registry tests
+(`ForegroundServiceRegistryTest`) were updated for the new announce/launch rules.
+
 ## 6.64.0 — Scheduled-wake notices go over the event bus
 
 Includes everything in 6.63.0. No database change, `versionCode` untouched. **Step 1 of 3** in removing every direct use of the platform

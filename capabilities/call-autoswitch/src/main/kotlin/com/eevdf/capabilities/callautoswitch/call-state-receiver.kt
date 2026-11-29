@@ -97,11 +97,9 @@ class CallStateReceiver : BroadcastReceiver() {
                 //     while a call was already ongoing, or prefs were cleared)
                 if (prevState == TelephonyManager.EXTRA_STATE_IDLE || prevState == null) {
                     if (AutoSwitchPrefs.isQuickSwitchEnabled(context)) {
-                        // Quick Switch ON: handle entirely in background service
-                        ContextCompat.startForegroundService(
-                            context,
-                            CallSwitchService.intentStarted(context)
-                        )
+                        // Quick Switch ON: handle entirely in the background service. It is kept
+                        // alive by a claim on foreground-service (over the bus), which starts it.
+                        scope.launch { CallServiceClaims.requestCallSwitch(bus, CallSwitchService.ACTION_CALL_STARTED) }
                     } else {
                         // Quick Switch OFF: original path — post to LiveData;
                         // MainActivity observer fires the switch only when the app is open.
@@ -114,10 +112,7 @@ class CallStateReceiver : BroadcastReceiver() {
                     prevState == TelephonyManager.EXTRA_STATE_OFFHOOK
                 ) {
                     if (AutoSwitchPrefs.isQuickSwitchEnabled(context)) {
-                        ContextCompat.startForegroundService(
-                            context,
-                            CallSwitchService.intentEnded(context)
-                        )
+                        scope.launch { CallServiceClaims.requestCallSwitch(bus, CallSwitchService.ACTION_CALL_ENDED) }
                     } else {
                         scope.launch { bus.publish(Topics.PHONE_CALL_STATE_CHANGED, CallState.ENDED, "call-autoswitch") }
                     }

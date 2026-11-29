@@ -316,10 +316,10 @@ object Topics {
     val FOREGROUND_SERVICE_STOP_REQUESTED = Topic<String>("foreground-service.stop-requested")
 
     /**
-     * The claim is in force: the service is foreground and showing the owner's notification.
-     * The payload names the notification (id, title, text) so the event log shows what the
-     * user is actually looking at. Announced once per claim; later updates are visible as
-     * further [FOREGROUND_SERVICE_START_REQUESTED] events.
+     * A request was acted on: the service is foreground and showing the owner's notification.
+     * The payload names the notification (id, title, text) and any worker service started
+     * for it, so the event log shows what the user is actually looking at. Sent after each
+     * request that changed what is shown or asked for a launch.
      */
     val FOREGROUND_SERVICE_STARTED = Topic<ForegroundServiceStarted>("foreground-service.started")
 
@@ -692,16 +692,33 @@ data class ForegroundServiceStarted(
     val notificationId: Int,
     val title: String,
     val text: String,
+    /** Services started for this claim right after it showed, as "ClassName/action". */
+    val launched: List<String> = emptyList(),
 )
 
 /** Which foreground-service type a claim needs; the host service declares all of them. */
 enum class ForegroundServiceType { DATA_SYNC, CONNECTED_DEVICE, SPECIAL_USE }
 
-/** One feature's claim on the foreground service — see [Topics.FOREGROUND_SERVICE_START_REQUESTED]. */
+/**
+ * A plain (non-foreground) Service of this app, named by class, to start with [action] — see
+ * [ForegroundServiceRequest.launch].
+ */
+data class ServiceLaunch(val className: String, val action: String)
+
+/**
+ * One feature's claim on the foreground service — see [Topics.FOREGROUND_SERVICE_START_REQUESTED].
+ *
+ * [launch], when set, asks `foreground-service` to start that service as soon as the claim is
+ * showing. This is how work that must start from the background (a call arriving, an alarm
+ * firing) is begun: the claim makes the process foreground FIRST, then the worker service starts
+ * inside it, so Android's background-start rules never apply to the worker. Every request's
+ * launch runs once, in the order requested.
+ */
 data class ForegroundServiceRequest(
     val ownerId: String,
     val type: ForegroundServiceType,
     val content: NotificationContent,
+    val launch: ServiceLaunch? = null,
 )
 
 data class AlarmDelayStartRequest(val taskName: String, val delaySecs: Long)

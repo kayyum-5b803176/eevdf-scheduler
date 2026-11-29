@@ -3,6 +3,7 @@ package com.eevdf.capabilities.foregroundservice
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
+import com.eevdf.kernel.eventbus.ServiceLaunch
 
 /**
  * Who currently needs the foreground service, and what each one shows. Pure
@@ -28,12 +29,17 @@ internal class ForegroundServiceRegistry {
     private val owners = LinkedHashMap<String, ForegroundServiceRequest>()
     private val announced = HashSet<String>()
     private val posted = HashMap<String, NotificationContent>()
+    private val launches = HashMap<String, ArrayDeque<ServiceLaunch>>()
     private var lastReleased: ForegroundServiceRequest? = null
 
     /** Adds or replaces a claim (keeping its age). Returns true if the owner was not held before. */
     fun put(request: ForegroundServiceRequest): Boolean = synchronized(lock) {
         val isNew = !owners.containsKey(request.ownerId)
         owners[request.ownerId] = request
+        // Every request is acted on and announced, so a caller that asked for a launch or an
+        // update hears back even when the claim was already held.
+        announced.remove(request.ownerId)
+        request.launch?.let { launches.getOrPut(request.ownerId) { ArrayDeque() }.addLast(it) }
         isNew
     }
 
@@ -42,6 +48,7 @@ internal class ForegroundServiceRegistry {
         val removed = owners.remove(ownerId) ?: return@synchronized null
         announced.remove(ownerId)
         posted.remove(ownerId)
+        launches.remove(ownerId)
         lastReleased = removed
         removed
     }
@@ -50,7 +57,7 @@ internal class ForegroundServiceRegistry {
     fun clear(): List<String> = synchronized(lock) {
         val ids = owners.keys.toList()
         owners.values.lastOrNull()?.let { lastReleased = it }
-        owners.clear(); announced.clear(); posted.clear()
+        owners.clear(); announced.clear(); posted.clear(); launches.clear()
         ids
     }
 
@@ -68,7 +75,7 @@ internal class ForegroundServiceRegistry {
         )
     }
 
-    /** True the first time it is called for a live claim (so STARTED is announced once). */
+    /** True the first time it is called after each request for a live claim (so each request is announced once). */
     fun markAnnounced(ownerId: String): Boolean = synchronized(lock) {
         owners.containsKey(ownerId) && announced.add(ownerId)
     }
@@ -79,6 +86,12 @@ internal class ForegroundServiceRegistry {
         if (posted[ownerId] == content) return@synchronized false
         posted[ownerId] = content
         true
+    }
+
+    /** The launches requested for [ownerId] and not yet run, oldest first. Each is returned once. */
+    fun drainLaunches(ownerId: String): List<ServiceLaunch> = synchronized(lock) {
+        val queue = launches.remove(ownerId) ?: return@synchronized emptyList()
+        queue.toList()
     }
 
     /** The owner became the primary: its notification is now the service's, not a plain one. */
