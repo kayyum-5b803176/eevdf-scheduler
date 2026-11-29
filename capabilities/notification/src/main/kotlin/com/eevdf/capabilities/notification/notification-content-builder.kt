@@ -19,7 +19,8 @@ import com.eevdf.kernel.eventbus.NotificationImportance
  *
  * BUILD ONLY — it never posts. Posting is [NotificationPostHandler] (bus), or
  * `startForeground()` in a foreground service, which Android requires to be
- * called by the service itself.
+ * called by the service itself; that service reaches this builder only through
+ * the composition layer, never by import.
  */
 object NotificationContentBuilder {
 

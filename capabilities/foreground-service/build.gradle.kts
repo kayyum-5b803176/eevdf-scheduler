@@ -10,8 +10,8 @@ android {
 }
 dependencies {
     implementation(project(":kernel"))
-    // Build-only: NotificationContentBuilder.build() hands startForeground() its Notification.
-    implementation(project(":capabilities:notification"))
+    // No other capability: the finished Notification comes through ForegroundNotificationFactory,
+    // which the composition layer implements.
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
 

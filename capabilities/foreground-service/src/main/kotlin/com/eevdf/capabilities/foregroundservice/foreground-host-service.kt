@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
-import com.eevdf.capabilities.notification.NotificationContentBuilder
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 
 /**
@@ -90,7 +89,9 @@ class ForegroundHostService : Service() {
         request: com.eevdf.kernel.eventbus.ForegroundServiceRequest,
         types: Set<ForegroundServiceType>,
     ) {
-        val notification = NotificationContentBuilder.build(this, request.content)
+        val factory = ForegroundServiceHub.notificationFactory
+            ?: throw IllegalStateException("No notification factory: ForegroundServiceController was never created")
+        val notification = factory.build(this, request.content)
         ServiceCompat.startForeground(this, id, notification, typeMask(types))
         isForeground = true
     }

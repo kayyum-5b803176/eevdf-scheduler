@@ -25,6 +25,8 @@ import kotlinx.coroutines.launch
 class ForegroundServiceController(
     private val appContext: Context,
     private val bus: EventBus,
+    /** Builds the finished notification the service hands to startForeground(); see [ForegroundNotificationFactory]. */
+    private val notificationFactory: ForegroundNotificationFactory,
 ) {
 
     private val registry get() = ForegroundServiceHub.registry
@@ -114,6 +116,7 @@ class ForegroundServiceController(
     // Last member before the companion: property initializers above (scope, serviceListener)
     // must have run before this registers anything.
     init {
+        ForegroundServiceHub.notificationFactory = notificationFactory
         ForegroundServiceHub.listener = serviceListener
         bus.subscribe(Topics.FOREGROUND_SERVICE_START_REQUESTED, CAPABILITY_ID) { start(it) }
         bus.subscribe(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, CAPABILITY_ID) { stop(it) }

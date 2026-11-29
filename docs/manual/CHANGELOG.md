@@ -5,6 +5,28 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.66.1 — foreground-service no longer imports notification
+
+Includes everything in 6.66.0. No database change, `versionCode` untouched. **No behaviour change** — a structural change only.
+
+### Changed
+- **`foreground-service` imports no other capability.** It used to call `NotificationContentBuilder.build` (the `notification` capability) to get
+  the finished `Notification` that Android requires `startForeground()` to receive. It now declares an interface,
+  `ForegroundNotificationFactory`, and asks that. The composition layer (`provideForegroundServiceController`) is the one place that
+  connects the two capabilities: it answers the interface with `NotificationContentBuilder.build`. The Gradle dependency of
+  `foreground-service` on `notification` is removed.
+- Why a call and not a bus message: a `Notification` is an Android object and the kernel has no Android types; Android also requires the
+  service itself to hand it over, in-process. Everything else about notifications still goes over the bus.
+- If the factory is somehow missing when the service needs it, the claim is refused (`foreground-service.refused`) instead of crashing.
+
+### Not changed
+`alarm-ringer` and `task-list-screen` still import `NotificationHelper` (an elapsed-time formatter) from `notification`; that is a
+separate, older dependency and is untouched.
+
+### Verified / not verified
+**Not built, not run** (no Android SDK / Kotlin compiler here). Same phone checks as 6.66.0 — a countdown, an expiry and a call still show
+`foreground-service.start-requested` / `started`; the notification text and behaviour are identical.
+
 ## 6.66.0 — The "Timer expired" notification goes over the event bus
 
 Includes everything in 6.65.0. No database change, `versionCode` untouched. **Step 3 of 3.** After this, no capability other than

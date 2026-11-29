@@ -15,10 +15,13 @@ import com.eevdf.kernel.eventbus.Topics
  * background (a call arriving) is never subject to Android's background-start rules.
  *
  * Knows nothing about what any feature does while it is kept alive: no wake
- * locks, no alarms, no calls, no sync. Platform notification work is asked of
- * `notification`: the finished `Notification` for the service's own slot is
- * built by a direct call (it cannot cross the bus), every other claim's
- * notification and every cancel goes over the bus.
+ * locks, no alarms, no calls, no sync. It imports no other capability.
+ * Notifications of claims that are not the service's own slot, and every
+ * cancel, are asked of `notification` over the bus. The finished
+ * `Notification` for the service's own slot cannot cross the bus (Android
+ * object, handed to startForeground() in-process), so it comes through
+ * [ForegroundNotificationFactory], an interface this capability declares and
+ * the composition layer implements with `notification`'s builder.
  */
 object ForegroundServiceManifest : CapabilityManifest {
     override val capabilityId = "foreground-service"

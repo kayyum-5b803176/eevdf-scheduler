@@ -17,12 +17,13 @@ import com.eevdf.kernel.eventbus.Topics
  * It turns [NotificationContent] into a platform notification (channel, icon,
  * PendingIntent) in [NotificationContentBuilder] and posts it.
  *
- * One seam remains that cannot be a bus message: a foreground service must
- * hand `startForeground()` a real `Notification` object, in-process. The
- * `foreground-service` capability, which owns that call, therefore asks
- * [NotificationContentBuilder.build] for the finished object — build only,
- * never post; the platform call stays in the one service that Android
- * requires to make it.
+ * One seam cannot be a bus message: a foreground service must hand
+ * `startForeground()` a real `Notification` object, in-process. The
+ * `foreground-service` capability declares an interface for it
+ * (`ForegroundNotificationFactory`) and the composition layer answers it with
+ * [NotificationContentBuilder.build] — build only, never post; the platform
+ * call stays in the one service that Android requires to make it. Neither
+ * capability imports the other.
  *
  * Still unused, left in place until a separate clean-up:
  * [BannerNotificationBuilder] and [FullScreenNotificationBuilder] (the old
@@ -43,7 +44,7 @@ object NotificationManifest : CapabilityManifest {
         // If unavailable: a requested post never appears (the requester's own
         // work is unaffected) and a requested cancel never happens, so a stale
         // notification could linger until the user dismisses it manually.
-        // A notification that a foreground service holds is built by a direct
-        // call to NotificationContentBuilder and so does not depend on this.
+        // A notification that a foreground service holds is built through the
+        // composition layer's factory, not over the bus, so it does not depend on this.
     }
 }

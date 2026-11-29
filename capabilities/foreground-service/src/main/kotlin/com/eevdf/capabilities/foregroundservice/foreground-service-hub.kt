@@ -15,6 +15,9 @@ internal object ForegroundServiceHub {
 
     @Volatile var listener: Listener? = null
 
+    /** Supplied by the composition layer through [ForegroundServiceController]; see [ForegroundNotificationFactory]. */
+    @Volatile var notificationFactory: ForegroundNotificationFactory? = null
+
     interface Listener {
         /** The service is foreground and showing the primary claim's content; [snapshot] is what it acted on. */
         fun onForeground(snapshot: ForegroundServiceRegistry.Snapshot)
