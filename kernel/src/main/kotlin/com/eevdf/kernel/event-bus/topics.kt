@@ -623,7 +623,7 @@ data class AlarmTimerExpireRequest(val taskName: String, val taskType: String = 
 enum class NotificationImportance { MIN, LOW, DEFAULT, HIGH }
 
 /** Which small icon to use. The drawables live in `notification`; requesters never name a resource. */
-enum class NotificationIconKind { TIMER, CALL, SYNC }
+enum class NotificationIconKind { TIMER, CALL, SYNC, ALARM }
 
 /**
  * Everything needed to show one notification, as plain data (see
@@ -641,6 +641,8 @@ data class NotificationContent(
     val icon: NotificationIconKind,
     /** Cannot be swiped away. */
     val ongoing: Boolean = true,
+    /** Removed when tapped. */
+    val autoCancel: Boolean = false,
     /** Tapping it opens the app's main screen. */
     val opensApp: Boolean = false,
     /** No sound, vibration or heads-up even if the channel would allow it. */
@@ -651,8 +653,18 @@ data class NotificationContent(
     val chronometerEpochMs: Long? = null,
     /** true: counts DOWN to [chronometerEpochMs]; false: counts UP from it. */
     val chronometerCountDown: Boolean = false,
-    /** Alarm category, visible on the lock screen. */
-    val alarmStyle: Boolean = false,
+    /** Marks it as an alarm to the system (affects Do Not Disturb and ranking). */
+    val alarmCategory: Boolean = false,
+    /** Shown in full on the lock screen. */
+    val publicOnLockScreen: Boolean = false,
+    /** Shown in the channel's settings screen. Only applied when the channel is first created. */
+    val channelDescription: String? = null,
+    /**
+     * true: the channel keeps the system's default sound and vibration (a banner that makes a noise).
+     * false: the channel is silent — sound and vibration are played by the `sound` / `vibration`
+     * capabilities, never by a notification channel. Only applied when the channel is first created.
+     */
+    val channelAudible: Boolean = false,
     /** One button that fires a broadcast. */
     val action: NotificationAction? = null,
     /** Screen to take over the display with (needs the full-screen-intent permission to be honoured). */

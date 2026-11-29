@@ -25,6 +25,9 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.TASK_SELECT_REQUESTED,
         Topics.WAKE_ALERT_REQUESTED,
         Topics.WAKE_ALERT_STOP_REQUESTED,
+        // Scheduled-wake notices (wake due / missed / skipped) are shown by `notification`.
+        Topics.NOTIFICATION_POST_REQUESTED,
+        Topics.NOTIFICATION_CANCEL_REQUESTED,
     )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.CURRENT_TASK_CHANGED,
@@ -39,5 +42,7 @@ object TaskWakeManifest : CapabilityManifest {
         // Unavailable → the wake icon's taps and the profile choice are dropped, and an armed
         // wake does nothing when it comes due. The AlarmManager entry belongs to the OS and
         // survives; the wake is picked up again the next time this capability is attached.
+        // If `notification` is unavailable, the "wake due / missed" notice simply is not shown
+        // while the app is closed; the preempt card still appears when the app is opened.
     }
 }

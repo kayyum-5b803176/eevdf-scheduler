@@ -31,7 +31,9 @@ object NotificationContentBuilder {
             channelId = content.channelId,
             name = content.channelName,
             importance = importanceOf(content.importance),
+            description = content.channelDescription,
             showBadge = content.showBadge,
+            audible = content.channelAudible,
         )
         val builder = NotificationCompat.Builder(context, content.channelId)
             .setSmallIcon(iconOf(content.icon))
@@ -39,6 +41,7 @@ object NotificationContentBuilder {
             .setContentText(content.text)
             .setPriority(priorityOf(content.importance))
             .setOngoing(content.ongoing)
+            .setAutoCancel(content.autoCancel)
 
         if (content.silent) builder.setSilent(true)
 
@@ -47,10 +50,8 @@ object NotificationContentBuilder {
             if (content.chronometerCountDown) builder.setChronometerCountDown(true)
         }
 
-        if (content.alarmStyle) {
-            builder.setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        }
+        if (content.alarmCategory) builder.setCategory(NotificationCompat.CATEGORY_ALARM)
+        if (content.publicOnLockScreen) builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         if (content.opensApp) {
             val open = AppRoutes.main(context).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP }
@@ -99,5 +100,6 @@ object NotificationContentBuilder {
         NotificationIconKind.TIMER -> R.drawable.ic_notification_timer
         NotificationIconKind.CALL  -> R.drawable.ic_notification_call
         NotificationIconKind.SYNC  -> android.R.drawable.stat_notify_sync
+        NotificationIconKind.ALARM -> android.R.drawable.ic_lock_idle_alarm
     }
 }

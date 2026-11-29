@@ -5,6 +5,30 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.64.0 — Scheduled-wake notices go over the event bus
+
+Includes everything in 6.63.0. No database change, `versionCode` untouched. **Step 1 of 3** in removing every direct use of the platform
+notification API outside the `notification` / `foreground-service` capabilities (next: the call services, then the expired alarm).
+
+### Changed
+- **The "wake due / missed / skipped" notice is requested over the bus.** `WakeCoordinator` sends plain-data content
+  (`WakeNotificationContent`) as `notification.post-requested` and takes it down with `notification.cancel-requested`; both show in the
+  event log with `task-wake` as the publisher, and `notification.posted` follows when it is really shown. **It is not a persistent
+  notification:** it goes away when tapped and when the wake is cleared.
+- Channel `task_wake` ("Scheduled wake", with its description), the notification id (the task id's hash), wording, alarm category,
+  high importance and the channel's default sound are unchanged.
+- `NotificationContent` gains `autoCancel`, `alarmCategory`, `publicOnLockScreen`, `channelDescription` and `channelAudible` (replacing
+  `alarmStyle`, which meant category + lock-screen visibility together; the expired alarm sets both, so it is unchanged).
+  `NotificationIconKind` gains `ALARM`.
+
+### Removed
+- `WakeNotifier`. `scripts/apply-6.64.0-deletions.sh` removes the file.
+
+### Verified / not verified
+**Not built, not run** (no Android SDK / Kotlin compiler here). Check on the phone: set a wake, close the app and let it come due — the
+notice appears (with the same sound as before), tapping it opens the app and the preempt card; the event log shows
+`notification.post-requested` from `task-wake`, then `notification.posted`; clearing the wake shows `notification.cancel-requested`.
+
 ## 6.63.0 — The timer notification goes over the event bus; no more "Starting…"
 
 Includes everything in 6.62.1. No database change, `versionCode` untouched. **Stage 2** — fixes the notification that sometimes

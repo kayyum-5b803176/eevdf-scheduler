@@ -14,6 +14,7 @@ import com.eevdf.kernel.eventbus.CardPriority
 import com.eevdf.kernel.eventbus.CardSpec
 import com.eevdf.kernel.eventbus.CurrentTaskState
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.Topics
 import kotlinx.coroutines.CoroutineScope
@@ -118,7 +119,7 @@ class WakeCoordinator(
                 if (rearm) WakeScheduler.schedule(appContext, w.taskId, w.targetEpochMs)
             } else {
                 val name = repository.getTaskById(w.taskId)?.name ?: continue
-                WakeNotifier.postMissed(appContext, w.taskId, name, w.targetEpochMs)
+                post(WakeNotificationContent.missed(w.taskId, name, w.targetEpochMs))
             }
         }
     }
@@ -246,7 +247,7 @@ class WakeCoordinator(
             if (task.isAsleep) repository.wakeNow(task.id)                                   // a wake wakes a sleeping task first
             if (repository.getActiveTasksSync().none { it.id == task.id }) {                 // queued behind a semaphore, or hidden by a group
                 clearLocked(w.taskId)
-                WakeNotifier.postNotice(appContext, w.taskId, "Wake skipped: ${task.name}", "It is waiting for a slot or hidden by its group")
+                post(WakeNotificationContent.notice(w.taskId, "Wake skipped: ${task.name}", "It is waiting for a slot or hidden by its group"))
                 continue
             }
             val cur = current.taskId?.let { repository.getTaskById(it) }
@@ -285,8 +286,8 @@ class WakeCoordinator(
             if (alerting != w.taskId) { alerting = w.taskId; bus.publish(Topics.WAKE_ALERT_REQUESTED, w.profile, CAPABILITY_ID) }
         } else {
             val name = repository.getTaskById(w.taskId)?.name ?: return
-            if (WakeRules.isMissed(w.targetEpochMs, System.currentTimeMillis())) WakeNotifier.postMissed(appContext, w.taskId, name, w.targetEpochMs)
-            else WakeNotifier.postDue(appContext, w.taskId, name)
+            if (WakeRules.isMissed(w.targetEpochMs, System.currentTimeMillis())) post(WakeNotificationContent.missed(w.taskId, name, w.targetEpochMs))
+            else post(WakeNotificationContent.due(w.taskId, name))
         }
     }
 
@@ -343,7 +344,7 @@ class WakeCoordinator(
     private suspend fun clearLocked(taskId: String) {
         dao.clearWake(taskId)
         WakeScheduler.cancel(appContext, taskId)
-        WakeNotifier.cancel(appContext, taskId)
+        cancelNotification(taskId)
         if (shownCard == taskId) { stopAlertLocked(); hideCardLocked() }
         publishArmed()
     }
@@ -384,6 +385,14 @@ class WakeCoordinator(
         "idle_sched_class" -> "idle"
         else               -> "fair"
     }
+
+    // ── Notifications: over the bus, never the platform ───────────────────────
+
+    private suspend fun post(content: NotificationContent) =
+        bus.publish(Topics.NOTIFICATION_POST_REQUESTED, content, CAPABILITY_ID)
+
+    private suspend fun cancelNotification(taskId: String) =
+        bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, WakeNotificationContent.idOf(taskId), CAPABILITY_ID)
 
     private companion object {
         const val CAPABILITY_ID = "task-wake"

@@ -81,7 +81,8 @@ internal object AlarmNotificationContent {
         showBadge = true,
         chronometerEpochMs = nowMs,          // counts UP from now — elapsed time
         chronometerCountDown = false,
-        alarmStyle = true,
+        alarmCategory = true,
+        publicOnLockScreen = true,
         action = NotificationAction(
             label = "Stop",
             receiverClassName = AlarmStopReceiver::class.java.name,
