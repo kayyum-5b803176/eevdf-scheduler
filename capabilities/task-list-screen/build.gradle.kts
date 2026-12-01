@@ -5,7 +5,13 @@ plugins {
 }
 android {
     namespace = "com.eevdf.capabilities.tasklistscreen"
-    defaultConfig { minSdk = 31 }
+    defaultConfig {
+        minSdk = 31
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    sourceSets {
+        getByName("androidTest") { java.srcDir("src/androidTest/kotlin") }
+    }
 }
 dependencies {
     implementation(project(":kernel"))
@@ -40,4 +46,14 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+
+    // Instrumented tests (src/androidTest) — InterruptReturnMemoryTest builds the real
+    // TaskViewModel on an in-memory Room database, so Room's runtime must be on the test
+    // classpath (task-storage declares it `implementation`, which is not transitive).
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.room.runtime)
+    androidTestImplementation(libs.androidx.room.ktx)
 }

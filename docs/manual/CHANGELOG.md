@@ -5,6 +5,33 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.66.3 — device tests for the INT-A / INT-B return-to memory
+
+Includes everything in 6.66.2. No database change, `versionCode` untouched. **No behaviour change** — tests and test build config only.
+
+### Added
+- **`InterruptReturnMemoryTest`** (`task-list-screen/src/androidTest`). Builds the real `TaskViewModel` on an in-memory Room database and
+  drives `InterruptDelegate` through its real entry points (`jumpToInterruptA/B`, `toggleInterruptSlot`, `assignInterruptTask`), so every
+  save / clear / lookup goes through the real repository. Eight tests: the reported repro (task-a → INT-A → INT-B → INT-B twice, card stays
+  open, nothing copied or cleared); return + consume; a sleeping remembered task (card stays, memory kept, toast, works again when awake);
+  a completed one (memory kept); a deleted one (memory cleared, "no saved task"); a tap on an empty card (memory untouched); a tap after an
+  expiry (expired task remembered); and a "reboot" (new ViewModel on the same database still returns).
+- Not covered: a task *waiting* for a group-semaphore slot (needs a semaphore group set up) — it takes the same not-in-the-visible-pool
+  path as sleeping, which is covered.
+
+### Changed
+- `task-list-screen/build.gradle.kts`: `testInstrumentationRunner` (AndroidJUnitRunner), the `androidTest` source set, and the
+  `androidTestImplementation` dependencies the test needs (JUnit, AndroidX test core / runner / ext-junit, Room runtime + ktx — Room is
+  `implementation` in `task-storage`, so it is not transitive). No new coordinates; all already in the version catalog.
+
+### Run
+`./gradlew :capabilities:task-list-screen:connectedDebugAndroidTest` with a device or emulator connected, or the green arrow next to
+`InterruptReturnMemoryTest` in Android Studio. It runs inside the test APK, so it never touches the installed app's data.
+
+### Verified / not verified
+**Not compiled, not run** (no Android SDK / Kotlin compiler here). Likely first-run snags: a wrong constructor argument name for
+`TaskViewModel` or `TaskRepository` if they changed, and the 5 s `waitUntil` timeout on a very slow emulator.
+
 ## 6.66.2 — INT-A / INT-B keep their own return-to; an INT tap never closes the card
 
 Includes everything in 6.66.1. No database change, `versionCode` untouched. Bug fix.
