@@ -359,20 +359,12 @@
                         </LinearLayout>
 
                         <TextView
-                            android:id="@+id/tvOverlayPermStatus"
+                            android:id="@+id/tvAccessibilityStatus"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Overlay permission not granted"
+                            android:text="Accessibility service not enabled"
                             android:textSize="@dimen/app_text_size_sm"
                             android:layout_marginTop="@dimen/app_spacing_md" />
-
-                        <TextView
-                            android:id="@+id/tvUsageStatsPermStatus"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Usage access not granted"
-                            android:textSize="@dimen/app_text_size_sm"
-                            android:layout_marginTop="@dimen/app_spacing_sm" />
 
                         <View
                             android:layout_width="match_parent"
@@ -420,6 +412,46 @@
                                     android:textSize="@dimen/app_text_size_md" />
 
                             </RadioGroup>
+
+                            <!-- Fixed only: where the bubble sits, set once per orientation -->
+                            <LinearLayout
+                                android:id="@+id/layoutBubbleCalibrate"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:layout_marginBottom="@dimen/app_spacing_xl">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Tap where the bubble should sit. Each orientation keeps its own spot."
+                                    android:textSize="@dimen/app_text_size_sm"
+                                    android:textColor="@color/app_text_body"
+                                    android:layout_marginBottom="@dimen/app_spacing_md" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnCalibratePortrait"
+                                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Set portrait"
+                                        android:layout_marginEnd="@dimen/app_spacing_md" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnCalibrateLandscape"
+                                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Set landscape" />
+
+                                </LinearLayout>
+
+                            </LinearLayout>
 
                             <TextView
                                 android:layout_width="wrap_content"
@@ -482,7 +514,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="● Amber — call task timer is paused"
+                                android:text="● Blue — another task is running, or the timer is paused"
                                 android:textSize="@dimen/app_text_size_sm"
                                 android:textColor="@color/app_text_body"
                                 android:layout_marginTop="@dimen/app_spacing_cs" />

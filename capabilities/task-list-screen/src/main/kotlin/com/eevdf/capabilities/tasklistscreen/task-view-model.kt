@@ -952,11 +952,11 @@ class TaskViewModel @Inject constructor(
     /**
      * Keeps [_overlayShownTaskId] in sync with the call-autoswitch bubble's
      * real visibility. `Topics.OVERLAY_SHOWN` only fires on the show
-     * transition (see `BubbleOverlayService.showBubble`'s early-return
+     * transition (see `BubbleWindowController.show`'s early-return
      * guard), so there's no separate "hidden" event to subscribe to — this
      * clears the value on `PHONE_CALL_STATE_CHANGED` ENDED instead, since
      * the bubble is always torn down when the call ends
-     * (`BubbleOverlayService.onStartCommand`'s `ACTION_CALL_ENDED` branch).
+     * (`OverlayCommandHandler` ends the call state on `overlay.call-ended-requested`).
      * Deliberately a second, ViewModel-scoped subscription to
      * `PHONE_CALL_STATE_CHANGED` alongside `ObserverDelegate`'s
      * Activity-scoped one for the actual call-switch logic — the two are

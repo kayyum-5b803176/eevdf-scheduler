@@ -10,20 +10,21 @@ import com.eevdf.kernel.eventbus.ServiceLaunch
 import com.eevdf.kernel.eventbus.Topics
 
 /**
- * How [CallSwitchService] and [BubbleOverlayService] stay alive while a call is handled.
+ * How [CallSwitchService] stays alive while a call is handled.
  *
- * Neither service is a foreground service any more and neither builds a notification. Whoever
- * wants one of them to run sends a claim on the `foreground-service` capability over the bus,
- * with the notification as plain data and the service to start as [ServiceLaunch]; the process
- * becomes foreground first, then `foreground-service` starts the worker inside it. The worker
- * releases its claim when it is destroyed.
+ * The service is not a foreground service itself and builds no notification. Whoever wants it to run sends a claim on
+ * the `foreground-service` capability over the bus, with the notification as plain data and the service to start as
+ * [ServiceLaunch]; the process becomes foreground first, then `foreground-service` starts the worker inside it. The
+ * worker releases its claim when it is destroyed.
  *
- * Notification ids, channel ids, names, importance and wording are the ones the services used.
+ * The hover bubble used to hold a second claim (and show its own ongoing notification). Since 6.67.0 it is drawn by
+ * [BubbleAccessibilityService], which Android keeps running while it is enabled, so it needs no claim.
+ *
+ * Notification ids, channel ids, names, importance and wording are the ones the service used.
  */
 internal object CallServiceClaims {
 
     const val OWNER_SWITCH = "call-switch"
-    const val OWNER_BUBBLE = "call-bubble"
 
     private const val CAPABILITY_ID = "call-autoswitch"
 
@@ -38,17 +39,6 @@ internal object CallServiceClaims {
         ongoing = false,
     )
 
-    private val bubbleNotification = NotificationContent(
-        id = 9_002,
-        channelId = "eevdf_bubble_channel",
-        channelName = "Call Bubble",
-        importance = NotificationImportance.MIN,
-        title = "Scheduler – call bubble active",
-        text = "Tap the bubble to switch between call task and current task",
-        icon = NotificationIconKind.CALL,
-        ongoing = true,
-    )
-
     /** Run [CallSwitchService] with [action] (CALL_STARTED or CALL_ENDED) once it is kept alive. */
     suspend fun requestCallSwitch(bus: EventBus, action: String) = bus.publish(
         Topics.FOREGROUND_SERVICE_START_REQUESTED,
@@ -57,18 +47,6 @@ internal object CallServiceClaims {
             type = ForegroundServiceType.DATA_SYNC,
             content = switchNotification,
             launch = ServiceLaunch(CallSwitchService::class.java.name, action),
-        ),
-        CAPABILITY_ID,
-    )
-
-    /** Run [BubbleOverlayService] (a call began) once it is kept alive. */
-    suspend fun requestBubble(bus: EventBus) = bus.publish(
-        Topics.FOREGROUND_SERVICE_START_REQUESTED,
-        ForegroundServiceRequest(
-            ownerId = OWNER_BUBBLE,
-            type = ForegroundServiceType.DATA_SYNC,
-            content = bubbleNotification,
-            launch = ServiceLaunch(BubbleOverlayService::class.java.name, BubbleOverlayService.ACTION_CALL_STARTED),
         ),
         CAPABILITY_ID,
     )

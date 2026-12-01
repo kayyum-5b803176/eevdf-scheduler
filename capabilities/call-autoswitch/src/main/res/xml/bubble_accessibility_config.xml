@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Deliberately minimal. The service needs window events (which app is in front, is the keyboard up) and the window
+  list; it asks for NO gesture dispatch, NO accessibility button, NO key events and NO touch exploration.
+
+  canRetrieveWindowContent is required by the platform for AccessibilityService.getWindows() together with
+  flagRetrieveInteractiveWindows; the service reads only each window's type and the package of the active
+  application window, never any view content.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/bubble_accessibility_description"
+    android:notificationTimeout="100"
+    android:summary="@string/bubble_accessibility_summary" />

@@ -3,12 +3,12 @@
     Floating call-state bubble overlay.
 
     Outer circle: semi-transparent dark background (bubble_background drawable).
-    Inner dot:    coloured by BubbleOverlayService.updateDotColor() at runtime:
+    Inner dot:    coloured by BubbleWindowController.applyDotColor() at runtime:
                     green  #4CAF50 — call task timer is running
-                    amber  #FF9800 — call task timer is paused
+                    blue   #1565C0 — another task is running, or the timer is paused
 
     The whole 52dp FrameLayout is the touch target (click = toggle, drag = reposition).
-    WindowManager adds this view with FLAG_NOT_FOCUSABLE so the keyboard and
+    BubbleWindowController adds this view as an accessibility overlay with FLAG_NOT_FOCUSABLE so the keyboard and
     back-press handling of the foreground app are never intercepted.
 -->
 <FrameLayout
@@ -22,7 +22,7 @@
         android:layout_height="@dimen/app_size_bubble"
         android:background="@drawable/bubble_background" />
 
-    <!-- Timer-state dot — tinted at runtime by BubbleOverlayService -->
+    <!-- Timer-state dot — tinted at runtime by BubbleWindowController -->
     <View
         android:id="@+id/bubbleDot"
         android:layout_width="@dimen/app_icon"

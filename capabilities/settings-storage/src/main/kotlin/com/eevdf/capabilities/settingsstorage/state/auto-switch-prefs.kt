@@ -87,7 +87,7 @@ object AutoSwitchPrefs {
      * Master toggle for the background-switch system.
      *
      * true  → [CallSwitchService] handles call events in the background;
-     *          [BubbleOverlayService] can show the hover bubble (if also enabled).
+     *          the accessibility-service hover bubble can be shown (if also enabled).
      * false → Original behaviour: switch only fires via the `phone.call-state-changed` bus topic,
      *          which requires MainActivity to be alive and observing.
      *          No background service, no hover bubble.
@@ -101,9 +101,9 @@ object AutoSwitchPrefs {
 
     // ── Hover bubble ──────────────────────────────────────────────────────────
 
-    private const val KEY_BUBBLE_ENABLED   = "bubble_enabled"
-    private const val KEY_BUBBLE_DRAGGABLE = "bubble_draggable"
-    private const val KEY_BUBBLE_APP_LIST  = "bubble_app_list"   // Set<String> of package names
+    const val KEY_BUBBLE_ENABLED   = "bubble_enabled"
+    const val KEY_BUBBLE_DRAGGABLE = "bubble_draggable"
+    const val KEY_BUBBLE_APP_LIST  = "bubble_app_list"   // Set<String> of package names
     private const val KEY_BUBBLE_X         = "bubble_x"
     private const val KEY_BUBBLE_Y         = "bubble_y"
 
@@ -133,13 +133,70 @@ object AutoSwitchPrefs {
         prefs(ctx).edit().putStringSet(KEY_BUBBLE_APP_LIST, packages).apply()
     }
 
-    /** Last saved X position of the bubble window (-1 = use default). */
+    /**
+     * LEGACY (before 6.67.0): last saved X of the bubble window in raw pixels, -1 = never saved. Pixels are neither
+     * density- nor orientation-independent, so the bubble now stores fractions per orientation (see
+     * [getBubbleFraction]). These two getters stay only so an old position can be migrated once.
+     */
     fun getBubbleX(ctx: Context): Int = prefs(ctx).getInt(KEY_BUBBLE_X, -1)
 
-    /** Last saved Y position of the bubble window (-1 = use default). */
+    /** LEGACY: last saved Y in raw pixels, -1 = never saved. See [getBubbleX]. */
     fun getBubbleY(ctx: Context): Int = prefs(ctx).getInt(KEY_BUBBLE_Y, -1)
 
-    fun saveBubblePosition(ctx: Context, x: Int, y: Int) {
-        prefs(ctx).edit().putInt(KEY_BUBBLE_X, x).putInt(KEY_BUBBLE_Y, y).apply()
+    /** Forgets the legacy pixel position once it has been migrated to a fraction. */
+    fun clearLegacyBubblePosition(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_BUBBLE_X).remove(KEY_BUBBLE_Y).apply()
+    }
+
+    // ── Bubble position per orientation ───────────────────────────────────────
+
+    const val KEY_BUBBLE_FX_PORTRAIT  = "bubble_fx_portrait"
+    const val KEY_BUBBLE_FY_PORTRAIT  = "bubble_fy_portrait"
+    const val KEY_BUBBLE_FX_LANDSCAPE = "bubble_fx_landscape"
+    const val KEY_BUBBLE_FY_LANDSCAPE = "bubble_fy_landscape"
+    const val KEY_BUBBLE_CALIBRATING  = "bubble_calibrating"
+
+    /**
+     * Where the bubble's CENTRE sits, as fractions (0..1) of the screen width / height, for the given orientation —
+     * or null if that orientation has never been set. Fractions, not pixels, so the position survives a change of
+     * density or device, and each orientation keeps its own spot.
+     */
+    fun getBubbleFraction(ctx: Context, landscape: Boolean): Pair<Float, Float>? {
+        val p  = prefs(ctx)
+        val x  = p.getFloat(if (landscape) KEY_BUBBLE_FX_LANDSCAPE else KEY_BUBBLE_FX_PORTRAIT, -1f)
+        val y  = p.getFloat(if (landscape) KEY_BUBBLE_FY_LANDSCAPE else KEY_BUBBLE_FY_PORTRAIT, -1f)
+        return if (x < 0f || y < 0f) null else Pair(x, y)
+    }
+
+    fun setBubbleFraction(ctx: Context, landscape: Boolean, xFraction: Float, yFraction: Float) {
+        prefs(ctx).edit()
+            .putFloat(if (landscape) KEY_BUBBLE_FX_LANDSCAPE else KEY_BUBBLE_FX_PORTRAIT, xFraction.coerceIn(0f, 1f))
+            .putFloat(if (landscape) KEY_BUBBLE_FY_LANDSCAPE else KEY_BUBBLE_FY_PORTRAIT, yFraction.coerceIn(0f, 1f))
+            .apply()
+    }
+
+    fun clearBubbleFraction(ctx: Context, landscape: Boolean) {
+        prefs(ctx).edit()
+            .remove(if (landscape) KEY_BUBBLE_FX_LANDSCAPE else KEY_BUBBLE_FX_PORTRAIT)
+            .remove(if (landscape) KEY_BUBBLE_FY_LANDSCAPE else KEY_BUBBLE_FY_PORTRAIT)
+            .apply()
+    }
+
+    /** True while the calibration screen is open: the live bubble steps aside so it is not in the way of the tap. */
+    fun isBubbleCalibrating(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_BUBBLE_CALIBRATING, false)
+
+    fun setBubbleCalibrating(ctx: Context, calibrating: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_BUBBLE_CALIBRATING, calibrating).apply()
+    }
+
+    // ── Change listening (the bubble service re-applies settings live) ────────
+
+    /** SharedPreferences keeps listeners WEAKLY: the caller must hold [listener] in a field. */
+    fun registerChangeListener(ctx: Context, listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs(ctx).registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterChangeListener(ctx: Context, listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs(ctx).unregisterOnSharedPreferenceChangeListener(listener)
     }
 }

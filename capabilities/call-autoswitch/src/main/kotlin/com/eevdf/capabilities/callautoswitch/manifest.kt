@@ -36,10 +36,9 @@ object CallAutoswitchManifest : CapabilityManifest {
 
 /**
  * RESOLVED — `OVERLAY_SHOWN` (was dead) is now published for real, from
- * `BubbleOverlayService.showBubble()`, exactly once per genuine show
- * transition (the method's existing `bubbleView?.isAttachedToWindow == true`
- * early return already prevented re-showing an already-visible bubble, so it
- * also naturally prevents re-publishing on every poll tick). Payload is the
+ * `BubbleAccessibilityService` (via `BubbleWindowController.show()`), exactly once per genuine show
+ * transition (`show()` returns early when the bubble is already on screen, so
+ * it is not re-published on every visibility re-check). Payload is the
  * call task's id, read from `AutoSwitchPrefs.getCallTaskId`. Consumed by
  * task-list-screen's `TaskViewModel._overlayShownTaskId` — see that
  * capability's `subscribeToOverlayShown` for why the corresponding "hidden"

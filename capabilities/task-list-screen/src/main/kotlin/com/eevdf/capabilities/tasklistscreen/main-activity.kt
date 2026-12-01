@@ -290,7 +290,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         // Hover bubble: wire tap callback while Activity is visible.
-        // Cleared in onStop() so BubbleOverlayService falls back to its own DB
+        // Cleared in onStop() so BubbleAccessibilityService falls back to its own DB
         // path when the Activity is in the background — avoiding stale ViewModel
         // state and inactive LiveData observers causing wrong colour + no-op taps.
         // Was: assigning a global callback that had to be nulled out in

@@ -1,44 +1,31 @@
 package com.eevdf.capabilities.callautoswitch
 
 import android.content.Context
-import android.content.Intent
-import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
 
 /**
- * Subscribes to the 2 overlay command topics and drives [BubbleOverlayService]
- * on their behalf.
+ * Subscribes to the 2 overlay command topics and records whether a call is in progress, for the hover bubble.
  *
- * REPLACES: `com.eevdf.contract.control.OverlayController` and its
- * `OverlayControlModule` Hilt binding. `task-list-screen`'s
- * `CallSwitchDelegate` now publishes `Topics.OVERLAY_CALL_STARTED_REQUESTED` /
- * `OVERLAY_CALL_ENDED_REQUESTED` instead of calling an injected interface —
- * this class is the one subscriber that turns each into the same
- * `BubbleOverlayService` intent the old `OverlayControllerImpl` sent.
+ * `task-list-screen`'s `CallSwitchDelegate` and [CallSwitchService] publish `Topics.OVERLAY_CALL_STARTED_REQUESTED` /
+ * `OVERLAY_CALL_ENDED_REQUESTED`; this is the one subscriber. Until 6.67.0 it started and stopped the bubble's overlay
+ * service. The bubble is now drawn by [BubbleAccessibilityService], which the system keeps running while it is enabled,
+ * so there is nothing to start: this only keeps [BubbleCallState] current, and the service shows or hides the bubble
+ * from it (it also checks the bubble is switched on, so the preference is read live, not once at call start).
  *
- * The "is the bubble enabled" preference check stays here, same as before —
- * the caller still should not have to read this capability's preferences to
- * decide whether it is allowed to publish.
+ * It is built when the process starts, before any receiver or service can publish — which is why the state lives
+ * here and not in the accessibility service, whose connection can come a moment after a call-started event.
  */
 class OverlayCommandHandler(
-    private val context: Context,
+    @Suppress("unused") private val context: Context,
     private val bus: EventBus,
 ) {
     init {
         bus.subscribe(Topics.OVERLAY_CALL_STARTED_REQUESTED, CAPABILITY_ID) {
-            if (!AutoSwitchPrefs.isBubbleEnabled(context)) return@subscribe
-            // A call may arrive while the app is backgrounded: the bubble service is kept alive by
-            // a claim on foreground-service, which starts it once the process is foreground.
-            CallServiceClaims.requestBubble(bus)
+            BubbleCallState.setActive(true)
         }
         bus.subscribe(Topics.OVERLAY_CALL_ENDED_REQUESTED, CAPABILITY_ID) {
-            // Plain startService — the service is already running and this
-            // only asks it to tear itself down.
-            context.startService(
-                Intent(context, BubbleOverlayService::class.java)
-                    .apply { action = BubbleOverlayService.ACTION_CALL_ENDED },
-            )
+            BubbleCallState.setActive(false)
         }
     }
 

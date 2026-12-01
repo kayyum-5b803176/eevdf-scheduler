@@ -1,12 +1,9 @@
 package com.eevdf.capabilities.callautoswitch
 
 import android.Manifest
-import android.app.AppOpsManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.MenuItem
@@ -54,12 +51,14 @@ class AutoSwitchActivity : AppCompatActivity() {
 
     // ── Hover bubble views ────────────────────────────────────────────────────
     private lateinit var switchBubble:          SwitchMaterial
-    private lateinit var tvOverlayPermStatus:   TextView
-    private lateinit var tvUsageStatsPermStatus: TextView
+    private lateinit var tvAccessibilityStatus: TextView
     private lateinit var layoutBubbleOptions:   View
     private lateinit var rgBubblePosition:      RadioGroup
     private lateinit var rbFixed:               MaterialRadioButton
     private lateinit var rbDraggable:           MaterialRadioButton
+    private lateinit var layoutBubbleCalibrate: View
+    private lateinit var btnCalibratePortrait:  MaterialButton
+    private lateinit var btnCalibrateLandscape: MaterialButton
     private lateinit var btnConfigureApps:      MaterialButton
     private lateinit var tvConfiguredApps:      TextView
 
@@ -82,15 +81,10 @@ class AutoSwitchActivity : AppCompatActivity() {
         refreshPermissionBadge()
     }
 
-    /** Launched when we redirect to the overlay settings screen. */
-    private val overlaySettingsResult = registerForActivityResult(
+    /** Launched when we redirect to Android's Accessibility settings. */
+    private val accessibilitySettingsResult = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { refreshBubblePermBadges() }
-
-    /** Launched when we redirect to the usage-access settings screen. */
-    private val usageAccessResult = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { refreshBubblePermBadges() }
+    ) { refreshBubbleAccessibilityBadge() }
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -112,7 +106,7 @@ class AutoSwitchActivity : AppCompatActivity() {
         super.onResume()
         // Refresh badges every time we return (user may have granted perms in Settings)
         refreshPermissionBadge()
-        refreshBubblePermBadges()
+        refreshBubbleAccessibilityBadge()
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -221,12 +215,14 @@ class AutoSwitchActivity : AppCompatActivity() {
 
     private fun bindBubbleViews() {
         switchBubble           = findViewById(R.id.switchBubble)
-        tvOverlayPermStatus    = findViewById(R.id.tvOverlayPermStatus)
-        tvUsageStatsPermStatus = findViewById(R.id.tvUsageStatsPermStatus)
+        tvAccessibilityStatus  = findViewById(R.id.tvAccessibilityStatus)
         layoutBubbleOptions    = findViewById(R.id.layoutBubbleOptions)
         rgBubblePosition       = findViewById(R.id.rgBubblePosition)
         rbFixed                = findViewById<MaterialRadioButton>(R.id.rbFixed)
         rbDraggable            = findViewById<MaterialRadioButton>(R.id.rbDraggable)
+        layoutBubbleCalibrate  = findViewById(R.id.layoutBubbleCalibrate)
+        btnCalibratePortrait   = findViewById(R.id.btnCalibratePortrait)
+        btnCalibrateLandscape  = findViewById(R.id.btnCalibrateLandscape)
         btnConfigureApps       = findViewById(R.id.btnConfigureApps)
         tvConfiguredApps       = findViewById(R.id.tvConfiguredApps)
 
@@ -237,18 +233,15 @@ class AutoSwitchActivity : AppCompatActivity() {
 
         if (AutoSwitchPrefs.isBubbleDraggable(this)) rbDraggable.isChecked = true
         else                                          rbFixed.isChecked     = true
+        applyPositionModeUi(AutoSwitchPrefs.isBubbleDraggable(this))
         refreshConfiguredAppsText()
 
-        // Toggle
+        // Toggle — the bubble is drawn by an accessibility service, which only the user can switch on
         switchBubble.setOnCheckedChangeListener { _, checked ->
-            if (checked) {
-                val overlayOk = Settings.canDrawOverlays(this)
-                val usageOk   = hasUsageStatsPermission()
-                if (!overlayOk || !usageOk) {
-                    switchBubble.isChecked = false
-                    showBubblePermissionsDialog(overlayOk, usageOk)
-                    return@setOnCheckedChangeListener
-                }
+            if (checked && !BubbleAccessibility.isEnabled(this)) {
+                switchBubble.isChecked = false
+                showAccessibilityDialog()
+                return@setOnCheckedChangeListener
             }
             AutoSwitchPrefs.setBubbleEnabled(this, checked)
             applyBubbleToggleUi(checked)
@@ -256,23 +249,25 @@ class AutoSwitchActivity : AppCompatActivity() {
 
         // Position radio
         rgBubblePosition.setOnCheckedChangeListener { _, checkedId ->
-            AutoSwitchPrefs.setBubbleDraggable(this, checkedId == R.id.rbDraggable)
+            val draggable = checkedId == R.id.rbDraggable
+            AutoSwitchPrefs.setBubbleDraggable(this, draggable)
+            applyPositionModeUi(draggable)
+        }
+
+        // Fixed position: one calibration per orientation
+        btnCalibratePortrait.setOnClickListener {
+            startActivity(BubbleCalibrationActivity.intent(this, landscape = false))
+        }
+        btnCalibrateLandscape.setOnClickListener {
+            startActivity(BubbleCalibrationActivity.intent(this, landscape = true))
         }
 
         // App list
         btnConfigureApps.setOnClickListener { showAppPickerDialog() }
 
-        // Permission tappable badges
-        tvOverlayPermStatus.setOnClickListener {
-            if (!Settings.canDrawOverlays(this))
-                overlaySettingsResult.launch(
-                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                           Uri.parse("package:$packageName"))
-                )
-        }
-        tvUsageStatsPermStatus.setOnClickListener {
-            if (!hasUsageStatsPermission())
-                usageAccessResult.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        // Accessibility badge: tap to open the service switch
+        tvAccessibilityStatus.setOnClickListener {
+            if (!BubbleAccessibility.isEnabled(this)) showAccessibilityDialog()
         }
     }
 
@@ -280,37 +275,19 @@ class AutoSwitchActivity : AppCompatActivity() {
         layoutBubbleOptions.visibility = if (enabled) View.VISIBLE else View.GONE
     }
 
-    private fun refreshBubblePermBadges() {
-        val overlayOk = Settings.canDrawOverlays(this)
-        val usageOk   = hasUsageStatsPermission()
-
-        tvOverlayPermStatus.text = if (overlayOk) "Overlay permission granted"
-                                   else            "Overlay permission not granted — tap to grant"
-        tvOverlayPermStatus.setTextColor(
-            ContextCompat.getColor(this, if (overlayOk) android.R.color.holo_green_dark
-                                          else           android.R.color.holo_red_dark)
-        )
-
-        tvUsageStatsPermStatus.text = if (usageOk) "Usage access granted"
-                                      else          "Usage access not granted — tap to grant"
-        tvUsageStatsPermStatus.setTextColor(
-            ContextCompat.getColor(this, if (usageOk) android.R.color.holo_green_dark
-                                          else         android.R.color.holo_red_dark)
-        )
+    /** Calibrating only makes sense for the Fixed position; Draggable is placed by dragging during a call. */
+    private fun applyPositionModeUi(draggable: Boolean) {
+        layoutBubbleCalibrate.visibility = if (draggable) View.GONE else View.VISIBLE
     }
 
-    private fun hasUsageStatsPermission(): Boolean {
-        val appOps = getSystemService(APP_OPS_SERVICE) as AppOpsManager
-        val mode   = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            appOps.unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(), packageName)
-        else
-            @Suppress("DEPRECATION")
-            appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(), packageName)
-        return mode == AppOpsManager.MODE_ALLOWED
+    private fun refreshBubbleAccessibilityBadge() {
+        val enabled = BubbleAccessibility.isEnabled(this)
+        tvAccessibilityStatus.text = if (enabled) "Accessibility service enabled"
+                                     else         "Accessibility service not enabled — tap to set up"
+        tvAccessibilityStatus.setTextColor(
+            ContextCompat.getColor(this, if (enabled) android.R.color.holo_green_dark
+                                          else        android.R.color.holo_red_dark)
+        )
     }
 
     // ── App picker ────────────────────────────────────────────────────────────
@@ -382,15 +359,25 @@ class AutoSwitchActivity : AppCompatActivity() {
 
     // ── Permission dialogs ────────────────────────────────────────────────────
 
-    private fun showBubblePermissionsDialog(overlayOk: Boolean, usageOk: Boolean) {
-        val missing = buildString {
-            if (!overlayOk) appendLine("• Overlay permission (draw over other apps)")
-            if (!usageOk)   appendLine("• Usage access (detect foreground app)")
-        }
+    /**
+     * Prominent disclosure before sending the user to Android's Accessibility settings. States what the service does
+     * and, just as plainly, what it does not do — keep it identical in substance to the service description string.
+     */
+    private fun showAccessibilityDialog() {
         MaterialAlertDialogBuilder(this)
-            .setTitle("Permissions required for Hover Bubble")
-            .setMessage("The following permissions are needed:\n\n$missing\nTap the red badges above to grant each one.")
-            .setPositiveButton("OK", null)
+            .setTitle("Turn on the Hover Bubble service")
+            .setMessage(
+                "The hover bubble is drawn by an Android accessibility service.\n\n" +
+                "While a call is in progress it:\n" +
+                "• draws a small bubble above other apps, and\n" +
+                "• checks which app window is in front and whether the keyboard is showing, so the bubble can hide when it would be in the way.\n\n" +
+                "It does not read, store or send what is on your screen or anything you type, and it does not tap, swipe or press anything for you.\n\n" +
+                "Next: Accessibility settings ▸ Hover Bubble (call task) ▸ turn it on."
+            )
+            .setPositiveButton("Open Accessibility settings") { _, _ ->
+                accessibilitySettingsResult.launch(BubbleAccessibility.settingsIntent())
+            }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 

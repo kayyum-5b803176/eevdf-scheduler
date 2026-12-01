@@ -5,6 +5,61 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.67.0 — the hover bubble is drawn by an accessibility service (quick-control's float-bubble approach)
+
+Includes everything in 6.66.10. No database change, `versionCode` untouched. **How the bubble is created and interacts with Android changes; how it
+looks and what a tap or drag does does not.**
+
+### Unchanged
+- **Look:** the same `overlay_bubble` layout and `bubble_background`, green `#4CAF50` / blue `#1565C0` dot, tinted from the same timer-state event.
+- **Behaviour:** a tap pauses / resumes / switches to the call task with the same decision table, haptic and run-time credit (the code moved,
+  unchanged, to `BubbleTapHandler`); **Draggable** still drags; **Fixed** is still a tap. The app-list rule ("only these apps", hidden while this
+  app is in front) and the "needs Quick Switch" rule are unchanged.
+
+### Changed
+- **Window:** `TYPE_ACCESSIBILITY_OVERLAY` from the new `BubbleAccessibilityService`, not-focusable and not-touch-modal, positioned in screen
+  coordinates. Every add / remove / update of the window is guarded, so a refused window cannot crash the service.
+- **Permissions for the bubble:** one — the Accessibility service switched on in Android settings. It no longer needs "draw over other apps" or
+  usage access (the manifest keeps both: the alarm feature still uses them). Auto Switch ▸ Hover Bubble shows one badge and, on enabling, a
+  plain-language disclosure before opening Accessibility settings.
+- **Foreground app:** from window events (active application window), debounced 200 ms — not a 1 s usage-stats poll. This also fixes the
+  "hidden while this app is in front" check in the **debug** build (it compared against the release package name).
+- **Keyboard:** the bubble hides while the keyboard is showing.
+- **No more "call bubble active" notification:** an enabled accessibility service needs no foreground-service claim, so the bubble no longer
+  holds one (the call-switch claim and its notification are unchanged).
+- **Position:** stored as the bubble's centre as a **fraction of the screen, per orientation** (clamped on screen), not raw pixels. Rotating
+  moves the bubble to that orientation's spot; an orientation never set uses the right edge, vertically centred (it was the top left). A position
+  saved by an older version is converted once into the current orientation.
+- **Fixed position is calibrated:** Auto Switch ▸ *Set portrait* / *Set landscape* open a translucent screen (tap, then Save — one stray tap never
+  commits). Draggable saves where it was dropped, as a fraction for the current orientation.
+- **Settings apply live** while the bubble is showing (position, Fixed ↔ Draggable, app list, on / off).
+- **When the app in front cannot be determined:** an empty app list still shows the bubble (before, it hid it); a non-empty list hides it.
+- Info-box legend in Auto Switch said "Amber"; the dot is blue — corrected.
+
+### Removed
+- `BubbleOverlayService`, its foreground-service claim (`OWNER_BUBBLE`, `requestBubble`) and the usage-stats foreground code. The file
+  `bubble-overlay-service.kt` is shipped as an empty stub so a zip of changed files cannot leave the old service behind; delete it.
+
+### Added
+- `BubbleAccessibilityService` (+ `res/xml/bubble_accessibility_config.xml`: window events and the window list only; no gestures, no accessibility
+  button), `BubbleWindowController`, `BubbleTapHandler`, `BubbleCalibrationActivity`, and the pure `BubblePosition` / `BubbleVisibility` /
+  `BubbleCallState` / `BubbleScreen`.
+- `OverlayCommandHandler` now records whether a call is in progress (`BubbleCallState`) instead of starting a service; it is built when the
+  process starts, so a call-started event cannot be missed if the accessibility service connects a moment later.
+- 22 JVM unit tests (`BubblePositionTest`, `BubbleVisibilityTest`).
+
+### Needs your attention
+- **Play policy:** an accessibility service needs the in-app disclosure (added) and a matching declaration in Play Console. The service asks only
+  for window events and the window list (`canRetrieveWindowContent` is required by the platform for the window list); it never dispatches gestures.
+- If the bubble sits a few pixels off its calibrated spot on a phone with a camera cut-out, say so: the window uses `FLAG_LAYOUT_IN_SCREEN` and
+  `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` so the numbers match the calibration tap, but that is device-dependent.
+
+### Verified / not verified
+**Android code not compiled, not run** (no Android SDK / Kotlin Android here). **Run here:** the two unit-test files compile and all 22 tests pass on
+the JVM (against a JUnit stand-in, since JUnit itself is not reachable here); the other new / edited Kotlin has no syntax errors. Phone checks: see
+`docs/manual/DEVICE_TESTS.md` ▸ Hover bubble — enable the service, calibrate both orientations, take a call over another app, rotate, open the
+keyboard, switch Fixed ↔ Draggable mid-call, and take a call right after force-stopping the app (the service reconnects and the bubble still appears).
+
 ## 6.66.10 — the call switch follows on screen; the Edit screen's interrupt assignment sticks
 
 Includes everything in 6.66.9. No database change, `versionCode` untouched. Bug fixes (four causes behind two reports).

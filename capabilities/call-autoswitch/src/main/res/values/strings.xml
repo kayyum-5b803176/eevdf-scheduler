@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Name shown in Settings ▸ Accessibility. -->
+    <string name="bubble_accessibility_label">Hover Bubble (call task)</string>
+
+    <string name="bubble_accessibility_summary">Shows the call-task bubble during phone calls.</string>
+
+    <!--
+      Shown on the system's service screen and in the consent dialog. Must say plainly what the service does and does
+      not do; keep it accurate if the service ever does more.
+    -->
+    <string name="bubble_accessibility_description">While a phone call is in progress, this service draws a small
+        floating bubble above other apps; tapping it pauses or resumes the call task you chose in Auto Switch. To do this
+        it checks which app window is in front and whether the keyboard is showing, so the bubble can hide when it
+        would be in the way. It does not read, store or send what is on your screen or anything you type, and it does
+        not tap, swipe or press anything for you.</string>
+
+    <string name="bubble_content_description">Call task bubble. Tap to pause or resume the call task.</string>
+</resources>

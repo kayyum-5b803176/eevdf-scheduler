@@ -24,4 +24,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+
+    // Unit tests (src/test): BubblePositionTest, BubbleVisibilityTest — the bubble's placement and show/hide rules are
+    // pure Kotlin, so they run on the JVM with no device.
+    testImplementation(libs.junit)
 }

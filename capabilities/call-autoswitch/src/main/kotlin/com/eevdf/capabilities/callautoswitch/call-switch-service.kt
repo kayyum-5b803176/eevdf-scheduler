@@ -73,7 +73,7 @@ import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
  *     3. Read call task from DB.
  *     4. Write Running state for call task to DB.
  *     5. Start AlarmForegroundService with call task countdown.
- *     6. Start BubbleOverlayService (if bubble enabled).
+ *     6. Tell the hover bubble a call began (overlay.call-started-requested).
  *     7. Post phone.call-state-changed(STARTED) so ViewModel in-memory state syncs.
  *     8. stopSelf().
  *
@@ -82,7 +82,7 @@ import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
  *     2. Read saved-task-id from prefs (written here on CALL_STARTED).
  *     3. If saved task exists, restore it (resume if wasRunning).
  *     4. Stop AlarmForegroundService.
- *     5. Stop BubbleOverlayService.
+ *     5. Tell the hover bubble the call ended (overlay.call-ended-requested).
  *     6. Post phone.call-state-changed(ENDED).
  *     7. stopSelf().
  */
@@ -100,7 +100,7 @@ class CallSwitchService : Service() {
      */
     @Inject lateinit var clock: Clock
 
-    /** Local snapshot; see BubbleOverlayService for why this is not shared. */
+    /** Local snapshot; see BubbleAccessibilityService for why this is not shared. */
     private val timerState = LatestValue(TimerRunningState())
 
     @Inject lateinit var repository: TaskRepository
@@ -227,10 +227,9 @@ class CallSwitchService : Service() {
                 )
             }
 
-            // ── 3. Start bubble overlay ───────────────────────────────────────
-            if (AutoSwitchPrefs.isBubbleEnabled(this@CallSwitchService)) {
-                CallServiceClaims.requestBubble(bus)
-            }
+            // ── 3. Tell the hover bubble a call began ─────────────────────────
+            // BubbleAccessibilityService shows it if the bubble is switched on and the app list allows it.
+            bus.publish(Topics.OVERLAY_CALL_STARTED_REQUESTED, Unit, CAPABILITY_ID)
 
             // ── 4. Publish timer.running-changed ────────────────────────────────────────
             timerState.setAndPublish(
