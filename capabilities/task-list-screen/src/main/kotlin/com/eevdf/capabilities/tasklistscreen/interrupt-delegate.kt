@@ -66,9 +66,14 @@ internal class InterruptDelegate(private val vm: TaskViewModel) {
         else          com.eevdf.capabilities.taskstorage.InterruptReturnEntry.TAB_QUEUE
 
     /**
-     * Records [task] as the return-to for the current tab + [slot], in memory and
-     * in the DB — but ONLY when [task] is a real, non-interrupt task. A null task
-     * or an interrupt task clears the cell instead (rule 3 & 4).
+     * Records [task] as the return-to for [tab] + [slot], in memory and in the DB.
+     *
+     * Only a real, non-interrupt task is ever stored. Passing null or an interrupt
+     * task is a NO-OP: it leaves whatever is already remembered exactly as it is.
+     * (It used to CLEAR the cell, which is how an INT-A → INT-B switch, or a tap on
+     * an empty card after an expiry, silently wiped the memory.) The only things
+     * that remove a memory are [clearReturn] — consumed by a successful INT-back, or
+     * the remembered task no longer existing — and the repository's delete path.
      *
      * [ref] is the placement it was actually being viewed through — saved
      * IN-MEMORY ONLY (there's no DB column for it, so a return-to saved right
@@ -77,50 +82,91 @@ internal class InterruptDelegate(private val vm: TaskViewModel) {
      * back from an interrupt always returned to the task's real position, not
      * the hardlink/symlink it was actually running as before the interrupt.
      */
-    private fun saveReturn(slot: String, task: Task?, ref: TaskInstanceRef? = task?.let { TaskInstanceRef.real(it) }) {
-        val tab = vm.activeTab
+    private fun saveReturn(
+        tab: Int,
+        slot: String,
+        task: Task?,
+        ref: TaskInstanceRef? = task?.let { TaskInstanceRef.real(it) },
+    ) {
+        if (task == null || task.isInterrupt) return
         val key = cellKey(tab, slot)
-        if (task == null || task.isInterrupt) {
-            savedReturnByCell[key] = null
-            savedReturnRefByCell[key] = null
-            vm.viewModelScope.launch { vm.repository.clearInterruptReturn(tabName(tab), slot) }
-            return
-        }
         savedReturnByCell[key] = task
         savedReturnRefByCell[key] = ref
         val id = task.id
         vm.viewModelScope.launch { vm.repository.saveInterruptReturn(tabName(tab), slot, id) }
     }
 
+    /** Removes the remembered return-to for [tab] + [slot] (memory and DB). */
+    private fun clearReturn(tab: Int, slot: String) {
+        val key = cellKey(tab, slot)
+        savedReturnByCell[key] = null
+        savedReturnRefByCell[key] = null
+        vm.viewModelScope.launch { vm.repository.clearInterruptReturn(tabName(tab), slot) }
+    }
+
+    /** What an INT-back tap finds in a (tab, slot) cell. */
+    private sealed class SavedReturn {
+        /** Nothing remembered (never saved, deleted, or consumed). */
+        object None : SavedReturn()
+        /** Remembered, but the task is not visible right now (completed / sleeping / waiting). Memory is KEPT. */
+        class Hidden(val task: Task) : SavedReturn()
+        /** Remembered and visible — safe to return to, through [ref]. */
+        class Ready(val task: Task, val ref: TaskInstanceRef?) : SavedReturn()
+    }
+
     /**
-     * Reads the return-to for the current tab + [slot]. Uses the in-memory cache
-     * first; on a miss (e.g. fresh after reboot) it loads from the DB, resolves
-     * the live Task row, caches it, and invokes [onReady]. If nothing is stored
-     * or the task no longer exists / is completed / is itself an interrupt, the
-     * cell is cleared and [onReady] receives null.
+     * Looks up the return-to for [tab] + [slot] and hands the result to [onReady].
      *
-     * The placement it's returned through: the in-memory-cached ref when
-     * available, otherwise the task's real placement (the DB-miss/reboot
-     * fallback noted on [saveReturn]).
+     * Fast path (synchronous): the in-memory cache holds a task that is still in
+     * the visible pool. Anything else goes through [resolveSavedReturn], which
+     * reads the DB (this is also the cold-start-after-reboot path).
+     *
+     * Visibility is checked on EVERY tap, never remembered: a sleeping task that
+     * wakes up becomes returnable again with no extra work.
      */
-    private fun withSavedReturn(slot: String, onReady: (Task?, TaskInstanceRef?) -> Unit) {
-        val tab = vm.activeTab
+    private fun withSavedReturn(tab: Int, slot: String, onReady: (SavedReturn) -> Unit) {
         val key = cellKey(tab, slot)
         if (savedReturnByCell.containsKey(key)) {
-            onReady(savedReturnByCell[key], savedReturnRefByCell[key])
-            return
-        }
-        vm.viewModelScope.launch {
-            val savedId = vm.repository.getInterruptReturnTaskId(tabName(tab), slot)
-            val task = savedId?.let { vm.repository.getTaskById(it) }
-            val usable = task?.takeIf { !it.isCompleted && !it.isInterrupt }
-            if (usable == null && savedId != null) {
-                vm.repository.clearInterruptReturn(tabName(tab), slot)
+            val cached = savedReturnByCell[key]
+            if (cached == null) { onReady(SavedReturn.None); return }
+            val live = vm.activeTasks.value?.firstOrNull { it.id == cached.id }
+            if (live != null && !live.isInterrupt) {
+                onReady(SavedReturn.Ready(cached, savedReturnRefByCell[key]))
+                return
             }
-            savedReturnByCell[key] = usable
-            savedReturnRefByCell[key] = usable?.let { TaskInstanceRef.real(it) }
-            onReady(usable, savedReturnRefByCell[key])
         }
+        vm.viewModelScope.launch { onReady(resolveSavedReturn(tab, slot)) }
+    }
+
+    private suspend fun resolveSavedReturn(tab: Int, slot: String): SavedReturn {
+        val key = cellKey(tab, slot)
+        val savedId = savedReturnByCell[key]?.id
+            ?: vm.repository.getInterruptReturnTaskId(tabName(tab), slot)
+        if (savedId == null) {
+            savedReturnByCell[key] = null
+            savedReturnRefByCell[key] = null
+            return SavedReturn.None
+        }
+        val task = vm.repository.getTaskById(savedId)
+        // Deleted → the memory has nothing to point at, remove it. A task that has
+        // since been made an interrupt task can't be a return-to either (rule: only
+        // non-interrupt tasks are stored here). Everything else is KEPT.
+        if (task == null || task.isInterrupt) {
+            clearReturn(tab, slot)
+            return SavedReturn.None
+        }
+        val visible = vm.repository.getActiveTasksSync().any { it.id == savedId }
+        val ref = savedReturnRefByCell[key] ?: TaskInstanceRef.real(task)
+        savedReturnByCell[key] = task
+        savedReturnRefByCell[key] = ref
+        return if (visible) SavedReturn.Ready(task, ref) else SavedReturn.Hidden(task)
+    }
+
+    /** Short human reason a remembered task can't be returned to right now. */
+    private fun hiddenReason(task: Task): String = when {
+        task.isCompleted -> "completed"
+        task.isAsleep    -> "sleeping"
+        else             -> "waiting"
     }
 
     // ── Derived button state ──────────────────────────────────────────────────
@@ -185,14 +231,19 @@ internal class InterruptDelegate(private val vm: TaskViewModel) {
     fun jumpToInterruptB() = jumpToInterruptSlot(_interruptTaskB, "B")
 
     /**
-     * Core jump logic shared by both slots, now per-tab + per-slot.
+     * Core jump logic shared by both slots, per-tab + per-slot.
      *
-     * Behaviour:
-     *  - Not on the interrupt task → save the current (non-interrupt) card as the
-     *    return-to for THIS tab + slot, then jump to the interrupt task.
-     *  - Already on the interrupt task → return to the saved card for THIS tab +
-     *    slot (read from the in-memory cache, falling back to the DB so it works
-     *    after a reboot). If none, close the card so the next tap jumps again.
+     * Each slot owns its OWN memory. Switching INT-A ↔ INT-B never copies or
+     * clears anything.
+     *
+     *  - Not on this slot's interrupt task → JUMP: remember the card's task for
+     *    THIS tab + slot (only if it is a real, non-interrupt task), then seat the
+     *    interrupt task. If the card is empty because the task just expired, the
+     *    expired task is remembered instead. If the card is on the OTHER slot's
+     *    interrupt task, or there's nothing to remember, the memory is untouched.
+     *  - Already on this slot's interrupt task → INT-back: return to the remembered
+     *    task if it is visible. Otherwise the card STAYS where it is, the memory is
+     *    kept, and a toast says why. The card is never closed by an INT tap.
      */
     private fun jumpToInterruptSlot(
         interruptLiveData: MutableLiveData<Task?>,
@@ -208,41 +259,57 @@ internal class InterruptDelegate(private val vm: TaskViewModel) {
             }
         if (interruptLiveData.value == null) interruptLiveData.value = interrupt
 
+        // Captured now: the tab can change before an async lookup finishes.
+        val tab     = vm.activeTab
         val current = vm.currentTask.value
         if (current?.id == interrupt.id) {
-            // ── INT-back: return to the saved card for this tab + slot ──────────
-            withSavedReturn(slotLabel) { back, backRef ->
-                // Clear the cell either way — a return-to is consumed once used.
-                saveReturn(slotLabel, null)
-                if (back != null) {
-                    vm.pauseTimer()
-                    // Preserve the interrupt reference with its live remaining time.
-                    vm.currentTask.value?.let { paused -> interruptLiveData.value = paused }
-                    // Restore through the SAME placement it was running as
-                    // before the interrupt — not silently the real one.
-                    vm.currentTaskOwner.set(back, backRef)
-                    vm._timerSeconds.value = back.remainingSeconds
-                    vm._toastMessage.value = "Returned to \"${back.name}\""
-                } else {
-                    // No saved card → close the timer card so the next INT tap
-                    // enters the JUMP branch instead of looping.
-                    vm.pauseTimer()
-                    interruptLiveData.value = interrupt
-                    vm.currentTaskOwner.set(null)
-                    vm._toastMessage.value  = "No saved task to return to"
+            // ── INT-back: return to this tab + slot's remembered task ───────────
+            withSavedReturn(tab, slotLabel) { saved ->
+                when (saved) {
+                    is SavedReturn.Ready -> {
+                        val back = saved.task
+                        // A return-to is consumed once used.
+                        clearReturn(tab, slotLabel)
+                        vm.pauseTimer()
+                        // Preserve the interrupt reference with its live remaining time.
+                        vm.currentTask.value?.let { paused -> interruptLiveData.value = paused }
+                        // Restore through the SAME placement it was running as
+                        // before the interrupt — not silently the real one.
+                        vm.currentTaskOwner.set(back, saved.ref)
+                        vm._timerSeconds.value = back.remainingSeconds
+                        vm._toastMessage.value = "Returned to \"${back.name}\""
+                    }
+                    is SavedReturn.Hidden -> {
+                        // Card, timer and memory all stay exactly as they are.
+                        vm._toastMessage.value =
+                            "INT-$slotLabel's saved task \"${saved.task.name}\" is " +
+                            "${hiddenReason(saved.task)} — nothing to return to"
+                    }
+                    SavedReturn.None -> {
+                        vm._toastMessage.value = "INT-$slotLabel has no saved task to return to"
+                    }
                 }
             }
         } else {
-            // ── JUMP: save current card (if non-interrupt) then seat the INT task ─
+            // ── JUMP: remember the card's task (if eligible) then seat the INT task ─
+            // Read the just-expired task BEFORE pauseTimer(): pauseTimer() →
+            // stopAlarmSound() re-seats it and then clears these fields. Only trusted
+            // while the expiry alarm is still up, so a stale value left behind can't
+            // be remembered by mistake.
+            val expired    = if (vm._alarmTaskName.value != null) vm.taskToRestoreAfterExpire else null
+            val expiredRef = vm.taskToRestoreAfterExpireRef
             // pauseTimer FIRST so _timerSeconds is flushed into
             // currentTask.remainingSeconds and persisted, making the saved
             // return-to reflect the live countdown at tap time.
             vm.pauseTimer()
-            // Only a non-interrupt task is eligible as a return-to (rule 3 & 4);
-            // saveReturn() enforces this and clears the cell otherwise. Save
-            // the placement it's actually being viewed through too, so the
-            // eventual return doesn't silently revert to the real one.
-            saveReturn(slotLabel, vm.currentTask.value ?: current, vm.currentInstanceRef.value)
+            val onCard = vm.currentTask.value ?: current
+            when {
+                // Real task on the card → remember it. An INT task on the card
+                // (INT-A ↔ INT-B switch) is ignored by saveReturn: memory untouched.
+                onCard != null  -> saveReturn(tab, slotLabel, onCard, vm.currentInstanceRef.value)
+                // Empty card because the task just expired → remember that task.
+                expired != null -> saveReturn(tab, slotLabel, expired, expiredRef)
+            }
             val freshInterrupt = vm.activeTasks.value
                 ?.firstOrNull { it.isInterrupt && it.interruptSlot == slotLabel && !it.isCompleted }
                 ?: interrupt

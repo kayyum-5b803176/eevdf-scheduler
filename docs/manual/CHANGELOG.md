@@ -5,6 +5,39 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.66.2 — INT-A / INT-B keep their own return-to; an INT tap never closes the card
+
+Includes everything in 6.66.1. No database change, `versionCode` untouched. Bug fix.
+
+### Fixed
+- **Tapping INT-B twice after switching from INT-A closed the card.** Repro: task-a on the card → tap INT-A → switch to INT-B → tap INT-B →
+  tap INT-B again. Cause: the jump from INT-A to INT-B tried to remember "the card's task" for B, but that was an interrupt task, and
+  saving an interrupt task **cleared** B's memory. The second tap then found nothing to return to and emptied the card.
+- **The memory is forgotten after a task expires.** Tapping INT on the emptied card after an expiry saved "nothing", which cleared the
+  memory the same way.
+
+### Changed (behaviour)
+- **Each slot owns its own memory.** INT-A remembers what was on the card when INT-A was last used; INT-B likewise. Switching A ↔ B
+  neither copies nor clears anything.
+- **Saving nothing (or an interrupt task) no longer clears.** It leaves the existing memory alone. The memory is removed only when a
+  successful INT-back consumes it, when the remembered task is deleted, or (as before) when it has since become an interrupt task.
+- **An empty card because the task just expired** now remembers the expired task (read before `pauseTimer()`, which would otherwise
+  re-seat and clear it), but only while the expiry alarm is still up.
+- **INT-back never closes the card.** If nothing is remembered: the card stays on the INT task and a toast says
+  "INT-x has no saved task to return to". If the remembered task is not visible (completed, sleeping or waiting): the card stays, the
+  memory is **kept**, and a toast says "INT-x's saved task "…" is completed/sleeping/waiting — nothing to return to". Visibility is
+  re-checked on every tap, so a task that wakes up is returnable again.
+- **Completing a task no longer clears the memory** (`markCompleted`). Delete still does (`forceDelete`).
+
+### Files
+`interrupt-delegate.kt` (task-list-screen), `task-repository.kt` (task-storage, one line), `app/build.gradle.kts` (versionName).
+
+### Verified / not verified
+**Not built, not run** (no Android SDK / Kotlin compiler here) and no new tests: `task-list-screen` has no test setup. Phone checks:
+the repro above; INT-A with task-a, put task-a to sleep, tap INT-A twice (toast, memory kept), wake it, tap again (returns); delete the
+remembered task (toast "no saved task"); expire task-a, then tap INT-A. Also check that tapping INT while the expiry alarm is ringing
+shows the INT task (not the expired one) — `pauseTimer()` re-seats the expired task asynchronously; that path is unchanged.
+
 ## 6.66.1 — foreground-service no longer imports notification
 
 Includes everything in 6.66.0. No database change, `versionCode` untouched. **No behaviour change** — a structural change only.

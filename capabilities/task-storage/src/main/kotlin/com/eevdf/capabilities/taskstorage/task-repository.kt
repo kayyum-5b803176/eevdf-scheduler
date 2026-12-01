@@ -547,8 +547,10 @@ class TaskRepository @Inject constructor(
     suspend fun markCompleted(task: Task) = withContext(Dispatchers.IO) {
         val updated = task.copy(isCompleted = true, isRunning = false, remainingSeconds = 0)
         dao.update(updated)
-        // A completed task is no longer a valid return-to target.
-        interruptReturnDao.clearByTask(task.id)
+        // The INT-A / INT-B return-to memory is deliberately KEPT here. A completed task
+        // is simply not returnable while hidden (InterruptDelegate re-checks visibility
+        // on every INT-back tap and shows a toast); only deleting the task (forceDelete)
+        // removes the memory.
         // A holder that is marked done frees its slot for the next waiter.
         updated.parentId?.let { reconcileSemaphores(setOf(it)) }
         bus.publish(Topics.TASK_SAVED, task.id, "task-storage")
