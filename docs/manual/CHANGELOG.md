@@ -5,6 +5,29 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.66.5 — a real-call test for the call auto-switch
+
+Includes everything in 6.66.4. No database change, `versionCode` untouched. **No behaviour change** — one test file, no build change.
+
+### Added
+- **`RealCallSwitchTest`** (`app/src/androidTest/.../call/real-call-switch-test.kt`). Semi-automatic: it seeds task-a (running) and an INT-A
+  task, sets the call settings, then waits for a person to phone the device. The real system broadcast reaches the real `CallStateReceiver`
+  → `CallSwitchService`; nothing is faked. It then asserts, from the database, that INT-A is running and task-a paused while the call is on,
+  and — after the person hangs up — that task-a is running again and INT-A paused. On a timeout it reports whether the receiver ever saw the
+  call (last call state) or saw it and did not switch.
+- Runs in the **debug** app (`com.eevdf.scheduler.debug`), so it never touches the release app's data; it deletes its tasks and restores the
+  call settings and the previous INT-A afterwards. It grants itself READ_PHONE_STATE with `pm grant`.
+- **Off by default** (it blocks until a human calls): pass the instrumentation argument `realCall=true`. Optional `callTestWaitSeconds`
+  (default 120). Prompts go to Logcat (tag `CALL_TEST`) and to a toast.
+
+### Not covered
+A call arriving while the app process is dead (the test lives in the app's process, so it is alive). The Quick-Switch-OFF path (the
+Activity-driven one) and the call bubble are not exercised — Quick Switch is forced on and the bubble off.
+
+### Verified / not verified
+**Not compiled, not run.** Likely first-run snags: READ_PHONE_STATE not granted (the test says so), or a phone-maker background restriction
+on the debug app stopping the broadcast (the failure message tells that apart from a service problem).
+
 ## 6.66.4 — the link-badge drawable moves into the module that uses it
 
 Includes everything in 6.66.3. No database change, `versionCode` untouched. **No behaviour change.**
