@@ -26,6 +26,10 @@ val keystoreProps = Properties().apply {
     if (hasReleaseKeystore) keystorePropsFile.inputStream().use { load(it) }
 }
 
+// True only when this Gradle run includes a connected (device) test task, e.g. :app:connectedDebugAndroidTest.
+// Used below so the "grant permissions at install" flag applies to test runs and nothing else.
+val runningDeviceTests = gradle.startParameter.taskNames.any { it.contains("AndroidTest", ignoreCase = true) }
+
 android {
     namespace = "com.eevdf.app"
     compileSdk = 34
@@ -34,7 +38,7 @@ android {
         minSdk = 31
         targetSdk = 34
         versionCode = 1
-        versionName = "6.66.8"
+        versionName = "6.66.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -74,12 +78,15 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
-    // Test runs reinstall the app every time, which wipes its runtime permissions. `-g` grants every
-    // permission the manifest declares at install time (RealCallSwitchTest needs READ_PHONE_STATE, and
-    // some phones refuse the test's own `pm grant`). Debug/test installs only; release builds are
-    // installed by the person or the store, not by Gradle.
-    installation {
-        installOptions("-g")
+    // Device-test runs reinstall the app every time, which wipes its runtime permissions. `-g` grants every
+    // permission the manifest declares at install time (RealCallSwitchTest needs READ_PHONE_STATE, and some
+    // phones refuse the test's own `pm grant`). Applied ONLY when the Gradle run contains a connected test task:
+    // a plain installDebug / installRelease, and anything not installed by Gradle, is unaffected. (Install flags
+    // cannot grant a single permission, so this grants all of the debug app's, on test runs only.)
+    if (runningDeviceTests) {
+        installation {
+            installOptions("-g")
+        }
     }
 
     sourceSets {

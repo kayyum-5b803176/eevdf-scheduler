@@ -5,6 +5,23 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.66.9 — the install-time permission grant applies to device-test runs only
+
+Includes everything in 6.66.8. No database change, `versionCode` untouched. **No change to the app itself.**
+
+### Changed
+- **`installOptions("-g")` is now applied only when the Gradle run contains a connected test task** (`runningDeviceTests` in
+  `app/build.gradle.kts`: a requested task name containing `AndroidTest`). Before, it applied to every Gradle install of `:app`
+  (`installDebug` and `installRelease` too). Install flags cannot grant a single permission, so a device-test run still grants all of the
+  debug app's declared permissions; everything else installs as before.
+- **`docs/manual/DEVICE_TESTS.md` cut down to what is needed:** how to run each suite, the `realCall` = `true` value (Android Studio and
+  Gradle), the two prompts, and three notes.
+
+### Verified / not verified
+**Not built, not run.** It relies on the test run being started through Gradle with a task name like `:app:connectedDebugAndroidTest`
+(your runs are). If a test run ever installs through Android Studio's own installer instead, `-g` does not apply and the test falls back
+to its own `pm grant`.
+
 ## 6.66.8 — a how-to page for the device tests
 
 Includes everything in 6.66.7. No database change, `versionCode` untouched. **Documentation only.**
