@@ -39,7 +39,7 @@ import org.junit.runner.RunWith
  *
  *   1. task-a (a seeded task) is running, INT-A is assigned to another seeded task.
  *   2. You call this phone. The system's PHONE_STATE broadcast reaches the real
- *      CallStateReceiver → CallSwitchService (nothing is faked). The test checks the
+ *      CallStateReceiver → CallSwitchHandler → requests over the bus → the timer owner (nothing is faked). The test checks the
  *      database: INT-A is now running and task-a is paused.
  *   3. You hang up. The test checks: INT-A is paused and task-a is running again.
  *
@@ -118,7 +118,7 @@ class RealCallSwitchTest {
         )
         AutoSwitchPrefs.setCallDetectionEnabled(context, true)
         AutoSwitchPrefs.setCallSlot(context, "A")
-        AutoSwitchPrefs.setQuickSwitchEnabled(context, true)   // handle the call in the background service
+        AutoSwitchPrefs.setQuickSwitchEnabled(context, true)   // no longer needed for the switch (6.68.0); kept so the settings match a real phone
         AutoSwitchPrefs.setBubbleEnabled(context, false)       // no overlay permission needed
         // The receiver only acts on an IDLE → RINGING/OFFHOOK transition.
         AutoSwitchPrefs.saveLastCallState(context, TelephonyManager.EXTRA_STATE_IDLE)
@@ -258,7 +258,7 @@ class RealCallSwitchTest {
                     "arrive. Check the Phone permission and the phone's battery / auto-start restrictions for the debug app."
             else ->
                 "The receiver DID see the call (last call state = $lastState) but the switch did not happen: " +
-                    "look at CallSwitchService / the foreground-service claim in Logcat."
+                    "look at CallSwitchHandler and the timer owner (TimerOwnerHost) in Logcat, and the event log: timer.state-requested, scheduler.task-select-requested."
         }
         return "$headline\n$hint\n" +
             "detection=${AutoSwitchPrefs.isCallDetectionEnabled(context)} " +

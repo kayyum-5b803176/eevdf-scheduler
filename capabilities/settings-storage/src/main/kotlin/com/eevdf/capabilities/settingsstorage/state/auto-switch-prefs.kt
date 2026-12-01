@@ -84,13 +84,12 @@ object AutoSwitchPrefs {
     private const val KEY_QUICK_SWITCH = "quick_switch_enabled"
 
     /**
-     * Master toggle for the background-switch system.
+     * Since 6.68.0 this only gates the HOVER BUBBLE (its settings appear, and the bubble can show, when it is on).
+     * Switching tasks for a phone call no longer depends on it: the call handler asks the timer owner over the event bus,
+     * and the owner answers with or without a screen, so a call switches the task either way.
      *
-     * true  → [CallSwitchService] handles call events in the background;
-     *          the accessibility-service hover bubble can be shown (if also enabled).
-     * false → Original behaviour: switch only fires via the `phone.call-state-changed` bus topic,
-     *          which requires MainActivity to be alive and observing.
-     *          No background service, no hover bubble.
+     * (Before 6.68.0: true → a background service switched tasks; false → the switch happened only while the app was
+     * open. That service is gone.)
      */
     fun isQuickSwitchEnabled(ctx: Context): Boolean =
         prefs(ctx).getBoolean(KEY_QUICK_SWITCH, false)

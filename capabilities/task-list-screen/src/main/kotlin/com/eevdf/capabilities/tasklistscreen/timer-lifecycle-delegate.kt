@@ -19,8 +19,8 @@ import kotlinx.coroutines.launch
  *
  * Extracted from TaskViewModel (Phase 10) — the fifth and last cluster, and
  * the biggest and most central one. Nearly every other delegate in this app
- * calls into this cluster (SchedulerDelegate, CallSwitchDelegate,
- * InterruptDelegate, NoticeStateMachine, BubbleTapDelegate, TaskCrudDelegate,
+ * calls into this cluster (SchedulerDelegate,
+ * InterruptDelegate, NoticeStateMachine, TaskCrudDelegate,
  * AlarmOverrunDelegate, StartupRecoveryDelegate, plus MainActivity and its
  * own delegates) — confirmed by grep across the whole feature/ tree before
  * writing a line of this file. Every one of those call sites goes through

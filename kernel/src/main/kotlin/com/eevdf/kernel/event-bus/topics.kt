@@ -388,6 +388,28 @@ object Topics {
     // publish it too.
     val TASK_SELECT_REQUESTED = Topic<TaskSelectRequest>("scheduler.task-select-requested")
 
+    // ── Timer control (answered by task-list-screen, which owns the timer) ───
+    //
+    // The timer — start, pause, run-time credit, the alarm, expiry — has ONE owner:
+    // task-list-screen's timer. Any other capability that wants it to run or stop (the
+    // phone-call switch, the hover bubble) ASKS with these and never touches tasks, the
+    // database or alarms itself. They are answered for the whole life of the process, with or
+    // without a screen (6.68.0): see `TimerOwnerHost`.
+    //
+    //   timer.start-requested — what the Start button does: starts / resumes the CURRENT
+    //                           task's timer. A no-op when nothing is current or it already runs.
+    //   timer.pause-requested — what the Pause button does: pauses the running timer, saving its
+    //                           time and crediting the run. A no-op when nothing runs. (Not
+    //                           `alarm.timer-pause-requested`: that one is a command to the alarm
+    //                           capability to cancel its scheduled alarm.)
+    //   timer.state-requested — a QUESTION: what is current and is its timer running? Answered
+    //                           at once, from memory. Use it to decide what to ask for next.
+    //
+    // To change WHICH task is current, use [TASK_SELECT_REQUESTED] (it never starts a timer).
+    val TIMER_START_REQUESTED = Topic<Unit>("timer.start-requested")
+    val TIMER_PAUSE_REQUESTED = Topic<Unit>("timer.pause-requested")
+    val TIMER_STATE_REQUESTED = RequestTopic<Unit, TimerStateSnapshot>("timer.state-requested")
+
     // ── The card above the list (timer-card) ─────────────────────────────────
     //
     // ONE card sits above the task list and is, in turn, the running timer, an expired alarm,
@@ -467,6 +489,8 @@ data class CurrentTaskState(
      */
     val symlinkId: String? = null,
     val membershipId: String? = null,
+    /** "A" / "B" when the dispatched task holds an interrupt slot, else null. */
+    val interruptSlot: String? = null,
 )
 
 /** What a card looks like: picks the template. All three keep the look the app has always had. */
@@ -544,13 +568,35 @@ data class CardSpec(
 /** Payload for [Topics.CARD_ACTION]: [buttonId] of card [cardId]; [long] when it was held. */
 data class CardAction(val cardId: String, val buttonId: String, val long: Boolean = false)
 
-/** Payload for [Topics.TASK_SELECT_REQUESTED]. [symlinkId] / [membershipId] pick the placement; both null = the real one. */
+/**
+ * Payload for [Topics.TASK_SELECT_REQUESTED]. Names the task one of three ways:
+ *  - [taskId] (with [symlinkId] / [membershipId] to pick the placement; both null = the real one);
+ *  - [interruptSlot] — whichever task holds that INT slot ("A" / "B"); the owner resolves which;
+ *  - [none] — select NOTHING: pause the running task and close the card.
+ * A task that is gone, finished, asleep or queued is silently ignored.
+ */
 data class TaskSelectRequest(
-    val taskId: String,
+    val taskId: String? = null,
     val symlinkId: String? = null,
     val membershipId: String? = null,
-    /** Shown as a toast once the task is selected (e.g. "Returned to …"). Null = no toast. */
+    /** Shown as a toast once the task is selected (e.g. "Returned to …"). "{task}" becomes the task's name. Null = no toast. */
     val message: String? = null,
+    val interruptSlot: String? = null,
+    val none: Boolean = false,
+)
+
+/**
+ * Answer to [Topics.TIMER_STATE_REQUESTED]: what is current and whether its timer is running.
+ * [interruptSlot] is "A" / "B" when the current task holds that INT slot, else null — which is how a
+ * requester asks "is the call task the current one" without knowing anything about tasks.
+ */
+data class TimerStateSnapshot(
+    val taskId: String? = null,
+    val taskName: String? = null,
+    val symlinkId: String? = null,
+    val membershipId: String? = null,
+    val running: Boolean = false,
+    val interruptSlot: String? = null,
 )
 
 /** Payload for [Topics.WAKE_PROFILE_SET]. [profile] is DEFAULT / NOTIFICATION / ALARM / CUSTOM. */

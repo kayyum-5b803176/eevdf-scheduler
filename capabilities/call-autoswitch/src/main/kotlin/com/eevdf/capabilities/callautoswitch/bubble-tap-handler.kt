@@ -5,131 +5,53 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import com.eevdf.capabilities.runhistory.RunSession
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
-import com.eevdf.capabilities.taskstorage.TaskRepository
-import com.eevdf.capabilities.taskstorage.TaskTimerState
-import com.eevdf.capabilities.taskstorage.timerState
-import com.eevdf.capabilities.taskstorage.withTimerState
-import com.eevdf.kernel.clock.Clock
-import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
 import com.eevdf.kernel.eventbus.EventBus
-import com.eevdf.kernel.eventbus.LatestValue
-import com.eevdf.kernel.eventbus.TimerRunningState
+import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.Topics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * What a tap on the hover bubble DOES. Moved here unchanged from the old `BubbleOverlayService` when the bubble's window
- * moved to an accessibility service (6.67.0): the window mechanics changed, the tap behaviour did not.
+ * What a tap on the hover bubble DOES — now as requests to the timer owner, never as writes.
  *
- * Decision table (mirrors TaskViewModel.handleBubbleTap):
- *   Running task == call task → pause call task             (green → blue)
- *   Running task != call task → pause it, start call task   (blue → green)
- *   No task running           → start call task             (blue → green)
+ * Decision table (unchanged):
+ *   call task is running            → pause it                                    (green → blue)
+ *   another task is running         → pause it, switch to the call task, start it (blue → green)
+ *   nothing is running              → switch to the call task, start it           (blue → green)
  *
- * vruntime and RunLog are credited on every pause — same pattern as CallSwitchService — so stats are never lost
- * regardless of Activity state. The local [timerState] snapshot is updated before [onStateChanged] runs, so the dot
- * repaints with the new colour at once.
+ * It asks over the bus, the same way [CallSwitchHandler] does: `timer.state-requested` to see where things stand,
+ * then `timer.pause-requested`, or `scheduler.task-select-requested` for the call's INT slot followed by
+ * `timer.start-requested`. The owner pauses whatever runs when it selects, credits the run, schedules the alarm and handles
+ * expiry. The call task is found by its INT SLOT (the one chosen in Auto Switch), not by a stored task id — nothing ever
+ * stored one, which is why a tap used to do nothing on a fresh install.
  */
 internal class BubbleTapHandler(
     private val context: Context,
     private val bus: EventBus,
-    private val clock: Clock,
-    private val repository: TaskRepository,
     private val scope: CoroutineScope,
-    private val timerState: LatestValue<TimerRunningState>,
-    private val onStateChanged: () -> Unit,
 ) {
 
-    /** A genuine tap (not a drag): a short buzz, then the tap action. */
+    /** A genuine tap (not a drag): a short buzz, then the request(s). */
     fun onBubbleTapped() {
         performHapticFeedback()
-        dispatchTap()
+        scope.launch { toggleCallTask() }
     }
 
-    /**
-     * Single dispatch point for all bubble taps.
-     *
-     * `overlay.bubble-tapped` is heard by MainActivity while it is on screen (it calls the ViewModel's own handler);
-     * the direct database path below always runs as well, exactly as before — the bubble is hidden while this app is
-     * in front, so the two never both act on one tap in practice.
-     */
-    private fun dispatchTap() {
-        scope.launch { bus.publish(Topics.BUBBLE_TAPPED, Unit, CAPABILITY_ID) }
-        handleTapInBackground()
-    }
+    private suspend fun toggleCallTask() {
+        val slot = AutoSwitchPrefs.getCallSlot(context) ?: return
+        val state = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
 
-    private fun handleTapInBackground() {
-        val callTaskId = AutoSwitchPrefs.getCallTaskId(context) ?: return
-        scope.launch {
-            val repo = repository
-            val nowMs = clock.nowEpochMillis()
+        if (CallSwitchRules.callTaskIsRunning(state, slot)) {
+            bus.publish(Topics.TIMER_PAUSE_REQUESTED, Unit, CAPABILITY_ID)
+            return
+        }
 
-            val runningTask = repo.getRunningTask()
-
-            if (runningTask?.id == callTaskId) {
-                // ── Call task is running → pause it ──────────────────────────
-                val startEpoch = runningTask.startTimeEpoch
-                val paused     = runningTask.withTimerState(
-                    TaskTimerState.pause(runningTask.timerState, nowMs), nowMs)
-                repo.update(paused)
-
-                val session = RunSession.Paused(runningTask.id, startEpoch, nowMs)
-                if (session.wallClockSeconds > 0 && startEpoch > 0L)
-                    repo.updateVruntimeAfterRun(paused, session)
-
-                scope.launch {
-                    timerState.setAndPublish(
-                        bus, Topics.TIMER_RUNNING_CHANGED, TimerRunningState(), CAPABILITY_ID,
-                    )
-                }
-                scope.launch { bus.publish(Topics.ALARM_TIMER_PAUSE_REQUESTED, Unit, CAPABILITY_ID) }
-
-            } else {
-                // ── Switch to call task ───────────────────────────────────────
-                if (runningTask != null) {
-                    val startEpoch = runningTask.startTimeEpoch
-                    val paused     = runningTask.withTimerState(
-                        TaskTimerState.pause(runningTask.timerState, nowMs), nowMs)
-                    repo.update(paused)
-
-                    val session = RunSession.Paused(runningTask.id, startEpoch, nowMs)
-                    if (session.wallClockSeconds > 0 && startEpoch > 0L)
-                        repo.updateVruntimeAfterRun(paused, session)
-                }
-
-                val callTask = repo.getTaskById(callTaskId)
-                if (callTask == null || callTask.isCompleted) return@launch
-
-                val runState        = TaskTimerState.resume(callTask.timerState, nowMs)
-                val runningCallTask = callTask.withTimerState(runState, nowMs)
-                repo.update(runningCallTask)
-
-                scope.launch {
-                    timerState.setAndPublish(
-                        bus, Topics.TIMER_RUNNING_CHANGED,
-                        TimerRunningState(true, true, true),
-                        CAPABILITY_ID,
-                    )
-                }
-                scope.launch {
-                    bus.publish(
-                        Topics.ALARM_TIMER_START_REQUESTED,
-                        AlarmTimerStartRequest(
-                            callTask.name,
-                            runningCallTask.remainingSeconds,
-                            callTask.taskType,
-                            runningCallTask.remainingSeconds,
-                        ),
-                        CAPABILITY_ID,
-                    )
-                }
-            }
-
-            // Force the dot to repaint now — don't wait for the next tick
-            onStateChanged()
+        bus.publish(Topics.TASK_SELECT_REQUESTED, TaskSelectRequest(interruptSlot = slot), CAPABILITY_ID)
+        // Only start if the call task really became current (no INT task on the slot → the request was ignored).
+        val after = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
+        if (CallSwitchRules.callTaskIsCurrent(after, slot)) {
+            bus.publish(Topics.TIMER_START_REQUESTED, Unit, CAPABILITY_ID)
         }
     }
 

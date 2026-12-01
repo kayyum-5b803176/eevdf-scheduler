@@ -1,0 +1,178 @@
+package com.eevdf.capabilities.tasklistscreen
+
+import android.app.Application
+import android.content.SharedPreferences
+import android.os.Looper
+import androidx.lifecycle.Observer
+import com.eevdf.capabilities.countdowntimer.TimerCardAction
+import com.eevdf.capabilities.settingsstorage.state.AppPreferences
+import com.eevdf.capabilities.taskstorage.TaskRepository
+import com.eevdf.capabilities.taskstorage.TaskWakeDao
+import com.eevdf.kernel.clock.Clock
+import com.eevdf.kernel.contracts.AlarmRingingQuery
+import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.TaskSelectRequest
+import com.eevdf.kernel.eventbus.TimerRunningState
+import com.eevdf.kernel.eventbus.TimerStateSnapshot
+import com.eevdf.kernel.eventbus.Topics
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The timer's ONE owner, kept alive for the whole life of the process, and the thing that answers every request other
+ * capabilities send it over the event bus — with or without a screen.
+ *
+ * WHY (6.68.0). The timer — the countdown, the current task, run-time credit, the alarm, expiry and the Stop card — lives in
+ * [TaskViewModel]. It used to exist only while a screen did, so a capability that wanted a task switched or started while
+ * no screen was open had nobody to ask; the phone-call switch worked around that by writing the database itself, behind the
+ * timer's back, and a task it started then expired with nobody counting ("sound, no Stop button"). Now there is one owner:
+ * it is created once, the first time anything needs it (a screen, a request), kept for the process, and the screen only
+ * ATTACHES to it. Nothing about the owner changes for the other capabilities: they send requests and read events, and never
+ * learn where it lives (a separate controller can replace this class later without touching any of them).
+ *
+ * WHAT IT ANSWERS — registered when the process starts ([start]), so no request can arrive before its answerer exists:
+ *  - `scheduler.task-select-requested`  → select a task (by id, by INT slot, or none); never starts a timer.
+ *  - `timer.start-requested`            → what the Start button does.
+ *  - `timer.pause-requested`            → what the Pause button does.
+ *  - `timer.state-requested` (question) → what is current, and is its timer running.
+ *
+ * PUBLISHES `timer.running-changed` whenever the timer starts or stops, for the whole process (the screen used to publish it,
+ * so it went quiet whenever no screen was open).
+ *
+ * HOLDING REQUESTS. A request that arrives while the process is still waking up waits (a few seconds at most) for start-up
+ * recovery to finish — it re-adopts a task that was running when the process died — so the request is applied to the
+ * recovered state, not to an empty one. Past that wait it proceeds anyway: a handler must never hold the bus longer than
+ * the kernel allows.
+ */
+@Singleton
+class TimerOwnerHost @Inject constructor(
+    private val application: Application,
+    @AppPreferences private val prefs: SharedPreferences,
+    private val repository: TaskRepository,
+    private val alarmQuery: AlarmRingingQuery,
+    private val bus: EventBus,
+    private val clock: Clock,
+    private val wakeDao: TaskWakeDao,
+) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @Volatile private var owner: TaskViewModel? = null
+
+    /** Keeps the derived LiveData the owner reads synchronously computed while no screen observes them. */
+    private val noopPool = Observer<List<com.eevdf.capabilities.taskstorage.Task>> { }
+
+    private val runningObserver = Observer<TimerCardAction> { action ->
+        val running = action is TimerCardAction.Pause || action is TimerCardAction.Cancel
+        scope.launch {
+            bus.publish(
+                Topics.TIMER_RUNNING_CHANGED,
+                TimerRunningState(anyTimerRunning = running, callTaskRunning = false, timerRunning = running),
+                CAPABILITY_ID,
+            )
+        }
+    }
+
+    /**
+     * The owner. Created on first use, on the main thread (its LiveData and countdown belong there). A screen reads this in
+     * `onCreate`; the bus handlers below read it after switching to the main thread.
+     */
+    val viewModel: TaskViewModel
+        get() {
+            owner?.let { return it }
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                return runBlocking(Dispatchers.Main.immediate) { viewModel }
+            }
+            return create().also { owner = it }
+        }
+
+    private fun create(): TaskViewModel {
+        val created = TaskViewModel(application, prefs, repository, alarmQuery, bus, clock, wakeDao)
+        // MediatorLiveData only computes while observed; the screen does this when it is there, so the owner does it itself.
+        created.timerCardAction.observeForever(runningObserver)
+        created.activeTasks.observeForever(noopPool)
+        return created
+    }
+
+    /** Registers the answers. Called once from `ApplicationEntry.onCreate`, before any receiver or service can publish. */
+    fun start() {
+        bus.subscribe(Topics.TASK_SELECT_REQUESTED, SUBSCRIBER_ID) { request ->
+            onOwner { vm -> select(vm, request) }
+        }
+        bus.subscribe(Topics.TIMER_START_REQUESTED, SUBSCRIBER_ID) { _ ->
+            onOwner { vm -> vm.startTimer() }
+        }
+        bus.subscribe(Topics.TIMER_PAUSE_REQUESTED, SUBSCRIBER_ID) { _ ->
+            onOwner { vm -> vm.pauseTimer() }
+        }
+        bus.respondTo(Topics.TIMER_STATE_REQUESTED, SUBSCRIBER_ID) { _ ->
+            onOwner { vm -> snapshot(vm) }
+        }
+    }
+
+    // ── answering ─────────────────────────────────────────────────────────────
+
+    /** Runs [block] on the main thread against the owner, once start-up recovery has finished (or the wait ran out). */
+    private suspend fun <T> onOwner(block: suspend (TaskViewModel) -> T): T = withContext(Dispatchers.Main) {
+        val vm = viewModel
+        withTimeoutOrNull(READY_WAIT_MS) { vm.recoveryDone.await() }
+        block(vm)
+    }
+
+    /**
+     * `scheduler.task-select-requested`: does exactly what tapping a task's row does ([TaskViewModel.setCurrentTask]) — the
+     * running timer is paused with its time saved, the notice state is reset, a hand-closed card is reopened, the selection
+     * is remembered. It never STARTS a timer. A task that is gone, finished, asleep or queued behind a semaphore is ignored:
+     * a hidden task must not become current. `none` closes the card (pause, then deselect).
+     */
+    private suspend fun select(vm: TaskViewModel, request: TaskSelectRequest) {
+        if (request.none) {
+            vm.pauseAndDeselect()
+            request.message?.let { vm._toastMessage.value = it.replace(TASK_PLACEHOLDER, "") }
+            return
+        }
+        val awake = vm.repository.getActiveTasksSync()
+        val task = when {
+            request.interruptSlot != null ->
+                awake.firstOrNull { it.isInterrupt && it.interruptSlot == request.interruptSlot && !it.isCompleted }
+            request.taskId != null -> awake.firstOrNull { it.id == request.taskId }
+            else -> null
+        } ?: return
+        vm.setCurrentTask(task, TaskInstanceRef(task.id, request.symlinkId, request.membershipId))
+        request.message?.let { vm._toastMessage.value = it.replace(TASK_PLACEHOLDER, task.name) }
+    }
+
+    /** `timer.state-requested`: answered from memory. */
+    private fun snapshot(vm: TaskViewModel): TimerStateSnapshot {
+        val task = vm.currentTask.value
+        val ref = vm.currentInstanceRef.value
+        val action = vm.timerCardAction.value
+        val running = action is TimerCardAction.Pause || action is TimerCardAction.Cancel
+        return TimerStateSnapshot(
+            taskId = task?.id,
+            taskName = task?.name,
+            symlinkId = task?.let { ref?.symlinkId },
+            membershipId = task?.let { ref?.membershipId },
+            running = running,
+            interruptSlot = task?.takeIf { it.isInterrupt }?.interruptSlot,
+        )
+    }
+
+    private companion object {
+        const val CAPABILITY_ID = "task-list-screen"
+
+        /** Its own id: NOT the screen's CAPABILITY_ID, which MainActivity.onStop() wipes. */
+        const val SUBSCRIBER_ID = "task-list-screen.owner"
+
+        /** How long a request waits for start-up recovery. Under the bus's 5 s hang limit, so a slow start never counts as a hang. */
+        const val READY_WAIT_MS = 3_000L
+
+        const val TASK_PLACEHOLDER = "{task}"
+    }
+}

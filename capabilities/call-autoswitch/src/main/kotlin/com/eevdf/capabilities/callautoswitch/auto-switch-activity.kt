@@ -19,25 +19,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.callautoswitch.R
-import com.eevdf.capabilities.taskstorage.Task
-import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.switchmaterial.SwitchMaterial
 import dagger.hilt.android.AndroidEntryPoint
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
-import javax.inject.Inject
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 @AndroidEntryPoint
 class AutoSwitchActivity : AppCompatActivity() {
-
-    /**
-     * Reads the task list straight from the repository instead of borrowing the
-     * task feature's ViewModel. This screen only ever observed `activeTasks`,
-     * which is the repository's own LiveData — going through TaskViewModel added
-     * a cross-feature dependency for nothing.
-     */
-    @Inject lateinit var repository: TaskRepository
 
     // ── Call detection views ──────────────────────────────────────────────────
     private lateinit var switchCallDetection:  SwitchMaterial

@@ -36,7 +36,6 @@ internal class ObserverDelegate(private val activity: MainActivity) {
 
 
     fun setupObservers() {
-        // NOT observeCallEvents(): that subscription must be re-made on every onStart(), see subscribeCallEvents().
         observeTaskLists()
         observeCurrentTask()
         observeTimerCard()
@@ -55,34 +54,6 @@ internal class ObserverDelegate(private val activity: MainActivity) {
         activity.viewModel.scheduleDrillState.observe(activity) { if (activity.currentTab == 1) activity.updateBreadcrumb() }
         activity.viewModel.queueListStyle.observe(activity)     { if (activity.currentTab == 0) activity.updateBreadcrumb() }
         activity.viewModel.scheduleListStyle.observe(activity)  { if (activity.currentTab == 1) activity.updateBreadcrumb() }
-    }
-
-    /** Auto-switch call detection. Keeps the ViewModel's in-memory call state in
-     * sync when the Activity is alive; CallSwitchService owns the DB writes.
-     *
-     * Called from MainActivity.onStart(), NOT once from onCreate(): onStop() removes every subscription made
-     * under CAPABILITY_ID, so a subscription made only in onCreate() was gone after the first time the screen
-     * stopped (opening Settings, another app, the lock screen) and every later call event went unheard — the
-     * background service switched the database but the open screen never followed, and with Quick Switch off
-     * nothing switched at all until the app was restarted. */
-    fun subscribeCallEvents() {
-        // ── Auto Switch — Call Detection ──────────────────────────────────────
-        activity.viewModel.bus.subscribe(Topics.PHONE_CALL_STATE_CHANGED, CAPABILITY_ID) { type ->
-            if (type == null) return@subscribe
-            val slot = AutoSwitchPrefs.getCallSlot(activity) ?: return@subscribe
-            when (type) {
-                CallState.STARTED -> {
-                    // CallSwitchService has already written the DB switch and
-                    // started the bubble. We call handleCallStarted here only
-                    // to keep the ViewModel in-memory state (savedTaskBeforeCall,
-                    // wasTimerRunning) in sync so CALL_ENDED can restore correctly
-                    // if the Activity is alive for the whole call.
-                    activity.viewModel.handleCallStarted(slot)
-                }
-                CallState.ENDED -> activity.viewModel.handleCallEnded()
-            }
-            // No manual 'consume' step: bus events are delivered once, not held.
-        }
     }
 
     /** The three tab lists: queue, schedule order and completed.
@@ -177,24 +148,7 @@ internal class ObserverDelegate(private val activity: MainActivity) {
             // When card is visible the card itself shows the state — dot stays grey.
             activity.menuSyncDelegate.updateScheduleNextDot()
 
-            // Keep the hover bubble dot in sync via the in-process volatile bus.
-            val isRunning = action is TimerCardAction.Pause || action is TimerCardAction.Cancel
-            val callSlot2 = AutoSwitchPrefs.getCallSlot(activity)
-            val callTask2 = when (callSlot2) {
-                "B"  -> activity.viewModel.interruptTaskB.value
-                else -> activity.viewModel.interruptTask.value
-            }
-            val callTaskRunning = isRunning &&
-                callSlot2 != null && callTask2 != null &&
-                activity.viewModel.currentTask.value?.id == callTask2.id
-            activity.lifecycleScope.launch {
-                activity.viewModel.timerState.setAndPublish(
-                    activity.viewModel.bus,
-                    Topics.TIMER_RUNNING_CHANGED,
-                    TimerRunningState(isRunning, callTaskRunning, isRunning),
-                    "task-list-screen",
-                )
-            }
+            // (timer.running-changed is published by TimerOwnerHost for the whole process, not by this screen.)
         }
     }
 

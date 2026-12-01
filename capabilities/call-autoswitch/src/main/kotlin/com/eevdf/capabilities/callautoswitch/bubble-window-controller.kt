@@ -12,8 +12,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
-import com.eevdf.kernel.eventbus.LatestValue
-import com.eevdf.kernel.eventbus.TimerRunningState
 import kotlin.math.abs
 
 /**
@@ -35,7 +33,8 @@ internal class BubbleWindowController(
     private val service: AccessibilityService,
     private val handler: Handler,
     private val tapHandler: BubbleTapHandler,
-    private val timerState: LatestValue<TimerRunningState>,
+    /** Whether the call task is the one running right now — decides the dot colour. Supplied by the service. */
+    private val callTaskRunning: () -> Boolean,
     /** Called once per genuine show (the transition to visible), so `overlay.shown` is not re-sent on every re-check. */
     private val onShown: () -> Unit,
 ) {
@@ -257,7 +256,7 @@ internal class BubbleWindowController(
      */
     private fun applyDotColor(view: View?) {
         val dot = view?.findViewById<View>(R.id.bubbleDot) ?: return
-        val color = if (timerState.value.callTaskRunning)
+        val color = if (callTaskRunning())
             Color.parseColor("#4CAF50")
         else
             Color.parseColor("#1565C0")

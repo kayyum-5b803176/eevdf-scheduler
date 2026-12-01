@@ -230,7 +230,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Switch tasks in the background without opening the app"
+                                android:text="Hover bubble during calls. Switching tasks for a call works in the background either way"
                                 android:textSize="@dimen/app_text_size_sm"
                                 android:textColor="@color/app_text_body"
                                 android:layout_marginTop="@dimen/app_spacing_cs" />

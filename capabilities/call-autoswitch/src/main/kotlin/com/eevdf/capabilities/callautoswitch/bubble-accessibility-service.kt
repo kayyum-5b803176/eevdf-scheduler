@@ -9,11 +9,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
-import com.eevdf.capabilities.taskstorage.TaskRepository
-import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.EventBus
-import com.eevdf.kernel.eventbus.LatestValue
-import com.eevdf.kernel.eventbus.TimerRunningState
 import com.eevdf.kernel.eventbus.Topics
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -42,15 +38,24 @@ import javax.inject.Inject
 class BubbleAccessibilityService : AccessibilityService(), SharedPreferences.OnSharedPreferenceChangeListener {
 
     @Inject lateinit var bus: EventBus
-    @Inject lateinit var clock: Clock
-    @Inject lateinit var repository: TaskRepository
 
     private val handler = Handler(Looper.getMainLooper())
     private val job = SupervisorJob()
     private val scope = CoroutineScope(Dispatchers.IO + job)
 
-    /** call-autoswitch's own copy of the timer-running snapshot, kept current by a bus subscription. */
-    private val timerState = LatestValue(TimerRunningState())
+    /**
+     * What this service knows about the timer, from the owner's events: whether any timer runs and which INT slot the
+     * current task holds. Together with the call slot that is "is the call task running" — the dot's colour. Both are
+     * refreshed from the owner (`timer.state-requested`) each time the bubble appears, so a process that was just created
+     * for the call does not depend on having seen an earlier event.
+     */
+    @Volatile private var anyTimerRunning = false
+    @Volatile private var currentInterruptSlot: String? = null
+
+    private fun callTaskRunning(): Boolean {
+        val slot = currentInterruptSlot ?: return false
+        return anyTimerRunning && slot == AutoSwitchPrefs.getCallSlot(this)
+    }
 
     private var controller: BubbleWindowController? = null
     private var lastEventPackage: String? = null
@@ -64,13 +69,18 @@ class BubbleAccessibilityService : AccessibilityService(), SharedPreferences.OnS
         Log.d(TAG, "onServiceConnected")
         teardown()   // a re-connect must not leave a second set of subscriptions behind
 
-        timerState.trackedOn(bus, Topics.TIMER_RUNNING_CHANGED, SUBSCRIBER_ID)
+        bus.subscribe(Topics.TIMER_RUNNING_CHANGED, SUBSCRIBER_ID) { state ->
+            anyTimerRunning = state.anyTimerRunning
+            handler.post { controller?.refreshDot() }
+        }
+        bus.subscribe(Topics.CURRENT_TASK_CHANGED, SUBSCRIBER_ID) { state ->
+            currentInterruptSlot = state.interruptSlot
+            handler.post { controller?.refreshDot() }
+        }
 
-        val tapHandler = BubbleTapHandler(
-            context = this, bus = bus, clock = clock, repository = repository, scope = scope, timerState = timerState,
-            onStateChanged = { handler.post { controller?.refreshDot() } },
-        )
-        controller = BubbleWindowController(this, handler, tapHandler, timerState) { publishShown() }
+        // A tap is a request to the timer owner (BubbleTapHandler); this service never touches tasks.
+        val tapHandler = BubbleTapHandler(context = this, bus = bus, scope = scope)
+        controller = BubbleWindowController(this, handler, tapHandler, { callTaskRunning() }) { onBubbleShown() }
 
         AutoSwitchPrefs.registerChangeListener(this, this)
         // The call may already be in progress (the process was just created for it): read the state now, follow it after.
@@ -170,9 +180,20 @@ class BubbleAccessibilityService : AccessibilityService(), SharedPreferences.OnS
         return fromWindows ?: lastEventPackage
     }
 
-    private fun publishShown() {
-        AutoSwitchPrefs.getCallTaskId(this)?.let { callTaskId ->
-            scope.launch { bus.publish(Topics.OVERLAY_SHOWN, callTaskId, CAPABILITY_ID) }
+    /**
+     * The bubble just appeared: ask the owner where things stand (so the dot is right even if no event was seen yet) and
+     * announce `overlay.shown` for the call task, once per genuine show.
+     */
+    private fun onBubbleShown() {
+        scope.launch {
+            val state = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID) ?: return@launch
+            anyTimerRunning = state.running
+            currentInterruptSlot = state.interruptSlot
+            handler.post { controller?.refreshDot() }
+            val taskId = state.taskId
+            if (taskId != null && state.interruptSlot == AutoSwitchPrefs.getCallSlot(this@BubbleAccessibilityService)) {
+                bus.publish(Topics.OVERLAY_SHOWN, taskId, CAPABILITY_ID)
+            }
         }
     }
 

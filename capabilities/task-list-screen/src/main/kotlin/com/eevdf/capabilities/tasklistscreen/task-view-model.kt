@@ -26,6 +26,7 @@ import com.eevdf.capabilities.countdowntimer.NextButtonState
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
 import com.eevdf.capabilities.taskstorage.scheduling.SchedulerStats
 import com.eevdf.capabilities.countdowntimer.TimerEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,14 +54,12 @@ import com.eevdf.kernel.contracts.AlarmRingingQuery
  *   • [ListTogglesDelegate]    — settings toggles + tab persistence
  *   • [GroupExpandDelegate] — per-tab group expand / collapse state
  *   • [InterruptDelegate]   — INT-A / INT-B slot logic
- *   • [CallSwitchDelegate]  — phone-call auto-switch
  *   • [NoticeStateMachine]  — NOTIFICATION task phase state machine
  *   • [SchedulerDelegate]   — rotation, auto-next, schedule-next
  *   • [ListBuilderDelegate] — flat Queue / Schedule list construction
  *   • [SortHelper]          — shared number-extraction sort utility
  *   • [TaskCrudDelegate]    — add / update / delete / revert / complete a task
  *   • [AlarmOverrunDelegate] — overrun counter + restart-after-expire
- *   • [BubbleTapDelegate]   — hover-bubble tap during a call
  *   • [StartupRecoveryDelegate] — app-kill / startup recovery (called from init{})
  *   • [TimerLifecycleDelegate] — start / pause / reset / skip / select / expiry
  *
@@ -311,7 +310,6 @@ class TaskViewModel @Inject constructor(
     internal val groupExpand = GroupExpandDelegate(prefs, this)
     internal val lastRun     = QueueLastRunDelegate(prefs)
     internal val interrupt   = InterruptDelegate(this)
-    internal val callSwitch  = CallSwitchDelegate(this)
     internal val notice      = NoticeStateMachine(this)
     internal val scheduler   = SchedulerDelegate(this)
     // ── Drill-down navigation (Links feature: symlink-aware "up") ───────────
@@ -338,8 +336,13 @@ class TaskViewModel @Inject constructor(
     internal val crud        = TaskCrudDelegate(this)
     internal val sleep       = SleepDelegate(this)
     internal val alarmOverrun = AlarmOverrunDelegate(this)
-    internal val bubbleTap   = BubbleTapDelegate(this)
     internal val startupRecovery = StartupRecoveryDelegate(this)
+
+    /**
+     * Completed when start-up recovery has finished (whatever it found). [TimerOwnerHost] holds every request until
+     * then, so a request that arrives while the process is still waking up is applied to the recovered state.
+     */
+    internal val recoveryDone = CompletableDeferred<Unit>()
     private val syncReconcile    = SyncReconcileDelegate(this)
     internal val timerLifecycle = TimerLifecycleDelegate(this)
 
@@ -488,7 +491,9 @@ class TaskViewModel @Inject constructor(
 
         // ── Startup / app-kill recovery ────────────────────────────────────────
         // See StartupRecoveryDelegate for the actual 3-step decision logic.
-        viewModelScope.launch { startupRecovery.recover() }
+        viewModelScope.launch {
+            try { startupRecovery.recover() } finally { recoveryDone.complete(Unit) }
+        }
 
         // ── Build flat lists (must come after repository + delegates are ready) ─
         listBuilder.setup()
@@ -747,17 +752,6 @@ class TaskViewModel @Inject constructor(
     fun toggleAllScheduleGroupsExpanded() = groupExpand.toggleAllScheduleGroupsExpanded()
 
     /**
-     * Called on the `overlay.bubble-tapped` topic when the user taps the hover
-     * bubble during a call. See [BubbleTapDelegate.handleBubbleTap] for the
-     * full case breakdown.
-     */
-    fun handleBubbleTap() = bubbleTap.handleBubbleTap()
-
-    /** @deprecated Use [handleBubbleTap] — kept to avoid compile errors during migration. */
-    @Deprecated("Replaced by handleBubbleTap", ReplaceWith("handleBubbleTap()"))
-    fun toggleCallTaskTimer() = handleBubbleTap()
-
-    /**
      * Overflow-menu hold: collapses all groups when any leaf is visible, expands
      * all when all groups are already collapsed.  Groups that are ancestors of
      * any interrupt task are excluded so the interrupt slot is never disrupted.
@@ -806,52 +800,6 @@ class TaskViewModel @Inject constructor(
     fun jumpToInterrupt()                  = interrupt.jumpToInterrupt()
     fun jumpToInterruptA()                 = interrupt.jumpToInterruptA()
     fun jumpToInterruptB()                 = interrupt.jumpToInterruptB()
-
-    // =========================================================================
-    // Call switch facade
-    // =========================================================================
-
-    fun handleCallStarted(callTaskId: String) = callSwitch.handleCallStarted(callTaskId)
-    fun handleCallEnded()                     = callSwitch.handleCallEnded()
-
-    /**
-     * Reconciles ViewModel in-memory state with the DB after [CallSwitchService]
-     * may have written changes while MainActivity was dead or backgrounded.
-     *
-     * Called from MainActivity.onResume() so the UI always reflects the true
-     * DB state after the user opens (or returns to) the app.
-     *
-     * What it does:
-     *   1. Reads the currently running task from DB.
-     *   2. If it differs from what currentTask holds, updates the LiveData so
-     *      the timer card shows the correct task and time.
-     *   3. Publishes timer.running-changed so the bubble dot colour is
-     *      correct immediately — no waiting for the next POLL_MS tick.
-     *
-     * This is intentionally lightweight — it does NOT restart the CountDownTimer
-     * engine (that is already handled by the tick-observer in init{}).  It only
-     * corrects the *displayed* task identity and remaining seconds so the user
-     * sees the right card when they open the app mid-call or after a call.
-     */
-    fun syncFromDb() {
-        viewModelScope.launch {
-            val runningTask = repository.getRunningTask() ?: return@launch
-
-            val currentId = currentTaskOwner.current.value?.id
-            if (runningTask.id != currentId) {
-                // CallSwitchService switched tasks while the Activity was dead.
-                // Update LiveData on the main thread so the timer card refreshes.
-                // Same reasoning as StartupRecoveryDelegate: a bare DB query has
-                // no placement info of its own — fall back to whatever was
-                // persisted for this same task, if anything, rather than
-                // silently defaulting to real.
-                val savedRef = settings.getSavedSelectedInstanceRef()?.takeIf { it.taskId == runningTask.id }
-                currentTaskOwner.setAsync(runningTask, savedRef)
-                _timerSeconds.postValue(runningTask.remainingSeconds)
-                _timerRunning.postValue(runningTask.isRunning)
-            }
-        }
-    }
 
     val noticePhase:             LiveData<NoticePhase> get() = notice.noticePhase
     val delayRunning:            LiveData<Boolean>     get() = notice.delayRunning

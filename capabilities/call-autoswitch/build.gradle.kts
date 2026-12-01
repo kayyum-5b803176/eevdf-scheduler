@@ -9,8 +9,6 @@ android {
 }
 dependencies {
     implementation(project(":kernel"))
-    implementation(project(":capabilities:task-storage"))
-    implementation(project(":capabilities:run-history"))
     implementation(project(":capabilities:settings-storage"))
     implementation(project(":capabilities:design-system"))
     implementation(libs.androidx.core.ktx)

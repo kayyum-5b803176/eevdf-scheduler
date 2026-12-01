@@ -23,8 +23,13 @@ object TaskListScreenManifest : CapabilityManifest {
     )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.TIMER_RUNNING_CHANGED,
-        Topics.BUBBLE_TAPPED,
         Topics.PHONE_CALL_STATE_CHANGED,
+        // The requests other capabilities send to the timer owner, answered for the whole process by TimerOwnerHost
+        // (timer.state-requested, a request topic, is answered there too). The phone-call switch and the hover bubble
+        // use them; this capability knows nothing about calls.
+        Topics.TASK_SELECT_REQUESTED,
+        Topics.TIMER_START_REQUESTED,
+        Topics.TIMER_PAUSE_REQUESTED,
         Topics.BACKUP_EXPORT_REQUESTED,
         Topics.TIMER_EXPIRED,
         Topics.ALARM_STOPPED,

@@ -103,6 +103,7 @@ internal class CurrentTaskOwner(
                 CurrentTaskState(
                     taskId = task?.id, taskName = task?.name, isRunning = task?.isRunning == true,
                     symlinkId = task?.let { ref?.symlinkId }, membershipId = task?.let { ref?.membershipId },
+                    interruptSlot = task?.takeIf { it.isInterrupt }?.interruptSlot,
                 ),
                 publisherId,
             )

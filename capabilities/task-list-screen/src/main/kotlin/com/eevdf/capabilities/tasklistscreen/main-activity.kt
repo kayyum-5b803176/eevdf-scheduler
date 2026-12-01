@@ -11,14 +11,12 @@ import androidx.core.content.ContextCompat
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.viewModels
 import com.eevdf.capabilities.alarmringer.AlarmActivity
 import com.eevdf.capabilities.designsystem.R as DesignSystemR
 import com.eevdf.capabilities.navigationroutes.AppRoutes
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import com.eevdf.kernel.eventbus.TimerRunningState
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
 import com.eevdf.capabilities.settingsstorage.state.HardwareKeyPrefs
@@ -65,7 +63,14 @@ class MainActivity : AppCompatActivity() {
     }
 
 
-    internal val viewModel: TaskViewModel by viewModels()
+    /**
+     * The process-wide timer owner. This screen no longer CREATES the view model: it attaches to the one
+     * [TimerOwnerHost] keeps for the whole process, so a call or a bubble tap that arrives with no screen open is
+     * answered by the same timer this screen then shows.
+     */
+    @Inject lateinit var timerOwnerHost: TimerOwnerHost
+
+    internal val viewModel: TaskViewModel get() = timerOwnerHost.viewModel
 
     internal lateinit var recyclerView:        RecyclerView
     internal lateinit var activeAdapter:       TaskAdapter
@@ -289,60 +294,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Hover bubble: wire tap callback while Activity is visible.
-        // Cleared in onStop() so BubbleAccessibilityService falls back to its own DB
-        // path when the Activity is in the background — avoiding stale ViewModel
-        // state and inactive LiveData observers causing wrong colour + no-op taps.
-        // Was: assigning a global callback that had to be nulled out in
-        // onDestroy or the Activity leaked. Now a bus subscription, torn down
-        // by capability id instead of by remembering to null a field.
-        viewModel.bus.subscribe(Topics.BUBBLE_TAPPED, CAPABILITY_ID) {
-            viewModel.handleBubbleTap()
-        }
         // Replaces the old alarmStopReceiver (a raw BroadcastReceiver for the
         // local ACTION_STOP_ALARM intent) -- alarm-ringer publishes
         // Topics.ALARM_STOPPED on the bus instead (see AlarmStopReceiver's
         // KDoc). Torn down by the same unsubscribeAll(CAPABILITY_ID) call in
-        // onStop() below, alongside BUBBLE_TAPPED -- no separate lifecycle
-        // to manage.
+        // onStop() below -- no separate lifecycle to manage.
         viewModel.bus.subscribe(Topics.ALARM_STOPPED, CAPABILITY_ID) {
             viewModel.stopAlarmSound()
-        }
-        // Call events: re-made on EVERY start, because onStop() below removes all of CAPABILITY_ID's subscriptions.
-        observerDelegate.subscribeCallEvents()
-        // Publish the timer snapshot immediately so the bubble dot
-        // colour is correct if the service is already running (e.g. screen rotation
-        // or returning from another app).
-        val action = viewModel.timerCardAction.value
-        val running = action is com.eevdf.capabilities.countdowntimer.TimerCardAction.Pause ||
-            action is com.eevdf.capabilities.countdowntimer.TimerCardAction.Cancel
-        val callSlot = AutoSwitchPrefs.getCallSlot(this)
-        val callTask = when (callSlot) {
-            "B"  -> viewModel.interruptTaskB.value
-            else -> viewModel.interruptTask.value
-        }
-        val callTaskRunning = running &&
-            callSlot != null && callTask != null &&
-            viewModel.currentTask.value?.id == callTask.id
-        lifecycleScope.launch {
-            viewModel.timerState.setAndPublish(
-                viewModel.bus,
-                Topics.TIMER_RUNNING_CHANGED,
-                TimerRunningState(
-                    anyTimerRunning = running,
-                    callTaskRunning = callTaskRunning,
-                    timerRunning = running,
-                ),
-                "task-list-screen",
-            )
         }
     }
 
     override fun onStop() {
         super.onStop()
         // Drop this capability's subscriptions — Activity is no longer visible.
-        // call-autoswitch falls back to its direct DB path (see its manifest).
-        //
         // This removes EVERY subscription under CAPABILITY_ID, so nothing that must outlive a stop may be
         // registered under it: the ViewModel uses its own per-instance id ([TaskViewModel.subscriberId]) and
         // the wake links their own ([WakeLinks]). Only what onStart() registers again belongs here.
@@ -391,9 +355,6 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         quotaTickHandler.post(quotaTickRunnable)
         loadTickHandler.postDelayed(loadTickRunnable, 60_000L)
-        // Reconcile ViewModel with DB in case CallSwitchService switched tasks
-        // while the app was backgrounded or the process was dead.
-        viewModel.syncFromDb()
         // Re-read UI customization prefs every time we come back to the activity
         // (user may have changed them in DisplaySettingsActivity and pressed Back)
         displayScaleDelegate.applyDisplayPrefs()

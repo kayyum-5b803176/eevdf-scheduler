@@ -9,6 +9,7 @@ import com.eevdf.capabilities.sound.SoundCueHandler
 import com.eevdf.capabilities.vibration.VibrationCueHandler
 import com.eevdf.capabilities.multidevicesync.logic.SyncCoordinator
 import com.eevdf.capabilities.foregroundservice.ForegroundServiceController
+import com.eevdf.capabilities.tasklistscreen.TimerOwnerHost
 import com.eevdf.capabilities.notification.NotificationCancelHandler
 import com.eevdf.capabilities.notification.NotificationPostHandler
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
@@ -69,10 +70,19 @@ class ApplicationEntry : Application() {
     @Inject lateinit var timerExpiryHandler: TimerExpiryHandler
     @Inject lateinit var appForegroundTracker: AppForegroundTracker
     @Inject lateinit var timerCardController: TimerCardController   // hears card.show / card.hide from the first moment
+    /**
+     * The timer's one owner (task-list-screen). Created here so its answers to `scheduler.task-select-requested`,
+     * `timer.start-requested`, `timer.pause-requested` and `timer.state-requested` are registered from the first moment of
+     * the process — a phone call that wakes the app, or a bubble tap, then finds an answerer with no screen open. The owner
+     * itself (the view model) is only built when a request or a screen first needs it.
+     */
+    @Inject lateinit var timerOwnerHost: TimerOwnerHost
     @Inject lateinit var wakeCoordinator: WakeCoordinator   // subscribes to current-task / foreground / wake-icon topics
 
     override fun onCreate() {
         super.onCreate()
+        // Register the timer owner's bus answers before any receiver or service can publish a request.
+        timerOwnerHost.start()
         // Apply before any Activity is drawn.
         DisplayPrefs.applyDarkMode(this)
         // Route crash-guard-contained failures to logcat. The kernel contains

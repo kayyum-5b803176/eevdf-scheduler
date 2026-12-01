@@ -9,20 +9,22 @@ object CallAutoswitchManifest : CapabilityManifest {
     override val publishes: Set<Topic<*>> = setOf(
         Topics.OVERLAY_SHOWN,
         Topics.PHONE_CALL_STATE_CHANGED,
-        Topics.TIMER_RUNNING_CHANGED,
-        Topics.BUBBLE_TAPPED,
-        Topics.ALARM_TIMER_START_REQUESTED,
-        Topics.ALARM_TIMER_PAUSE_REQUESTED,
-        // Switching tasks at call end asks the overlay handler to take the bubble down.
+        // The bubble's lifecycle (OverlayCommandHandler records it for BubbleAccessibilityService).
+        Topics.OVERLAY_CALL_STARTED_REQUESTED,
         Topics.OVERLAY_CALL_ENDED_REQUESTED,
-        // The two call services are kept alive by claims on `foreground-service`.
-        Topics.FOREGROUND_SERVICE_START_REQUESTED,
-        Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
+        // Everything it wants done to tasks is a REQUEST to the timer owner (task-list-screen) — this capability
+        // never writes tasks, the database, run time or alarms (6.68.0).
+        Topics.TASK_SELECT_REQUESTED,
+        Topics.TIMER_START_REQUESTED,
+        Topics.TIMER_PAUSE_REQUESTED,
+        // (it also ASKS timer.state-requested, a request topic)
     )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.OVERLAY_CALL_STARTED_REQUESTED,
         Topics.OVERLAY_CALL_ENDED_REQUESTED,
+        // The hover bubble's dot: is the call task the one running.
         Topics.TIMER_RUNNING_CHANGED,
+        Topics.CURRENT_TASK_CHANGED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
@@ -39,7 +41,7 @@ object CallAutoswitchManifest : CapabilityManifest {
  * `BubbleAccessibilityService` (via `BubbleWindowController.show()`), exactly once per genuine show
  * transition (`show()` returns early when the bubble is already on screen, so
  * it is not re-published on every visibility re-check). Payload is the
- * call task's id, read from `AutoSwitchPrefs.getCallTaskId`. Consumed by
+ * call task's id, taken from the timer owner's `timer.state-requested` answer. Consumed by
  * task-list-screen's `TaskViewModel._overlayShownTaskId` — see that
  * capability's `subscribeToOverlayShown` for why the corresponding "hidden"
  * transition is inferred from `PHONE_CALL_STATE_CHANGED` ENDED rather than a

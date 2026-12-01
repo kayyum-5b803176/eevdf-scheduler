@@ -41,8 +41,5 @@
             android:exported="false"
             android:theme="@style/AppTheme.BubbleCalibration" />
 
-        <service
-            android:name="com.eevdf.capabilities.callautoswitch.CallSwitchService"
-            android:exported="false" />
     </application>
 </manifest>

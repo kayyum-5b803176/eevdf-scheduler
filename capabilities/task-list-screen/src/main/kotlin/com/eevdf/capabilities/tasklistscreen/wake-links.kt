@@ -2,22 +2,15 @@ package com.eevdf.capabilities.tasklistscreen
 
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.Topics
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * The two ways the scheduled wake reaches the main screen — and nothing else of it does:
  *
  *  • `wake.armed-changed` — which tasks have an armed wake, so their icon blinks.
- *  • `scheduler.task-select-requested` — "make this task the current one" (the wake card's Preempt /
- *    Select, and the return when a preempting task ends). Answered by calling
- *    [TaskViewModel.setCurrentTask], the very function a tap on a task's row uses, so the running timer
- *    is paused with its time saved, the notice state is reset, a hand-closed timer card is reopened and
- *    the selection is remembered. It never STARTS a timer; the person presses Start. A task that is
- *    gone, finished, asleep or queued behind a semaphore is ignored: a hidden task must not become
- *    current.
+ *  • (`scheduler.task-select-requested` — "make this task the current one" — is no longer answered here. Since
+ *    6.68.0 [TimerOwnerHost] answers it, and the other timer requests, for the whole life of the process, with
+ *    or without a screen; a screen-bound listener could not serve a call that arrives with the app closed.)
  *
  * WHY THIS IS NOT IN THE VIEWMODEL (v6.51.1). These used to be subscribed by the ViewModel under the
  * screen's capability id, and `MainActivity.onStop()` calls `bus.unsubscribeAll(CAPABILITY_ID)` — which
@@ -42,7 +35,6 @@ internal class WakeLinks(private val activity: MainActivity) {
         // One subscription set for this id however many times the screen is recreated.
         vm.bus.unsubscribeAll(SUBSCRIBER_ID)
         vm.bus.subscribe(Topics.WAKE_ARMED_CHANGED, SUBSCRIBER_ID) { ids -> vm.setWakeArmedIds(ids) }
-        vm.bus.subscribe(Topics.TASK_SELECT_REQUESTED, SUBSCRIBER_ID) { request -> select(request) }
 
         // Whatever was armed before this screen existed (or while it was destroyed): the topic is retained.
         vm.bus.getLast(Topics.WAKE_ARMED_CHANGED)?.let { vm.setWakeArmedIds(it) }
@@ -55,12 +47,6 @@ internal class WakeLinks(private val activity: MainActivity) {
                 }
             }
         })
-    }
-
-    private suspend fun select(request: TaskSelectRequest) = withContext(Dispatchers.Main) {
-        val task = vm.repository.getActiveTasksSync().firstOrNull { it.id == request.taskId } ?: return@withContext
-        vm.setCurrentTask(task, TaskInstanceRef(task.id, request.symlinkId, request.membershipId))
-        request.message?.let { vm._toastMessage.value = it }
     }
 
     private companion object {

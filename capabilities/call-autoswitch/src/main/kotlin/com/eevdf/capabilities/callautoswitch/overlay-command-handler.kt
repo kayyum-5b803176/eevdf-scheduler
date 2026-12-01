@@ -7,8 +7,8 @@ import com.eevdf.kernel.eventbus.Topics
 /**
  * Subscribes to the 2 overlay command topics and records whether a call is in progress, for the hover bubble.
  *
- * `task-list-screen`'s `CallSwitchDelegate` and [CallSwitchService] publish `Topics.OVERLAY_CALL_STARTED_REQUESTED` /
- * `OVERLAY_CALL_ENDED_REQUESTED`; this is the one subscriber. Until 6.67.0 it started and stopped the bubble's overlay
+ * [CallSwitchHandler] publishes `Topics.OVERLAY_CALL_STARTED_REQUESTED` / `OVERLAY_CALL_ENDED_REQUESTED`; this is the one
+ * subscriber. Until 6.67.0 it started and stopped the bubble's overlay
  * service. The bubble is now drawn by [BubbleAccessibilityService], which the system keeps running while it is enabled,
  * so there is nothing to start: this only keeps [BubbleCallState] current, and the service shows or hides the bubble
  * from it (it also checks the bubble is switched on, so the preference is read live, not once at call start).

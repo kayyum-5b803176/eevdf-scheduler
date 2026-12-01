@@ -5,6 +5,64 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.68.0 — the phone-call switch and the bubble ask the timer over the event bus; the timer has one owner that lives for the whole process
+
+Includes everything in 6.67.0. No database change, `versionCode` untouched.
+
+### Why
+A task started by the call switch could expire with nobody counting: the sound rang and the card had no Stop button. The call
+service switched tasks by writing the database itself and scheduling the alarm itself, behind the back of the timer (the view
+model), which owns the countdown, the card and the expiry. Two writers, drifting apart. The rule now: a capability does its one
+job and ASKS the capability that owns the rest, over the bus. `call-autoswitch` detects calls and asks; it never touches tasks,
+the database, run time or alarms.
+
+### Added
+- **Timer requests** (kernel topics): `timer.start-requested`, `timer.pause-requested` (what the Start / Pause buttons do) and
+  `timer.state-requested` (a question: what is current, is its timer running — answered from memory). `scheduler.task-select-requested`
+  now also names a task by **INT slot** or asks for **none**, and `{task}` in its message becomes the task's name.
+  `scheduler.current-task-changed` carries the task's INT slot.
+- **`TimerOwnerHost`** (task-list-screen): the timer's one owner, kept for the whole process and answering those requests with
+  **or without a screen**. The answers are registered when the process starts; the owner (the view model) is built the first time a
+  request or a screen needs it. Requests wait (up to 3 s, under the bus's 5 s hang limit) for start-up recovery, so they act on the
+  recovered state. It publishes `timer.running-changed` for the whole process (the screen used to, so it went quiet with no screen).
+  `MainActivity` now attaches to it instead of creating its own view model.
+- **`CallSwitchFlow`** (call-autoswitch, pure): the call switch as requests — start: state, select INT slot, check it took, start;
+  end: pause, select what the call interrupted (or none), start it only if it was running. **`CallSwitchHandler`** is Android's side;
+  **`PrefsCallReturnStore`** keeps what the call interrupted in call-autoswitch's own preferences; **`CallSwitchRules`** are its yes/no decisions.
+- **Tests:** 27 JVM tests run on the real event bus (`CallSwitchFlowTest`, `CallSwitchRulesTest`); `TimerOwnerRequestsTest` (device) drives the real owner
+  through the bus, including the requests of a whole call.
+
+### Changed
+- **The call switch** no longer needs the app open **or Quick Switch**: the receiver holds the broadcast open (`goAsync`, bounded to 8 s) while
+  the requests are made. Quick Switch now only gates the hover bubble (its text says so).
+- **The bubble tap** is the same decision table, now as requests, and finds the call task by its **INT slot**. (It used to look up a stored task
+  id that nothing ever stored, so on a fresh install a tap only buzzed.) The bubble's dot colour follows `timer.running-changed` and
+  `scheduler.current-task-changed`, and is read from the owner when the bubble appears.
+- `call-autoswitch` no longer depends on `task-storage` or `run-history`.
+
+### Removed
+- `CallSwitchService`, `CallServiceClaims` and its foreground-service claim ("Handling call…" notification), `CallSwitchDelegate` and its
+  Path A / Path B guesswork, `BubbleTapDelegate`, `TaskViewModel.syncFromDb()` (it reconciled the screen with writes the service made behind
+  its back; with one writer it could only race), and the screen's own publishing of `timer.running-changed`.
+  The four Kotlin files are shipped as empty stubs so a zip of changed files cannot leave an old class behind.
+  `scripts/apply-6.68.0-deletions.sh` removes them after extracting the zip — and also the leftovers of v6.66.4 (`bg_link_badge.xml`
+  in links-screen) and v6.67.0 (`bubble-overlay-service.kt`), which had no script.
+
+### Fixed
+- **A task started or resumed by a call switch expires with the Stop card and sound together**: the owner counts it like any other timer.
+- A call now switches the task with Quick Switch off, and with the app closed.
+- A bubble tap now does something on a fresh install.
+
+### Needs checking on the phone
+- A call with the app **closed** (force-stop it, then call): the process starts, the owner recovers, the switch happens, the task expires with a Stop card.
+- The countdown's foreground notification is requested after the start; on Android 12 it may be refused from the background. The phone's alarm timer
+  still rings at expiry — confirm the Stop card appears when you open the app.
+- The owner now lives as long as the process (it already did while a timer ran); memory use is the view model's, held a little longer.
+
+### Verified / not verified
+**Android code not compiled, not run.** Run here: all 27 JVM tests pass (the real event bus and kernel, a stand-in owner); every edited Kotlin file has
+no syntax or redeclaration errors; the kernel and the pure call-switch files compile with zero errors.
+
 ## 6.67.0 — the hover bubble is drawn by an accessibility service (quick-control's float-bubble approach)
 
 Includes everything in 6.66.10. No database change, `versionCode` untouched. **How the bubble is created and interacts with Android changes; how it
@@ -38,7 +96,8 @@ looks and what a tap or drag does does not.**
 
 ### Removed
 - `BubbleOverlayService`, its foreground-service claim (`OWNER_BUBBLE`, `requestBubble`) and the usage-stats foreground code. The file
-  `bubble-overlay-service.kt` is shipped as an empty stub so a zip of changed files cannot leave the old service behind; delete it.
+  `bubble-overlay-service.kt` is shipped as an empty stub so a zip of changed files cannot leave the old service behind;
+  `scripts/apply-6.68.0-deletions.sh` removes it.
 
 ### Added
 - `BubbleAccessibilityService` (+ `res/xml/bubble_accessibility_config.xml`: window events and the window list only; no gestures, no accessibility
@@ -187,9 +246,9 @@ Includes everything in 6.66.3. No database change, `versionCode` untouched. **No
   The drawable is now in `task-list-screen/src/main/res/drawable`, next to `bg_dl_badge` and `bg_rt_badge`. It is a plain square shape and
   nothing else referenced it.
 
-### To do by hand
-Delete `capabilities/links-screen/src/main/res/drawable/bg_link_badge.xml`. A zip cannot delete a file; leaving it is harmless (the
-resource just exists twice) but it is dead there.
+### Left over
+`capabilities/links-screen/src/main/res/drawable/bg_link_badge.xml` is now dead there (the resource exists twice, harmlessly). A zip cannot
+delete a file; `scripts/apply-6.68.0-deletions.sh` removes it.
 
 ## 6.66.3 — device tests for the INT-A / INT-B return-to memory
 

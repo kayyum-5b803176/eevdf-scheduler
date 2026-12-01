@@ -7,6 +7,14 @@ Need a phone (USB debugging on) or an emulator connected.
 - Android Studio: green arrow next to `InterruptReturnMemoryTest`.
 - Gradle: `./gradlew :capabilities:task-list-screen:connectedDebugAndroidTest`
 
+## Timer owner (automatic)
+
+`TimerOwnerRequestsTest` drives the real timer owner only through the event bus, the way a phone call does (select the INT slot,
+start, pause, select the earlier task, start): `./gradlew :capabilities:task-list-screen:connectedDebugAndroidTest`
+
+Unit tests, no device (the call flow on the real bus with a stand-in owner, plus the bubble's maths):
+`./gradlew :capabilities:call-autoswitch:testDebugUnitTest`
+
 ## Real-call test (you phone the device)
 
 Off by default. Turn it on with the value **`realCall` = `true`**:
