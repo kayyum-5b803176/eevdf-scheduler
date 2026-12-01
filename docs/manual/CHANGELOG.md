@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.66.8 — a how-to page for the device tests
+
+Includes everything in 6.66.7. No database change, `versionCode` untouched. **Documentation only.**
+
+### Added
+- **`docs/manual/DEVICE_TESTS.md`**: what the two device-test suites check, how to run them (Android Studio and Gradle), how to turn on the
+  real-call test (`realCall=true` under *Instrumentation extra params*, optional `callTestWaitSeconds`), why the Phone permission is granted
+  at install (`-g`), what is not covered, and a short troubleshooting table. Until now this lived only in the test file's header and in the
+  6.66.5 / 6.66.6 entries below.
+
 ## 6.66.7 — the call bubble service no longer crashes the app when it starts
 
 Includes everything in 6.66.6. No database change, `versionCode` untouched. Bug fix.
