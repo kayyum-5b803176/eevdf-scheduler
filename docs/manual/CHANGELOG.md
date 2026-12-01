@@ -5,6 +5,21 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.66.4 — the link-badge drawable moves into the module that uses it
+
+Includes everything in 6.66.3. No database change, `versionCode` untouched. **No behaviour change.**
+
+### Fixed
+- **`:task-list-screen:connectedDebugAndroidTest` failed to build** with `AAPT: error: resource drawable/bg_link_badge not found`.
+  `task-list-screen`'s `item_task.xml` used `@drawable/bg_link_badge`, but the file lived in `links-screen`, which `task-list-screen` does not
+  depend on. The app build never noticed (it packs every module together); a module's own test APK packs only its declared dependencies.
+  The drawable is now in `task-list-screen/src/main/res/drawable`, next to `bg_dl_badge` and `bg_rt_badge`. It is a plain square shape and
+  nothing else referenced it.
+
+### To do by hand
+Delete `capabilities/links-screen/src/main/res/drawable/bg_link_badge.xml`. A zip cannot delete a file; leaving it is harmless (the
+resource just exists twice) but it is dead there.
+
 ## 6.66.3 — device tests for the INT-A / INT-B return-to memory
 
 Includes everything in 6.66.2. No database change, `versionCode` untouched. **No behaviour change** — tests and test build config only.
