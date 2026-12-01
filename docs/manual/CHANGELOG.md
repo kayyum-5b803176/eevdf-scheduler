@@ -5,6 +5,26 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.66.7 — the call bubble service no longer crashes the app when it starts
+
+Includes everything in 6.66.6. No database change, `versionCode` untouched. Bug fix.
+
+### Fixed
+- **The app crashed whenever `BubbleOverlayService` was created** — found by `RealCallSwitchTest` the moment a real call ended:
+  `UninitializedPropertyAccessException: lateinit property bus has not been initialized` at `bubble-overlay-service.kt` `onCreate`.
+  The service is `@AndroidEntryPoint`, so Hilt injects `bus` / `clock` / `repository` inside `super.onCreate()`, but `onCreate()` used `bus`
+  (`timerState.trackedOn(bus, …)`) on its first line and called `super.onCreate()` after it. `super.onCreate()` is now first.
+  The service is created in two cases, both affected: a call starts with the bubble enabled (the foreground-service claim starts it), and a
+  call ends (`overlay-command-handler` sends it a stop request, which creates it if it is not running).
+- Every other `@AndroidEntryPoint` class's `onCreate` was checked: they already call `super.onCreate()` first.
+
+### Not changed (noted)
+At call end with the bubble disabled, `overlay-command-handler` still creates the service only to tell it to stop (it stops itself at once).
+Harmless now; skipping the start when it isn't running would be a small tidy-up but changes behaviour in a start/end race, so it is left alone.
+
+### Verified / not verified
+**Not compiled, not run.** Re-run `RealCallSwitchTest`: it should now get past the hang-up and finish the second phase.
+
 ## 6.66.6 — test installs grant the Phone permission; the real-call test says why a grant failed
 
 Includes everything in 6.66.5. No database change, `versionCode` untouched. **No behaviour change** to the app.

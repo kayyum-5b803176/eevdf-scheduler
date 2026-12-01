@@ -136,8 +136,11 @@ class BubbleOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
-        timerState.trackedOn(bus, Topics.TIMER_RUNNING_CHANGED, CAPABILITY_ID)
+        // super.onCreate() FIRST: with @AndroidEntryPoint, Hilt injects `bus`, `clock` and `repository`
+        // inside it. Using `bus` before it ran crashed the process ("lateinit property bus has not been
+        // initialized") every time this service was created.
         super.onCreate()
+        timerState.trackedOn(bus, Topics.TIMER_RUNNING_CHANGED, CAPABILITY_ID)
         isRunning     = true
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         // No startForeground() and no notification here: this service is kept alive by a claim on
