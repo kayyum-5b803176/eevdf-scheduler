@@ -237,12 +237,15 @@ class RealCallSwitchTest {
         val pfd = instrumentation.uiAutomation.executeShellCommand(
             "pm grant ${context.packageName} ${Manifest.permission.READ_PHONE_STATE}",
         )
-        ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() }   // wait for the command to finish
+        // Reading the output waits for the command to finish; it also says WHY a refused grant was refused.
+        val output = ParcelFileDescriptor.AutoCloseInputStream(pfd).use { String(it.readBytes()).trim() }
         val end = System.currentTimeMillis() + 3_000L
         while (!granted() && System.currentTimeMillis() < end) Thread.sleep(100)
         check(granted()) {
-            "READ_PHONE_STATE is not granted to ${context.packageName}. Grant the Phone permission " +
-                "in Settings ▸ Apps ▸ (debug app) ▸ Permissions, then run the test again."
+            "READ_PHONE_STATE is not granted to ${context.packageName}, and `pm grant` did not fix it " +
+                "(its output: '${output.ifEmpty { "none" }}'). Install with `-g` (app/build.gradle.kts " +
+                "installation { installOptions(\"-g\") }), or grant the Phone permission in " +
+                "Settings ▸ Apps ▸ (debug app) ▸ Permissions, then run the test again."
         }
     }
 

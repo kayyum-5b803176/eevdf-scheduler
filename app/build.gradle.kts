@@ -34,7 +34,7 @@ android {
         minSdk = 31
         targetSdk = 34
         versionCode = 1
-        versionName = "6.66.5"
+        versionName = "6.66.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -73,6 +73,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+
+    // Test runs reinstall the app every time, which wipes its runtime permissions. `-g` grants every
+    // permission the manifest declares at install time (RealCallSwitchTest needs READ_PHONE_STATE, and
+    // some phones refuse the test's own `pm grant`). Debug/test installs only; release builds are
+    // installed by the person or the store, not by Gradle.
+    installation {
+        installOptions("-g")
+    }
 
     sourceSets {
         getByName("test")        { java.srcDir("src/test/kotlin") }

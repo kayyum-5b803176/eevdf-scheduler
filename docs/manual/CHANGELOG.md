@@ -5,6 +5,21 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.66.6 — test installs grant the Phone permission; the real-call test says why a grant failed
+
+Includes everything in 6.66.5. No database change, `versionCode` untouched. **No behaviour change** to the app.
+
+### Fixed
+- **`RealCallSwitchTest` stopped with "READ_PHONE_STATE is not granted".** Every test run reinstalls the debug app, which wipes its runtime
+  permissions, and on the test phone the test's own `pm grant` was refused. `app/build.gradle.kts` now has
+  `installation { installOptions("-g") }`, so Gradle grants every permission the manifest declares at install time.
+- When the test's own `pm grant` still fails, the failure message now includes the command's output (the reason), instead of only
+  saying the permission is missing.
+
+### Verified / not verified
+**Not compiled, not run.** The `installation { installOptions(...) }` DSL is as documented for AGP 8.x; if the sync rejects it,
+the fallback is granting the Phone permission by hand in Settings after the install (the test waits for the call).
+
 ## 6.66.5 — a real-call test for the call auto-switch
 
 Includes everything in 6.66.4. No database change, `versionCode` untouched. **No behaviour change** — one test file, no build change.
