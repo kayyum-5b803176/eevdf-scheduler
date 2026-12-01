@@ -89,6 +89,9 @@ class InterruptReturnMemoryTest {
         taskA = seedTask("task-a")
         intA  = seedTask("int-a-task")
         intB  = seedTask("int-b-task")
+        // Each insert publishes task.saved, and the view model re-reads INT-A / INT-B from the database on it;
+        // let those reads finish so a late one cannot land after the assignments below.
+        settle()
         assignInterrupt(vm, intA, "A")
         assignInterrupt(vm, intB, "B")
     }

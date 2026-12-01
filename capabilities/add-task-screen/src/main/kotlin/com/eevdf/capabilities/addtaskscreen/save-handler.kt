@@ -288,12 +288,18 @@ internal fun AddTaskActivity.saveTask() {
             rtActivationMinute  = rtActivationMinute,
             rtActivationSecond  = rtActivationSecond,
             rtSliceTimeoutSeconds = rtSliceTimeoutSeconds,
+            // The full-row write below must AGREE with the assignment: a stale isInterrupt = false here, landing
+            // after the assignment, used to undo it ("the interrupt never sticks").
+            isInterrupt         = interruptEnabled,
+            interruptSlot       = if (interruptEnabled) (if (interruptSlotIsB) "B" else "A") else existingTask!!.interruptSlot,
         )
         when {
             interruptEnabled && interruptSlotIsB                        -> viewModel.assignInterruptTaskB(updated)
             interruptEnabled                                             -> viewModel.assignInterruptTask(updated)
-            updated.isInterrupt && updated.interruptSlot == "B"         -> viewModel.clearInterruptTaskB()
-            updated.isInterrupt                                          -> viewModel.clearInterruptTask()
+            // Toggle turned OFF on a task that WAS an interrupt: judged by the stored task, not by `updated`
+            // (whose flag now follows the toggle).
+            existingTask!!.isInterrupt && existingTask!!.interruptSlot == "B" -> viewModel.clearInterruptTaskB()
+            existingTask!!.isInterrupt                                        -> viewModel.clearInterruptTask()
         }
         // The identity is owned by the repository: TaskDao.update keeps the stored one, so a task
         // update can never overwrite it. Only the KIND is the person's to change, and that is done
@@ -344,6 +350,10 @@ internal fun AddTaskActivity.saveTask() {
             rtActivationMinute  = rtActivationMinute,
             rtActivationSecond  = rtActivationSecond,
             rtSliceTimeoutSeconds = rtSliceTimeoutSeconds,
+            // Inserted WITH its interrupt flag: the assignment below runs in parallel with the insert and is a
+            // no-op on a row that is not there yet.
+            isInterrupt         = interruptEnabled,
+            interruptSlot       = if (interruptSlotIsB) "B" else "A",
         )
         viewModel.addTask(task)
         when {

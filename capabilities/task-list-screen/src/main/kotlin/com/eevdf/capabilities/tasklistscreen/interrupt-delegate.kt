@@ -6,6 +6,9 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import com.eevdf.capabilities.countdowntimer.IntButtonState
 import com.eevdf.capabilities.taskstorage.Task
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
@@ -196,25 +199,33 @@ internal class InterruptDelegate(private val vm: TaskViewModel) {
 
     // ── Assignment ────────────────────────────────────────────────────────────
 
-    fun assignInterruptTask(task: Task) = vm.viewModelScope.launch {
+    /**
+     * Assigning / clearing runs in a scope of its OWN, deliberately not viewModelScope: the Add / Edit screen
+     * calls these right before it finishes, which clears ITS view model and cancels everything in its
+     * viewModelScope — so the assignment was dropped before it reached the database (same trap, same remedy
+     * as TaskViewModel.changeIdentityKind).
+     */
+    private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    fun assignInterruptTask(task: Task) = persistScope.launch {
         vm.repository.setInterruptTask(task, slot = "A")
         _interruptTask.postValue(task.copy(isInterrupt = true, interruptSlot = "A"))
         vm.refreshSchedule()
     }
 
-    fun assignInterruptTaskB(task: Task) = vm.viewModelScope.launch {
+    fun assignInterruptTaskB(task: Task) = persistScope.launch {
         vm.repository.setInterruptTask(task, slot = "B")
         _interruptTaskB.postValue(task.copy(isInterrupt = true, interruptSlot = "B"))
         vm.refreshSchedule()
     }
 
-    fun clearInterruptTask() = vm.viewModelScope.launch {
+    fun clearInterruptTask() = persistScope.launch {
         vm.repository.clearInterruptTask(slot = "A")
         _interruptTask.postValue(null)
         vm.refreshSchedule()
     }
 
-    fun clearInterruptTaskB() = vm.viewModelScope.launch {
+    fun clearInterruptTaskB() = persistScope.launch {
         vm.repository.clearInterruptTask(slot = "B")
         _interruptTaskB.postValue(null)
         vm.refreshSchedule()

@@ -5,6 +5,37 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.66.10 — the call switch follows on screen; the Edit screen's interrupt assignment sticks
+
+Includes everything in 6.66.9. No database change, `versionCode` untouched. Bug fixes (four causes behind two reports).
+
+### Fixed
+- **The open screen never reacted to a call (Quick Switch on: the notification switched but the screen did not until reopened; Quick Switch off:
+  nothing switched at all).** `MainActivity.onStop()` removes every subscription under `task-list-screen`, but the call-state subscription
+  was made once in `onCreate()` (`ObserverDelegate.setupObservers`) and never again, so after the screen had stopped even once (Settings, another
+  app, the lock screen) every call event went unheard. It is now `subscribeCallEvents()`, called from `onStart()` every time.
+- **The call handler used stale data.** `CallSwitchDelegate` read the call task from `vm.interruptTask` / `interruptTaskB` — snapshots taken at
+  start-up or when *that* view model assigned the task — so an interrupt assigned on the Edit screen (a different view model) read as "not
+  assigned", and the snapshot's `isRunning` was never current, so "did the background service already switch?" always answered no (the screen
+  would then switch a second time and credit run time twice). Both events now read the database: the call task by slot (the same lookup
+  `CallSwitchService` uses), and the task to restore by id.
+- **Assigning an interrupt on the Edit screen did not stick (fresh install).** Two causes: (1) the assignment ran in the Edit screen's
+  `viewModelScope`, which `finish()` cancels right after Save — now it runs in its own scope (`InterruptDelegate.persistScope`; same remedy as
+  `changeIdentityKind`); (2) the screen's full-row save carried a stale `isInterrupt = false` and could land after the assignment and undo it
+  (a new task was also inserted without its flag, while the assignment ran against a row that was not there yet). The saved row now carries the
+  toggle's state.
+- **The main screen did not learn of an interrupt assigned elsewhere** (it only read INT-A / INT-B at start-up). `task.saved` now also re-reads both
+  from the database.
+
+### Changed (tests)
+- `InterruptReturnMemoryTest.setUp` waits briefly after seeding, for the new INT re-read above.
+
+### Verified / not verified
+**Not built, not run.** Phone checks, on a fresh debug install: (1) Edit a task, switch on "Assign as interrupt", Save, reopen it — still on, INT button
+shows a task; (2) Quick Switch **off**, a task running, app open, call → switches to the INT task, and back when the call ends; (3) Quick Switch **on**,
+app open, call → the screen switches too; (4) open Settings and come back, then call again (the case that used to fail); (5) app in the background,
+Quick Switch on → reopening shows the INT task running. Run time is credited once per switch.
+
 ## 6.66.9 — the install-time permission grant applies to device-test runs only
 
 Includes everything in 6.66.8. No database change, `versionCode` untouched. **No change to the app itself.**

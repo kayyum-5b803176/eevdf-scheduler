@@ -73,62 +73,67 @@ internal class CallSwitchDelegate(private val vm: TaskViewModel) {
      */
     fun handleCallStarted(slot: String) {
         if (callInProgress) return   // guard: ignore nested / duplicate events
+        callInProgress = true        // set now, before the lookup below suspends, so a duplicate event is ignored
 
-        // Resolve the interrupt task from its slot at the moment the call arrives.
-        // Using the slot (not a stored task ID) means changing which task occupies
-        // INT-A or INT-B in the task list takes effect immediately — no re-config.
-        val callTask = (if (slot == "B") vm.interruptTaskB.value else vm.interruptTask.value)
-            ?: run {
+        vm.viewModelScope.launch {
+            // Resolve the interrupt task from its slot AT THE MOMENT THE CALL ARRIVES, and from the
+            // DATABASE — the same lookup CallSwitchService uses. vm.interruptTask / interruptTaskB are
+            // snapshots taken at start-up or when THIS view model assigned the task, so they are stale after
+            // an assignment made on the Edit screen (a different view model), and their isRunning flag is never
+            // current: that made the "did the service already run?" check below always answer no.
+            val callTask = vm.repository.getInterruptTaskBySlot(slot)
+            if (callTask == null) {
+                callInProgress = false
                 vm._toastMessage.value = "INT-$slot not assigned — add an interrupt task in the task list"
-                return
+                return@launch
             }
-        if (callTask.isCompleted) {
-            vm._toastMessage.value = "INT-$slot task is completed — assign a new one"
-            return
-        }
+            if (callTask.isCompleted) {
+                callInProgress = false
+                vm._toastMessage.value = "INT-$slot task is completed — assign a new one"
+                return@launch
+            }
 
-        callInProgress = true
+            // ── Detect whether CallSwitchService already wrote the DB ─────────────
+            // callTask is a fresh row: if it is Running, the service ran. In that case the DB has:
+            // previous task = Paused, call task = Running, vruntime already credited.
+            // We must not touch DB again.
+            val callTaskAlreadyRunning = callTask.isRunning
 
-        // ── Detect whether CallSwitchService already wrote the DB ─────────────
-        // If the call task is already Running in the live list, the service ran.
-        // In that case the DB has: previous task = Paused, call task = Running,
-        // vruntime already credited.  We must not touch DB again.
-        val callTaskAlreadyRunning = callTask.isRunning
+            if (callTaskAlreadyRunning) {
+                // Path A already ran — only sync ViewModel in-memory state.
+                wasTimerRunningBeforeCall = vm._timerRunning.value == true
 
-        if (callTaskAlreadyRunning) {
-            // Path A already ran — only sync ViewModel in-memory state.
-            wasTimerRunningBeforeCall = vm._timerRunning.value == true
+                // Capture whatever was on-screen before as the thing to return to.
+                // If the current card IS already the call task, there was no prior task.
+                val onScreen = vm.currentTask.value
+                savedTaskBeforeCall = if (onScreen?.id == callTask.id) null else onScreen
+                savedRefBeforeCall  = if (onScreen?.id == callTask.id) null else vm.currentInstanceRef.value
 
-            // Capture whatever was on-screen before as the thing to return to.
-            // If the current card IS already the call task, there was no prior task.
-            val onScreen = vm.currentTask.value
-            savedTaskBeforeCall = if (onScreen?.id == callTask.id) null else onScreen
-            savedRefBeforeCall  = if (onScreen?.id == callTask.id) null else vm.currentInstanceRef.value
+                // Sync LiveData to show call task card with correct remaining time.
+                vm.currentTaskOwner.set(callTask)
+                vm._timerSeconds.value = callTask.remainingSeconds
+                vm._timerRunning.value = true
 
-            // Sync LiveData to show call task card with correct remaining time.
-            vm.currentTaskOwner.set(callTask)
-            vm._timerSeconds.value = callTask.remainingSeconds
-            vm._timerRunning.value = true
+                vm._toastMessage.value = "Call started → \"${callTask.name}\""
+            } else {
+                // Path B — service did not run; execute the full switch ourselves.
+                wasTimerRunningBeforeCall = vm._timerRunning.value == true
 
-            vm._toastMessage.value = "Call started → \"${callTask.name}\""
-        } else {
-            // Path B — service did not run; execute the full switch ourselves.
-            wasTimerRunningBeforeCall = vm._timerRunning.value == true
+                // Pause FIRST.  See class kdoc above for why this ordering matters.
+                vm.pauseTimer()
 
-            // Pause FIRST.  See class kdoc above for why this ordering matters.
-            vm.pauseTimer()
+                savedTaskBeforeCall = vm.currentTask.value
+                savedRefBeforeCall  = vm.currentInstanceRef.value
 
-            savedTaskBeforeCall = vm.currentTask.value
-            savedRefBeforeCall  = vm.currentInstanceRef.value
+                vm.currentTaskOwner.set(callTask)
+                vm._timerSeconds.value = callTask.remainingSeconds
+                vm.startTimer()
+                vm._toastMessage.value = "Call started → \"${callTask.name}\""
 
-            vm.currentTaskOwner.set(callTask)
-            vm._timerSeconds.value = callTask.remainingSeconds
-            vm.startTimer()
-            vm._toastMessage.value = "Call started → \"${callTask.name}\""
-
-            // Bubble: the controller owns both the enablement check and the
-            // foreground-start details.
-            vm.viewModelScope.launch { vm.bus.publish(Topics.OVERLAY_CALL_STARTED_REQUESTED, Unit, "task-list-screen") }
+                // Bubble: the controller owns both the enablement check and the
+                // foreground-start details.
+                vm.viewModelScope.launch { vm.bus.publish(Topics.OVERLAY_CALL_STARTED_REQUESTED, Unit, "task-list-screen") }
+            }
         }
     }
 
@@ -155,47 +160,48 @@ internal class CallSwitchDelegate(private val vm: TaskViewModel) {
         savedRefBeforeCall        = null
         wasTimerRunningBeforeCall = false
 
-        // ── Detect whether CallSwitchService already restored the DB ──────────
-        // If the returned-to task is already Running (or no task was open before),
-        // the service handled it. Check current DB-backed list for the saved task.
-        val restoredByService = returnTo != null &&
-            vm.activeTasks.value?.firstOrNull { it.id == returnTo.id }?.isRunning == true
+        vm.viewModelScope.launch {
+            // ── Detect whether CallSwitchService already restored the DB ──────────
+            // Read the row from the DATABASE: the in-memory pool (activeTasks) refreshes a moment after
+            // the service's write, so it could still show the old state when this event arrives.
+            val fresh = returnTo?.let { vm.repository.getTaskById(it.id) }
+            val restoredByService = fresh?.isRunning == true
 
-        if (restoredByService) {
-            // Path A already ran — only sync LiveData.
-            val freshTask = vm.activeTasks.value?.firstOrNull { it.id == returnTo!!.id }
-                ?: returnTo
-            vm.currentTaskOwner.set(freshTask, returnRef)
-            vm._timerSeconds.value = freshTask?.remainingSeconds ?: 0L
-            vm._timerRunning.value = wasRunning
-            vm._toastMessage.value = if (wasRunning)
-                "Call ended → resumed \"${freshTask?.name}\""
-            else
-                "Call ended → \"${freshTask?.name}\" (paused)"
-        } else {
-            // Path B — service did not run; execute full restore ourselves.
-            // pauseTimer() here credits vruntime for the call task session.
-            vm.pauseTimer()
+            if (restoredByService) {
+                // Path A already ran — only sync LiveData.
+                val freshTask = fresh ?: returnTo
+                vm.currentTaskOwner.set(freshTask, returnRef)
+                vm._timerSeconds.value = freshTask?.remainingSeconds ?: 0L
+                vm._timerRunning.value = wasRunning
+                vm._toastMessage.value = if (wasRunning)
+                    "Call ended → resumed \"${freshTask?.name}\""
+                else
+                    "Call ended → \"${freshTask?.name}\" (paused)"
+            } else {
+                // Path B — service did not run; execute full restore ourselves.
+                // pauseTimer() here credits vruntime for the call task session.
+                vm.pauseTimer()
 
-            if (returnTo == null) {
-                vm.currentTaskOwner.set(null)
-                vm._toastMessage.value = "Call ended"
+                if (returnTo == null) {
+                    vm.currentTaskOwner.set(null)
+                    vm._toastMessage.value = "Call ended"
+
+                    vm.viewModelScope.launch { vm.bus.publish(Topics.OVERLAY_CALL_ENDED_REQUESTED, Unit, "task-list-screen") }
+                    return@launch
+                }
+
+                vm.currentTaskOwner.set(returnTo, returnRef)
+                vm._timerSeconds.value = returnTo.remainingSeconds
+
+                if (wasRunning) {
+                    vm.startTimer()
+                    vm._toastMessage.value = "Call ended → resumed \"${returnTo.name}\""
+                } else {
+                    vm._toastMessage.value = "Call ended → \"${returnTo.name}\" (paused)"
+                }
 
                 vm.viewModelScope.launch { vm.bus.publish(Topics.OVERLAY_CALL_ENDED_REQUESTED, Unit, "task-list-screen") }
-                return
             }
-
-            vm.currentTaskOwner.set(returnTo, returnRef)
-            vm._timerSeconds.value = returnTo.remainingSeconds
-
-            if (wasRunning) {
-                vm.startTimer()
-                vm._toastMessage.value = "Call ended → resumed \"${returnTo.name}\""
-            } else {
-                vm._toastMessage.value = "Call ended → \"${returnTo.name}\" (paused)"
-            }
-
-            vm.viewModelScope.launch { vm.bus.publish(Topics.OVERLAY_CALL_ENDED_REQUESTED, Unit, "task-list-screen") }
         }
     }
 }

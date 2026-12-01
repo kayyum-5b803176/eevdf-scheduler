@@ -939,6 +939,13 @@ class TaskViewModel @Inject constructor(
     private fun subscribeToTaskSaved() {
         bus.subscribe(Topics.TASK_SAVED, subscriberId) {
             refreshSchedule()
+            // INT-A / INT-B may have been assigned on the Edit screen — a DIFFERENT view model whose
+            // assignment this one never hears about. Re-read both from the database so the INT button and
+            // everything reading interruptTask / interruptTaskB follow it (they were only loaded at start-up).
+            viewModelScope.launch {
+                interrupt.postInterruptTask(repository.getInterruptTask())
+                interrupt.postInterruptTaskB(repository.getInterruptTaskB())
+            }
         }
     }
 

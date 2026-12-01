@@ -308,6 +308,8 @@ class MainActivity : AppCompatActivity() {
         viewModel.bus.subscribe(Topics.ALARM_STOPPED, CAPABILITY_ID) {
             viewModel.stopAlarmSound()
         }
+        // Call events: re-made on EVERY start, because onStop() below removes all of CAPABILITY_ID's subscriptions.
+        observerDelegate.subscribeCallEvents()
         // Publish the timer snapshot immediately so the bubble dot
         // colour is correct if the service is already running (e.g. screen rotation
         // or returning from another app).

@@ -36,7 +36,7 @@ internal class ObserverDelegate(private val activity: MainActivity) {
 
 
     fun setupObservers() {
-        observeCallEvents()
+        // NOT observeCallEvents(): that subscription must be re-made on every onStart(), see subscribeCallEvents().
         observeTaskLists()
         observeCurrentTask()
         observeTimerCard()
@@ -58,8 +58,14 @@ internal class ObserverDelegate(private val activity: MainActivity) {
     }
 
     /** Auto-switch call detection. Keeps the ViewModel's in-memory call state in
-     * sync when the Activity is alive; CallSwitchService owns the DB writes. */
-    private fun observeCallEvents() {
+     * sync when the Activity is alive; CallSwitchService owns the DB writes.
+     *
+     * Called from MainActivity.onStart(), NOT once from onCreate(): onStop() removes every subscription made
+     * under CAPABILITY_ID, so a subscription made only in onCreate() was gone after the first time the screen
+     * stopped (opening Settings, another app, the lock screen) and every later call event went unheard — the
+     * background service switched the database but the open screen never followed, and with Quick Switch off
+     * nothing switched at all until the app was restarted. */
+    fun subscribeCallEvents() {
         // ── Auto Switch — Call Detection ──────────────────────────────────────
         activity.viewModel.bus.subscribe(Topics.PHONE_CALL_STATE_CHANGED, CAPABILITY_ID) { type ->
             if (type == null) return@subscribe
