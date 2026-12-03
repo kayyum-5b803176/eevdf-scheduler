@@ -2,6 +2,7 @@ package com.eevdf.capabilities.tasklistscreen
 
 import android.content.SharedPreferences
 import androidx.lifecycle.MutableLiveData
+import com.eevdf.capabilities.tasklistscreen.screensnapshot.SnapshotTab
 import com.eevdf.capabilities.taskstorage.Task
 
 /**
@@ -205,6 +206,34 @@ internal class GroupExpandDelegate(
         }
         editor.apply()
         scheduleExpandTrigger.value = (scheduleExpandTrigger.value ?: 0) + 1
+    }
+
+    // ── By tab (used by ScreenSnapshot) ───────────────────────────────────────
+
+    /** Whether [groupId] is open on [tab] — the same answer the list renderer reads. Absent counts as open. */
+    fun isGroupExpanded(tab: SnapshotTab, groupId: String): Boolean = when (tab) {
+        SnapshotTab.QUEUE    -> getQueueExpanded(groupId)
+        SnapshotTab.SCHEDULE -> getScheduleExpanded(groupId)
+    }
+
+    /**
+     * Sets many groups of one tab open or closed in one prefs write and rebuilds that tab's list once. Only
+     * groups whose state actually changes are written; when none does, nothing is written and nothing rebuilds.
+     * The other tab is not touched.
+     */
+    fun setGroupsExpanded(tab: SnapshotTab, states: Map<String, Boolean>) {
+        val map     = if (tab == SnapshotTab.QUEUE) queueExpandState else scheduleExpandState
+        val prefix  = if (tab == SnapshotTab.QUEUE) QUEUE_EXPAND_PREFIX else SCHEDULE_EXPAND_PREFIX
+        val trigger = if (tab == SnapshotTab.QUEUE) queueExpandTrigger else scheduleExpandTrigger
+        val changed = states.filter { (id, open) -> (map[id] ?: true) != open }
+        if (changed.isEmpty()) return
+        val editor = prefs.edit()
+        for ((id, open) in changed) {
+            map[id] = open
+            editor.putBoolean(prefix + id, open)
+        }
+        editor.apply()
+        trigger.value = (trigger.value ?: 0) + 1
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

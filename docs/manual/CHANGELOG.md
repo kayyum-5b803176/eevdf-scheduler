@@ -5,6 +5,36 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.72.0 — screen snapshot: remembers which groups are open and closed, and puts them back
+
+Includes everything in 6.71.0. No database change, `versionCode` untouched. First of two builds (snapshot, then the leaf locator that uses it); nothing calls it yet, so there is nothing to see on the phone.
+
+### Why
+Something is going to open groups temporarily (the leaf locator, for a group that wakes) and must leave the screen as it found it.
+Opening is not the hard part; remembering the state it started from, across a closed app, is.
+
+### Added
+- **`screen-snapshot`** (task-list-screen, package `…tasklistscreen.screensnapshot`):
+  - **`ScreenSnapshot.capture(tab)`** keeps the open / closed state of every group of one tab (Queue or Schedule) — read from the same
+    state the list renderer reads — and returns the snapshot's id. It captures nothing else.
+  - **`ScreenSnapshot.restore(id)`** puts those groups back and forgets the snapshot. Only groups that still exist, and whose state
+    differs now, are touched (one prefs write, one list rebuild); a group created since is left alone; the other tab is never touched.
+  - **Last 8 different states** are kept (`SnapshotHistory`). A state that is already held — same tab, same groups in the same state —
+    is discarded and the id of the one held comes back; when full, the oldest goes.
+  - What is kept is saved in the app preferences (`screen_snapshot_history`), so a snapshot survives the app being closed.
+- **`GroupExpandDelegate.isGroupExpanded(tab, id)` / `setGroupsExpanded(tab, states)`**: the by-tab read and the batch write the snapshot uses.
+- `TaskViewModel.screenSnapshot`.
+- **Tests:** `SnapshotHistoryTest`, `SnapshotCodecTest` (JVM) — the module had no JVM test setup, so `build.gradle.kts` gets the same two lines
+  `task-wake` has (`src/test/kotlin`, `testImplementation(libs.junit)`).
+
+### Notes
+- The limit of 8 is over all snapshots, both tabs together.
+- A snapshot restored first makes any snapshot taken after it stale; restoring a stale one would put its (older-than-now) state back.
+- Not compiled or run in the environment this was written in (no Android SDK): the history and storage format ran their tests on the JVM; `ScreenSnapshot`,
+  the delegate additions and the view-model line were only checked for structure. Your Android Studio build is the first real compile.
+
+---
+
 ## 6.71.0 — Settings ▸ core ▸ rules: the wake switches, and an optional Linux rule for alarm and timer wakes
 
 Includes everything in 6.70.0. No database change, `versionCode` untouched.

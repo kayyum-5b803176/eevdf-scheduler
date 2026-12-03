@@ -35,6 +35,7 @@ import com.eevdf.kernel.eventbus.SyncStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import com.eevdf.kernel.contracts.AlarmRingingQuery
+import com.eevdf.capabilities.tasklistscreen.screensnapshot.ScreenSnapshot
 
 /**
  * Root coordinator ViewModel.
@@ -308,6 +309,8 @@ class TaskViewModel @Inject constructor(
 
     internal val settings    = ListTogglesDelegate(prefs)
     internal val groupExpand = GroupExpandDelegate(prefs, this)
+    /** Remembers which groups are open / closed so something that opens groups temporarily can put them back. */
+    internal val screenSnapshot = ScreenSnapshot(prefs, groupExpand, { activeTasks.value ?: emptyList() })
     internal val lastRun     = QueueLastRunDelegate(prefs)
     internal val interrupt   = InterruptDelegate(this)
     internal val notice      = NoticeStateMachine(this)

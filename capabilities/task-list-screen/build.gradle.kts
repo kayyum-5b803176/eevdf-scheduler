@@ -11,6 +11,7 @@ android {
     }
     sourceSets {
         getByName("androidTest") { java.srcDir("src/androidTest/kotlin") }
+        getByName("test") { java.srcDir("src/test/kotlin") }
     }
 }
 dependencies {
@@ -46,6 +47,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+
+    // JVM unit tests (src/test): the pure parts, e.g. the screen snapshot's history.
+    testImplementation(libs.junit)
 
     // Instrumented tests (src/androidTest) — InterruptReturnMemoryTest builds the real
     // TaskViewModel on an in-memory Room database, so Room's runtime must be on the test
