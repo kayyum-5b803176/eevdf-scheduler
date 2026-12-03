@@ -5,6 +5,40 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.73.0 — leaf locator: opens a group on the tab in use and selects its leaf, snapshotting the groups first
+
+Includes everything in 6.72.0. No database change, `versionCode` untouched. Second of two builds; nothing calls it yet (the group wake is wired in a later build), so there is nothing to see on the phone.
+
+### Why
+A group that wakes has no leaf to select, and a leaf inside a closed group is not on screen. The locator opens what is needed, selects the leaf, and
+leaves a snapshot behind so the groups can be closed again afterwards.
+
+### Added
+- **`leaf-locator`** (task-list-screen, package `…tasklistscreen.leaflocator`): `LeafLocator.locate(groupId)` (the tab in use) / `locate(groupId, tab)`.
+  1. Captures a screen snapshot of the tab's groups.
+  2. Opens the group and every group inside it, recursively — and the groups the group sits in, since a group in a closed group is not on screen.
+     No other group is touched.
+  3. Finds the leaf and selects it the way tapping a row does (the running task is paused; nothing is started):
+     **Queue tab** — the group's last remembered leaf (the Queue tab's own memory), or the first leaf under the group when there is none;
+     **Schedule tab** — the first leaf under the group.
+  4. No leaf: restores the snapshot, shows "can't find leaf", does nothing else. A leaf: the groups stay open and the snapshot id comes back in
+     `LocateResult.Selected`, for whoever closes them again.
+- **Only the tab in use is called.** The tab is the last one selected (saved on every change, so it is right with the screen closed). Groups open and close per tab;
+  the other tab is not touched, and when the user switches tabs the next call works on that tab. On the Completed tab (no groups) it does nothing: `LocateResult.NoTab`.
+- **Drift-free by construction:** "the first leaf under the group" is read from the list builder's own outline of that tab (`flatActiveTasks` / `flatScheduleOrder`,
+  the lists the screen is drawn from), not worked out again. The outline only rebuilds while something observes it, so it is observed for that one read; this
+  also makes it work with no screen open. The row's own placement (symlink / hardlink door) is used when selecting.
+- **`LeafPick`** (pure): the first selectable leaf under a group's row, and a group's ancestors. **Tests:** `LeafPickTest` (JVM).
+- `TaskViewModel.leafLocator`.
+
+### Notes
+- A group that is gone, finished or hidden: "can't find leaf", nothing opened, no snapshot taken.
+- The toast goes through the screen's toast channel, so with no screen open there is nobody to show it.
+- Not compiled or run in the environment this was written in (no Android SDK): `LeafPick` ran its tests on the JVM; `LeafLocator` and the view-model line were
+  only checked for structure. Your Android Studio build is the first real compile.
+
+---
+
 ## 6.72.0 — screen snapshot: remembers which groups are open and closed, and puts them back
 
 Includes everything in 6.71.0. No database change, `versionCode` untouched. First of two builds (snapshot, then the leaf locator that uses it); nothing calls it yet, so there is nothing to see on the phone.

@@ -36,6 +36,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import com.eevdf.kernel.contracts.AlarmRingingQuery
 import com.eevdf.capabilities.tasklistscreen.screensnapshot.ScreenSnapshot
+import com.eevdf.capabilities.tasklistscreen.leaflocator.LeafLocator
 
 /**
  * Root coordinator ViewModel.
@@ -311,6 +312,8 @@ class TaskViewModel @Inject constructor(
     internal val groupExpand = GroupExpandDelegate(prefs, this)
     /** Remembers which groups are open / closed so something that opens groups temporarily can put them back. */
     internal val screenSnapshot = ScreenSnapshot(prefs, groupExpand, { activeTasks.value ?: emptyList() })
+    /** Makes a group's leaf visible and selects it, opening groups on the tab in use and snapshotting them first. */
+    internal val leafLocator = LeafLocator(this)
     internal val lastRun     = QueueLastRunDelegate(prefs)
     internal val interrupt   = InterruptDelegate(this)
     internal val notice      = NoticeStateMachine(this)
