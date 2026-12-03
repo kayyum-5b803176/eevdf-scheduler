@@ -127,5 +127,17 @@ Use a group with a realtime class of its own (window opening in 2 min) holding t
 8. **A group and a leaf inside it wake together:** one card; answering it does not bring a second one.
 9. **Scheduled wake** (alarm / timer) set on a group: Preempt selects a leaf of it, not the group.
 10. **Kill the app** with the preempt task still current, reopen: the groups are still open and the task still selected; kill it after closing nothing but picking another task: reopen shows the groups restored.
-11. Tab switch during a preempt is **not** part of this build.
+11. Tab switch during a preempt: see the next section.
+
+## Tab switch during a located preempt (by hand)
+
+Preempt a woken group on **Schedule** (as in the section above), then:
+
+1. Switch to **Queue:** the groups Schedule opened are closed again (look at Schedule later), and on Queue the group and its parents are open and its **last remembered leaf** is selected
+   (the first leaf if there is none). If that is another leaf than Schedule picked, the timer card now shows that one and a task you had started is paused, not running.
+2. Switch back to **Schedule:** Queue's groups go back, Schedule opens them again and selects the first leaf.
+3. Switch to **Completed:** the groups go back, no card is shown; back to Queue or Schedule: located again, the card is there.
+4. In all of these, close the card at the end: the old task comes back (paused) and the groups are as before the preempt, on the tab you are on.
+5. A **leaf** that woke stays the same task on both tabs; only the groups above it open and close.
+6. A group with no leaf on the tab you switch to: the current task stays, no message, the groups of that tab are as they were.
 

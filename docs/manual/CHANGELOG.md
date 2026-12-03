@@ -5,6 +5,33 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.77.0 — switching tabs during a located preempt: restore on the old tab, locate again on the new one
+
+Includes everything in 6.76.0. No database change, `versionCode` untouched. Last of the three builds of the group wake.
+
+### Why
+Groups open and close per tab. A preempt located on one tab left that tab's groups open and the other tab untouched; switching tabs should do on the new tab what Preempt did on the first.
+
+### Changed
+- **The main screen tells the located preempt about every tab change** (`LocateSessionDelegate.onTabChanged`, the logic and its tests came with 6.76.0):
+  - to the other of **Queue / Schedule**: the old tab's groups are put back from their snapshot, then the woken task is snapshotted, opened and located again on the new tab,
+    with that tab's own rule (Queue: the group's last remembered leaf, else the first; Schedule: the first leaf). A leaf that woke is the same leaf on both tabs.
+  - to a tab with **no cards (Completed)**: the old tab's groups are put back, nothing is located; switching back to Queue or Schedule locates again.
+  - to the tab that is already open (the saved tab restored at start-up, for example): nothing.
+- **The swap.** Locating again can pick another leaf of a woken group (Queue remembers a last leaf, Schedule takes the first). Selecting is what tapping a row does, so a task already
+  started is paused with its time saved and the other is selected, not started; a leaf that is already the current one is left alone. Moving between leaves of the woken group
+  does not end the preempt: the return to the old task and the restore still wait for the current task to leave the group.
+- **No leaf on the new tab:** the current task is kept, nothing is shown (no toast), and that tab's groups are left as they were; the next switch tries again.
+
+### Not changed
+- Everything else of 6.76.0, and the five held fixes.
+
+### Notes
+- Not compiled or run in the environment this was written in (no Android SDK): the decisions are the pure rules tested since 6.76.0; this build adds one call in `MainActivity`, checked only for structure.
+  Your Android Studio build is the first real compile.
+
+---
+
 ## 6.76.0 — a group (or a leaf in a closed group) that wakes preempts through the leaf locator
 
 Includes everything in 6.75.0. No database change, `versionCode` untouched. Second of three builds of the group wake (cards-by-tab was 6.75.0; the tab switch is next).

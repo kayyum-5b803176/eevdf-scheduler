@@ -712,6 +712,8 @@ class MainActivity : AppCompatActivity() {
                 viewModel.saveTab(tab.position)
                 // Cards (timer, expired alarm, preempt) are only drawn on Queue and Schedule.
                 cardTimer.allowedOnThisTab = tab.position == 0 || tab.position == 1
+                // A located preempt follows the user: the old tab's groups go back, the woken task is located again on this one.
+                viewModel.leafSession.onTabChanged(tab.position)
                 recyclerView.adapter = when (tab.position) {
                     0    -> activeAdapter
                     1    -> scheduleAdapter
