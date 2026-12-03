@@ -220,10 +220,12 @@ class WakeCoordinator(
             returnPlacement[cur.taskId!!] = cur.symlinkId to cur.membershipId
         }
         expectSelect = taskId
+        // locate: the woken task may be a GROUP (a leaf is chosen inside it) or a leaf in a closed group; task-list-screen
+        // makes it visible on the tab in use and selects. "{task}" becomes the name of the task that was selected.
         bus.publish(
             Topics.TASK_SELECT_REQUESTED,
-            TaskSelectRequest(taskId,
-                message = if (cur.taskId != null && cur.taskId != taskId) "Preempted \"${cur.taskName}\" — start \"${task.name}\" when ready" else null),
+            TaskSelectRequest(taskId, locate = true,
+                message = if (cur.taskId != null && cur.taskId != taskId) "Preempted \"${cur.taskName}\" — start \"{task}\" when ready" else null),
             CAPABILITY_ID,
         )
     }
@@ -273,20 +275,59 @@ class WakeCoordinator(
         val prev = current
         current = next
         currentKnown = true
-        val ours = expectSelect != null && next.taskId == expectSelect
+        val expected = expectSelect
+        val ours = expected != null && isWithin(next.taskId, expected)    // the leaf chosen inside a woken group is ours too
         expectSelect = null                       // either consumed, or a request that never took effect
         if (!ours && prev.taskId != null && prev.taskId != next.taskId) {
-            val entry = dao.topReturn(prev.taskId!!)
-            if (entry != null) {
+            val wake = wakeReturnFor(prev.taskId!!)
+            // A woken GROUP stands for everything inside it: moving to another leaf of the same group (the tab-switch
+            // swap) is not the end of the wake — only leaving the group is.
+            if (wake != null && !isWithin(next.taskId, wake.first)) {
                 // The wake task stopped being current. Nothing took its place → it ended: go back.
                 // Something else was picked → the person took control: forget the return.
-                if (next.taskId == null) performReturnLocked(prev.taskId!!, entry) else dao.clearReturns(prev.taskId!!)
+                if (next.taskId == null) performReturnLocked(wake.first, wake.second) else dao.clearReturns(wake.first)
             }
         }
         evaluateLocked()                          // a wake that was waiting on the old current task may fire now
     }
 
     // ── Internals ─────────────────────────────────────────────────────────────
+
+    /** Is [taskId] the task [rootId] itself or anything below it? A woken group stands for everything inside it. */
+    private suspend fun isWithin(taskId: String?, rootId: String): Boolean {
+        var id = taskId
+        val seen = HashSet<String>()
+        while (id != null && seen.add(id)) {
+            if (id == rootId) return true
+            id = repository.getTaskById(id)?.parentId
+        }
+        return false
+    }
+
+    /**
+     * The wake whose return covers [taskId] — [taskId] itself, else the nearest group above it that was woken —
+     * and its return entry; null when none does.
+     */
+    private suspend fun wakeReturnFor(taskId: String): Pair<String, WakeReturn>? {
+        var id: String? = taskId
+        val seen = HashSet<String>()
+        while (id != null && seen.add(id)) {
+            dao.topReturn(id)?.let { return id to it }
+            id = repository.getTaskById(id)?.parentId
+        }
+        return null
+    }
+
+    /** [task] is [rootId] itself or sits below it, read from the visible tasks in [byId]. */
+    private fun isInside(task: Task, rootId: String, byId: Map<String, Task>): Boolean {
+        val seen = HashSet<String>()
+        var x: Task? = task
+        while (x != null && seen.add(x.id)) {
+            if (x.id == rootId) return true
+            x = x.parentId?.let { byId[it] }
+        }
+        return false
+    }
 
     private suspend fun evaluate() {
         refreshCurrentIfUnknown()
@@ -314,7 +355,8 @@ class WakeCoordinator(
             val task = repository.getTaskById(w.taskId)
             if (task == null || task.isCompleted) { clearLocked(w.taskId); continue }       // deleted / done: nothing to wake
             if (task.isAsleep) repository.wakeNow(task.id)                                   // a wake wakes a sleeping task first
-            if (repository.getActiveTasksSync().none { it.id == task.id }) {                 // queued behind a semaphore, or hidden by a group
+            val active = repository.getActiveTasksSync()
+            if (active.none { it.id == task.id }) {                                          // queued behind a semaphore, or hidden by a group
                 clearLocked(w.taskId)
                 post(WakeNotificationContent.notice(w.taskId, "Wake skipped: ${task.name}", "It is waiting for a slot or hidden by its group"))
                 continue
@@ -322,7 +364,7 @@ class WakeCoordinator(
             val cur = current.taskId?.let { repository.getTaskById(it) }
             val decision = WakeRules.decide(
                 hasCurrent        = cur != null,
-                currentIsWakeTask = cur?.id == task.id,
+                currentIsWakeTask = cur != null && isInside(cur, task.id, active.associateBy { it.id }),
                 canPreemptCurrent = cur != null && canPreemptScheduled(task, cur, now),
             )
             when (decision) {
@@ -570,7 +612,8 @@ class WakeCoordinator(
                 !WakePrefs.isClassWakeEnabled(appContext, t.schedulerClass) ||
                 classStore.isDismissed(p.episode) ||
                 entityOf(t, now).effectiveClass != t.schedulerClass
-            if (dead || t?.id == cur?.id) {
+            val alreadyCurrent = t != null && cur != null && isInside(cur, t.id, visible)    // the current task is the woken task, or inside the woken group
+            if (dead || alreadyCurrent) {
                 if (shownClass == p.episode) stopAlertLocked()
                 settleClassLocked(p.episode)
             }
@@ -639,9 +682,17 @@ class WakeCoordinator(
     /** Preempt / Select on a class wake's card: remember the current task, select the woken one — never start it. */
     private suspend fun acceptClass(episode: String) = lock.withLock {
         stopAlertLocked()
-        val task = classPending[episode]?.let { repository.getTaskById(it.taskId) }
+        val rootId = classPending[episode]?.taskId
+        val task = rootId?.let { repository.getTaskById(it) }
         if (task != null && !task.isCompleted) selectPreemptingLocked(task)
         settleClassLocked(episode)
+        // A wake of something INSIDE the woken group was answered with it: not asked again.
+        if (rootId != null) {
+            val byId = repository.getActiveTasksSync().associateBy { it.id }
+            classPending.values.toList()
+                .filter { p -> byId[p.taskId]?.let { isInside(it, rootId, byId) } == true }
+                .forEach { settleClassLocked(it.episode) }
+        }
     }
 
     /** Dismiss on a class wake's card: not asked again for this episode; the next waiting wake may come up. */

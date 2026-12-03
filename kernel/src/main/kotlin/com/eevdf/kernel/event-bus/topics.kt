@@ -592,6 +592,10 @@ data class CardAction(val cardId: String, val buttonId: String, val long: Boolea
  *  - [interruptSlot] — whichever task holds that INT slot ("A" / "B"); the owner resolves which;
  *  - [none] — select NOTHING: pause the running task and close the card.
  * A task that is gone, finished, asleep or queued is silently ignored.
+ *
+ * With [locate] the named task may be a GROUP or a leaf sitting in a closed group: the owner makes it visible on the
+ * tab in use (opens the groups it needs), selects a leaf for a group, and puts the groups back when the selected
+ * task stops being the current one. Without it, the named task is selected as is.
  */
 data class TaskSelectRequest(
     val taskId: String? = null,
@@ -601,6 +605,7 @@ data class TaskSelectRequest(
     val message: String? = null,
     val interruptSlot: String? = null,
     val none: Boolean = false,
+    val locate: Boolean = false,
 )
 
 /**

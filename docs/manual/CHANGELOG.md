@@ -5,6 +5,46 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.76.0 — a group (or a leaf in a closed group) that wakes preempts through the leaf locator
+
+Includes everything in 6.75.0. No database change, `versionCode` untouched. Second of three builds of the group wake (cards-by-tab was 6.75.0; the tab switch is next).
+
+### Why
+A group with its own deadline / realtime class never woke (nothing planned, nothing announced), and Preempt on a woken group would have selected the group
+itself, which the app never runs. A leaf inside a closed group could not be shown either. The wake logic is unchanged; the woken task is now put on screen by the locator.
+
+### Added
+- **Groups wake like tasks (class wake):** a group with its own class gets an alarm for its realtime window opening / deadline period starting, and its sleep and
+  slot wakes are announced, like a leaf's. It is compared with the current task flat, by its own class and priority — the same rules as before.
+- **Preempt locates.** `TaskSelectRequest.locate` (new, default false): `task-wake` sets it on a preempt, for class wakes AND scheduled (alarm / timer) wakes.
+  The timer owner then runs the locator on the tab in use: it opens what the woken task needs, selects the leaf (a leaf in a closed group is selected itself), and
+  the toast says which task was selected (`{task}`). Without a leaf: "can't find leaf", the groups are put back, nothing else happens. The return select ("back to the old
+  task") is a plain select, as before.
+- **`LocateSessionDelegate` (task-list-screen):** one located preempt at a time. It ends — groups restored from the snapshot — when the current task is no longer the
+  woken task or something inside it (the card closed, or another task picked). A preempt pressed while one is running ends the first first. The session is saved
+  (`locate_session`), so a restart cannot strand open groups: after startup recovery, a saved session whose task is no longer current is ended at once.
+- **Tests:** `LocateSessionRulesTest` (when it ends, tabs, saved form), 6 more `LeafPickTest`, 4 more `ClassWakePlannerTest` (groups).
+
+### Changed
+- **A woken group stands for everything inside it.** `WakeCoordinator` ends the wake and goes back to the old task when the current task LEAVES the woken group — not when it
+  moves to another leaf inside it (the swap the tab switch will cause). The same subtree rule ends the snapshot session, so the return and the restore always happen together.
+  Before, the return was keyed on the woken task's own id, which a group is never current as, so it would never have fired.
+- **No second card for the same group.** A wake whose task is the current one, or inside the current woken group, is already answered; answering a group's card also settles the
+  pending wakes of tasks inside it (a group and its own leaf waking together ask once).
+- The scheduled wake's "the wake task is already current" also counts the current task being inside the woken group.
+- `isClassWakeCandidate` (task-storage) and the planner no longer skip groups; a sleeping group with a class of its own is worth an alarm.
+
+### Not in this build
+- **Switching tabs during a located preempt** (restore on the old tab, locate again on the new one): the next build. Until then a switch leaves the session as it is.
+- The five held fixes.
+
+### Notes
+- With no leaf under a woken group, Preempt does nothing but show "can't find leaf"; the wake card is already closed, so the wake is over.
+- Not compiled or run in the environment this was written in (no Android SDK): the pure rules ran their tests on the JVM; the coordinator, session delegate, timer owner and
+  repository changes were only checked for structure. Your Android Studio build is the first real compile.
+
+---
+
 ## 6.75.0 — cards only on the Queue and Schedule tabs; the lock-screen alert page has Dismiss only
 
 Includes everything in 6.74.0. No database change, `versionCode` untouched.

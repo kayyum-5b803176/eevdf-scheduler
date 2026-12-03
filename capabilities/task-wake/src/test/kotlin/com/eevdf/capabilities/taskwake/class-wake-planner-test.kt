@@ -87,6 +87,25 @@ class ClassWakePlannerTest {
         assertTrue(ClassWakePlanner.transitionsAfter(withoutRt, 2_000L, rtOpensSoon).isEmpty())
     }
 
+    @Test fun `a group with a realtime class of its own transitions when its window opens`() {
+        val got = ClassWakePlanner.transitionsAfter(listOf(t("g", rt, group = true)), 2_000L, rtOpensSoon)
+        assertEquals(listOf(ClassWakePlanner.Transition(3_000L, "g", ClassWakeCause.RT_WINDOW_OPENED)), got)
+    }
+
+    @Test fun `a group with a deadline class of its own transitions at its period boundary`() {
+        val got = ClassWakePlanner.transitionsAfter(listOf(t("g", dl, group = true, dlPeriodStart = 1_000L)), 1_000L, rtOpensSoon)
+        assertEquals(listOf(ClassWakePlanner.Transition(11_000L, "g", ClassWakeCause.DL_PERIOD_STARTED)), got)
+    }
+
+    @Test fun `an ordinary group never transitions`() {
+        assertTrue(ClassWakePlanner.transitionsAfter(listOf(t("g", group = true)), 2_000L, rtOpensSoon).isEmpty())
+    }
+
+    @Test fun `a sleeping group that has a class of its own is worth an alarm`() {
+        val tasks = listOf(t("g", rt, group = true, sleepUntil = 9_000L))
+        assertEquals(listOf("g"), ClassWakePlanner.transitionsAfter(tasks, 2_000L, rtOpensSoon).map { it.taskId })
+    }
+
     @Test fun `a class task under an awake group still transitions on its own`() {
         val tasks = listOf(t("g", group = true), t("c", rt, parent = "g"))
         assertEquals(listOf("c"), ClassWakePlanner.transitionsAfter(tasks, 2_000L, rtOpensSoon).map { it.taskId })

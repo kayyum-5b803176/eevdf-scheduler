@@ -54,11 +54,7 @@ internal sealed class LocateResult {
 internal class LeafLocator(private val vm: TaskViewModel) {
 
     /** The tab the user is on: the last one selected (saved on every tab change). Null for Completed. */
-    fun currentTab(): SnapshotTab? = when (vm.getSavedTab()) {
-        0    -> SnapshotTab.QUEUE
-        1    -> SnapshotTab.SCHEDULE
-        else -> null
-    }
+    fun currentTab(): SnapshotTab? = LocateSessionRules.tabOfIndex(vm.getSavedTab())
 
     /** [locate] on the tab the user is on. */
     suspend fun locate(taskId: String): LocateResult {
@@ -66,11 +62,14 @@ internal class LeafLocator(private val vm: TaskViewModel) {
         return locate(taskId, tab)
     }
 
-    /** See the class comment. [taskId] is a leaf or a group; [tab] is the tab to open groups on and to look at. */
-    suspend fun locate(taskId: String, tab: SnapshotTab): LocateResult = withContext(Dispatchers.Main.immediate) {
+    /**
+     * See the class comment. [taskId] is a leaf or a group; [tab] is the tab to open groups on and to look at.
+     * [toast] false keeps "can't find leaf" from being shown, for a caller that asks on its own (a tab switch).
+     */
+    suspend fun locate(taskId: String, tab: SnapshotTab, toast: Boolean = true): LocateResult = withContext(Dispatchers.Main.immediate) {
         val tasks = vm.activeTasks.value ?: emptyList()
         // A task that is gone, finished, asleep or hidden has nothing to open: leave everything alone.
-        val target = tasks.firstOrNull { it.id == taskId } ?: return@withContext noLeaf()
+        val target = tasks.firstOrNull { it.id == taskId } ?: return@withContext noLeaf(toast)
 
         val snapshotId = vm.screenSnapshot.capture(tab)
         val byId = tasks.associateBy { it.id }
@@ -81,15 +80,15 @@ internal class LeafLocator(private val vm: TaskViewModel) {
         val pick = if (target.isGroup) pickLeafUnder(tab, target.id, tasks) else pickLeafItself(tab, target)
         if (pick == null) {
             vm.screenSnapshot.restore(snapshotId)
-            return@withContext noLeaf()
+            return@withContext noLeaf(toast)
         }
         // Selecting pauses the running task, so the task that is already current is left exactly as it is.
         if (vm.currentTask.value?.id != pick.first.id) vm.setCurrentTask(pick.first, pick.second)
         LocateResult.Selected(pick.first, snapshotId)
     }
 
-    private fun noLeaf(): LocateResult {
-        vm._toastMessage.postValue(NO_LEAF_TEXT)
+    private fun noLeaf(toast: Boolean): LocateResult {
+        if (toast) vm._toastMessage.postValue(NO_LEAF_TEXT)
         return LocateResult.NoLeaf
     }
 

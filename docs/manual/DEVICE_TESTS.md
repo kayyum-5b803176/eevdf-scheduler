@@ -112,3 +112,20 @@ Settings ▸ core ▸ rules.
 4. Close the app on Completed and reopen it: no card; on another tab it appears.
 5. Let a wake come due with the phone locked: the lock-screen page shows the wake and has **only Dismiss**; the notification has Dismiss only. Dismiss stops the sound and closes both.
 
+## Group wake and the leaf locator (by hand)
+
+Use a group with a realtime class of its own (window opening in 2 min) holding two leaves, inside a closed parent group; a fair task is current. Start on **Schedule**.
+
+1. **App closed:** at the window opening only the alert happens (sound, vibration, notification); no group opens, nothing is selected. Open the app: the preempt card shows
+   "Realtime: <group>", with Dismiss and Preempt.
+2. **Preempt:** the parent group and the group open and the group's **first leaf on Schedule** is selected (not started); the toast names it; the old task is remembered.
+3. Repeat on **Queue** (run one of the leaves first so it is remembered): the group's **last remembered leaf** is selected.
+4. **Close the preempt task's card:** the old task comes back (paused) and the groups are as they were before step 2 — a group you opened or closed by hand meanwhile is reset too.
+5. **Pick another task yourself** while the preempt is running: the groups go back at once.
+6. **Empty group** (or every leaf finished): Preempt shows "can't find leaf", the groups are as before, the old task keeps running.
+7. **A leaf in a closed group wakes:** Preempt opens the groups above it and selects the leaf itself.
+8. **A group and a leaf inside it wake together:** one card; answering it does not bring a second one.
+9. **Scheduled wake** (alarm / timer) set on a group: Preempt selects a leaf of it, not the group.
+10. **Kill the app** with the preempt task still current, reopen: the groups are still open and the task still selected; kill it after closing nothing but picking another task: reopen shows the groups restored.
+11. Tab switch during a preempt is **not** part of this build.
+

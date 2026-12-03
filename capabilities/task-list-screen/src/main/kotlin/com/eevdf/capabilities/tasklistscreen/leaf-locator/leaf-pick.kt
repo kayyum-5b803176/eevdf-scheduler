@@ -60,6 +60,21 @@ internal object LeafPick {
     }
 
     /**
+     * Is [taskId] the task [rootId] itself or anything below it? A woken group stands for everything inside it. A
+     * null [taskId] (nothing is current) is inside nothing. [parentOf] answers a task's parent id (null at the top); a
+     * parent loop in the data ends the walk.
+     */
+    fun isWithin(taskId: String?, rootId: String, parentOf: (String) -> String?): Boolean {
+        var id = taskId
+        val seen = HashSet<String>()
+        while (id != null && seen.add(id)) {
+            if (id == rootId) return true
+            id = parentOf(id)
+        }
+        return false
+    }
+
+    /**
      * The ids of [groupId]'s ancestors, nearest first. A group inside a closed group is not on screen, so its
      * ancestors have to be open too. [parentOf] answers a task's parent id (null at the top). A parent loop in the
      * data ends the walk instead of repeating forever.

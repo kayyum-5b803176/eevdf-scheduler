@@ -44,7 +44,7 @@ internal object ClassWakePlanner {
                 }
                 continue
             }
-            if (t.isGroup || hasAsleepAncestor(t, byId)) continue        // hidden until its group wakes; that wake is planned above
+            if (hasAsleepAncestor(t, byId)) continue                    // hidden until its group wakes; that wake is planned above
             when (t.schedulerClass) {
                 ClassWakeRules.RT ->
                     if (t.isRtConfigured) nextRtOpen(t, afterMs)?.let { out += Transition(onTheSecond(it, afterMs), t.id, ClassWakeCause.RT_WINDOW_OPENED) }
@@ -98,12 +98,12 @@ internal object ClassWakePlanner {
         return false
     }
 
-    /** True when [t], or anything under it, is a deadline / realtime leaf — a sleeping group is worth an alarm only then. */
+    /** True when [t], or anything under it, has the deadline / realtime class — a sleeping group is worth an alarm only then. */
     private fun holdsClassTask(t: Task, byParent: Map<String?, List<Task>>): Boolean {
         val seen = HashSet<String>()
         fun walk(x: Task): Boolean {
             if (!seen.add(x.id)) return false
-            if (!x.isGroup && ClassWakeRules.isClassWakeClass(x.schedulerClass)) return true
+            if (ClassWakeRules.isClassWakeClass(x.schedulerClass)) return true
             return byParent[x.id].orEmpty().any { walk(it) }
         }
         return walk(t)

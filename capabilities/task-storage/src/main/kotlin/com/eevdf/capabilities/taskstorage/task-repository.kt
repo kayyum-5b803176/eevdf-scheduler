@@ -1294,9 +1294,9 @@ class TaskRepository @Inject constructor(
             .forEach { bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(it.id, ClassWakeCause.SLEEP_EXPIRED, nowMs), "task-storage") }
     }
 
-    /** A leaf task of the deadline or realtime class: the only kind a class wake is about. */
+    /** A task of the deadline or realtime class — a leaf, or a group with that class of its own. */
     private fun isClassWakeCandidate(t: Task): Boolean =
-        !t.isGroup && !t.isCompleted &&
+        !t.isCompleted &&
             (t.schedulerClass == "dl_sched_class" || t.schedulerClass == "rt_sched_class")
 
     /** Recomputes and persists derived EEVDF state for every awake task (rows already freshly read). */

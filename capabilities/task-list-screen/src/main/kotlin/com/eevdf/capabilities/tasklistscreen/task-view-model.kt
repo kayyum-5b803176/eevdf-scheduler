@@ -37,6 +37,7 @@ import javax.inject.Inject
 import com.eevdf.kernel.contracts.AlarmRingingQuery
 import com.eevdf.capabilities.tasklistscreen.screensnapshot.ScreenSnapshot
 import com.eevdf.capabilities.tasklistscreen.leaflocator.LeafLocator
+import com.eevdf.capabilities.tasklistscreen.leaflocator.LocateSessionDelegate
 
 /**
  * Root coordinator ViewModel.
@@ -314,6 +315,8 @@ class TaskViewModel @Inject constructor(
     internal val screenSnapshot = ScreenSnapshot(prefs, groupExpand, { activeTasks.value ?: emptyList() })
     /** Makes a group's leaf visible and selects it, opening groups on the tab in use and snapshotting them first. */
     internal val leafLocator = LeafLocator(this)
+    /** The one located preempt that can be running: follows the user across tabs and puts the groups back at the end. */
+    internal val leafSession = LocateSessionDelegate(prefs, this)
     internal val lastRun     = QueueLastRunDelegate(prefs)
     internal val interrupt   = InterruptDelegate(this)
     internal val notice      = NoticeStateMachine(this)
@@ -505,6 +508,9 @@ class TaskViewModel @Inject constructor(
         listBuilder.setup()
         flatActiveTasks   = listBuilder.flatActiveTasks
         flatScheduleOrder = listBuilder.flatScheduleOrder
+
+        // A located preempt that was running when the app died ends here if its task is no longer current.
+        leafSession.start()
     }
 
     // =========================================================================

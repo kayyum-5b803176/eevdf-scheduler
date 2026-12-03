@@ -113,6 +113,36 @@ class LeafPickTest {
         assertEquals(listOf("inner", "outer"), open)
     }
 
+    // ── Inside a woken task ───────────────────────────────────────────────────
+
+    private val family = mapOf("leaf" to "inner", "inner" to "outer", "outer" to null, "stranger" to null)
+
+    @Test fun `a task is inside itself`() {
+        assertEquals(true, LeafPick.isWithin("outer", "outer") { family[it] })
+    }
+
+    @Test fun `anything below a group is inside it, at any depth`() {
+        assertEquals(true, LeafPick.isWithin("inner", "outer") { family[it] })
+        assertEquals(true, LeafPick.isWithin("leaf", "outer") { family[it] })
+    }
+
+    @Test fun `a group is not inside what is below it`() {
+        assertEquals(false, LeafPick.isWithin("outer", "leaf") { family[it] })
+    }
+
+    @Test fun `another family is not inside`() {
+        assertEquals(false, LeafPick.isWithin("stranger", "outer") { family[it] })
+    }
+
+    @Test fun `nothing current is inside nothing`() {
+        assertEquals(false, LeafPick.isWithin(null, "outer") { family[it] })
+    }
+
+    @Test fun `a parent loop ends the search`() {
+        val loop = mapOf("a" to "b", "b" to "a")
+        assertEquals(false, LeafPick.isWithin("a", "zzz") { loop[it] })
+    }
+
     // ── Ancestors ─────────────────────────────────────────────────────────────
 
     private val parents = mapOf("c" to "b", "b" to "a", "a" to null)

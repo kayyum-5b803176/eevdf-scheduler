@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.os.Looper
 import androidx.lifecycle.Observer
 import com.eevdf.capabilities.countdowntimer.TimerCardAction
+import com.eevdf.capabilities.tasklistscreen.leaflocator.LocateResult
 import com.eevdf.capabilities.settingsstorage.state.AppPreferences
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
@@ -135,6 +136,15 @@ class TimerOwnerHost @Inject constructor(
         if (request.none) {
             vm.pauseAndDeselect()
             request.message?.let { vm._toastMessage.value = it.replace(TASK_PLACEHOLDER, "") }
+            return
+        }
+        // Locate: the task may be a GROUP (a leaf is chosen inside it) or a leaf inside a closed group — it is made visible
+        // on the tab in use, selected, and the groups are put back when the selection ends (see LocateSessionDelegate).
+        val locateId = request.taskId
+        if (request.locate && locateId != null) {
+            val result = vm.leafSession.begin(locateId)
+            // NoLeaf: "can't find leaf" was shown and the groups are back as they were. NoTab: no card can be answered there.
+            if (result is LocateResult.Selected) request.message?.let { vm._toastMessage.value = it.replace(TASK_PLACEHOLDER, result.task.name) }
             return
         }
         val awake = vm.repository.getActiveTasksSync()
