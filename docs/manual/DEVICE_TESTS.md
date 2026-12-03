@@ -104,3 +104,11 @@ Settings ▸ core ▸ rules.
 6. **DL wake off:** a deadline task that wakes from sleep no longer asks, and a card already waiting for it goes away; back on, it asks again.
 7. **Both wake switches off, then one on:** with a task whose RT window opens in 2 min, the alarm is set again and it asks at the opening.
 
+## Cards only on Queue and Schedule (by hand)
+
+1. Select a task and start it: the timer card shows on Queue and on Schedule, and is **gone** on Completed. Switch back: it is there again, still counting.
+2. Let a timer expire while on Completed: the alarm rings and vibrates as before, the expired card is **not** drawn there; on Queue or Schedule it is.
+3. Let a wake come due (app open) while on Completed: the preempt card is not drawn there; switch to Queue or Schedule and it is waiting, with Dismiss and Preempt.
+4. Close the app on Completed and reopen it: no card; on another tab it appears.
+5. Let a wake come due with the phone locked: the lock-screen page shows the wake and has **only Dismiss**; the notification has Dismiss only. Dismiss stops the sound and closes both.
+

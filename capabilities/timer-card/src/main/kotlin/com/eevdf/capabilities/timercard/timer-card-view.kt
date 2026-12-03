@@ -66,6 +66,17 @@ class TimerCardView @JvmOverloads constructor(
 
     private var controller: TimerCardController? = null
     private var shown: CardSpec? = null
+
+    /**
+     * Whether the tab on screen may show a card. The timer, expired-alarm and preempt cards are only drawn on the
+     * Queue and Schedule tabs; the screen sets this to false on any other tab (Completed). A hidden card is not
+     * dismissed — it is still described by the controller and is there again the moment this turns true.
+     */
+    var allowedOnThisTab: Boolean = true
+        set(value) {
+            field = value
+            visibility = if (shown != null && value) View.VISIBLE else View.GONE
+        }
     private var ticking = false
 
     private val ticker = object : Runnable {
@@ -124,7 +135,7 @@ class TimerCardView @JvmOverloads constructor(
             visibility = View.GONE
             return
         }
-        visibility = View.VISIBLE
+        visibility = if (allowedOnThisTab) View.VISIBLE else View.GONE
         when (spec.kind) {
             CardKind.TIMER -> renderTimer(spec)
             CardKind.ALARM -> renderAlarm(spec)

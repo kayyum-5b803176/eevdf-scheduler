@@ -710,6 +710,8 @@ class MainActivity : AppCompatActivity() {
                 currentTab = tab.position
                 viewModel.activeTab = tab.position
                 viewModel.saveTab(tab.position)
+                // Cards (timer, expired alarm, preempt) are only drawn on Queue and Schedule.
+                cardTimer.allowedOnThisTab = tab.position == 0 || tab.position == 1
                 recyclerView.adapter = when (tab.position) {
                     0    -> activeAdapter
                     1    -> scheduleAdapter

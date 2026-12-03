@@ -5,6 +5,29 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.75.0 — cards only on the Queue and Schedule tabs; the lock-screen alert page has Dismiss only
+
+Includes everything in 6.74.0. No database change, `versionCode` untouched.
+
+### Why
+The timer card, the expired-alarm card and the preempt card sat above every tab, including Completed, where there is nothing to run or preempt.
+And the lock-screen alert page offered Preempt / Select, which answers a preempt without the app open; a preempt is answered on its card, in the app.
+
+### Changed
+- **Cards are drawn only on the Queue and Schedule tabs.** `TimerCardView.allowedOnThisTab` (new, default true) is set by the main screen on every tab change:
+  true on Queue and Schedule, false on Completed. A hidden card is not dismissed: the controller still describes it, and it is back the moment a tab that
+  may show it is selected. Sound, vibration and notifications are not affected by the tab.
+- **The lock-screen alert page (`WakeAlertActivity`) has one button, Dismiss.** The Preempt / Select button is gone, so a wake is only dropped from there; the notification
+  already had Dismiss only. `WakeCoordinator.AlertData` loses `primaryLabel`, which nothing draws any more.
+
+### Not changed
+- The wake itself, the card's Dismiss / Preempt buttons, the alert (sound, vibration, notification, wake lock) and everything the locator does.
+
+### Notes
+- Not compiled or run in the environment this was written in (no Android SDK); the changed files were only checked for structure. Your Android Studio build is the first real compile.
+
+---
+
 ## 6.74.0 — the leaf locator takes any task: a leaf or a group
 
 Includes everything in 6.73.0. No database change, `versionCode` untouched. Still nothing calls the locator (the wake wiring is a later build), so nothing changes on the phone.

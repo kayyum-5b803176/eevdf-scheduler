@@ -258,9 +258,9 @@ class WakeCoordinator(
     fun answerShownAsync(accepted: Boolean) { scope.launch { answerShown(accepted) } }
 
     /** What the alert screen draws: the card that is up. */
-    data class AlertData(val title: String, val subtitle: String, val primaryLabel: String)
+    data class AlertData(val title: String, val subtitle: String)
 
-    fun alertData(): AlertData? = shownSpec?.let { AlertData(it.title, it.subtitle, it.buttons.lastOrNull()?.label ?: "Select") }
+    fun alertData(): AlertData? = shownSpec?.let { AlertData(it.title, it.subtitle) }
 
     // ── Entered by the bus ────────────────────────────────────────────────────
 

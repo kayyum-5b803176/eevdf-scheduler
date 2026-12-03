@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -21,9 +20,9 @@ import javax.inject.Inject
 /**
  * The preempt alert over the lock screen: the screen a full-screen intent opens when a wake comes due with the
  * app closed and the device locked or off — what the expired-timer screen is for the timer. It shows the same
- * card text the timer card does and answers it the same way: Dismiss or Preempt / Select, both through
- * [WakeCoordinator]. It closes by itself when the card is answered anywhere else (the notification's Dismiss,
- * the card in the app).
+ * card text the timer card does and has ONE button, Dismiss (through [WakeCoordinator]): preempting is answered
+ * on the card, in the app. It closes by itself when the wake is answered anywhere else (the notification's
+ * Dismiss, the card in the app).
  */
 @AndroidEntryPoint
 class WakeAlertActivity : AppCompatActivity() {
@@ -76,23 +75,13 @@ class WakeAlertActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(12), 0, dp(32))
             })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                addView(answerButton("Dismiss", accept = false))
-                addView(answerButton(data.primaryLabel, accept = true))
+            addView(Button(context).apply {
+                text = "Dismiss"
+                setOnClickListener {
+                    coordinator.answerShownAsync(accepted = false)
+                    finish()
+                }
             })
-        }
-    }
-
-    private fun answerButton(label: String, accept: Boolean) = Button(this).apply {
-        text = label
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            setMargins(dp(8), 0, dp(8), 0)
-        }
-        setOnClickListener {
-            coordinator.answerShownAsync(accepted = accept)
-            finish()
         }
     }
 
