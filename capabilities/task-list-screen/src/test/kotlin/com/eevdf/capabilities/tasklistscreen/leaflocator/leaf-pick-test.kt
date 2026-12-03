@@ -66,6 +66,53 @@ class LeafPickTest {
         assertEquals(1, LeafPick.firstLeafIndexUnder(rows, "g"))
     }
 
+    // ── The row of a leaf itself ──────────────────────────────────────────────
+
+    @Test fun `a leaf's own row is found`() {
+        val rows = listOf(group("g", 0), leaf("a", 1), leaf("b", 1))
+        assertEquals(2, LeafPick.rowIndexOfLeaf(rows, "b"))
+    }
+
+    @Test fun `a leaf with no row is not on screen`() {
+        assertNull(LeafPick.rowIndexOfLeaf(listOf(group("g", 0), leaf("a", 1)), "zzz"))
+        assertNull(LeafPick.rowIndexOfLeaf(emptyList(), "a"))
+    }
+
+    @Test fun `a group row is never taken for a leaf`() {
+        assertNull(LeafPick.rowIndexOfLeaf(listOf(group("a", 0)), "a"))
+    }
+
+    @Test fun `a leaf's own place is preferred over a link to it`() {
+        val linked = OutlineRow("x", 1, isGroup = false, canSelect = true, isLinkRow = true)
+        val rows = listOf(linked, leaf("x", 1))
+        assertEquals(1, LeafPick.rowIndexOfLeaf(rows, "x"))
+        assertEquals(0, LeafPick.rowIndexOfLeaf(listOf(linked), "x"))
+    }
+
+    // ── What must be open ─────────────────────────────────────────────────────
+
+    private val tree = mapOf("leaf" to "inner", "inner" to "outer", "outer" to null)
+
+    @Test fun `a leaf needs every group above it, and nothing else`() {
+        val open = LeafPick.groupsToOpen("leaf", targetIsGroup = false, parentOf = { tree[it] }, groupsBelow = emptyList())
+        assertEquals(listOf("inner", "outer"), open)
+    }
+
+    @Test fun `a leaf at the top level needs nothing`() {
+        assertEquals(emptyList<String>(), LeafPick.groupsToOpen("outer", false, { tree[it] }, emptyList()))
+    }
+
+    @Test fun `a group needs the groups above it, itself and the groups below it`() {
+        val open = LeafPick.groupsToOpen("inner", targetIsGroup = true, parentOf = { tree[it] }, groupsBelow = listOf("sub1", "sub2"))
+        assertEquals(listOf("outer", "inner", "sub1", "sub2"), open)
+    }
+
+    @Test fun `groups below a leaf are never listed`() {
+        // a caller that passes groupsBelow for a leaf by mistake still gets only what a leaf needs
+        val open = LeafPick.groupsToOpen("leaf", false, { tree[it] }, listOf("stray"))
+        assertEquals(listOf("inner", "outer"), open)
+    }
+
     // ── Ancestors ─────────────────────────────────────────────────────────────
 
     private val parents = mapOf("c" to "b", "b" to "a", "a" to null)

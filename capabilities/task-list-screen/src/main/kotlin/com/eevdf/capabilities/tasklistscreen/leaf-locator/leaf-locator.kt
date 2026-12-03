@@ -12,8 +12,8 @@ import kotlinx.coroutines.withContext
 /** What [LeafLocator.locate] did. */
 internal sealed class LocateResult {
     /**
-     * [task] is now the selected task (not started). The groups it opened stay open, and [snapshotId] is the
-     * screen snapshot to restore when they should close again.
+     * [task] is now the selected task (not started) — or was already, and is left running as it was. The groups
+     * opened for it stay open, and [snapshotId] is the screen snapshot to restore when they should close again.
      */
     data class Selected(val task: Task, val snapshotId: Long) : LocateResult()
 
@@ -25,23 +25,29 @@ internal sealed class LocateResult {
 }
 
 /**
- * Leaf locator: given a group, makes its leaf visible and selects it.
+ * Leaf locator: given a task — a leaf or a group — makes it visible and selects it.
  *
  *  1. It asks the screen snapshot to remember how the groups of the tab in use are open and closed.
- *  2. It opens that group and every group inside it, recursively — and the groups the group sits inside, because
- *     a group in a closed group is not on screen. No other group is touched.
- *  3. It looks for the leaf in the tab's own outline, and selects it:
- *       Queue tab      the group's last remembered leaf (what Queue "continues where you left off" with); when
- *                      there is none, the first leaf under the group;
- *       Schedule tab   the first leaf under the group.
- *     Selecting is what tapping a row does: the running task is paused, nothing is started.
- *  4. When there is no leaf, it restores the snapshot, shows "can't find leaf" and does nothing else.
- *     When there is one, the groups stay open; putting them back is the caller's call, with the snapshot id.
+ *  2. It opens only what the task needs to be on screen:
+ *       a LEAF   every group above it;
+ *       a GROUP  every group above it, the group itself, and every group below it, recursively.
+ *     No other group is touched.
+ *  3. It selects the task:
+ *       a LEAF   the leaf itself, through the place (door) its row on this tab has;
+ *       a GROUP  a leaf found in the tab's own outline —
+ *                  Queue tab      the group's last remembered leaf (what Queue "continues where you left off"
+ *                                 with); when there is none, the first leaf under the group;
+ *                  Schedule tab   the first leaf under the group.
+ *     Selecting is what tapping a row does: the running task is paused, nothing is started. When the task to
+ *     select is already the current one it is NOT selected again — that would pause a running timer for nothing —
+ *     and only the groups are opened.
+ *  4. When there is nothing to select, it restores the snapshot, shows "can't find leaf" and does nothing else.
+ *     Otherwise the groups stay open; putting them back is the caller's call, with the snapshot id.
  *
  * It only ever works on ONE tab, the one the user is on: groups open and close per tab, so the other tab is not
  * called at all. When the user later switches tabs, the next call works on that tab.
  *
- * The "first leaf under the group" is read from the list builder's own outline of that tab — the list the screen
+ * The "first leaf under a group" is read from the list builder's own outline of that tab — the list the screen
  * is drawn from — not worked out again here. So it is the leaf the screen shows, it cannot drift from how the list
  * is ordered, and it does not need the screen to be open: the outline is built on demand from the same data.
  */
@@ -55,29 +61,30 @@ internal class LeafLocator(private val vm: TaskViewModel) {
     }
 
     /** [locate] on the tab the user is on. */
-    suspend fun locate(groupId: String): LocateResult {
+    suspend fun locate(taskId: String): LocateResult {
         val tab = currentTab() ?: return LocateResult.NoTab
-        return locate(groupId, tab)
+        return locate(taskId, tab)
     }
 
-    /** See the class comment. [tab] is the tab to open groups on and to look at. */
-    suspend fun locate(groupId: String, tab: SnapshotTab): LocateResult = withContext(Dispatchers.Main.immediate) {
+    /** See the class comment. [taskId] is a leaf or a group; [tab] is the tab to open groups on and to look at. */
+    suspend fun locate(taskId: String, tab: SnapshotTab): LocateResult = withContext(Dispatchers.Main.immediate) {
         val tasks = vm.activeTasks.value ?: emptyList()
-        // A group that is gone, finished or hidden has nothing to open: leave everything alone.
-        val group = tasks.firstOrNull { it.id == groupId && it.isGroup } ?: return@withContext noLeaf()
+        // A task that is gone, finished, asleep or hidden has nothing to open: leave everything alone.
+        val target = tasks.firstOrNull { it.id == taskId } ?: return@withContext noLeaf()
 
         val snapshotId = vm.screenSnapshot.capture(tab)
         val byId = tasks.associateBy { it.id }
-        val toOpen = LeafPick.ancestorsOf(group.id) { byId[it]?.parentId } +
-            group.id + vm.groupExpand.collectDescendantGroupIds(group.id, tasks)
+        val below = if (target.isGroup) vm.groupExpand.collectDescendantGroupIds(target.id, tasks) else emptyList()
+        val toOpen = LeafPick.groupsToOpen(target.id, target.isGroup, { byId[it]?.parentId }, below)
         vm.groupExpand.setGroupsExpanded(tab, toOpen.filter { byId[it]?.isGroup == true }.associateWith { true })
 
-        val pick = pickLeaf(tab, group.id, tasks)
+        val pick = if (target.isGroup) pickLeafUnder(tab, target.id, tasks) else pickLeafItself(tab, target)
         if (pick == null) {
             vm.screenSnapshot.restore(snapshotId)
             return@withContext noLeaf()
         }
-        vm.setCurrentTask(pick.first, pick.second)
+        // Selecting pauses the running task, so the task that is already current is left exactly as it is.
+        if (vm.currentTask.value?.id != pick.first.id) vm.setCurrentTask(pick.first, pick.second)
         LocateResult.Selected(pick.first, snapshotId)
     }
 
@@ -86,8 +93,15 @@ internal class LeafLocator(private val vm: TaskViewModel) {
         return LocateResult.NoLeaf
     }
 
-    /** The leaf to select and the exact place (door) it is selected through, or null when there is none. */
-    private fun pickLeaf(tab: SnapshotTab, groupId: String, tasks: List<Task>): Pair<Task, TaskInstanceRef>? {
+    /** A leaf is its own pick, through the place its row on this tab has (its own place when it has no row). */
+    private fun pickLeafItself(tab: SnapshotTab, leaf: Task): Pair<Task, TaskInstanceRef> {
+        val rows = freshOutline(tab)
+        val index = LeafPick.rowIndexOfLeaf(rows.map { it.toOutlineRow() }, leaf.id)
+        return if (index == null) leaf to TaskInstanceRef.real(leaf) else rows[index].let { it.task to TaskInstanceRef.of(it) }
+    }
+
+    /** The leaf to select under a group and the exact place (door) it is selected through, or null when there is none. */
+    private fun pickLeafUnder(tab: SnapshotTab, groupId: String, tasks: List<Task>): Pair<Task, TaskInstanceRef>? {
         if (tab == SnapshotTab.QUEUE) {
             vm.lastRun.getLastRunLeaf(groupId, tasks)
                 ?.takeIf { !it.isInterrupt && !it.isCompleted }

@@ -5,6 +5,30 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.74.0 — the leaf locator takes any task: a leaf or a group
+
+Includes everything in 6.73.0. No database change, `versionCode` untouched. Still nothing calls the locator (the wake wiring is a later build), so nothing changes on the phone.
+
+### Why
+In 6.73.0 the locator only knew groups. A leaf that wakes inside a closed group needs the same thing — be put on screen and selected — without a leaf search.
+
+### Changed
+- **`LeafLocator.locate(taskId)` / `locate(taskId, tab)`** (was `groupId`): the task may be a leaf or a group.
+  - **A leaf:** opens every group above it and selects the leaf itself, through the place (door) its row on this tab has (its own place when it has no row).
+  - **A group:** as before — opens every group above it, the group and every group below it, then selects a leaf: the Queue tab's last remembered leaf (else the first leaf under the group), the Schedule tab's first leaf under the group.
+  - Only the groups the task needs are opened; no other group is touched.
+  - A task that is gone, finished, asleep or hidden: "can't find leaf", nothing opened, no snapshot taken (as before for a group).
+- **A task that is already current is not selected again.** Selecting pauses the running task, so selecting the one that is already current would stop a running timer for nothing; in that case only the groups are opened, and the result is still `Selected`.
+
+### Added
+- `LeafPick.groupsToOpen` (what must be open for a leaf / a group) and `LeafPick.rowIndexOfLeaf` (the row of a leaf itself, its own place preferred over a link). **Tests:** 8 more in `LeafPickTest`.
+
+### Notes
+- The snapshot, the Queue / Schedule rules and the no-leaf behaviour (restore, then the toast) are unchanged.
+- Not compiled or run in the environment this was written in (no Android SDK): `LeafPick` ran its tests on the JVM; `LeafLocator` was only checked for structure. Your Android Studio build is the first real compile.
+
+---
+
 ## 6.73.0 — leaf locator: opens a group on the tab in use and selects its leaf, snapshotting the groups first
 
 Includes everything in 6.72.0. No database change, `versionCode` untouched. Second of two builds; nothing calls it yet (the group wake is wired in a later build), so there is nothing to see on the phone.

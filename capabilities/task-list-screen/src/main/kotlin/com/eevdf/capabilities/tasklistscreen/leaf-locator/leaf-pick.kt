@@ -41,6 +41,25 @@ internal object LeafPick {
     }
 
     /**
+     * The index of the row of the leaf [leafId] itself in [rows], or null when it has no row (it is not on
+     * screen). A row of the leaf's own place is preferred over a link to it.
+     */
+    fun rowIndexOfLeaf(rows: List<OutlineRow>, leafId: String): Int? =
+        rows.indexOfFirst { it.taskId == leafId && !it.isGroup && !it.isLinkRow }.takeIf { it >= 0 }
+            ?: rows.indexOfFirst { it.taskId == leafId && !it.isGroup }.takeIf { it >= 0 }
+
+    /**
+     * The groups that must be open for [targetId] to be on screen, and nothing more:
+     *   • a LEAF — every group above it;
+     *   • a GROUP — every group above it, the group itself, and every group below it ([groupsBelow]).
+     * Groups elsewhere are never listed. [parentOf] answers a task's parent id (null at the top).
+     */
+    fun groupsToOpen(targetId: String, targetIsGroup: Boolean, parentOf: (String) -> String?, groupsBelow: List<String>): List<String> {
+        val above = ancestorsOf(targetId, parentOf)
+        return if (targetIsGroup) above + targetId + groupsBelow else above
+    }
+
+    /**
      * The ids of [groupId]'s ancestors, nearest first. A group inside a closed group is not on screen, so its
      * ancestors have to be open too. [parentOf] answers a task's parent id (null at the top). A parent loop in the
      * data ends the walk instead of repeating forever.
