@@ -13,7 +13,10 @@ import com.eevdf.kernel.eventbus.Topics
  * none of theirs: it listens to which task is current, ASKS task-list-screen to select a task
  * (`scheduler.task-select-requested`), publishes the preempt card for timer-card to show in
  * the timer card's place (`card.show`, answered by `card.action`), and asks sound and vibration to ring a profile
- * (`wake.alert-requested`). Its two dialogs (prompt, state popup) live in its own
+ * (`wake.alert-requested`). It also handles CLASS wakes — a deadline or realtime task that became runnable by
+ * itself (`scheduler.class-task-woke`) — deciding by Linux's wakeup-preemption rules and raising the same card
+ * and alert; with the app closed the alert holds the process and lights the screen like an expired timer.
+ * Its two dialogs (prompt, state popup) live in its own
  * [WakeHostActivity], so no screen needs them.
  */
 object TaskWakeManifest : CapabilityManifest {
@@ -25,6 +28,11 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.TASK_SELECT_REQUESTED,
         Topics.WAKE_ALERT_REQUESTED,
         Topics.WAKE_ALERT_STOP_REQUESTED,
+        // Class wakes: its own realtime-window / deadline-period transitions (task-storage publishes the sleep and slot ones).
+        Topics.CLASS_TASK_WOKE,
+        // With the app closed the alert claims the foreground service (keeps the process alive, shows the alert notification).
+        Topics.FOREGROUND_SERVICE_START_REQUESTED,
+        Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
         // Scheduled-wake notices (wake due / missed / skipped) are shown by `notification`.
         Topics.NOTIFICATION_POST_REQUESTED,
         Topics.NOTIFICATION_CANCEL_REQUESTED,
@@ -36,6 +44,8 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.WAKE_STATE_REQUESTED,
         Topics.CARD_ACTION,
         Topics.WAKE_PROFILE_SET,
+        Topics.CLASS_TASK_WOKE,
+        Topics.TASK_SAVED,          // a task changed: the next class-wake alarm is planned again
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

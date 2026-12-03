@@ -15,6 +15,36 @@
             android:name="com.eevdf.capabilities.taskwake.WakeAlarmReceiver"
             android:exported="false" />
 
+        <!-- The preempt alert over the lock screen (full-screen intent of the alert notification), like the expired-timer screen. -->
+        <activity
+            android:name="com.eevdf.capabilities.taskwake.WakeAlertActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true" />
+
+        <!-- AlarmManager callback for the next deadline / realtime transition (one alarm for the whole app). -->
+        <receiver
+            android:name="com.eevdf.capabilities.taskwake.ClassWakeAlarmReceiver"
+            android:exported="false" />
+
+        <!-- The Dismiss button of the preempt alert's notification. -->
+        <receiver
+            android:name="com.eevdf.capabilities.taskwake.WakeActionReceiver"
+            android:exported="false" />
+
+        <!-- Clock or time zone changed: realtime windows are wall-clock times, so the planned alarm is planned again. -->
+        <receiver
+            android:name="com.eevdf.capabilities.taskwake.WakeClockReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Boot: re-arms still-future wakes (if the setting is on) and ALWAYS reports missed ones. -->
         <receiver
             android:name="com.eevdf.capabilities.taskwake.WakeBootReceiver"

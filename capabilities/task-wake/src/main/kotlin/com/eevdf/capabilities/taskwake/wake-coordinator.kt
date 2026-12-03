@@ -2,27 +2,38 @@ package com.eevdf.capabilities.taskwake
 
 import android.content.Context
 import android.content.Intent
+import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
 import com.eevdf.capabilities.settingsstorage.state.WakePrefs
+import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.TaskWake
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.capabilities.taskstorage.WakeReturn
+import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 import com.eevdf.kernel.eventbus.CardAction
 import com.eevdf.kernel.eventbus.CardButton
 import com.eevdf.kernel.eventbus.CardKind
 import com.eevdf.kernel.eventbus.CardPriority
 import com.eevdf.kernel.eventbus.CardSpec
+import com.eevdf.kernel.eventbus.ClassWake
+import com.eevdf.kernel.eventbus.ClassWakeCause
 import com.eevdf.kernel.eventbus.CurrentTaskState
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.ForegroundServiceRequest
+import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.Topics
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The brain of the scheduled wake — and this capability's ONLY bus wiring.
@@ -80,18 +91,30 @@ class WakeCoordinator(
     /** returnTaskId → the placement it was current through, like INT-A keeps in memory (a reboot falls back to the real one). */
     private val returnPlacement = HashMap<String, Pair<String?, String?>>()
 
+    // ── Class wakes: a deadline / realtime task that became runnable by itself ──
+    private val classStore = ClassWakeStore(appContext)
+    private val classPending = LinkedHashMap<String, PendingClassWake>()      // episode → wake; restored in init
+    private var shownClass: String? = null                                    // the episode whose preempt card is up
+    private var shownSpec: CardSpec? = null                                   // the card that is up (the alert screen shows it too)
+    private var bgAlert = false                                               // an alert begun while the app was closed still holds the process
+    @Volatile private var currentKnown = false                                // false until something told us what is current
+    private var replanJob: Job? = null
+
     init {
         foreground = bus.getLast(Topics.APP_FOREGROUND_CHANGED) ?: false
 
         bus.subscribe(Topics.CURRENT_TASK_CHANGED, CAPABILITY_ID) { onCurrentChanged(it) }
         bus.subscribe(Topics.APP_FOREGROUND_CHANGED, CAPABILITY_ID) { isForeground ->
             foreground = isForeground
-            if (isForeground) { rearmAll(); evaluate() }
+            if (isForeground) { rearmAll(); evaluate(); replan() }
         }
         bus.subscribe(Topics.WAKE_EDIT_REQUESTED, CAPABILITY_ID)  { startHost(WakeHostActivity.MODE_PROMPT, it) }
         bus.subscribe(Topics.WAKE_STATE_REQUESTED, CAPABILITY_ID) { startHost(WakeHostActivity.MODE_STATE, it) }
         bus.subscribe(Topics.WAKE_PROFILE_SET, CAPABILITY_ID) { setProfile(it.taskId, it.profile) }
         bus.subscribe(Topics.CARD_ACTION, CAPABILITY_ID) { action -> onCardAction(action) }
+        classStore.pending().forEach { classPending[it.episode] = it }
+        bus.subscribe(Topics.CLASS_TASK_WOKE, CAPABILITY_ID) { onClassWoke(it) }
+        bus.subscribe(Topics.TASK_SAVED, CAPABILITY_ID) { requestReplan() }
         bus.respondTo(Topics.WAKE_PROFILE_QUERY, CAPABILITY_ID) { taskId ->
             dao.get(taskId)?.profile ?: TaskWake.PROFILE_ALARM
         }
@@ -101,6 +124,7 @@ class WakeCoordinator(
             rearmAll()
             publishArmed()
             evaluate()
+            replan()
         }
     }
 
@@ -122,6 +146,7 @@ class WakeCoordinator(
                 post(WakeNotificationContent.missed(w.taskId, name, w.targetEpochMs))
             }
         }
+        replan()                                            // AlarmManager forgot the class-wake alarm too
     }
 
     // ── Entered by the host activity ──────────────────────────────────────────
@@ -177,6 +202,13 @@ class WakeCoordinator(
         stopAlertLocked()
         val task = repository.getTaskById(taskId)
         if (task == null || task.isCompleted) { clearLocked(taskId); return@withLock }
+        selectPreemptingLocked(task)
+        clearLocked(taskId)                       // one shot: disarmed (the row and its profile stay) and the card goes away
+    }
+
+    /** Remembers the current task (return stack) and asks task-list-screen to SELECT [task] — never to start it. Call under [lock]. */
+    private suspend fun selectPreemptingLocked(task: Task) {
+        val taskId = task.id
         val cur = current
         if (cur.taskId != null && cur.taskId != taskId) {
             dao.pushReturn(WakeReturn(wakeTaskId = taskId, returnTaskId = cur.taskId!!, createdAt = System.currentTimeMillis()))
@@ -189,20 +221,41 @@ class WakeCoordinator(
                 message = if (cur.taskId != null && cur.taskId != taskId) "Preempted \"${cur.taskName}\" — start \"${task.name}\" when ready" else null),
             CAPABILITY_ID,
         )
-        clearLocked(taskId)                       // one shot: disarmed (the row and its profile stay) and the card goes away
     }
 
     suspend fun dismiss(taskId: String) = lock.withLock {
         stopAlertLocked()
         clearLocked(taskId)
+        evaluateLocked()                          // a class wake that waited behind this card may come up now
     }
 
     /** A button of the card was pressed. Only the wake card's own presses matter here. */
     private suspend fun onCardAction(action: CardAction) {
         if (action.cardId != WAKE_CARD_ID) return
-        val taskId = shownCard ?: return
-        if (action.buttonId == BUTTON_PRIMARY) accept(taskId) else dismiss(taskId)
+        answerShown(accepted = action.buttonId == BUTTON_PRIMARY)
     }
+
+    /**
+     * Answers whichever wake card is up — a class wake's or a scheduled wake's — with Preempt / Select
+     * ([accepted] true) or Dismiss. Used by the card's buttons, the alert screen and the notification's button.
+     */
+    suspend fun answerShown(accepted: Boolean) {
+        val episode = shownClass
+        if (episode != null) {
+            if (accepted) acceptClass(episode) else dismissClass(episode)
+            return
+        }
+        val taskId = shownCard ?: return
+        if (accepted) accept(taskId) else dismiss(taskId)
+    }
+
+    /** [answerShown] for a caller that may be gone before it finishes (an activity that closes at once). */
+    fun answerShownAsync(accepted: Boolean) { scope.launch { answerShown(accepted) } }
+
+    /** What the alert screen draws: the card that is up. */
+    data class AlertData(val title: String, val subtitle: String, val primaryLabel: String)
+
+    fun alertData(): AlertData? = shownSpec?.let { AlertData(it.title, it.subtitle, it.buttons.lastOrNull()?.label ?: "Select") }
 
     // ── Entered by the bus ────────────────────────────────────────────────────
 
@@ -214,6 +267,7 @@ class WakeCoordinator(
     private suspend fun onCurrentChanged(next: CurrentTaskState) = lock.withLock {
         val prev = current
         current = next
+        currentKnown = true
         val ours = expectSelect != null && next.taskId == expectSelect
         expectSelect = null                       // either consumed, or a request that never took effect
         if (!ours && prev.taskId != null && prev.taskId != next.taskId) {
@@ -229,15 +283,25 @@ class WakeCoordinator(
 
     // ── Internals ─────────────────────────────────────────────────────────────
 
-    private suspend fun evaluate() = lock.withLock { evaluateLocked() }
+    private suspend fun evaluate() {
+        refreshCurrentIfUnknown()
+        lock.withLock { evaluateLocked() }
+    }
 
+    /** One card at a time: a class wake's card holds the place; otherwise a scheduled wake goes first. */
     private suspend fun evaluateLocked() {
+        if (shownClass == null && evaluateScheduledLocked()) return
+        evaluateClassLocked()
+    }
+
+    /** The scheduled (alarm / timer) wakes. True when one of them has the card up or just put it up. */
+    private suspend fun evaluateScheduledLocked(): Boolean {
         val all = dao.getAll()
         // A card waiting for an answer (app restarted, or it was left unanswered) comes back first.
         all.firstOrNull { it.phase == TaskWake.PHASE_CARD }?.let { w ->
             val t = repository.getTaskById(w.taskId)
             if (t == null || t.isCompleted) clearLocked(w.taskId)         // its task is gone: no card to wait for
-            else { present(w); return }
+            else { present(w); return true }
         }
 
         val now = System.currentTimeMillis()
@@ -266,28 +330,29 @@ class WakeCoordinator(
                     dao.setPhase(w.taskId, TaskWake.PHASE_CARD)                               // survives a restart
                     publishArmed()
                     present(w.copy(phase = TaskWake.PHASE_CARD))
-                    return                                                                    // one card at a time
+                    return true                                                               // one card at a time
                 }
             }
         }
+        return false
     }
 
     /**
-     * Puts the preempt card up (published for task-list-screen to show in the timer card's place) and,
-     * while the app is on screen, rings the wake's profile once. In the background it also posts a
-     * notification that opens the app; the retained card is there waiting when it does. Safe to call
-     * again: it refreshes the card's text (the current task may have changed) and never re-rings.
+     * Puts the preempt card up (published for task-list-screen to show in the timer card's place) and
+     * alerts once: the wake's profile rings, and with the app closed the alert also holds the process,
+     * lights the screen and posts the full alert notification ([alertLocked]). A wake that is long past
+     * ("missed") only posts a notice while the app is closed. Safe to call again: it refreshes the
+     * card's text (the current task may have changed) and never re-alerts.
      */
     private suspend fun present(w: TaskWake) {
         val card = buildCard(w) ?: return
         shownCard = w.taskId
-        bus.publish(Topics.CARD_SHOW, card, CAPABILITY_ID)
-        if (foreground) {
-            if (alerting != w.taskId) { alerting = w.taskId; bus.publish(Topics.WAKE_ALERT_REQUESTED, w.profile, CAPABILITY_ID) }
+        showCardLocked(card)
+        val name = repository.getTaskById(w.taskId)?.name ?: return
+        if (!foreground && WakeRules.isMissed(w.targetEpochMs, System.currentTimeMillis())) {
+            post(WakeNotificationContent.missed(w.taskId, name, w.targetEpochMs))     // long past: a notice, not an alarm
         } else {
-            val name = repository.getTaskById(w.taskId)?.name ?: return
-            if (WakeRules.isMissed(w.targetEpochMs, System.currentTimeMillis())) post(WakeNotificationContent.missed(w.taskId, name, w.targetEpochMs))
-            else post(WakeNotificationContent.due(w.taskId, name))
+            alertLocked(w.taskId, w.taskId, name, card.title, card.subtitle, w.profile)
         }
     }
 
@@ -316,13 +381,21 @@ class WakeCoordinator(
 
     private suspend fun hideCardLocked() {
         shownCard = null
+        shownSpec = null
         bus.publish(Topics.CARD_HIDE, WAKE_CARD_ID, CAPABILITY_ID)
     }
 
     private suspend fun stopAlertLocked() {
-        if (alerting == null) return
-        alerting = null
-        bus.publish(Topics.WAKE_ALERT_STOP_REQUESTED, Unit, CAPABILITY_ID)
+        if (alerting != null) {
+            alerting = null
+            bus.publish(Topics.WAKE_ALERT_STOP_REQUESTED, Unit, CAPABILITY_ID)
+        }
+        if (bgAlert) {
+            bgAlert = false
+            bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, ALERT_OWNER, CAPABILITY_ID)
+            WakeAlertWakeLock.release()
+            appContext.sendBroadcast(Intent(WakeAlertActivity.ACTION_ALERT_ENDED).setPackage(appContext.packageName))
+        }
     }
 
     private suspend fun performReturnLocked(wakeTaskId: String, entry: WakeReturn) {
@@ -386,6 +459,251 @@ class WakeCoordinator(
         else               -> "fair"
     }
 
+    // ── Class wakes ───────────────────────────────────────────────────────────
+    //
+    // A deadline / realtime task that became runnable by itself (sleep ran out, semaphore slot handed
+    // over, realtime window opened, new deadline period). It is announced on `scheduler.class-task-woke`;
+    // here it is decided like Linux decides a wakeup preemption ([ClassWakeRules]) and, when it may
+    // preempt, raised through the same card, alert and return stack as a scheduled wake.
+    //
+    //   • only a task that is VISIBLE in the task list can wake (asleep, finished, queued behind a
+    //     semaphore or hidden by a sleeping group is not runnable and never preempts);
+    //   • a task that is throttled (deadline budget spent, realtime window closed) acts as a fair task;
+    //   • the current task — running OR paused — blocks everything that does not outrank it, and a blocked
+    //     wake keeps waiting and is looked at again when the current task changes;
+    //   • a dismissed wake is not asked again for the same episode.
+
+    /** A deadline / realtime task became runnable (published by task-storage, or by [onClassTransition]). */
+    private suspend fun onClassWoke(ev: ClassWake) {
+        refreshCurrentIfUnknown()
+        lock.withLock {
+            val p = PendingClassWake(ev.taskId, ev.cause, ev.atEpochMs)
+            if (classPending.containsKey(p.episode) || classStore.isDismissed(p.episode)) return@withLock
+            classPending[p.episode] = p
+            saveClassPendingLocked()
+            evaluateLocked()
+        }
+    }
+
+    /**
+     * The class-wake alarm fired for [targetMs]. Sleepers that are due are woken by the repository (which
+     * announces the deadline / realtime tasks it made runnable); a realtime window that opened or a deadline
+     * period that began is announced here. Then the next alarm is planned.
+     */
+    suspend fun onClassTransition(targetMs: Long) {
+        val now = System.currentTimeMillis()
+        val due = ClassWakePlanner.due(repository.getNotCompletedTasksSync(), targetMs, now)
+        if (due.any { it.cause == ClassWakeCause.SLEEP_EXPIRED }) repository.wakeExpired(now)
+        for (t in due) {
+            if (t.cause == ClassWakeCause.SLEEP_EXPIRED) continue       // announced by the repository, once it has woken them
+            bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(t.taskId, t.cause, t.atMs), CAPABILITY_ID)
+        }
+        replan()
+    }
+
+    /** Sets (or removes) the one AlarmManager entry for the soonest class transition. */
+    suspend fun replan() {
+        if (!WakePrefs.isClassWakeEnabled(appContext, ClassWakeRules.DL) && !WakePrefs.isClassWakeEnabled(appContext, ClassWakeRules.RT)) {
+            ClassWakeScheduler.cancel(appContext)
+            return
+        }
+        val at = ClassWakePlanner.nextAlarmAt(repository.getNotCompletedTasksSync(), System.currentTimeMillis())
+        if (at == null) ClassWakeScheduler.cancel(appContext) else ClassWakeScheduler.schedule(appContext, at)
+    }
+
+    /** Tasks change in bursts (every save publishes `task.saved`): plan once, a moment after the last one. */
+    private fun requestReplan() {
+        replanJob?.cancel()
+        replanJob = scope.launch {
+            delay(REPLAN_DEBOUNCE_MS)
+            replan()
+        }
+    }
+
+    private suspend fun evaluateClassLocked() {
+        if (classPending.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val visible = repository.getActiveTasksSync().associateBy { it.id }
+        val cur = current.taskId?.let { visible[it] }                     // a hidden task is not what is running
+        val curEntity = cur?.let { entityOf(it, now) }
+
+        // 1. Settle what can no longer wake: gone, hidden, finished, switched off, throttled, dismissed — or already current.
+        for (p in classPending.values.toList()) {
+            val t = visible[p.taskId]
+            val dead = t == null ||
+                !ClassWakeRules.isClassWakeClass(t.schedulerClass) ||
+                !WakePrefs.isClassWakeEnabled(appContext, t.schedulerClass) ||
+                classStore.isDismissed(p.episode) ||
+                entityOf(t, now).effectiveClass != t.schedulerClass
+            if (dead || t?.id == cur?.id) {
+                if (shownClass == p.episode) stopAlertLocked()
+                settleClassLocked(p.episode)
+            }
+        }
+
+        // 2. The strongest waiting wake that outranks the current task (or any, when nothing is current).
+        val candidates = classPending.values
+            .mapNotNull { p -> visible[p.taskId]?.let { Triple(p, it, entityOf(it, now)) } }
+            .sortedWith { a, b -> ClassWakeRules.compare(a.third, b.third).takeIf { it != 0 } ?: a.first.atEpochMs.compareTo(b.first.atEpochMs) }
+        val pick = candidates.firstOrNull { curEntity == null || ClassWakeRules.canPreempt(it.third, curEntity) }
+
+        // 3. A card that is up for another wake (the current task changed under it) is taken back; that wake keeps waiting.
+        val up = shownClass
+        if (up != null && pick?.first?.episode != up) {
+            classPending[up]?.let { classPending[up] = it.copy(shown = false); saveClassPendingLocked() }
+            stopAlertLocked()
+            shownClass = null
+            hideCardLocked()
+        }
+        if (pick != null) presentClass(pick.first, pick.second, pick.third, cur, curEntity)
+    }
+
+    /** What class a task is acting as right now, with its priority and absolute deadline. */
+    private fun entityOf(t: Task, now: Long): ClassWakeRules.Entity {
+        val effective = ClassWakeRules.effectiveClass(t.schedulerClass, t.isDlBudgetActive(now), RtScheduler.isRtWindowActive(t, now))
+        return ClassWakeRules.Entity(
+            effectiveClass = effective,
+            rtPriority = t.rtPriority,
+            dlDeadlineMs = if (effective == ClassWakeRules.DL)
+                ClassWakeRules.dlAbsoluteDeadline(t.dlPeriodStartEpoch, t.dlEffectivePeriodSeconds, t.dlDeadlineSeconds, now)
+            else Long.MAX_VALUE,
+        )
+    }
+
+    /** Puts the card of a class wake up and alerts once. Safe to call again: it refreshes the text and never re-alerts. */
+    private suspend fun presentClass(
+        p: PendingClassWake, task: Task, ent: ClassWakeRules.Entity, cur: Task?, curEnt: ClassWakeRules.Entity?,
+    ) {
+        val fresh = !p.shown
+        classPending[p.episode] = p.copy(shown = true)
+        saveClassPendingLocked()
+        shownClass = p.episode
+
+        val why = ClassWakeRules.causeText(p.cause)
+        val subtitle = if (cur != null && curEnt != null)
+            "$why · wants to preempt \"${cur.name}\" · ${ClassWakeRules.classLabel(ent.effectiveClass, ent.rtPriority)} over ${ClassWakeRules.classLabel(curEnt.effectiveClass, curEnt.rtPriority)}"
+        else
+            "$why · nothing is current"
+        val card = CardSpec(
+            id = WAKE_CARD_ID, kind = CardKind.WAKE, priority = CardPriority.WAKE,
+            title = "${if (ent.effectiveClass == ClassWakeRules.DL) "Deadline" else "Realtime"}: ${task.name}",
+            subtitle = subtitle,
+            buttons = listOf(
+                CardButton(BUTTON_DISMISS, "Dismiss", closeOnPress = true),
+                CardButton(BUTTON_PRIMARY, if (cur != null) "Preempt" else "Select", closeOnPress = true),
+            ),
+            ignoresUserHide = true,
+        )
+        showCardLocked(card)
+        // A card brought back after a restart only rings if the app is on screen; a fresh one always alerts.
+        if (fresh || foreground) {
+            alertLocked(p.episode, task.id, task.name, card.title, card.subtitle, dao.get(task.id)?.profile ?: TaskWake.PROFILE_ALARM)
+        }
+    }
+
+    /** Preempt / Select on a class wake's card: remember the current task, select the woken one — never start it. */
+    private suspend fun acceptClass(episode: String) = lock.withLock {
+        stopAlertLocked()
+        val task = classPending[episode]?.let { repository.getTaskById(it.taskId) }
+        if (task != null && !task.isCompleted) selectPreemptingLocked(task)
+        settleClassLocked(episode)
+    }
+
+    /** Dismiss on a class wake's card: not asked again for this episode; the next waiting wake may come up. */
+    private suspend fun dismissClass(episode: String) = lock.withLock {
+        stopAlertLocked()
+        classStore.dismiss(episode, System.currentTimeMillis())
+        settleClassLocked(episode)
+        evaluateLocked()
+    }
+
+    /** The wake is over (answered, gone or invalid): forget it and take its card down. Call under [lock]. */
+    private suspend fun settleClassLocked(episode: String) {
+        classPending.remove(episode)
+        saveClassPendingLocked()
+        if (shownClass == episode) {
+            shownClass = null
+            hideCardLocked()
+        }
+    }
+
+    private fun saveClassPendingLocked() = classStore.savePending(classPending.values)
+
+    // ── What is current, when nothing has said so yet ─────────────────────────
+
+    /**
+     * A process an alarm started has not heard `scheduler.current-task-changed`, so it would think nothing is
+     * current and let any wake preempt. Ask the timer's owner instead (it answers for the whole process, with
+     * or without a screen, after recovering a task that was running); if it cannot answer, the running task in
+     * the database is the best that is known.
+     */
+    private suspend fun refreshCurrentIfUnknown() {
+        if (currentKnown) return
+        val snap = try {
+            withTimeoutOrNull(CURRENT_WAIT_MS) { bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        val running = if (snap == null) repository.getRunningTask() else null
+        lock.withLock {
+            if (currentKnown) return@withLock                        // the bus told us while we waited
+            if (snap != null) {
+                current = CurrentTaskState(snap.taskId, snap.taskName, snap.running, snap.symlinkId, snap.membershipId, snap.interruptSlot)
+                currentKnown = true
+            } else if (running != null) {
+                current = CurrentTaskState(taskId = running.id, taskName = running.name, isRunning = true)
+            }
+        }
+    }
+
+    // ── The alert: card text, profile, and — with the app closed — the whole wake-the-device alert ──
+
+    private suspend fun showCardLocked(card: CardSpec) {
+        shownSpec = card
+        bus.publish(Topics.CARD_SHOW, card, CAPABILITY_ID)
+    }
+
+    /**
+     * Alerts once per [key]. The wake's profile always rings (`wake.alert-requested`, answered by sound and
+     * vibration). With the app closed it also does what an expired timer does: holds the screen-on wake lock,
+     * claims `foreground-service` so the process stays alive, and posts the alert notification — which takes
+     * over the lock screen when the "lock screen overlay" setting is on, exactly as the timer's does.
+     * With multi-device sync in Handover mode a phone that is not the one in use stays silent.
+     */
+    private suspend fun alertLocked(key: String, taskId: String, taskName: String, title: String, text: String, profile: String) {
+        if (alerting == key) return
+        alerting = key
+        val silent = shouldStaySilent(taskName)
+        if (!foreground) {
+            bgAlert = true
+            WakeAlertWakeLock.acquire(appContext)
+            val fullScreen = !silent && NotificationPrefs.isLockScreenOverlayEnabled(appContext)
+            bus.publish(
+                Topics.FOREGROUND_SERVICE_START_REQUESTED,
+                ForegroundServiceRequest(
+                    ownerId = ALERT_OWNER,
+                    type = ForegroundServiceType.SPECIAL_USE,
+                    content = WakeNotificationContent.alert(taskId, title, text, silent, fullScreen),
+                ),
+                CAPABILITY_ID,
+            )
+        }
+        if (!silent) bus.publish(Topics.WAKE_ALERT_REQUESTED, profile, CAPABILITY_ID)
+    }
+
+    /** Multi-device sync is asked, never imported; no answer within a second means ring as always. */
+    private suspend fun shouldStaySilent(taskName: String): Boolean = try {
+        withTimeoutOrNull(SHOULD_RING_TIMEOUT_MS) {
+            bus.request(Topics.ALARM_SHOULD_RING_REQUESTED, taskName, CAPABILITY_ID)
+        } == false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
     // ── Notifications: over the bus, never the platform ───────────────────────
 
     private suspend fun post(content: NotificationContent) =
@@ -397,6 +715,10 @@ class WakeCoordinator(
     private companion object {
         const val CAPABILITY_ID = "task-wake"
         const val WAKE_CARD_ID = "wake"
+        const val ALERT_OWNER = "task-wake-alert"          // its claim on foreground-service while an alert is up with the app closed
+        const val CURRENT_WAIT_MS = 4_000L                 // under the bus's 5 s limit
+        const val SHOULD_RING_TIMEOUT_MS = 1_000L
+        const val REPLAN_DEBOUNCE_MS = 1_500L
         const val BUTTON_DISMISS = "dismiss"
         const val BUTTON_PRIMARY = "primary"
     }

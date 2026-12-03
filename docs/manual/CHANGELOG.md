@@ -5,6 +5,57 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.69.0 — a deadline or realtime task that wakes by itself can preempt, with the app closed
+
+Includes everything in 6.68.0. No database change, `versionCode` untouched.
+
+### Why
+Only a wake someone ARMED (the alarm / timer on a task) could raise the preempt card. A deadline or realtime task that became
+runnable on its own — its sleep ran out, a semaphore slot reached it, its realtime window opened, a new deadline period began —
+changed the Schedule tab's order and nothing else: the person was never asked, and with the app closed not even a sound. And a
+scheduled wake that came due with the app closed only posted a silent-until-opened notice.
+
+### Added
+- **Class wake** (kernel topic `scheduler.class-task-woke`, payload `ClassWake`: task, cause, instant). `task-storage` announces
+  sleep wakes (the task itself or a child of a woken group) and semaphore admissions of deadline / realtime tasks; `task-wake`
+  announces realtime-window openings and deadline-period starts from its own alarm.
+- **One AlarmManager entry for the whole app** (`ClassWakeScheduler`, `setAlarmClock` like the task timer), always set for the
+  soonest transition (`ClassWakePlanner`) and planned again after every task change (debounced), after boot, when the app
+  comes to the foreground and when the clock or time zone changes. Realtime openings are planned on their whole second.
+- **Linux wakeup-preemption rules** for class wakes (`ClassWakeRules`): the class decides first (stop > deadline > realtime >
+  fair > idle); inside realtime only a STRICTLY higher priority preempts (equal never does); inside deadline the EARLIER
+  absolute deadline wins. A deadline task without budget, or a realtime task outside its window, acts as a fair task (Linux's
+  throttling). Only tasks VISIBLE in the task list can wake — asleep, finished, queued behind a semaphore or hidden by a
+  sleeping group never preempt. The current task blocks whatever does not outrank it, running or paused; a blocked wake waits
+  and is looked at again when the current task changes.
+- **Cold-process current task:** a process an alarm starts now asks the timer's owner (`timer.state-requested`) what is current
+  instead of assuming nothing is, falling back to the running task in the database.
+- **Pending class wakes and dismissals** are kept in `task-wake`'s own preferences (`class_wake_state`), so a card that was up
+  returns after a restart and a dismissed wake is not asked again.
+- **Settings:** `WakePrefs.isClassWakeEnabled` / `setClassWakeEnabled` per class, on by default. There is no screen for them yet.
+- **Tests:** `ClassWakeRulesTest`, `ClassWakePlannerTest`, `ClassWakeCodecTest` (JVM). Device checklist in `DEVICE_TESTS.md`.
+
+### Changed
+- **The alert with the app closed** is now the whole alert, for class wakes AND scheduled (alarm / timer) wakes: a screen-on wake
+  lock, a claim on `foreground-service` that keeps the process alive, the wake profile rung through `sound` / `vibration`
+  (it used to ring only with the app open), an ongoing notification with a Dismiss button, and — when the existing "lock screen
+  overlay" setting is on, as for the expired timer — `WakeAlertActivity` over the lock screen. A wake that is already long past
+  ("missed") still only posts a notice. In Handover mode a phone that is not the one in use stays silent.
+- `WakeCoordinator`: dismissing a scheduled wake now looks at waiting class wakes; `WakeNotificationContent.due` is gone (replaced
+  by the alert).
+
+### Known limits
+- A class wake is announced when something transitions, not when a task is configured: making a task deadline / realtime while
+  its budget or window is already open raises nothing until the next period or window.
+- A card for a realtime window that closes before it is answered stays until answered; Preempt still selects the task.
+- Transitions that pass while the phone is off are not announced after boot.
+- The user-armed wake keeps its old preemption rule (`WakeRules.canPreempt`, equal priority may preempt); aligning it with
+  Linux is left for a later build.
+- Not compiled or run in the environment this was written in (no Android SDK): the rules, planner and codec were compiled and their
+  tests run on the JVM; the Android parts (coordinator, receivers, activity, manifests) were only checked for structure.
+
+---
+
 ## 6.68.0 — the phone-call switch and the bubble ask the timer over the event bus; the timer has one owner that lives for the whole process
 
 Includes everything in 6.67.0. No database change, `versionCode` untouched.

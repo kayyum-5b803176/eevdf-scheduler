@@ -1,0 +1,113 @@
+package com.eevdf.capabilities.taskwake
+
+import com.eevdf.capabilities.taskstorage.Task
+import com.eevdf.kernel.eventbus.ClassWakeCause
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** When a deadline / realtime task is going to become runnable — the alarm's schedule. */
+class ClassWakePlannerTest {
+
+    private fun t(
+        id: String, cls: String = "fair_sched_class", parent: String? = null, group: Boolean = false,
+        sleepUntil: Long = 0L, done: Boolean = false,
+        dlPeriodStart: Long = 0L, dlPeriod: Long = 10L,
+    ) = Task(
+        id = id, name = id, priority = 4, timeSliceSeconds = 60L,
+        parentId = parent, isGroup = group, sleepUntilEpoch = sleepUntil, isCompleted = done,
+        schedulerClass = cls,
+        dlRuntimeSeconds = if (cls == "dl_sched_class") 3L else 0L,
+        dlDeadlineSeconds = if (cls == "dl_sched_class") 8L else 0L,
+        dlPeriodSeconds = if (cls == "dl_sched_class") dlPeriod else 0L,
+        dlPeriodStartEpoch = dlPeriodStart,
+        rtActiveDays = if (cls == "rt_sched_class") 0b1111111 else 0,
+        rtSliceTimeoutSeconds = if (cls == "rt_sched_class") 3_600L else 0L,
+    )
+
+    private val dl = "dl_sched_class"
+    private val rt = "rt_sched_class"
+
+    /** A stand-in for the wall clock: every realtime window opens on the next whole second. */
+    private val rtOpensSoon: (Task, Long) -> Long? = { _, after -> (after / 1_000L + 1L) * 1_000L }
+
+    @Test fun `a deadline task transitions at its next period boundary`() {
+        val got = ClassWakePlanner.transitionsAfter(listOf(t("d", dl, dlPeriodStart = 1_000L)), 1_000L, rtOpensSoon)
+        assertEquals(listOf(ClassWakePlanner.Transition(11_000L, "d", ClassWakeCause.DL_PERIOD_STARTED)), got)
+    }
+
+    @Test fun `a deadline task whose accounting never started has no transition`() {
+        assertTrue(ClassWakePlanner.transitionsAfter(listOf(t("d", dl)), 0L, rtOpensSoon).isEmpty())
+    }
+
+    @Test fun `a realtime task transitions when its window opens`() {
+        val got = ClassWakePlanner.transitionsAfter(listOf(t("r", rt)), 2_000L, rtOpensSoon)
+        assertEquals(listOf(ClassWakePlanner.Transition(3_000L, "r", ClassWakeCause.RT_WINDOW_OPENED)), got)
+    }
+
+    @Test fun `a realtime opening is planned on its whole second, not up to a second late`() {
+        // RtScheduler counts whole seconds from "now", so it answers 1.7 s ahead for a window that opens at 3.000
+        val late: (Task, Long) -> Long? = { _, after -> after + 1_700L }
+        val got = ClassWakePlanner.transitionsAfter(listOf(t("r", rt)), 2_000L, late)
+        assertEquals(3_000L, got.single().atMs)
+    }
+
+    @Test fun `the alarm for a realtime opening finds that same opening when it fires`() {
+        // plan at 2.300 (opening at 3.000 reported as 3.300), then look up from 1 ms before the target as the fire does
+        val skewed: (Task, Long) -> Long? = { _, after -> (after / 1_000L + 1L) * 1_000L + after % 1_000L }
+        val target = ClassWakePlanner.nextAlarmAt(listOf(t("r", rt)), 2_300L, skewed)!!
+        assertEquals(3_000L, target)
+        val due = ClassWakePlanner.due(listOf(t("r", rt)), target, target, skewed)
+        assertEquals(listOf("r"), due.map { it.taskId })
+    }
+
+    @Test fun `fair tasks and finished tasks never transition`() {
+        val tasks = listOf(t("f"), t("done", dl, dlPeriodStart = 1_000L, done = true), t("rdone", rt, done = true))
+        assertTrue(ClassWakePlanner.transitionsAfter(tasks, 0L, rtOpensSoon).isEmpty())
+    }
+
+    @Test fun `a sleeping class task is planned at its wake time, not at its own transitions`() {
+        val tasks = listOf(t("d", dl, sleepUntil = 9_000L, dlPeriodStart = 1_000L))
+        assertEquals(
+            listOf(ClassWakePlanner.Transition(9_000L, "d", ClassWakeCause.SLEEP_EXPIRED)),
+            ClassWakePlanner.transitionsAfter(tasks, 2_000L, rtOpensSoon),
+        )
+    }
+
+    @Test fun `a sleeping fair task is not worth an alarm`() {
+        assertTrue(ClassWakePlanner.transitionsAfter(listOf(t("f", sleepUntil = 9_000L)), 2_000L, rtOpensSoon).isEmpty())
+    }
+
+    @Test fun `a sleeping group is worth an alarm only when it holds a class task`() {
+        val withRt = listOf(t("g", group = true, sleepUntil = 9_000L), t("c", rt, parent = "g"))
+        val withoutRt = listOf(t("g", group = true, sleepUntil = 9_000L), t("c", parent = "g"))
+        // only the group's wake: the child is hidden until then, so its own window opening is not an alarm
+        assertEquals(listOf("g"), ClassWakePlanner.transitionsAfter(withRt, 2_000L, rtOpensSoon).map { it.taskId })
+        assertTrue(ClassWakePlanner.transitionsAfter(withoutRt, 2_000L, rtOpensSoon).isEmpty())
+    }
+
+    @Test fun `a class task under an awake group still transitions on its own`() {
+        val tasks = listOf(t("g", group = true), t("c", rt, parent = "g"))
+        assertEquals(listOf("c"), ClassWakePlanner.transitionsAfter(tasks, 2_000L, rtOpensSoon).map { it.taskId })
+    }
+
+    @Test fun `a sleep time already past is not a future transition`() {
+        assertTrue(ClassWakePlanner.transitionsAfter(listOf(t("d", dl, sleepUntil = 1_000L)), 2_000L, rtOpensSoon).isEmpty())
+    }
+
+    @Test fun `the next alarm is the earliest transition, null when there is none`() {
+        val tasks = listOf(t("late", dl, dlPeriodStart = 1_000L, dlPeriod = 100L), t("soon", dl, dlPeriodStart = 1_000L))
+        assertEquals(11_000L, ClassWakePlanner.nextAlarmAt(tasks, 2_000L, rtOpensSoon))
+        assertNull(ClassWakePlanner.nextAlarmAt(listOf(t("f")), 2_000L, rtOpensSoon))
+    }
+
+    @Test fun `a late alarm reports every transition from its target up to now, in order`() {
+        val tasks = listOf(t("a", dl, dlPeriodStart = 1_000L), t("b", dl, dlPeriodStart = 4_000L))
+        // a transitions at 11_000, b at 14_000; the alarm for 11_000 fired late, at 15_000
+        val due = ClassWakePlanner.due(tasks, targetMs = 11_000L, nowMs = 15_000L, nextRtOpen = rtOpensSoon)
+        assertEquals(listOf("a", "b"), due.map { it.taskId })
+        // fired on time, only the first is due
+        assertEquals(listOf("a"), ClassWakePlanner.due(tasks, 11_000L, 11_000L, rtOpensSoon).map { it.taskId })
+    }
+}

@@ -470,6 +470,24 @@ object Topics {
 
     /** task edit screen → task-wake: which wake profile does this task have? (task id → profile) */
     val WAKE_PROFILE_QUERY = RequestTopic<String, String>("wake.profile-query")
+
+    // ── Class wake (a deadline / realtime task became runnable) ──────────────
+    //
+    // The scheduled wake above is something a person ARMED. A class wake is the scheduler's own:
+    // a task of the deadline or realtime class became runnable by itself — its sleep ran out, a
+    // semaphore slot was handed to it, its realtime window opened, or a new deadline period began.
+    // Whoever knows that publishes it; task-wake is the one subscriber that decides whether it may
+    // preempt the current task (Linux wakeup-preemption rules) and, if so, raises the same preempt
+    // card and alert a scheduled wake does.
+    //
+    //   task-storage ──class-task-woke──▶ task-wake     (sleep expired, slot freed)
+    //   task-wake    ──class-task-woke──▶ task-wake     (its own AlarmManager entry: RT window, DL period)
+    //
+    // Only visible tasks can wake: asleep, finished, queued behind a semaphore or hidden by a
+    // sleeping group are not runnable, so they never preempt (a run queue holds runnable tasks only).
+
+    /** task-storage / task-wake → task-wake: this deadline or realtime task just became runnable. */
+    val CLASS_TASK_WOKE = Topic<ClassWake>("scheduler.class-task-woke")
 }
 
 /**
@@ -598,6 +616,25 @@ data class TimerStateSnapshot(
     val running: Boolean = false,
     val interruptSlot: String? = null,
 )
+
+/** Why a deadline / realtime task became runnable — see [Topics.CLASS_TASK_WOKE]. */
+enum class ClassWakeCause {
+    /** Its own sleep (or its group's) ran out. */
+    SLEEP_EXPIRED,
+    /** A group semaphore handed it a slot after it had been queued. */
+    SLOT_FREED,
+    /** Its realtime activation window opened. */
+    RT_WINDOW_OPENED,
+    /** A new deadline period began: the budget is replenished and the task holds deadline priority again. */
+    DL_PERIOD_STARTED,
+}
+
+/**
+ * Payload for [Topics.CLASS_TASK_WOKE]. [atEpochMs] is the instant of the transition itself (the
+ * window's opening, the period's start, the wake), not of publishing; with [cause] and [taskId] it
+ * names one wake "episode", so a dismissed card is not asked again for the same one.
+ */
+data class ClassWake(val taskId: String, val cause: ClassWakeCause, val atEpochMs: Long)
 
 /** Payload for [Topics.WAKE_PROFILE_SET]. [profile] is DEFAULT / NOTIFICATION / ALARM / CUSTOM. */
 data class WakeProfileSet(val taskId: String, val profile: String)

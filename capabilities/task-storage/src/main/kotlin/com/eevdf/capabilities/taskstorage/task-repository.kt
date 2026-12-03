@@ -10,6 +10,8 @@ import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.ClassWake
+import com.eevdf.kernel.eventbus.ClassWakeCause
 import com.eevdf.kernel.eventbus.Topics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -610,6 +612,12 @@ class TaskRepository @Inject constructor(
 
     /** Non-completed, non-sleeping tasks — the scheduling pool. */
     suspend fun getActiveTasksSync(): List<Task> = withContext(Dispatchers.IO) { awakeActiveSync() }
+
+    /**
+     * Every task that is not completed — asleep, queued or hidden ones included. For a planner that has to
+     * know WHEN sleepers wake; anything that decides what is runnable now wants [getActiveTasksSync].
+     */
+    suspend fun getNotCompletedTasksSync(): List<Task> = withContext(Dispatchers.IO) { dao.getActiveTasksSync() }
 
     /**
      * Returns the active interrupt task occupying [slot] ("A" or "B"), or null
@@ -1254,6 +1262,9 @@ class TaskRepository @Inject constructor(
      * refreshed derived state.
      */
     private suspend fun wakeAndPlace(all: List<Task>, targets: List<Task>, nowMs: Long) {
+        // What was hidden before this pass, so a deadline / realtime task that this wake makes runnable
+        // (the target itself, or a child of a woken group) can be announced below.
+        val hiddenBefore = SleepRules.hiddenIds(all)
         for (t in targets) {
             val hidden = SleepRules.hiddenIds(all)
             val siblings = all.filter {
@@ -1275,7 +1286,18 @@ class TaskRepository @Inject constructor(
         }
         awake.filter { it.id !in wokenIds }.forEach { dao.update(it) }
         targets.forEach { bus.publish(Topics.TASK_SAVED, it.id, "task-storage") }
+
+        // Class wake: a deadline / realtime task that was hidden and now is not just became runnable.
+        // Announced only; whether it may preempt anything is task-wake's decision, not storage's.
+        val hiddenAfter = SleepRules.hiddenIds(all)
+        all.filter { it.id in hiddenBefore && it.id !in hiddenAfter && isClassWakeCandidate(it) }
+            .forEach { bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(it.id, ClassWakeCause.SLEEP_EXPIRED, nowMs), "task-storage") }
     }
+
+    /** A leaf task of the deadline or realtime class: the only kind a class wake is about. */
+    private fun isClassWakeCandidate(t: Task): Boolean =
+        !t.isGroup && !t.isCompleted &&
+            (t.schedulerClass == "dl_sched_class" || t.schedulerClass == "rt_sched_class")
 
     /** Recomputes and persists derived EEVDF state for every awake task (rows already freshly read). */
     private suspend fun persistAwakeDerivedState(all: List<Task>, excludeIds: Set<String>) {
@@ -1329,6 +1351,12 @@ class TaskRepository @Inject constructor(
         }
         recalculateScheduleCache()
         changes.forEach { bus.publish(Topics.TASK_SAVED, it.id, "task-storage") }
+        // Class wake: a deadline / realtime task that was queued behind the semaphore just got its slot.
+        val slotNow = clock.nowEpochMillis()
+        changes.filter { it.held && it.fromQueue }
+            .mapNotNull { byId[it.id] }
+            .filter { isClassWakeCandidate(it) }
+            .forEach { bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(it.id, ClassWakeCause.SLOT_FREED, slotNow), "task-storage") }
         changes.size
     }
 

@@ -50,3 +50,31 @@ Manual check, with the debug app on a phone:
 2. **Fixed** position: press *Set portrait* / *Set landscape*, tap where the bubble should sit, *Save*. **Draggable**: drag it during a call.
 3. Call the phone. The bubble appears over another app (not over this one); tap = pause / resume the call task; rotate = it moves to that
    orientation's spot; open the keyboard = it hides.
+
+## Class wake (by hand, real device)
+
+A deadline or realtime task that becomes runnable by itself asks to preempt, even with the app closed. No device test drives
+this yet: the rules, the alarm plan and the stored state are JVM unit tests (`./gradlew :capabilities:task-wake:testDebugUnitTest`),
+but the alarm, the foreground service, the wake lock and the lock-screen screen can only be seen on a phone.
+
+For each case below: start a **fair** task on the timer card (running, then repeat paused), leave the app, **lock the phone and
+switch the screen off**, wait for the trigger. Expect the screen to come on, the wake profile to ring and vibrate, the alert
+notification (with Dismiss), and — with Settings ▸ notifications ▸ lock screen overlay on — the alert screen over the lock screen.
+
+1. **Sleep:** a deadline task asleep for 2 min.
+2. **Realtime window:** an RT task whose window opens in 2 min.
+3. **Deadline period:** a deadline task whose period boundary is 2 min away (run it once first, so its period has started).
+4. **Semaphore slot:** a deadline task queued behind a group's full semaphore; finish a running sibling.
+
+Then check each of these:
+
+- Preempt / Select selects the woken task and does **not** start it; ending it returns to the earlier task. Dismiss stops
+  the sound and closes the screen and notification; the same wake does not come back.
+- **Equal priority:** with an RT task p50 current, an RT task p50 waking does **not** ask; p60 does.
+- **Higher class current:** with a deadline task current (running or paused), a realtime wake does **not** ask.
+- **Not visible:** an asleep, finished or semaphore-queued deadline/realtime task never asks.
+- **Handover** (two phones, multi-device sync in Handover mode): only the phone in use rings.
+- **Clock:** move the clock or change the time zone; the realtime wake still comes at the new wall-clock time.
+- **Reboot:** after a reboot the next transition is planned again (wakes that passed while the phone was off are not announced).
+- The status bar shows an alarm icon while a class-wake alarm is set; that is `setAlarmClock`, as for the task timer.
+
