@@ -2,6 +2,7 @@ package com.eevdf.capabilities.taskwake
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
 import com.eevdf.capabilities.settingsstorage.state.WakePrefs
 import com.eevdf.capabilities.taskstorage.Task
@@ -100,6 +101,9 @@ class WakeCoordinator(
     @Volatile private var currentKnown = false                                // false until something told us what is current
     private var replanJob: Job? = null
 
+    /** Hears Settings ▸ core ▸ rules change (SharedPreferences keeps listeners weakly, so it is held here). */
+    private val wakeSettingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> onWakeSettingsChanged() }
+
     init {
         foreground = bus.getLast(Topics.APP_FOREGROUND_CHANGED) ?: false
 
@@ -113,6 +117,7 @@ class WakeCoordinator(
         bus.subscribe(Topics.WAKE_PROFILE_SET, CAPABILITY_ID) { setProfile(it.taskId, it.profile) }
         bus.subscribe(Topics.CARD_ACTION, CAPABILITY_ID) { action -> onCardAction(action) }
         classStore.pending().forEach { classPending[it.episode] = it }
+        WakePrefs.registerChangeListener(appContext, wakeSettingsListener)
         bus.subscribe(Topics.CLASS_TASK_WOKE, CAPABILITY_ID) { onClassWoke(it) }
         bus.subscribe(Topics.TASK_SAVED, CAPABILITY_ID) { requestReplan() }
         bus.respondTo(Topics.WAKE_PROFILE_QUERY, CAPABILITY_ID) { taskId ->
@@ -318,10 +323,7 @@ class WakeCoordinator(
             val decision = WakeRules.decide(
                 hasCurrent        = cur != null,
                 currentIsWakeTask = cur?.id == task.id,
-                canPreemptCurrent = cur != null && WakeRules.canPreempt(
-                    task.schedulerClass, WakeRules.effectivePriority(task.schedulerClass, task.priority, task.rtPriority),
-                    cur.schedulerClass,  WakeRules.effectivePriority(cur.schedulerClass,  cur.priority,  cur.rtPriority),
-                ),
+                canPreemptCurrent = cur != null && canPreemptScheduled(task, cur, now),
             )
             when (decision) {
                 WakeRules.Decision.CLEAR_SELF -> clearLocked(w.taskId)
@@ -457,6 +459,39 @@ class WakeCoordinator(
         "rt_sched_class"   -> "realtime p$rtPriority"
         "idle_sched_class" -> "idle"
         else               -> "fair"
+    }
+
+    /**
+     * May the scheduled wake of [task] preempt [cur]? The original rule, or — when "linux preemption rule" is on in
+     * Settings ▸ core ▸ rules — Linux's rule inside a class ([WakeRules.canPreemptLinux]).
+     */
+    private fun canPreemptScheduled(task: Task, cur: Task, now: Long): Boolean {
+        val wakePriority = WakeRules.effectivePriority(task.schedulerClass, task.priority, task.rtPriority)
+        val currentPriority = WakeRules.effectivePriority(cur.schedulerClass, cur.priority, cur.rtPriority)
+        if (!WakePrefs.isLinuxWakeRuleEnabled(appContext)) {
+            return WakeRules.canPreempt(task.schedulerClass, wakePriority, cur.schedulerClass, currentPriority)
+        }
+        return WakeRules.canPreemptLinux(
+            task.schedulerClass, wakePriority, deadlineOf(task, now),
+            cur.schedulerClass, currentPriority, deadlineOf(cur, now),
+        )
+    }
+
+    /** The absolute deadline of a deadline task's current period; [Long.MAX_VALUE] for any other class. */
+    private fun deadlineOf(t: Task, now: Long): Long =
+        if (t.schedulerClass == ClassWakeRules.DL)
+            ClassWakeRules.dlAbsoluteDeadline(t.dlPeriodStartEpoch, t.dlEffectivePeriodSeconds, t.dlDeadlineSeconds, now)
+        else Long.MAX_VALUE
+
+    /**
+     * A wake setting changed: a class that was switched off or on changes which alarm is worth setting and
+     * which card should stand, and the rule setting changes how the next decision is made. Rare, so no debounce.
+     */
+    private fun onWakeSettingsChanged() {
+        scope.launch {
+            replan()
+            evaluate()
+        }
     }
 
     // ── Class wakes ───────────────────────────────────────────────────────────

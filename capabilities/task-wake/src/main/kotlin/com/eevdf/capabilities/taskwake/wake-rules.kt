@@ -54,6 +54,33 @@ object WakeRules {
         return if (w != c) w > c else wakePriority >= currentPriority
     }
 
+    /**
+     * [canPreempt] with Linux's rule inside a class, for the "linux preemption rule" setting:
+     *
+     *   • a different class — as [canPreempt]: the higher class wins;
+     *   • realtime against realtime — only a STRICTLY higher priority wins; an equal priority never does
+     *     (FIFO runs until it blocks, RR only rotates when its slice ends);
+     *   • deadline against deadline — only a STRICTLY earlier absolute deadline ([wakeDeadlineMs] <
+     *     [currentDeadlineMs], epoch ms) wins;
+     *   • any other class (fair, idle, stop) — as [canPreempt], equal priority included: ordinary tasks have no
+     *     Linux "priority" to compare here, and that is left as it was.
+     *
+     * Declared classes are compared, not what each task is acting as: a wake someone armed on purpose is not
+     * dropped because a deadline budget is spent or a realtime window is closed (a class wake, which nobody armed,
+     * does treat such a task as fair — see [ClassWakeRules.effectiveClass]).
+     */
+    fun canPreemptLinux(
+        wakeClass: String, wakePriority: Int, wakeDeadlineMs: Long,
+        currentClass: String, currentPriority: Int, currentDeadlineMs: Long,
+    ): Boolean {
+        if (classRank(wakeClass) != classRank(currentClass)) return canPreempt(wakeClass, wakePriority, currentClass, currentPriority)
+        return when (wakeClass) {
+            "rt_sched_class" -> wakePriority > currentPriority
+            "dl_sched_class" -> wakeDeadlineMs < currentDeadlineMs
+            else             -> canPreempt(wakeClass, wakePriority, currentClass, currentPriority)
+        }
+    }
+
     // ── What a due wake does ──────────────────────────────────────────────────
 
     enum class Decision {

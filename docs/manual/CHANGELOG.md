@@ -5,6 +5,40 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.71.0 — Settings ▸ core ▸ rules: the wake switches, and an optional Linux rule for alarm and timer wakes
+
+Includes everything in 6.70.0. No database change, `versionCode` untouched.
+
+### Why
+The class-wake switches (6.69.0) had preferences and no screen, and the alarm / timer wake kept a rule Linux does not use: an
+equal priority may preempt. The "rules" card in Settings ▸ core was a placeholder.
+
+### Added
+- **Settings ▸ core ▸ rules** (`RulesSettingsActivity`): three switches, each the skeleton toggle-shaped card (title, state line
+  "enabled" / "disabled", switch) with its description behind the info icon in the title row, which opens a bottom sheet for that card only:
+  - **DL wake** (default on) and **RT wake** (default on) — whether a deadline / realtime task that wakes by itself asks to preempt.
+  - **linux preemption rule** (default OFF) — for alarm and timer wakes. On: inside a class a realtime wake needs a STRICTLY higher
+    priority and a deadline wake a STRICTLY earlier deadline. Off: an equal priority may preempt, as before.
+- **`WakeRules.canPreemptLinux`** (task-wake, pure): class order as before; realtime strictly higher; deadline strictly earlier absolute
+  deadline; fair / idle / stop keep the original rule, equal priority included. The original `canPreempt` is unchanged.
+- **`WakePrefs.isLinuxWakeRuleEnabled` / `setLinuxWakeRuleEnabled` / `registerChangeListener`.**
+- **Tests:** `WakeRulesLinuxTest` (JVM).
+
+### Changed
+- The **rules** card in Settings ▸ core is now tappable, with the subtitle "wake preemption: DL, RT, linux rule".
+- `WakeCoordinator` decides a scheduled wake through `canPreemptScheduled` (the original rule, or the Linux rule when the switch is on)
+  and, when a wake setting changes, plans the class-wake alarm again and re-checks what is pending: switching DL wake or RT wake off
+  withdraws a waiting card of that class, and switching one back on while the alarm was cancelled sets it again.
+
+### Notes
+- A scheduled wake compares the classes the tasks are DECLARED as, so a wake someone armed is not dropped because a deadline budget is
+  spent or a realtime window is closed. A class wake, which nobody armed, still treats such a task as fair.
+- Switching the Linux rule affects the next decision; a card that is already up stays until answered.
+- Not compiled or run in the environment this was written in (no Android SDK): the new rule's tests ran on the JVM; the page, layout,
+  manifest and coordinator changes were only checked for structure / well-formed XML. Your Android Studio build is the first real compile.
+
+---
+
 ## 6.70.0 — the skeleton card can keep its description behind an info icon that slides up a bottom sheet
 
 Includes everything in 6.69.0. No database change, `versionCode` untouched. Design-system step; the Settings ▸ core ▸ rules page that uses it follows in the next build.

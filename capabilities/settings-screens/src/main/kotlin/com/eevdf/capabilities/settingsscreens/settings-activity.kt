@@ -131,8 +131,8 @@ class SettingsActivity : AppCompatActivity() {
         )))
         tabContentCore.addView(renderNavCard(this, NavCardEntity(
             title = "rules",
-            subtitle = "no settings available yet",
-            navigable = false,
+            subtitle = "wake preemption: DL, RT, linux rule",
+            onNavigate = { startActivity(Intent(this@SettingsActivity, RulesSettingsActivity::class.java)) },
         )))
 
         tabContentData.addView(renderNavCard(this, NavCardEntity(

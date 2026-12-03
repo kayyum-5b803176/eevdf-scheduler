@@ -90,3 +90,17 @@ Settings ▸ display ▸ render ▸ layout ▸ template, the card "sample settin
 5. Dark mode, and the live token scale slider on the same page: the sheet's colours and text size follow.
 6. Rotate the phone while the sheet is open and with a long text: it stays readable and scrolls.
 
+## Rules page (by hand)
+
+Settings ▸ core ▸ rules.
+
+1. The "rules" card is tappable and its subtitle reads "wake preemption: DL, RT, linux rule"; the other two core cards still say
+   "no settings available yet".
+2. The page shows three cards: DL wake (enabled), RT wake (enabled), linux preemption rule (disabled), each with an (i) in the title row.
+3. Tap each (i): a bottom sheet with that card's title and text only; closing it (swipe, dimmed area, back) leaves the switch as it was.
+4. Flip each switch: the state line follows, and after leaving and reopening the page it is still as set. Kill the app and reopen: still as set.
+5. **Linux rule off (default):** arm an alarm wake on an RT task p50 while another RT task p50 is current (paused is enough), let it
+   come due: the preempt card appears. **On:** the same wake does not ask; with p60 it does.
+6. **DL wake off:** a deadline task that wakes from sleep no longer asks, and a card already waiting for it goes away; back on, it asks again.
+7. **Both wake switches off, then one on:** with a task whose RT window opens in 2 min, the alarm is set again and it asks at the opening.
+
