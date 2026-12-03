@@ -31,6 +31,13 @@ data class SkeletonCardEntity(
     val fullInput: SkeletonFullInput? = null,
     /** Slot 4b [O] — compact tappable controls, right-aligned, in sequence. */
     val smallInputs: List<SkeletonSmallInput> = emptyList(),
+    /**
+     * Slot 1 add-on [O] — an explanation kept off the card. When set, the title row ends with the universal
+     * info icon; tapping it slides up an `InfoSheet` (this card's title and this text) from the bottom. Use it
+     * instead of [subtitle] when the description is longer than a line or only needed once. Blank lines in the
+     * text start new paragraphs. Null (the default) leaves the card exactly as it was.
+     */
+    val info: String? = null,
 )
 
 /** A full-width input — owns its entire row. At most one per card. */

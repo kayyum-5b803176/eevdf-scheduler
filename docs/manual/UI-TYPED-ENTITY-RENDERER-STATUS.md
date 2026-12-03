@@ -147,6 +147,16 @@ no separate wiring needed for that part).
      corrected) or `IconButton` (icon-only, opaque square background so a
      bare glyph doesn't have to be guessed as tappable).
 
+**Title add-on — `info` (6.70.0).** An optional text that is kept off the card: when set, the title row ends with
+the universal info icon (`InfoIconView`) and tapping it slides an `InfoSheet` up from the bottom with this card's
+title and this text (blank lines = new paragraphs). It is per card — each icon opens its own card's text only — and a
+card without `info` is unchanged. `InfoSheet` is a separate component (`design-system/output/info-sheet.kt`); the
+round `InfoBubble` is untouched and the wake prompt still uses it. Demo: "toggle-shaped with info" on the template tab.
+
+**Scope note (6.70.0).** This section's "demo screen only" was the rule while the skeleton was an experiment. By a later
+direct instruction the toggle-shaped skeleton is now also used on a real page (Settings ▸ core ▸ rules); the other
+shapes remain demo-only.
+
 **The closed icon set** (`SkeletonIcon` enum): `HAMBURGER` (opens
 something IN PLACE, e.g. a dialog; used by Exclude App's demo),
 `NAV_ARROW` (reserved for a card that actually navigates to a

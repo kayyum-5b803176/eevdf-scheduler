@@ -78,3 +78,15 @@ Then check each of these:
 - **Reboot:** after a reboot the next transition is planned again (wakes that passed while the phone was off are not announced).
 - The status bar shows an alarm icon while a class-wake alarm is set; that is `setAlarmClock`, as for the task timer.
 
+## Info sheet (by hand)
+
+Settings ▸ display ▸ render ▸ layout ▸ template, the card "sample setting" (toggle-shaped with info).
+
+1. The title row shows a circled (i) at the right end; the other skeleton cards show none.
+2. Tap (i): a page slides up from the bottom over a dimmed screen, with a drag handle, the title "sample setting" and two paragraphs.
+   The switch did **not** flip.
+3. Close it three ways, one at a time: swipe down, tap the dimmed area, back button.
+4. Flip the switch: the line under the title follows ("enabled" / "disabled"); the (i) still works afterwards.
+5. Dark mode, and the live token scale slider on the same page: the sheet's colours and text size follow.
+6. Rotate the phone while the sheet is open and with a long text: it stays readable and scrolls.
+

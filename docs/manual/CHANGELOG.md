@@ -5,6 +5,42 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.70.0 — the skeleton card can keep its description behind an info icon that slides up a bottom sheet
+
+Includes everything in 6.69.0. No database change, `versionCode` untouched. Design-system step; the Settings ▸ core ▸ rules page that uses it follows in the next build.
+
+### Why
+A settings row's description is read once and then takes room on every visit. The skeleton card could only show it as a subtitle. A
+card now keeps its description off the card and shows it, on request, on a page of its own that belongs to that card alone.
+
+### Added
+- **`InfoSheet`** (design-system): a page that slides up from the bottom with a title and text — `InfoSheet.show(context, title, body)`.
+  Drag handle, the card's colours and text sizes from the design tokens (light / dark and the live token scale follow), blank line =
+  new paragraph. It opens fully, is as tall as its text, scrolls when the text is longer than the screen, and closes by swiping down,
+  tapping the dimmed area or going back. No button, nothing to answer.
+- **`SkeletonCardEntity.info`** (and `SkeletonCardView.info`, `renderSkeletonCard`): optional. When set, the title row ends with the
+  universal info icon, and tapping it opens an `InfoSheet` with THIS card's title and text — one sheet per card by construction.
+  Null (the default) leaves a card exactly as it was.
+- **Demo:** "Skeleton — toggle-shaped with info" on Settings ▸ display ▸ render ▸ layout ▸ template, next to the existing toggle demo
+  (which is unchanged).
+
+### Changed
+- `view_skeleton_card_internal.xml`: the title now sits in a row with the (hidden-by-default) info icon.
+- `UI-TYPED-ENTITY-RENDERER-STATUS.md`: records the `info` slot, and that the toggle-shaped skeleton is no longer demo-only (it is
+  used on a real page from the next build).
+
+### Not changed
+- `InfoIconView` and the round `InfoBubble` stay as they are; the wake prompt dialog still uses the bubble. The four catalog templates
+  and the other skeleton shapes are untouched.
+
+### Known limits
+- No automated test: there is no test setup in `design-system`, and the sheet is a view. It is checked by hand on the demo page
+  (`DEVICE_TESTS.md`).
+- Not compiled in the environment this was written in (no Android SDK); the new files were only checked for structure and the layout
+  for well-formed XML. Your Android Studio build is the first real compile.
+
+---
+
 ## 6.69.0 — a deadline or realtime task that wakes by itself can preempt, with the app closed
 
 Includes everything in 6.68.0. No database change, `versionCode` untouched.

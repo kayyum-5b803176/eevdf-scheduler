@@ -355,6 +355,27 @@ class LayoutDemoActivity : AppCompatActivity() {
         demoContainer.addView(toggleCard)
         addDivider(demoContainer)
 
+        // The same toggle shape with its description kept off the card: the title row's info icon slides up a
+        // bottom sheet with THIS card's text (SkeletonCardEntity.info). No subtitle, so the card stays short.
+        addLabel(demoContainer, "Skeleton — toggle-shaped with info (title-row icon opens a bottom sheet)")
+        lateinit var infoToggleCard: SkeletonCardView
+        fun infoToggleInput(checked: Boolean): SkeletonSmallInput.Toggle = SkeletonSmallInput.Toggle(
+            checked = checked,
+            onChange = { newChecked ->
+                infoToggleCard.metric = if (newChecked) "enabled" else "disabled"
+                infoToggleCard.smallInputs = listOf(infoToggleInput(newChecked))
+            },
+        )
+        infoToggleCard = renderSkeletonCard(this, SkeletonCardEntity(
+            title = "sample setting",
+            metric = "disabled",
+            smallInputs = listOf(infoToggleInput(false)),
+            info = "this text is the info of the card whose icon you tapped; no other card's text appears here.\n\n" +
+                "a blank line starts a new paragraph. swipe down, tap the dimmed area or go back to close.",
+        ))
+        demoContainer.addView(infoToggleCard)
+        addDivider(demoContainer)
+
         addLabel(demoContainer, "Skeleton — nav-shaped (cf. Exclude App)")
         val excludeAppOptions = listOf("Chrome", "Messages", "Camera", "Maps")
         val excludeAppSelected = mutableSetOf<String>()

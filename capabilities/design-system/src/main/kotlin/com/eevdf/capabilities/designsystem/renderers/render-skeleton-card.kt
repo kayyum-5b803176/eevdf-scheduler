@@ -16,4 +16,5 @@ fun renderSkeletonCard(context: Context, entity: SkeletonCardEntity): SkeletonCa
         metric = entity.metric,
         fullInput = entity.fullInput,
         smallInputs = entity.smallInputs,
+        info = entity.info,
     )

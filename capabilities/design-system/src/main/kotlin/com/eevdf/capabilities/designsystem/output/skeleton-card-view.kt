@@ -25,6 +25,9 @@ import com.google.android.material.textfield.TextInputLayout
  * type. NOT one of the 9 catalog templates; does not affect the real task
  * card. Reached ONLY from the Layout demo page's "template" tab right now.
  *
+ * Slot 1 (title) may carry an [info] icon at the end of its row; it opens an [InfoSheet] from the bottom,
+ * for this card only.
+ *
  * Slot 4 (input) is two independent row kinds:
  *   - [fullInput] — at most one full-width control (slider or the native
  *     dropdown box), inflated into its own container.
@@ -67,6 +70,7 @@ class SkeletonCardView @JvmOverloads constructor(
     private val cardRoot: MaterialCardView
     private val bodyView: View
     private val titleView: TextView
+    private val infoView: InfoIconView
     private val subtitleView: TextView
     private val metricView: TextView
     private val fullInputContainer: FrameLayout
@@ -74,6 +78,13 @@ class SkeletonCardView @JvmOverloads constructor(
 
     var title: String = ""
         set(value) { field = value; titleView.text = value }
+
+    /** The explanation behind the title row's info icon — see [SkeletonCardEntity.info]. Null hides the icon. */
+    var info: String? = null
+        set(value) {
+            field = value
+            infoView.visibility = if (value.isNullOrBlank()) View.GONE else View.VISIBLE
+        }
 
     var subtitle: String? = null
         set(value) {
@@ -114,10 +125,13 @@ class SkeletonCardView @JvmOverloads constructor(
         cardRoot           = findViewById(R.id.skeletonCardRoot)
         bodyView           = findViewById(R.id.skeletonBody)
         titleView          = findViewById(R.id.skeletonTitle)
+        infoView           = findViewById(R.id.skeletonInfo)
         subtitleView       = findViewById(R.id.skeletonSubtitle)
         metricView         = findViewById(R.id.skeletonMetric)
         fullInputContainer = findViewById(R.id.skeletonFullInputContainer)
         smallInputRow      = findViewById(R.id.skeletonSmallInputRow)
+        // Replaces the icon's default bubble: this card's info is a bottom sheet, titled with the card's own title.
+        infoView.setOnClickListener { info?.takeIf { it.isNotBlank() }?.let { InfoSheet.show(context, title, it) } }
         CardDensity.applyOuterGap(cardRoot, context, isCompact = false)
         CardDensity.applyBodyPadding(bodyView, context, isCompact = false)
         CardDensity.applyCornerRadius(cardRoot, context, isCompact = false)
@@ -264,12 +278,14 @@ class SkeletonCardView @JvmOverloads constructor(
             metric: String? = null,
             fullInput: SkeletonFullInput? = null,
             smallInputs: List<SkeletonSmallInput> = emptyList(),
+            info: String? = null,
         ): SkeletonCardView = SkeletonCardView(context).apply {
             this.title = title
             this.subtitle = subtitle
             this.metric = metric
             this.fullInput = fullInput
             this.smallInputs = smallInputs
+            this.info = info
         }
     }
 }
