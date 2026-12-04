@@ -575,6 +575,9 @@ class WakeCoordinator(
             if (t.cause == ClassWakeCause.SLEEP_EXPIRED) continue       // announced by the repository, once it has woken them
             bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(t.taskId, t.cause, t.atMs), CAPABILITY_ID)
         }
+        // The alarm may also be a waiting wake's realtime window closing (see replan): look at what is pending again, so a
+        // wake whose window is over is withdrawn — its card, its alert — instead of waiting to be answered for nothing.
+        evaluate()
         replan()
     }
 
@@ -584,7 +587,9 @@ class WakeCoordinator(
             ClassWakeScheduler.cancel(appContext)
             return
         }
-        val at = ClassWakePlanner.nextAlarmAt(repository.getNotCompletedTasksSync(), System.currentTimeMillis())
+        // The tasks with a wake still waiting for an answer: their realtime window closing is worth an alarm too.
+        val waiting = lock.withLock { classPending.values.mapTo(HashSet()) { it.taskId } }
+        val at = ClassWakePlanner.nextAlarmAt(repository.getNotCompletedTasksSync(), System.currentTimeMillis(), closeWatch = waiting)
         if (at == null) ClassWakeScheduler.cancel(appContext) else ClassWakeScheduler.schedule(appContext, at)
     }
 
@@ -684,7 +689,11 @@ class WakeCoordinator(
         stopAlertLocked()
         val rootId = classPending[episode]?.taskId
         val task = rootId?.let { repository.getTaskById(it) }
-        if (task != null && !task.isCompleted) selectPreemptingLocked(task)
+        // Still the class it woke as? A realtime window that closed (an alarm that fired late, a press just after) or a
+        // spent deadline budget means there is nothing to preempt for: the card simply closes.
+        val stillValid = task != null && !task.isCompleted &&
+            entityOf(task, System.currentTimeMillis()).effectiveClass == task.schedulerClass
+        if (task != null && stillValid) selectPreemptingLocked(task)
         settleClassLocked(episode)
         // A wake of something INSIDE the woken group was answered with it: not asked again.
         if (rootId != null) {
@@ -713,7 +722,10 @@ class WakeCoordinator(
         }
     }
 
-    private fun saveClassPendingLocked() = classStore.savePending(classPending.values)
+    private fun saveClassPendingLocked() {
+        classStore.savePending(classPending.values)
+        requestReplan()                          // the set of waiting wakes decides which closing alarm is worth setting
+    }
 
     // ── What is current, when nothing has said so yet ─────────────────────────
 

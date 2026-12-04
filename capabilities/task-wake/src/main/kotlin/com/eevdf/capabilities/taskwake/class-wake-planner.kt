@@ -58,12 +58,38 @@ internal object ClassWakePlanner {
         return out.sortedBy { it.atMs }
     }
 
-    /** The instant the next alarm should fire, or null when nothing is going to transition. */
+    /**
+     * The instant the next alarm should fire, or null when nothing is going to transition. It is the earlier of the
+     * next transition and the next [nextCloseAfter] of a task in [closeWatch].
+     */
     fun nextAlarmAt(
         tasks: List<Task>,
         nowMs: Long,
         nextRtOpen: (Task, Long) -> Long? = ::nextRtOpenAfter,
-    ): Long? = transitionsAfter(tasks, nowMs, nextRtOpen).firstOrNull()?.atMs
+        closeWatch: Set<String> = emptySet(),
+        nextRtClose: (Task, Long) -> Long? = ::nextRtCloseAfter,
+    ): Long? = listOfNotNull(
+        transitionsAfter(tasks, nowMs, nextRtOpen).firstOrNull()?.atMs,
+        nextCloseAfter(tasks, nowMs, closeWatch, nextRtClose),
+    ).minOrNull()
+
+    /**
+     * When the open realtime window of a task in [closeWatch] — one with a wake still waiting for an answer — next
+     * closes, rounded to the whole second and a second past it, so a look at that moment finds the window closed.
+     * Null when nothing watched has an open window. A closing is not a transition: no wake is announced for it; the
+     * alarm only makes the coordinator look again at what is pending, and a wake whose window is over is withdrawn.
+     * Deadline wakes need no such alarm: a waiting task cannot spend its budget, only a running one does.
+     */
+    fun nextCloseAfter(
+        tasks: List<Task>,
+        afterMs: Long,
+        closeWatch: Set<String>,
+        nextRtClose: (Task, Long) -> Long? = ::nextRtCloseAfter,
+    ): Long? = tasks.asSequence()
+        .filter { it.id in closeWatch && !it.isCompleted && !it.isAsleep && it.schedulerClass == ClassWakeRules.RT && it.isRtConfigured }
+        .mapNotNull { nextRtClose(it, afterMs) }
+        .map { at -> maxOf(at - at % 1_000L + 1_000L, afterMs + 1L) }
+        .minOrNull()
 
     /**
      * The transitions that an alarm planned for [targetMs] stands for, fired at [nowMs]: everything whose time
@@ -107,6 +133,13 @@ internal object ClassWakePlanner {
             return byParent[x.id].orEmpty().any { walk(it) }
         }
         return walk(t)
+    }
+
+    /** When [task]'s window, open at [afterMs], closes; null when it is not open then. */
+    fun nextRtCloseAfter(task: Task, afterMs: Long): Long? {
+        if (!RtScheduler.isRtWindowActive(task, afterMs)) return null
+        val wait = RtScheduler.nextDeactivationMs(task, afterMs)
+        return if (wait == Long.MAX_VALUE || wait < 0L) null else afterMs + wait
     }
 
     /**

@@ -121,6 +121,63 @@ class ClassWakePlannerTest {
         assertNull(ClassWakePlanner.nextAlarmAt(listOf(t("f")), 2_000L, rtOpensSoon))
     }
 
+    // ── Closing: a waiting wake's window ends ─────────────────────────────────
+
+    /** A stand-in for the wall clock: every open window closes 2.4 s after the instant asked about. */
+    private val rtClosesSoon: (Task, Long) -> Long? = { _, after -> after + 2_400L }
+
+    @Test fun `a watched realtime task gets a closing alarm a second past the whole second its window ends`() {
+        // asked at 1.000, the window ends at 3.400 by the stand-in: the whole second is 3.000, plus one = 4.000
+        assertEquals(4_000L, ClassWakePlanner.nextCloseAfter(listOf(t("r", rt)), 1_000L, setOf("r"), rtClosesSoon))
+    }
+
+    @Test fun `a task nobody is waiting on gets no closing alarm`() {
+        assertNull(ClassWakePlanner.nextCloseAfter(listOf(t("r", rt)), 1_000L, emptySet(), rtClosesSoon))
+        assertNull(ClassWakePlanner.nextCloseAfter(listOf(t("r", rt)), 1_000L, setOf("someone-else"), rtClosesSoon))
+    }
+
+    @Test fun `only a realtime task has a window to close`() {
+        assertNull(ClassWakePlanner.nextCloseAfter(listOf(t("d", dl, dlPeriodStart = 1_000L), t("f")), 1_000L, setOf("d", "f"), rtClosesSoon))
+    }
+
+    @Test fun `a finished or sleeping watched task gets none`() {
+        val tasks = listOf(t("done", rt, done = true), t("asleep", rt, sleepUntil = 9_000L))
+        assertNull(ClassWakePlanner.nextCloseAfter(tasks, 1_000L, setOf("done", "asleep"), rtClosesSoon))
+    }
+
+    @Test fun `a window that is not open has nothing to close`() {
+        val notOpen: (Task, Long) -> Long? = { _, _ -> null }
+        assertNull(ClassWakePlanner.nextCloseAfter(listOf(t("r", rt)), 1_000L, setOf("r"), notOpen))
+    }
+
+    @Test fun `the earliest closing of several is taken`() {
+        val byTask: (Task, Long) -> Long? = { task, after -> after + if (task.id == "late") 9_000L else 1_000L }
+        val tasks = listOf(t("late", rt), t("soon", rt))
+        assertEquals(3_000L, ClassWakePlanner.nextCloseAfter(tasks, 1_000L, setOf("late", "soon"), byTask))
+    }
+
+    @Test fun `the closing alarm is never at or before the instant asked about`() {
+        val instantly: (Task, Long) -> Long? = { _, after -> after }
+        val at = ClassWakePlanner.nextCloseAfter(listOf(t("r", rt)), 5_500L, setOf("r"), instantly)!!
+        assertTrue(at > 5_500L)
+    }
+
+    @Test fun `a transition sooner than any closing sets the alarm`() {
+        val farClose: (Task, Long) -> Long? = { _, _ -> 99_000L }
+        // the realtime window opens at 3.000; the watched task's closing is far later
+        assertEquals(3_000L, ClassWakePlanner.nextAlarmAt(listOf(t("watched", rt)), 2_000L, rtOpensSoon, setOf("watched"), farClose))
+    }
+
+    @Test fun `a closing sooner than any transition sets the alarm`() {
+        val noOpening: (Task, Long) -> Long? = { _, _ -> null }
+        val tasks = listOf(t("watched", rt), t("d", dl, dlPeriodStart = 1_000L))       // the deadline boundary is at 11.000
+        assertEquals(4_000L, ClassWakePlanner.nextAlarmAt(tasks, 1_000L, noOpening, setOf("watched"), rtClosesSoon))
+    }
+
+    @Test fun `with nothing to open and nothing watched there is no alarm`() {
+        assertNull(ClassWakePlanner.nextAlarmAt(listOf(t("f")), 1_000L, rtOpensSoon, emptySet(), rtClosesSoon))
+    }
+
     @Test fun `a late alarm reports every transition from its target up to now, in order`() {
         val tasks = listOf(t("a", dl, dlPeriodStart = 1_000L), t("b", dl, dlPeriodStart = 4_000L))
         // a transitions at 11_000, b at 14_000; the alarm for 11_000 fired late, at 15_000

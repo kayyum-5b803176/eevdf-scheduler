@@ -141,3 +141,13 @@ Preempt a woken group on **Schedule** (as in the section above), then:
 5. A **leaf** that woke stays the same task on both tabs; only the groups above it open and close.
 6. A group with no leaf on the tab you switch to: the current task stays, no message, the groups of that tab are as they were.
 
+## Closed realtime window (by hand)
+
+An RT task (or group) with a window that opens in 2 min and lasts 3 min; a fair task is current.
+
+1. At the opening, with the app **open**: the preempt card shows and the profile rings. Do not answer. At the **closing** the card goes by itself and the sound stops (up to about a second after the window ends).
+2. Same with the app **closed**, phone locked: the alert rings at the opening; at the closing the sound stops and the notification (and lock-screen page) go away.
+3. Press **Preempt** a second or two before the closing, as late as you can: it selects the task. Press it just after: nothing is selected and the card closes.
+4. The next opening of the same window (next day, or set another): a new card and a new alert.
+5. A **deadline** wake that nobody answers stays until you answer it (no closing alarm).
+

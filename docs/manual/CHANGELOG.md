@@ -5,6 +5,34 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.78.0 — a wake whose realtime window closes is withdrawn
+
+Includes everything in 6.77.0. No database change, `versionCode` untouched. First of three fixes (closed windows; next exclude-app for the wake alert, then wakes missed while the phone was off).
+
+### Why
+A preempt card for a realtime window that closed before it was answered stayed up, its alert kept ringing, and pressing Preempt still selected a task that was no longer realtime.
+
+### Changed
+- **The class-wake alarm also watches the close of a waiting wake's window.** For each task (or group) with a wake still waiting for an answer whose realtime window is open, the planner adds a closing
+  alarm — the second the window ends, rounded to the whole second and one second past it, so a look then finds the window closed (`ClassWakePlanner.nextCloseAfter`). The one alarm is set for the earlier of the next
+  transition and the next closing. A closing is not a transition: no wake is announced for it.
+- **When the alarm fires, what is pending is looked at again** (`onClassTransition` always evaluates). A wake whose window is over is withdrawn: its card goes, its alert (sound, vibration, wake lock, notification) stops,
+  nothing is shown. It is not dismissed for good: the next opening of the window is a new wake and asks again.
+- **The alarm is planned again whenever what is waiting changes** (debounced, never from inside the coordinator's lock).
+- **Preempt checks the wake is still valid when pressed** (`acceptClass`): if the task is no longer acting as its class (window closed, an alarm that fired late), nothing is selected and the card just closes.
+
+### Not changed
+- Deadline wakes need no closing alarm: a waiting task cannot spend its budget, only a running one does.
+- Scheduled (alarm / timer) wakes: unchanged.
+
+### Tests
+- `ClassWakePlannerTest`: 10 more (closing alarm: watched / unwatched / not realtime / finished or asleep / window not open / earliest of several / always after the asked instant / earlier of transition and closing / none).
+
+### Notes
+- Not compiled or run in the environment this was written in (no Android SDK): the planner ran its tests on the JVM; the coordinator changes were only checked for structure. Your Android Studio build is the first real compile.
+
+---
+
 ## 6.77.0 — switching tabs during a located preempt: restore on the old tab, locate again on the new one
 
 Includes everything in 6.76.0. No database change, `versionCode` untouched. Last of the three builds of the group wake.
