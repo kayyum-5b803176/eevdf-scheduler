@@ -75,6 +75,14 @@ object ClassWakeRules {
         }
     }
 
+    /**
+     * The alarm target that was MISSED, or null. [armedAtMs] is the instant the alarm was last armed for (0 = none);
+     * when that instant is already past at a start (boot, a restarted process) the alarm never fired for the
+     * transitions due since — the phone was off, the app was force-stopped — and they are looked for from that instant.
+     * A target that is still ahead was not missed.
+     */
+    fun missedAlarmTarget(armedAtMs: Long, nowMs: Long): Long? = armedAtMs.takeIf { it in 1..nowMs }
+
     // ── Deadline period arithmetic ────────────────────────────────────────────
 
     /**

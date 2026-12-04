@@ -59,6 +59,17 @@ internal class ClassWakeStore(context: Context) {
         prefs.edit().putStringSet(KEY_PENDING, all.map { ClassWakeCodec.encode(it) }.toSet()).apply()
     }
 
+    /**
+     * The instant the class-wake alarm was last armed for (0 = none armed). AlarmManager forgets its alarms when the
+     * phone is switched off or the app is force-stopped; this is what is left, so a target that is already past at the
+     * next start is known to have been missed.
+     */
+    @Synchronized fun armedAt(): Long = prefs.getLong(KEY_ARMED_AT, 0L)
+
+    @Synchronized fun setArmedAt(epochMs: Long) {
+        prefs.edit().putLong(KEY_ARMED_AT, epochMs).apply()
+    }
+
     @Synchronized fun isDismissed(episode: String): Boolean =
         prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty().any { ClassWakeCodec.decodeDismissed(it)?.first == episode }
 
@@ -76,6 +87,7 @@ internal class ClassWakeStore(context: Context) {
         const val NAME = "class_wake_state"
         const val KEY_PENDING = "pending"
         const val KEY_DISMISSED = "dismissed"
+        const val KEY_ARMED_AT = "armed_at"
         const val MAX_DISMISSED = 200
         const val KEEP_DISMISSED_MS = 14L * 24 * 60 * 60 * 1000
     }

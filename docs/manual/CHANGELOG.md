@@ -5,6 +5,30 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.80.0 — deadline / realtime wakes that came due while the phone was off arrive as "missed wake" notices
+
+Includes everything in 6.79.0. No database change, `versionCode` untouched. Last of the three fixes.
+
+### Why
+AlarmManager forgets its alarms when the phone is switched off or the app is force-stopped. A class-wake transition that passed meanwhile was never announced; a wake you armed yourself did get a "missed wake" notice after boot.
+
+### Changed
+- **The scheduler remembers when it last armed the class-wake alarm** (`ClassWakeStore.armedAt`, kept up to date by `ClassWakeScheduler`; 0 when none). At boot and at the start of a process, an armed time that is already past means the alarm was
+  missed (`ClassWakeRules.missedAlarmTarget`): what came due since is handled through the same path as a late alarm (`catchUpOrReplan`), and the next alarm is planned. An armed time still ahead is just planned again.
+- **A wake that is long past is a notice, not an alarm** — exactly as for a scheduled wake: with the app closed and more than 2 minutes late (the existing rule, `WakeRules.isMissed`) a class wake posts the "missed wake" notice, with no sound,
+  vibration, wake lock or lock-screen page. The card waits in the app and, like any wake, rings the profile when the app is opened. A window that already closed meanwhile is dropped silently, as always. This also covers an alarm that fires late.
+- **A sleep wake is dated by when the wake time passed**, not by when someone noticed (`ClassWakeTiming`, task-storage): a sleeper that expired hours ago, with the phone off, would otherwise look fresh at boot and ring.
+- **Answering a class wake is remembered** like a dismissal, so a catch-up cannot ask the same wake again; settling one takes its "missed wake" notice with it.
+
+### Tests
+- `ClassWakeRulesTest`: 4 more (a missed alarm target). `ClassWakeTimingTest` (new, 6): the date of a sleep wake — own time, the nearest woken group above, fallback, zero, loop.
+
+### Notes
+- Transitions that passed while the phone was off are announced one per task (the first one after the armed time), not one per missed period.
+- Not compiled or run in the environment this was written in (no Android SDK): the rules and the dating ran their tests on the JVM; the coordinator, scheduler, store and repository changes were only checked for structure. Your Android Studio build is the first real compile.
+
+---
+
 ## 6.79.0 — the wake alert respects "exclude app", as the expired timer does
 
 Includes everything in 6.78.0. No database change, `versionCode` untouched. Second of three fixes (next: wakes missed while the phone was off).

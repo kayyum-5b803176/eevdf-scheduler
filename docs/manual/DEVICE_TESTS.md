@@ -161,3 +161,15 @@ Settings ▸ notifications: add a video player (or the camera) to the Exclude Ap
 4. Revoke usage access and repeat step 1: the banner shows (nothing matches).
 5. Expired timer for comparison: it behaves the same way in steps 1 and 2.
 
+## Class wakes missed while the phone was off (by hand)
+
+An RT task whose window opens in 3 min (and lasts long enough to still be open later), a deadline task with a period boundary in 3 min, and a deadline task asleep for 3 min; a fair task is current.
+
+1. **Switch the phone off** before the three times, switch it on **after** them (more than 2 minutes late). After boot: three "Missed wake: …" notices, **no sound, vibration or lock-screen page**.
+2. Open the app: the preempt card for the first one is there (the others queue behind it); opening the app rings the profile once, as for a missed scheduled wake. Preempt / Dismiss work as usual.
+3. Answer one: its "missed wake" notice goes away and it is not announced again, even after the app is restarted.
+4. Repeat with an RT window that **closed** before boot: no notice, nothing (the window is over).
+5. **Force-stop the app** (Settings ▸ Apps) before the time, start it after: the same notices.
+6. A wake that comes due **on time** with the phone on is unchanged: alarm, card, no notice.
+7. The sleeper: the notice says "was due" at the moment its sleep ended, not at boot time.
+

@@ -32,6 +32,7 @@ internal object ClassWakeScheduler {
 
     /** Arms (or moves) the alarm to [targetEpochMs]. Replaces any earlier one. */
     fun schedule(context: Context, targetEpochMs: Long) {
+        ClassWakeStore(context).setArmedAt(targetEpochMs)
         val fire = PendingIntent.getBroadcast(
             context, REQUEST_CODE, fireIntent(context, targetEpochMs),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -46,6 +47,7 @@ internal object ClassWakeScheduler {
 
     /** Removes the alarm. Safe when none is set. */
     fun cancel(context: Context) {
+        ClassWakeStore(context).setArmedAt(0L)
         val existing = PendingIntent.getBroadcast(
             context, REQUEST_CODE, Intent(context, ClassWakeAlarmReceiver::class.java).apply { action = ACTION_CLASS_TRANSITION },
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,

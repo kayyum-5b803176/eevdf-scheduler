@@ -129,7 +129,7 @@ class WakeCoordinator(
             rearmAll()
             publishArmed()
             evaluate()
-            replan()
+            catchUpOrReplan()
         }
     }
 
@@ -151,7 +151,7 @@ class WakeCoordinator(
                 post(WakeNotificationContent.missed(w.taskId, name, w.targetEpochMs))
             }
         }
-        replan()                                            // AlarmManager forgot the class-wake alarm too
+        catchUpOrReplan()                                   // AlarmManager forgot the class-wake alarm too — and what came due meanwhile
     }
 
     // ── Entered by the host activity ──────────────────────────────────────────
@@ -581,6 +581,17 @@ class WakeCoordinator(
         replan()
     }
 
+    /**
+     * At a start (boot, a restarted process): when the class-wake alarm that was armed is already past, it never fired —
+     * the phone was off, the app was force-stopped — so what came due since is handled now, through the same path as a
+     * late alarm; each such wake is long past, so it arrives as a "missed wake" notice and not as an alarm (see
+     * [presentClass]). Otherwise the alarm is simply planned again. A wake that was announced before is not announced twice.
+     */
+    private suspend fun catchUpOrReplan() {
+        val missed = ClassWakeRules.missedAlarmTarget(classStore.armedAt(), System.currentTimeMillis())
+        if (missed != null) onClassTransition(missed) else replan()
+    }
+
     /** Sets (or removes) the one AlarmManager entry for the soonest class transition. */
     suspend fun replan() {
         if (!WakePrefs.isClassWakeEnabled(appContext, ClassWakeRules.DL) && !WakePrefs.isClassWakeEnabled(appContext, ClassWakeRules.RT)) {
@@ -678,8 +689,13 @@ class WakeCoordinator(
             ignoresUserHide = true,
         )
         showCardLocked(card)
-        // A card brought back after a restart only rings if the app is on screen; a fresh one always alerts.
-        if (fresh || foreground) {
+        // A wake that is long past with the app closed (the phone was off, the alarm came late) is a notice, not an alarm,
+        // exactly as for a scheduled wake; the card waits in the app, which rings the profile when it is opened.
+        // Otherwise a card brought back after a restart only rings if the app is on screen; a fresh one always alerts.
+        val missed = !foreground && WakeRules.isMissed(p.atEpochMs, System.currentTimeMillis())
+        if (missed) {
+            if (fresh) post(WakeNotificationContent.missed(task.id, task.name, p.atEpochMs))
+        } else if (fresh || foreground) {
             alertLocked(p.episode, task.id, task.name, card.title, card.subtitle, dao.get(task.id)?.profile ?: TaskWake.PROFILE_ALARM)
         }
     }
@@ -694,6 +710,7 @@ class WakeCoordinator(
         val stillValid = task != null && !task.isCompleted &&
             entityOf(task, System.currentTimeMillis()).effectiveClass == task.schedulerClass
         if (task != null && stillValid) selectPreemptingLocked(task)
+        classStore.dismiss(episode, System.currentTimeMillis())    // answered: remembered like a dismissal, so a catch-up cannot ask it again
         settleClassLocked(episode)
         // A wake of something INSIDE the woken group was answered with it: not asked again.
         if (rootId != null) {
@@ -714,8 +731,9 @@ class WakeCoordinator(
 
     /** The wake is over (answered, gone or invalid): forget it and take its card down. Call under [lock]. */
     private suspend fun settleClassLocked(episode: String) {
-        classPending.remove(episode)
+        val taskId = classPending.remove(episode)?.taskId
         saveClassPendingLocked()
+        if (taskId != null) cancelNotification(taskId)       // the "missed wake" notice, if one was posted, is answered too
         if (shownClass == episode) {
             shownClass = null
             hideCardLocked()

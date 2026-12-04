@@ -75,6 +75,25 @@ class ClassWakeRulesTest {
         assertEquals(listOf(dlE(1_000L), dlE(5_000L), rtE(90), rtE(70)), sorted)
     }
 
+    // ── A missed alarm ────────────────────────────────────────────────────────
+
+    @Test fun `an armed target that is already past was missed`() {
+        assertEquals(5_000L, ClassWakeRules.missedAlarmTarget(armedAtMs = 5_000L, nowMs = 9_000L))
+    }
+
+    @Test fun `a target that is now counts as due`() {
+        assertEquals(5_000L, ClassWakeRules.missedAlarmTarget(5_000L, 5_000L))
+    }
+
+    @Test fun `a target still ahead was not missed`() {
+        assertNull(ClassWakeRules.missedAlarmTarget(9_000L, 5_000L))
+    }
+
+    @Test fun `no alarm armed means nothing was missed`() {
+        assertNull(ClassWakeRules.missedAlarmTarget(0L, 5_000L))
+        assertNull(ClassWakeRules.missedAlarmTarget(-1L, 5_000L))
+    }
+
     // ── Deadline periods ──────────────────────────────────────────────────────
 
     @Test fun `period start rolls forward by whole periods without a stored roll`() {

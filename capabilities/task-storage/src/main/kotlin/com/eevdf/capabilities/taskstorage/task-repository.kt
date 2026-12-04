@@ -1265,6 +1265,7 @@ class TaskRepository @Inject constructor(
         // What was hidden before this pass, so a deadline / realtime task that this wake makes runnable
         // (the target itself, or a child of a woken group) can be announced below.
         val hiddenBefore = SleepRules.hiddenIds(all)
+        val dueAt = targets.associate { it.id to it.sleepUntilEpoch }       // the wake times, before the loop below clears them
         for (t in targets) {
             val hidden = SleepRules.hiddenIds(all)
             val siblings = all.filter {
@@ -1290,8 +1291,13 @@ class TaskRepository @Inject constructor(
         // Class wake: a deadline / realtime task that was hidden and now is not just became runnable.
         // Announced only; whether it may preempt anything is task-wake's decision, not storage's.
         val hiddenAfter = SleepRules.hiddenIds(all)
+        // Dated by when the wake time PASSED, not by when someone noticed: a wake from hours ago (the phone was off) must not look fresh.
+        val byId = all.associateBy { it.id }
         all.filter { it.id in hiddenBefore && it.id !in hiddenAfter && isClassWakeCandidate(it) }
-            .forEach { bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(it.id, ClassWakeCause.SLEEP_EXPIRED, nowMs), "task-storage") }
+            .forEach {
+                val at = ClassWakeTiming.wokeAt(it, byId, dueAt, nowMs)
+                bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(it.id, ClassWakeCause.SLEEP_EXPIRED, at), "task-storage")
+            }
     }
 
     /** A task of the deadline or realtime class — a leaf, or a group with that class of its own. */
