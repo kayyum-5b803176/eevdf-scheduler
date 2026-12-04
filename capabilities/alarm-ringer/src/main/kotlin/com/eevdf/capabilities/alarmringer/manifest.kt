@@ -47,6 +47,10 @@ object AlarmRingerManifest : CapabilityManifest {
  */
 
 /**
+ * ALSO ANSWERS `Topics.EXCLUDED_APP_IN_FRONT_REQUESTED` (v6.79.0), asked by task-wake before it posts a wake alert with the
+ * app closed: is an app on the Exclude App list in front? (`bus.respondTo`, so it is not in the sets above.) It is the same
+ * foreground-app read and list the expired timer uses; any failure answers no.
+ *
  * ALSO ASKS `Topics.ALARM_SHOULD_RING_REQUESTED` (v6.42.0) when a timer
  * expires: multi-device-sync answers whether THIS phone should make a sound
  * (Handover mode keeps the other phones silent). No answer within 1 s means

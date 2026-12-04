@@ -15,7 +15,9 @@ import com.eevdf.kernel.eventbus.Topics
  * the timer card's place (`card.show`, answered by `card.action`), and asks sound and vibration to ring a profile
  * (`wake.alert-requested`). It also handles CLASS wakes — a deadline or realtime task that became runnable by
  * itself (`scheduler.class-task-woke`) — deciding by Linux's wakeup-preemption rules and raising the same card
- * and alert; with the app closed the alert holds the process and lights the screen like an expired timer.
+ * and alert; with the app closed the alert holds the process and lights the screen like an expired timer. It also
+ * ASKS `Topics.EXCLUDED_APP_IN_FRONT_REQUESTED` (v6.79.0, answered by alarm-ringer, not in the sets above): an
+ * excluded app in front means the alert's banner is posted silently, as for the timer.
  * Its two dialogs (prompt, state popup) live in its own
  * [WakeHostActivity], so no screen needs them.
  */

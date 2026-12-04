@@ -5,6 +5,31 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.79.0 — the wake alert respects "exclude app", as the expired timer does
+
+Includes everything in 6.78.0. No database change, `versionCode` untouched. Second of three fixes (next: wakes missed while the phone was off).
+
+### Why
+An expired timer posts its notification without the heads-up banner while an app on the Exclude App list (a video player, the camera) is in front. The wake alert did not look at that list, so its banner
+popped over those apps.
+
+### Added
+- **`Topics.EXCLUDED_APP_IN_FRONT_REQUESTED`** (kernel, `RequestTopic<Unit, Boolean>`): "is an excluded app in front right now?". `alarm-ringer` answers it with the foreground-app read and the Exclude App list it already
+  uses for the timer; any failure (no usage access, a failed read) answers no. `task-wake` asks it — never imports the detector — with a one-second limit; no answer means no, so the banner shows (fail-open, as for the timer).
+- **`WakeAlertPolicy`** (task-wake, pure): the banner is suppressed when another phone rings instead (Handover) OR an excluded app is in front; the full-screen page follows the Lock Screen Overlay setting, except on a phone that stays
+  silent. An excluded app never affects the full-screen page, as for the timer. **Tests:** `WakeAlertPolicyTest`.
+
+### Changed
+- With the app closed, the wake alert (class wakes and alarm / timer wakes alike) is posted by that policy. Sound, vibration and the wake lock are unchanged: the profile still rings, as the timer's alarm does while its banner is off.
+  `WakeNotificationContent.alert`'s `silent` parameter is now `suppressBanner`.
+
+### Notes
+- It needs the usage-access permission the Exclude App feature already asks for; without it nothing matches and the banner shows.
+- A wake with the app on screen is unchanged (no notification, the card is the alert).
+- Not compiled or run in the environment this was written in (no Android SDK): the policy ran its tests on the JVM; the coordinator, notification content, alarm-ringer answer and kernel topic were only checked for structure. Your Android Studio build is the first real compile.
+
+---
+
 ## 6.78.0 — a wake whose realtime window closes is withdrawn
 
 Includes everything in 6.77.0. No database change, `versionCode` untouched. First of three fixes (closed windows; next exclude-app for the wake alert, then wakes missed while the phone was off).

@@ -47,7 +47,7 @@ internal object WakeNotificationContent {
      * alert does. The channel is silent: sound and vibration come from `sound` / `vibration`, per profile.
      * One alert at a time, so a fixed id; a new one replaces the old.
      */
-    fun alert(taskId: String, title: String, text: String, silent: Boolean, fullScreen: Boolean) = NotificationContent(
+    fun alert(taskId: String, title: String, text: String, suppressBanner: Boolean, fullScreen: Boolean) = NotificationContent(
         id = ALERT_ID,
         channelId = ALERT_CHANNEL_ID,
         channelName = "Preempt alert",
@@ -58,7 +58,7 @@ internal object WakeNotificationContent {
         ongoing = true,
         autoCancel = false,
         opensApp = true,
-        silent = silent,
+        silent = suppressBanner,
         showBadge = true,
         alarmCategory = true,
         publicOnLockScreen = true,

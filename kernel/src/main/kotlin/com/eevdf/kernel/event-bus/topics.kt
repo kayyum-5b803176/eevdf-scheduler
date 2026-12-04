@@ -217,6 +217,14 @@ object Topics {
      */
     val ALARM_SHOULD_RING_REQUESTED = RequestTopic<String, Boolean>("alarm.should-ring-requested")
 
+    /**
+     * "Is an app on the user's Exclude App list in front right now?" Asked by task-wake before it posts a wake alert with
+     * the app closed: an excluded app in front means the alert's banner is posted silently (no heads-up peek over the
+     * video or the camera), as an expired timer's is. Answered by alarm-ringer, which owns the foreground-app detection
+     * (a UsageStatsManager read). No answer, a read that fails, or no usage access all mean no: the banner shows.
+     */
+    val EXCLUDED_APP_IN_FRONT_REQUESTED = RequestTopic<Unit, Boolean>("alarm.excluded-app-in-front-requested")
+
     // ── Overlay commands (published by task-list-screen, subscribed by ───────
     // call-autoswitch). Replace the 2 methods of the old OverlayController.
 

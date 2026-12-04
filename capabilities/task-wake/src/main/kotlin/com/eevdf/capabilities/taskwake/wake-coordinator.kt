@@ -777,18 +777,31 @@ class WakeCoordinator(
         if (!foreground) {
             bgAlert = true
             WakeAlertWakeLock.acquire(appContext)
-            val fullScreen = !silent && NotificationPrefs.isLockScreenOverlayEnabled(appContext)
+            // How the notification is posted: as an expired timer's — banner off for another phone or an excluded app in front,
+            // full-screen page on with the Lock Screen Overlay setting (see WakeAlertPolicy).
+            val style = WakeAlertPolicy.decide(silent, isExcludedAppInFront(), NotificationPrefs.isLockScreenOverlayEnabled(appContext))
             bus.publish(
                 Topics.FOREGROUND_SERVICE_START_REQUESTED,
                 ForegroundServiceRequest(
                     ownerId = ALERT_OWNER,
                     type = ForegroundServiceType.SPECIAL_USE,
-                    content = WakeNotificationContent.alert(taskId, title, text, silent, fullScreen),
+                    content = WakeNotificationContent.alert(taskId, title, text, style.suppressBanner, style.attachFullScreenIntent),
                 ),
                 CAPABILITY_ID,
             )
         }
         if (!silent) bus.publish(Topics.WAKE_ALERT_REQUESTED, profile, CAPABILITY_ID)
+    }
+
+    /** alarm-ringer is asked, never imported; no answer within a second (or any failure) means no: the banner shows. */
+    private suspend fun isExcludedAppInFront(): Boolean = try {
+        withTimeoutOrNull(EXCLUDED_APP_TIMEOUT_MS) {
+            bus.request(Topics.EXCLUDED_APP_IN_FRONT_REQUESTED, Unit, CAPABILITY_ID)
+        } == true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
     }
 
     /** Multi-device sync is asked, never imported; no answer within a second means ring as always. */
@@ -816,6 +829,7 @@ class WakeCoordinator(
         const val ALERT_OWNER = "task-wake-alert"          // its claim on foreground-service while an alert is up with the app closed
         const val CURRENT_WAIT_MS = 4_000L                 // under the bus's 5 s limit
         const val SHOULD_RING_TIMEOUT_MS = 1_000L
+        const val EXCLUDED_APP_TIMEOUT_MS = 1_000L
         const val REPLAN_DEBOUNCE_MS = 1_500L
         const val BUTTON_DISMISS = "dismiss"
         const val BUTTON_PRIMARY = "primary"

@@ -151,3 +151,13 @@ An RT task (or group) with a window that opens in 2 min and lasts 3 min; a fair 
 4. The next opening of the same window (next day, or set another): a new card and a new alert.
 5. A **deadline** wake that nobody answers stays until you answer it (no closing alarm).
 
+## Exclude app on the wake alert (by hand)
+
+Settings ▸ notifications: add a video player (or the camera) to the Exclude App list, with usage access granted. A wake due in 2 min (alarm / timer wake, or a class wake), the app **closed**.
+
+1. Keep the **excluded app in front** when the wake comes due: the sound and vibration play as always, but the notification does **not** pop up over the app; it is in the notification shade, with Dismiss.
+2. Same with **another app** in front: the heads-up banner pops up.
+3. With the Lock Screen Overlay setting **on** and the phone locked, an excluded app having been in front: the lock-screen page still appears (the exclude list only affects the banner).
+4. Revoke usage access and repeat step 1: the banner shows (nothing matches).
+5. Expired timer for comparison: it behaves the same way in steps 1 and 2.
+

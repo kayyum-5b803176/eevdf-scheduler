@@ -2,6 +2,7 @@ package com.eevdf.capabilities.alarmringer
 
 import android.content.Context
 import android.util.Log
+import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.AlarmDelayStartRequest
 import com.eevdf.kernel.eventbus.AlarmTimerExpireRequest
@@ -31,6 +32,17 @@ class AlarmCommandHandler(
     private val clock: Clock,
 ) {
     init {
+        // Answers task-wake's "is an excluded app in front?": the same detector and Exclude App list an expired timer uses.
+        // Any failure (no usage access, a failed read) is "no" — the banner then shows, as it does for the timer.
+        bus.respondTo(Topics.EXCLUDED_APP_IN_FRONT_REQUESTED, CAPABILITY_ID) { _ ->
+            val pkg = try {
+                ForegroundAppDetector.getForegroundPackage(context)
+            } catch (e: Exception) {
+                Log.w(TAG, "getForegroundPackage failed, treating as no match", e)
+                null
+            }
+            NotificationPrefs.isAppExcluded(context, pkg)
+        }
         bus.subscribe(Topics.ALARM_TIMER_START_REQUESTED, CAPABILITY_ID) { req: AlarmTimerStartRequest ->
             AlarmScheduler.schedule(context, req.taskName, req.alarmSecs, req.taskType)
             claimTimerNotification(AlarmNotificationContent.timer(req.taskName, req.remainingSecs, clock.nowEpochMillis()))
