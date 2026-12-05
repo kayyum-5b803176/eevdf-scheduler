@@ -180,6 +180,8 @@ class SyncCoordinator(
             push = { pushForPing() },
             appOnScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
             store = FilePingLogStore(File(appContext.filesDir, PING_LOG_FILE)),
+            keepAlive = { on -> updatePingService(on) },
+            failureReason = { lastPushFailure },
         )
     }
 
@@ -206,6 +208,7 @@ class SyncCoordinator(
         bus.subscribe(Topics.FOREGROUND_SERVICE_REFUSED, CAPABILITY_ID) { owner ->
             // Android refused to run the background link (for example the app is not on screen).
             if (owner == LINK_OWNER) setBtStatus("Background sync could not start — open the app and try again")
+            if (owner == PING_OWNER) scope.launch { report(Topics.SYNC_MAINTENANCE, "Ping could not keep running in the background — Android refused the service") }
         }
         bus.subscribe(Topics.BACKUP_RESTORE_REQUESTED, CAPABILITY_ID) { request ->
             scope.launch { restore(request) }
@@ -387,6 +390,9 @@ class SyncCoordinator(
     // Sync
     // ═════════════════════════════════════════════════════════════════════════
 
+    /** The folder's error text from the last failed push; the ping shows it so a failure can be diagnosed. */
+    @Volatile private var lastPushFailure: String? = null
+
     /** Writes local changes to the card and nothing else. Cheap; used on every save and on leaving the screen. */
     private suspend fun pushNow(): Boolean {
         pendingSince = 0L
@@ -406,6 +412,7 @@ class SyncCoordinator(
                 // Not an emergency: the changes stay in the outbox and go out
                 // with the next successful write.
                 failure = "Changes are waiting — folder not reachable (${short(e)})"
+                lastPushFailure = "${e.javaClass.simpleName}: ${short(e)}"
             }
         }
         published?.let { bus.publish(Topics.SYNC_LOCAL_PUBLISHED, it, CAPABILITY_ID) }
@@ -419,7 +426,11 @@ class SyncCoordinator(
     private suspend fun pushForPing(): Boolean {
         // Not joined yet: the row would never leave this user, so do not pretend it was sent.
         val e = engine
-        if (e == null || !e.isBootstrapped || !e.isAnnounced) return false
+        if (e == null || !e.isBootstrapped || !e.isAnnounced) {
+            lastPushFailure = "this user has not joined the sync group yet"
+            return false
+        }
+        lastPushFailure = null
         val ok = pushNow()
         if (ok) btSession?.requestRound()
         return ok
@@ -656,6 +667,39 @@ class SyncCoordinator(
      * setting. Starting only works while on screen; if Android refuses, FOREGROUND_SERVICE_REFUSED
      * comes back (handled in init). This capability no longer owns a service or a notification.
      */
+    /**
+     * A ping run holds a claim on the shared foreground service while it lasts, so the process keeps running when
+     * the user switches to another Android user. Started only from the Tool tab (the app is on screen then), so
+     * Android's background-start rules do not apply.
+     */
+    private fun updatePingService(on: Boolean) {
+        scope.launch {
+            if (on) {
+                bus.publish(
+                    Topics.FOREGROUND_SERVICE_START_REQUESTED,
+                    ForegroundServiceRequest(
+                        ownerId = PING_OWNER,
+                        type = ForegroundServiceType.DATA_SYNC,
+                        content = NotificationContent(
+                            id = PING_NOTIFICATION_ID,
+                            channelId = PING_CHANNEL_ID,
+                            channelName = "Multiuser ping",
+                            importance = NotificationImportance.LOW,
+                            title = "Multiuser ping is running",
+                            text = "Sending a small message to the other users",
+                            icon = NotificationIconKind.SYNC,
+                            ongoing = true,
+                            opensApp = true,
+                        ),
+                    ),
+                    CAPABILITY_ID,
+                )
+            } else {
+                bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, PING_OWNER, CAPABILITY_ID)
+            }
+        }
+    }
+
     private fun updateLinkService() {
         scope.launch {
             if (keepAliveOn()) {
@@ -1150,6 +1194,11 @@ class SyncCoordinator(
         private const val LINK_OWNER = "sync-link"
         private const val LINK_NOTIFICATION_ID = 7421
         private const val LINK_CHANNEL_ID = "eevdf_sync_link"
+
+        // The ping's claim on the foreground service, held only while a ping runs.
+        private const val PING_OWNER = "sync-ping"
+        private const val PING_NOTIFICATION_ID = 7422
+        private const val PING_CHANNEL_ID = "eevdf_sync_ping"
 
         private const val PREFS = "eevdf_sync"
         private const val KEY_ENABLED = "enabled"

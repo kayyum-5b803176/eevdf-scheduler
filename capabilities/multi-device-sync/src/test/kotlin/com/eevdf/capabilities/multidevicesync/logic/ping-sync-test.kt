@@ -145,6 +145,8 @@ class PingSyncTest {
         val session: SyncSession
         val ping: PingTool
         val store = MemoryPingLogStore()
+        /** Every keep-alive request the ping made: true = hold the service, false = let go. */
+        val keepAlive = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
         @Volatile var onScreen = true
 
         init {
@@ -158,6 +160,8 @@ class PingSyncTest {
                 memberId = { name }, memberName = { "user-$name" }, phoneId = { phone },
                 push = { if (!push(this)) false else { lock.withLock { session.pushOnly() }; true } },
                 appOnScreen = { onScreen }, store = store, maxRunMs = 2_500L,
+                keepAlive = { keepAlive.add(it) },
+                failureReason = { "disk gone" }, maxFailuresInRow = 2,
             )
         }
 
@@ -231,7 +235,18 @@ class PingSyncTest {
         val a = member("A", sd, push = { false }); a.join()
         a.ping.start(1)
         eventually("stopped for the folder") { !a.ping.ui.value.running && a.ping.ui.value.note != null }
-        assertEquals("Stopped — could not write to the sync folder", a.ping.ui.value.note)
+        val note = a.ping.ui.value.note!!
+        assertTrue(note, note.startsWith("Stopped — Write #2 failed") && note.contains("disk gone"))
+    }
+
+    @Test fun `one failed write is noted and retried, not fatal`() {
+        val sd = File(root, "sd").apply { mkdirs() }
+        var calls = 0
+        val a = member("A", sd, push = { calls++ != 0 }); a.join()   // only the first push fails
+        a.ping.start(1)
+        eventually("a later write succeeded") { a.ping.ui.value.seq >= 2 && a.ping.ui.value.note?.contains("failed earlier") == true }
+        assertTrue("still running", a.ping.ui.value.running)
+        a.ping.stop()
     }
 
     @Test fun `a stop right after a start leaves it stopped`() {
@@ -241,6 +256,24 @@ class PingSyncTest {
             a.ping.start(5)
             a.ping.stop()
             eventually("stopped, whatever the timing") { !a.ping.ui.value.running }
+        }
+    }
+
+    @Test fun `a run holds the keep-alive claim while it lasts and lets go however it ends`() {
+        val sd = File(root, "sd").apply { mkdirs() }
+        val a = member("A", sd); a.join()
+        a.ping.start(1)
+        eventually("sending") { a.ping.ui.value.seq >= 1 }
+        assertEquals("held while running", listOf(true), a.keepAlive.toList())
+        a.ping.stop()
+        eventually("released after Stop") { a.keepAlive.toList() == listOf(true, false) }
+
+        a.ping.start(1)                                   // this one ends by itself (time limit)
+        eventually("released after the time limit") { a.keepAlive.toList() == listOf(true, false, true, false) }
+
+        repeat(10) { a.ping.start(5); a.ping.stop() }     // Stop before the loop has begun
+        eventually("every claim was released") {
+            !a.ping.ui.value.running && a.keepAlive.count { it } == a.keepAlive.count { !it }
         }
     }
 

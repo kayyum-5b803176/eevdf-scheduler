@@ -5,6 +5,25 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.82.0 — multiuser ping keeps running when the user is switched away, and says why a write failed
+
+`versionName` 6.81.0 → 6.82.0, `versionCode` untouched. No migration.
+
+### Why
+6.81.0 sent the pings from a plain coroutine in the app process. After the user switched to another Android user that process became a cached one and the loop stopped, so the other user saw one ping and then nothing. (The call switch does not have this problem: it is a manifest-registered receiver the system starts itself, not a loop in our process.) The statement in the 6.81.0 notes that pinging continues across a user switch was wrong. In a test the ping then ended with "could not write to the sync folder" when the user came back, without saying what failed.
+
+### Changed
+- **Keep-alive:** while a ping runs it holds a claim on the shared foreground service (`FOREGROUND_SERVICE_START_REQUESTED`, owner `sync-ping`, type DATA_SYNC, notification 7422, low importance, "Multiuser ping is running"). Released when the run ends in any way, including Stop before the loop began. If Android refuses the service the sync log says so. The claim is made from the Tool tab only, i.e. while the app is on screen.
+- **A failed write no longer ends the run.** It is noted ("Write #7 failed after 1 min (1 in a row) — <folder error> — retrying") and tried again at the next interval; the run stops after 5 failures in a row. Failed writes show as gaps ("missed #n–#m") in the other user's log, so the log itself measures how long a background user could not write.
+- The note carries the folder's own error text (exception class and message) instead of a fixed sentence.
+
+### Tests
+`ping-sync-test.kt` 19 (was 17): keep-alive held for the whole run and released after Stop, after the time limit and after 10 immediate start/stop pairs; one failed write is retried, repeated failures stop the run with the cause. `AlarmSyncTest` (9) still passes.
+
+### Notes
+- The foreground service is a request to Android, not a guarantee; some ROMs still restrict a background user. If the write still fails while the notification is showing, the error text in the note is the thing to send back: it tells whether the folder is unreachable for that user (storage) or the process was suspended.
+- Not compiled here (no Android SDK) beyond the pure logic and its tests; `SyncCoordinator` is the first thing your build will check.
+
 ## 6.81.0 — multiuser ping: a "Tool" tab in Multiuser Sync
 
 Includes everything in 6.80.0. `versionName` 6.80.0 → 6.81.0, `versionCode` untouched. No Room migration (the new table is created by the sync capability, like `shared_alarm`).
@@ -15,7 +34,7 @@ Whether a user that is in the background can read what another Android user wrot
 ### Added
 - **Tool tab** on the Multiuser screen (the existing, until now unwired `TabLayout`: **Sync** | **Tool**). Built from the design-system skeleton card: a "Ping other users" card (status line, interval dropdown 2 / 5 / 10 s, Start/Stop switch, info sheet), one card per other user (running / stopped, last ping, "n s ago"), and the ping log (newest first) with a Clear log button. With sync off the tab shows "Switch Multiuser Sync on first."
 - **`shared_ping`** (sync capability): one row per sender (`member, name, phone, seq, sentAt, running`), created in `SharedState.ensure()` before the engine looks at the schema, so it syncs like any table — over the shared folder and over Bluetooth, with no change to the engine. One row per sender, overwritten each ping: the journal stays small; the number tells a receiver what it did not see ("missed #10–#11").
-- **`PingTool`** (`logic/ping-tool.kt`): sends every interval and pushes at once (a live Bluetooth link is asked for a round); stops by itself after 10 minutes, when sync is switched off, when the user has not joined the group yet, or when the folder cannot be written, and says why. Numbers keep counting across runs. Pinging goes on while the user switches to another Android user, as long as this app's process lives.
+- **`PingTool`** (`logic/ping-tool.kt`): sends every interval and pushes at once (a live Bluetooth link is asked for a round); stops by itself after 10 minutes, when sync is switched off, when the user has not joined the group yet, or when the folder cannot be written, and says why. Numbers keep counting across runs.
 - **Receiver log** (`logic/ping-sync.kt`, pure): a private file per Android user (`filesDir/multiuser-ping-log.tsv`, 200 entries, not in the database, never synced). Logs received / missed / stopped; shows the delay only when the sender is on the same phone (one clock; between two phones it says "other phone"); records "app open" or "app in background" for each. Clear log remembers when, so rows already present are not logged again.
 - **`SyncCoordinator`**: `ping`, `setFastPoll(on)` (the Tool tab asks for a 1.5 s look at the folder instead of 10 s while it is on screen, and only then), `pushNow()` now returns whether the write succeeded.
 

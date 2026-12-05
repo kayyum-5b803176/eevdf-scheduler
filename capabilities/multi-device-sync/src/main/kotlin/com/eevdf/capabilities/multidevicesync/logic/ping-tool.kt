@@ -47,8 +47,9 @@ data class PingLogState(
  * [start] writes this user's row in `shared_ping` and pushes it to the sync folder at once ([push] — the coordinator's
  * immediate push, which also asks a live Bluetooth link for a round). It repeats every interval and stops by itself
  * after [MAX_RUN_MS], when sync is switched off, or when the folder cannot be written — so a forgotten ping never writes
- * to the card for ever. The loop belongs to the sync coordinator's scope, not to the screen: pinging goes on while the
- * user switches to another Android user, as long as this app's process lives.
+ * to the card for ever. The loop belongs to the sync coordinator's scope, not to the screen, and a run holds a claim on
+ * the shared foreground service ([keepAlive]) so the process is not frozen when the user switches to another Android
+ * user. Without that claim a backgrounded process stops sending after a few seconds.
  *
  * ── Receive ──────────────────────────────────────────────────────────────────
  * After every merge that brought `shared_ping` changes the coordinator calls [afterMerge]; the pure [PingReceiver]
@@ -73,6 +74,16 @@ class PingTool internal constructor(
     private val appOnScreen: () -> Boolean,
     store: PingLogStore,
     private val maxRunMs: Long = MAX_RUN_MS,
+    /**
+     * Called with true when a ping run starts and false when it ends, however it ends. The coordinator turns it into a
+     * claim on the shared foreground service, which is what keeps this app's process running while the user is
+     * switched to another Android user (a plain coroutine would be frozen with the cached process).
+     */
+    private val keepAlive: (Boolean) -> Unit = {},
+    /** Why the last push failed (the folder's own error text), or null when unknown. Read right after a failed push. */
+    private val failureReason: () -> String? = { null },
+    /** A run gives up after this many writes in a row fail; a single failed write is just noted and retried. */
+    private val maxFailuresInRow: Int = MAX_FAILURES_IN_ROW,
 ) {
     private val log = PingLog(store)
     private val logLock = Mutex()
@@ -97,10 +108,12 @@ class PingTool internal constructor(
             }
             val interval = intervalSec.coerceIn(1, 60)
             _ui.value = PingUi(running = true, seq = 0L, intervalSec = interval, note = null)
+            keepAlive(true)
             job = scope.launch { runLoop(interval) }.also { started ->
                 // A Stop that arrives before the loop has begun cancels it without running any of its own cleanup.
                 started.invokeOnCompletion {
                     if (_ui.value.running) _ui.value = _ui.value.copy(running = false)
+                    keepAlive(false)
                 }
             }
         }
@@ -117,6 +130,8 @@ class PingTool internal constructor(
         // Numbers keep counting across runs, so a receiver can tell "started again" from "missed some".
         var seq = runCatching { PingState(database()).own(me)?.seq }.getOrNull() ?: 0L
         var reason: String? = null
+        var failedInRow = 0
+        var failedTotal = 0
         try {
             while (true) {
                 val now = clock.nowEpochMillis()
@@ -131,9 +146,23 @@ class PingTool internal constructor(
                 seq++
                 val ok = send(me, seq, now, running = true)
                 _ui.value = _ui.value.copy(seq = seq)
-                if (!ok) {
-                    reason = "Stopped — could not write to the sync folder"
-                    break
+                if (ok) {
+                    failedInRow = 0
+                    if (failedTotal > 0) _ui.value = _ui.value.copy(note = "$failedTotal write(s) failed earlier in this run")
+                } else {
+                    failedInRow++
+                    failedTotal++
+                    val min = ((clock.nowEpochMillis() - startedAt) / 60_000L)
+                    val why = failureReason()?.let { " — $it" } ?: ""
+                    _ui.value = _ui.value.copy(
+                        note = "Write #$seq failed after ${min} min (${failedInRow} in a row)$why" +
+                            if (failedInRow < maxFailuresInRow) " — retrying" else "",
+                    )
+                    if (failedInRow >= maxFailuresInRow) {
+                        reason = _ui.value.note?.removeSuffix(" — retrying")?.let { "Stopped — $it" }
+                            ?: "Stopped — could not write to the sync folder"
+                        break
+                    }
                 }
                 delay(interval * 1000L)
             }
@@ -208,5 +237,6 @@ class PingTool internal constructor(
 
     companion object {
         const val MAX_RUN_MS = 10L * 60L * 1000L
+        const val MAX_FAILURES_IN_ROW = 5
     }
 }
