@@ -163,6 +163,26 @@ class SyncCoordinator(
         )
     }
 
+    /**
+     * Multiuser ping (Tool tab): send a small row to the other users, log what they sent. The log is a private file in
+     * this user's own storage and is never synced; the ping row itself travels like any other change.
+     */
+    val ping: PingTool by lazy {
+        PingTool(
+            clock = clock,
+            scope = scope,
+            lock = lock,
+            syncEnabled = { isEnabled() },
+            database = { db() },
+            memberId = { peerId() },
+            memberName = { memberName() },
+            phoneId = { runCatching { phoneFolder()?.deviceId() }.getOrNull() },
+            push = { pushForPing() },
+            appOnScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
+            store = FilePingLogStore(File(appContext.filesDir, PING_LOG_FILE)),
+        )
+    }
+
     init {
         alarms.start()
         bus.subscribe(Topics.TASK_SAVED, CAPABILITY_ID) {
@@ -276,6 +296,7 @@ class SyncCoordinator(
             report(Topics.SYNC_FAILED, "Sync could not start: ${short(e)}")
         }
         alarms.refresh()
+        ping.refresh()
         refreshUi()
         if (isEnabled()) {
             publishStatus(SyncPhase.IDLE, null)
@@ -296,7 +317,7 @@ class SyncCoordinator(
      */
     private suspend fun pollLoop() {
         while (scope.isActive) {
-            delay(POLL_MS)
+            pollDelay()
             if (!isEnabled()) continue
             if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) != true) {
                 if (keepAliveOn()) maybeConnectToPhone()
@@ -307,6 +328,26 @@ class SyncCoordinator(
             val changed = fingerprint(dir) != lastFingerprint
             val pending = runCatching { engine?.hasPendingLocalChanges() == true }.getOrDefault(false)
             if (changed || pending) syncCycle(quiet = true)
+        }
+    }
+
+    /**
+     * Set by the Tool tab while it is on screen: look at the folder every [FAST_POLL_MS] instead of every [POLL_MS],
+     * so a ping from another user shows up within a couple of seconds. Off again when the tab is left.
+     */
+    @Volatile private var fastPoll = false
+
+    fun setFastPoll(on: Boolean) {
+        fastPoll = on
+    }
+
+    /** [POLL_MS] in small steps, so a switch to fast polling takes effect within half a second. */
+    private suspend fun pollDelay() {
+        var waited = 0L
+        while (waited < POLL_MS) {
+            delay(POLL_TICK_MS)
+            waited += POLL_TICK_MS
+            if (fastPoll && waited >= FAST_POLL_MS) return
         }
     }
 
@@ -347,9 +388,9 @@ class SyncCoordinator(
     // ═════════════════════════════════════════════════════════════════════════
 
     /** Writes local changes to the card and nothing else. Cheap; used on every save and on leaving the screen. */
-    private suspend fun pushNow() {
+    private suspend fun pushNow(): Boolean {
         pendingSince = 0L
-        if (!isEnabled()) return
+        if (!isEnabled()) return false
         var published: SyncLocalPublished? = null
         var failure: String? = null
         lock.withLock {
@@ -371,6 +412,17 @@ class SyncCoordinator(
         failure?.let { publishStatus(SyncPhase.ERROR, it); report(Topics.SYNC_FAILED, it) }
         if (published != null && failure == null) publishStatus(SyncPhase.OK, null)
         refreshUi()
+        return failure == null
+    }
+
+    /** The ping's push: written to the folder now, and a live Bluetooth link is asked for a round. False if the write failed. */
+    private suspend fun pushForPing(): Boolean {
+        // Not joined yet: the row would never leave this user, so do not pretend it was sent.
+        val e = engine
+        if (e == null || !e.isBootstrapped || !e.isAnnounced) return false
+        val ok = pushNow()
+        if (ok) btSession?.requestRound()
+        return ok
     }
 
     private suspend fun syncCycle(quiet: Boolean) {
@@ -442,6 +494,8 @@ class SyncCoordinator(
             )
             // An alarm stopped elsewhere stops here; with the app closed, alarms follow the other phone.
             alarms.afterMerge()
+            // A ping from another user arrived: log it.
+            if (PingState.TABLE in r.applied.tables) ping.afterMerge()
         }
         val writeError = r.writeError
         if (writeError != null) {
@@ -1105,6 +1159,10 @@ class SyncCoordinator(
         private const val KEY_LEGACY_DONE = "legacy_migrated"
 
         private const val POLL_MS = 10_000L
+        /** Folder look interval while the Tool tab is open, and the step the wait is cut into. */
+        private const val FAST_POLL_MS = 1_500L
+        private const val POLL_TICK_MS = 500L
+        private const val PING_LOG_FILE = "multiuser-ping-log.tsv"
         /**
          * How often to try the other phone when there is no link, at best and
          * at worst (doubling on each failure). Slow on purpose: a phone dials

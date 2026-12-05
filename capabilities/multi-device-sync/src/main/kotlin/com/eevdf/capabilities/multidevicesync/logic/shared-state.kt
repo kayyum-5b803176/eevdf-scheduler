@@ -12,6 +12,7 @@ package com.eevdf.capabilities.multidevicesync.logic
  *
  *   shared_alarm(id PK, taskId, taskName, expiredAt, state, stoppedAt, stoppedBy)
  *   shared_setting(k PK, v)
+ *   shared_ping(member PK, name, phone, seq, sentAt, running)   — see [PingState]
  *
  * An alarm's id is the task id plus the start time of the run that expired,
  * so every phone that saw the same run expire names it the same way without
@@ -50,6 +51,8 @@ internal class SharedState(private val db: SyncDb) {
                 "stoppedAt INTEGER NOT NULL DEFAULT 0, stoppedBy TEXT)"
         )
         db.exec("CREATE TABLE IF NOT EXISTS shared_setting(k TEXT NOT NULL PRIMARY KEY, v TEXT)")
+        // The multiuser ping (Tool tab): one row per sender, see ping-sync.kt.
+        PingState.ensure(db)
     }
 
     // ── Settings ──────────────────────────────────────────────────────────────

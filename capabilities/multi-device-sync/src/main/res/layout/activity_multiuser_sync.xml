@@ -27,6 +27,7 @@
 
 
     <ScrollView
+        android:id="@+id/scrollSync"
         style="@style/App.PageScroll">
 
         <LinearLayout
@@ -377,6 +378,87 @@
                 android:textSize="@dimen/app_text_size_sm"
                 android:textColor="@color/app_text_body"
                 android:lineSpacingMultiplier="1.3" />
+
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- ══ Tool tab: multiuser ping. The cards are skeleton cards added from code (PingToolTab). ══ -->
+    <ScrollView
+        android:id="@+id/scrollTool"
+        android:visibility="gone"
+        style="@style/App.PageScroll">
+
+        <LinearLayout
+            style="@style/App.PageContent">
+
+            <TextView
+                android:id="@+id/tvToolHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Switch Multiuser Sync on first."
+                android:textSize="@dimen/app_text_size_md"
+                android:textColor="@color/app_text_body"
+                android:layout_marginBottom="@dimen/app_spacing_md"
+                android:visibility="gone" />
+
+            <!-- The ping card and the two background cards -->
+            <LinearLayout
+                android:id="@+id/toolCards"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="@dimen/app_spacing_md">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Ping log"
+                    android:textSize="@dimen/app_text_size_lg"
+                    android:textColor="@color/app_text_title"
+                    android:fontFamily="sans-serif-medium" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnClearPingLog"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Clear log"
+                    style="@style/Widget.MaterialComponents.Button.TextButton" />
+            </LinearLayout>
+
+            <!-- One skeleton card per sender -->
+            <LinearLayout
+                android:id="@+id/pingSenderCards"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/App.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/app_card_gap"
+                android:layout_marginEnd="@dimen/app_card_gap"
+                android:layout_marginTop="@dimen/app_card_gap"
+                android:layout_marginBottom="@dimen/app_card_gap">
+
+                <TextView
+                    android:id="@+id/tvPingLog"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="@dimen/app_card_padding_lg"
+                    android:text="No pings received yet. Start a ping in another user."
+                    android:textSize="@dimen/app_text_size_sm"
+                    android:textColor="@color/app_text_body"
+                    android:typeface="monospace"
+                    android:lineSpacingMultiplier="1.3" />
+            </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
     </ScrollView>

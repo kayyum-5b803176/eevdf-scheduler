@@ -18,6 +18,7 @@ import com.eevdf.kernel.eventbus.SyncPhase
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.switchmaterial.SwitchMaterial
+import com.google.android.material.tabs.TabLayout
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -31,6 +32,8 @@ import javax.inject.Inject
  *     this user has tasks of their own, they are asked once what to do with
  *     them — keep them too (the default) or use the shared data only.
  *  3. Can force a sync with "Sync Now"; normally there is no need.
+ *
+ * Two tabs: "Sync" (everything above) and "Tool" (the multiuser ping, see [PingToolTab]).
  *
  * Everything shown comes from [SyncCoordinator.ui], collected as a flow.
  * This screen holds no sync state of its own and never touches the folder.
@@ -55,6 +58,12 @@ class MultiUserSyncActivity : AppCompatActivity() {
     private lateinit var groupRingMode: android.widget.RadioGroup
     private lateinit var tvRingMode: TextView
     private var bindingBluetooth = false
+
+    private lateinit var scrollSync: View
+    private lateinit var scrollTool: View
+    private lateinit var pingTab: PingToolTab
+    /** 0 = Sync, 1 = Tool. */
+    private var selectedTab = 0
 
     /** "Nearby devices" — needed once in every Android user that should take part. */
     private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -111,6 +120,21 @@ class MultiUserSyncActivity : AppCompatActivity() {
         groupRingMode = findViewById(R.id.groupRingMode)
         tvRingMode = findViewById(R.id.tvRingMode)
 
+        scrollSync = findViewById(R.id.scrollSync)
+        scrollTool = findViewById(R.id.scrollTool)
+        pingTab = PingToolTab(this, coordinator)
+        val tabs = findViewById<TabLayout>(R.id.tabLayout)
+        tabs.addTab(tabs.newTab().setText("Sync"))
+        tabs.addTab(tabs.newTab().setText("Tool"))
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) = showTab(tab.position)
+            override fun onTabUnselected(tab: TabLayout.Tab) {}
+            override fun onTabReselected(tab: TabLayout.Tab) {}
+        })
+        val firstTab = savedInstanceState?.getInt(KEY_TAB) ?: 0
+        tabs.getTabAt(firstTab)?.select()
+        showTab(firstTab)
+
         switchKeepAlive.setOnCheckedChangeListener { _, checked ->
             if (!bindingBluetooth) coordinator.setKeepAlive(checked)
         }
@@ -152,6 +176,35 @@ class MultiUserSyncActivity : AppCompatActivity() {
             coordinator.ui.collect { state -> bind(state) }
         }
         coordinator.refreshMembers()
+    }
+
+    // ── Tabs ──────────────────────────────────────────────────────────────────
+
+    private fun showTab(position: Int) {
+        selectedTab = position
+        scrollSync.visibility = if (position == 0) View.VISIBLE else View.GONE
+        scrollTool.visibility = if (position == 1) View.VISIBLE else View.GONE
+        applyFastPoll()
+    }
+
+    /** The Tool tab wants a faster look at the folder, but only while it is on screen. */
+    private fun applyFastPoll() {
+        coordinator.setFastPoll(selectedTab == 1 && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyFastPoll()
+    }
+
+    override fun onPause() {
+        coordinator.setFastPoll(false)
+        super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_TAB, selectedTab)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -215,6 +268,7 @@ class MultiUserSyncActivity : AppCompatActivity() {
     // ── Binding ───────────────────────────────────────────────────────────────
 
     private fun bind(state: SyncCoordinator.UiState) {
+        pingTab.bindSync(state.enabled)
         if (switchEnable.isChecked != state.enabled) setSwitch(state.enabled)
         tvFolderPath.text = state.folderLabel ?: "No folder selected"
         layoutFolderRow.visibility = View.VISIBLE
@@ -382,5 +436,9 @@ class MultiUserSyncActivity : AppCompatActivity() {
             )
         }
         folderPickerLauncher.launch(intent)
+    }
+
+    private companion object {
+        const val KEY_TAB = "multiuser_tab"
     }
 }

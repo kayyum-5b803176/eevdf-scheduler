@@ -5,6 +5,29 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.81.0 — multiuser ping: a "Tool" tab in Multiuser Sync
+
+Includes everything in 6.80.0. `versionName` 6.80.0 → 6.81.0, `versionCode` untouched. No Room migration (the new table is created by the sync capability, like `shared_alarm`).
+
+### Why
+Whether a user that is in the background can read what another Android user wrote to the shared SD-card folder decides how a timer ringing in one user can be stopped from another. The docs said the card belongs to the foreground user only; a call-switch observation on the device suggested otherwise. The ping measures it: one user pings, the others log "ping #N from user X", with the delay and whether the receiving app was open or in the background.
+
+### Added
+- **Tool tab** on the Multiuser screen (the existing, until now unwired `TabLayout`: **Sync** | **Tool**). Built from the design-system skeleton card: a "Ping other users" card (status line, interval dropdown 2 / 5 / 10 s, Start/Stop switch, info sheet), one card per other user (running / stopped, last ping, "n s ago"), and the ping log (newest first) with a Clear log button. With sync off the tab shows "Switch Multiuser Sync on first."
+- **`shared_ping`** (sync capability): one row per sender (`member, name, phone, seq, sentAt, running`), created in `SharedState.ensure()` before the engine looks at the schema, so it syncs like any table — over the shared folder and over Bluetooth, with no change to the engine. One row per sender, overwritten each ping: the journal stays small; the number tells a receiver what it did not see ("missed #10–#11").
+- **`PingTool`** (`logic/ping-tool.kt`): sends every interval and pushes at once (a live Bluetooth link is asked for a round); stops by itself after 10 minutes, when sync is switched off, when the user has not joined the group yet, or when the folder cannot be written, and says why. Numbers keep counting across runs. Pinging goes on while the user switches to another Android user, as long as this app's process lives.
+- **Receiver log** (`logic/ping-sync.kt`, pure): a private file per Android user (`filesDir/multiuser-ping-log.tsv`, 200 entries, not in the database, never synced). Logs received / missed / stopped; shows the delay only when the sender is on the same phone (one clock; between two phones it says "other phone"); records "app open" or "app in background" for each. Clear log remembers when, so rows already present are not logged again.
+- **`SyncCoordinator`**: `ping`, `setFastPoll(on)` (the Tool tab asks for a 1.5 s look at the folder instead of 10 s while it is on screen, and only then), `pushNow()` now returns whether the write succeeded.
+
+### Tests
+`ping-sync-test.kt` (new, 17): delay on the same phone / none across phones, own row ignored, no double logging, gap reported once, sender restart is not a gap, stop logged only for a sender seen running, clear keeps the watermark (also across a restart), log capped at 200, tabs and newlines in a name, damaged line skipped; end to end through the real engine and folder (ping in one user reaches another, with its stop and the receiver state), numbers continue across runs, auto-stop, folder failure, second start ignored, Stop right after Start.
+
+### Notes
+- **Phase 1.** Another user's pings are read only while its app is on screen (the folder poll is still foreground-only); the "keep pinging when closed" and "listen in background" switches are phase 2 and are not shown yet. Testing the background reader today means: start the ping in user A, switch to user B, wait, open B's Tool tab and read the "receiver" line.
+- **No feature flag.** `ADDING_A_FEATURE.md` asks for one; nothing in `:multi-device-sync` reads `FeatureFlags` today and no screen can flip one, so a default-off flag would hide the tab and a default-on flag would add a module edge for no switch. The tab lives on the existing Multiuser screen; add the flag when a flags screen exists.
+- The skeleton card is marked EXPERIMENTAL in `:design-system`; its use here was approved.
+- Not compiled in the environment this was written in (no Android SDK): the pure logic and `SharedState` change were compiled with `kotlinc` and run — the 17 new tests and the existing `AlarmSyncTest` (9) pass on a JVM with SQLite. `SyncCoordinator`, `PingToolTab`, `MultiUserSyncActivity` and the layout were only checked for structure; your Android Studio build is the first real compile.
+
 ## 6.80.0 — deadline / realtime wakes that came due while the phone was off arrive as "missed wake" notices
 
 Includes everything in 6.79.0. No database change, `versionCode` untouched. Last of the three fixes.
