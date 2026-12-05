@@ -1,6 +1,9 @@
 package com.eevdf.capabilities.userlink
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.Build
@@ -10,6 +13,7 @@ import android.provider.Settings
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.contracts.AlarmRingingQuery
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.Topics
 
 /**
  * Builds the controller for this process. The one place that touches Android for this capability: the phone's global
@@ -24,7 +28,7 @@ fun createUserLinkController(
     val app = context.applicationContext
     val userId = android.os.Process.myUid() / 100_000
     val sp = app.getSharedPreferences("eevdf_user_link", Context.MODE_PRIVATE)
-    return UserLinkController(
+    val controller = UserLinkController(
         bus = bus,
         clock = clock,
         scope = UserLinkController.defaultScope(),
@@ -37,7 +41,41 @@ fun createUserLinkController(
                 set(value) { sp.edit().putBoolean("enabled", value).apply() }
         },
         ringingNow = { runCatching { ringingQuery.ringingAlarm() }.getOrNull() },
+        foreground = foregroundCheck(app, bus),
     )
+    // The platform says when this Android user goes to the foreground or the background; the ring order uses it.
+    try {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) = controller.notifyPresenceChanged()
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_USER_FOREGROUND)
+            addAction(Intent.ACTION_USER_BACKGROUND)
+        }
+        app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+    } catch (_: Exception) {
+        // Without it the order is still right at the moment of a ring: the foreground check is live, only the hint the other users read can be late.
+    }
+    return controller
+}
+
+/**
+ * Is this Android user in the foreground right now? Android 14 and newer answer it directly. On older versions the best
+ * available signal is "the app is on screen", which is true only while the app is open.
+ */
+private fun foregroundCheck(app: Context, bus: EventBus): () -> Boolean {
+    val um = app.getSystemService(Context.USER_SERVICE) as? android.os.UserManager
+    return {
+        if (Build.VERSION.SDK_INT >= 34 && um != null) {
+            try {
+                um.isUserForeground
+            } catch (_: Exception) {
+                bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true
+            }
+        } else {
+            bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true
+        }
+    }
 }
 
 /**

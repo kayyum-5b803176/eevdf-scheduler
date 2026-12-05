@@ -50,13 +50,9 @@ internal class PingToolTab(
 
     private var intervalSec = DEFAULT_INTERVAL
     private lateinit var pingCard: SkeletonCardView
-    private lateinit var linkCard: SkeletonCardView
-    private var shownLinkOn = false
-    private var lastLink = com.eevdf.kernel.eventbus.UserLinkStatus()
     private lateinit var transportCard: SkeletonCardView
     private lateinit var listenCard: SkeletonCardView
     private lateinit var setupText: TextView
-    private lateinit var linkProblem: TextView
     private var shownTransport = PingTransport.SYNC
     private var shownListening = false
     /** What the Start/Stop switch currently shows, so it is rebuilt only when the real state differs. */
@@ -67,9 +63,6 @@ internal class PingToolTab(
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
     init {
-        linkCard = renderSkeletonCard(activity, linkEntity(lastLink))
-        cards.addView(linkCard)
-
         pingCard = renderSkeletonCard(activity, pingEntity(running = false, metric = "Stopped"))
         cards.addView(pingCard)
 
@@ -77,14 +70,6 @@ internal class PingToolTab(
         cards.addView(transportCard)
         listenCard = renderSkeletonCard(activity, listenEntity(listening = false, metric = "Off"))
         cards.addView(listenCard)
-        linkProblem = TextView(activity).apply {
-            setTextIsSelectable(true)
-            textSize = 13f
-            val pad = (8 * activity.resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
-            visibility = View.GONE
-        }
-        cards.addView(linkProblem, 1)
         setupText = TextView(activity).apply {
             setTextIsSelectable(true)
             textSize = 13f
@@ -100,7 +85,6 @@ internal class PingToolTab(
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { coordinator.ping.ui.collect { bindPing(it) } }
                 launch { coordinator.ping.logState.collect { bindLog(it) } }
-                launch { coordinator.userLink.collect { bindLink(it) } }
                 // "1.2 s ago" must keep moving while nothing new arrives.
                 launch {
                     while (true) {
@@ -142,46 +126,6 @@ internal class PingToolTab(
             "because their clocks can differ.\n\n" +
             "Pinging stops by itself after 10 minutes, or after 5 failed writes in a row.",
     )
-
-    // ── Cross-user cards ──────────────────────────────────────────────────────
-
-    private fun linkMetric(s: com.eevdf.kernel.eventbus.UserLinkStatus) = when {
-        !s.enabled -> "Off"
-        s.problem != null -> "On — needs attention"
-        s.users.isEmpty() -> "On — no other user seen yet"
-        else -> "On — seen: " + s.users.joinToString(", ")
-    }
-
-    private fun linkEntity(s: com.eevdf.kernel.eventbus.UserLinkStatus) = SkeletonCardEntity(
-        title = "Cross-user cards",
-        subtitle = "Show an alarm ringing in another user here, with a Stop button",
-        metric = linkMetric(s),
-        smallInputs = listOf(linkSwitch(s.enabled)),
-        info = "When a timer's alarm rings in one Android user, the other users that have this switched on see the " +
-            "same alarm card with a Stop button. Stop there stops the alarm where it rings.\n\n" +
-            "Switch it on in every user that should take part. It uses the phone's global settings, so each of those " +
-            "users needs the one-time adb permission shown below, and a notification stays up while it is on so " +
-            "Android keeps the app running when you switch users.\n\n" +
-            "The card appears in the app's main screen of the other user; the alarm itself rings, and stops, only " +
-            "in the user that owns it.",
-    )
-
-    private fun linkSwitch(on: Boolean) = SkeletonSmallInput.Toggle(checked = on) { want ->
-        shownLinkOn = want
-        coordinator.setUserLink(want)
-        linkCard.post { bindLink(coordinator.userLink.value) }
-    }
-
-    private fun bindLink(s: com.eevdf.kernel.eventbus.UserLinkStatus) {
-        lastLink = s
-        linkCard.metric = linkMetric(s)
-        if (shownLinkOn != s.enabled) {
-            shownLinkOn = s.enabled
-            linkCard.smallInputs = listOf(linkSwitch(s.enabled))
-        }
-        linkProblem.visibility = if (s.problem != null) View.VISIBLE else View.GONE
-        linkProblem.text = s.problem.orEmpty()
-    }
 
     // ── Transport and listening cards ─────────────────────────────────────────
 

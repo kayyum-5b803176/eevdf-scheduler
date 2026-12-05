@@ -1691,8 +1691,8 @@ Removed entirely: every gap on this screen is now controlled by the exact
 same mechanism, and the exact same slider, as everywhere else.
 
 **Reserved/placeholder rows use the existing `navigable` property directly**
-(`event handle service`, `system config`, `core algorithm`, `rules`,
-`logs`, `about`) — no new mechanism needed; `navigable = false` already
+(`system config`, `core algorithm`, `logs`, `about`; `event handle service`
+was one until 6.85.0, when it became the page for cross-user cards) — no new mechanism needed; `navigable = false` already
 correctly hides the chevron, strips the ripple, and disables the click
 listener, exactly matching what these rows need.
 

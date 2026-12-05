@@ -15,7 +15,6 @@ import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.NotificationIconKind
 import com.eevdf.kernel.eventbus.NotificationImportance
-import com.eevdf.kernel.eventbus.UserLinkStatus
 import com.eevdf.kernel.eventbus.RestoreMode
 import com.eevdf.kernel.eventbus.SyncDeviceExchanged
 import com.eevdf.kernel.eventbus.SyncLocalPublished
@@ -165,18 +164,6 @@ class SyncCoordinator(
     }
 
     /**
-     * Cross-user cards (the `user-link` capability), as the Tool tab shows them. Reached only over the bus: the status
-     * topic is retained, so a screen opened later starts with the right answer.
-     */
-    private val _userLink = MutableStateFlow(bus.getLast(Topics.USER_LINK_STATUS_CHANGED) ?: UserLinkStatus())
-    val userLink: StateFlow<UserLinkStatus> = _userLink.asStateFlow()
-
-    /** Switches cross-user cards on or off for THIS Android user. */
-    fun setUserLink(on: Boolean) {
-        scope.launch { bus.publish(Topics.USER_LINK_ENABLE_REQUESTED, on, CAPABILITY_ID) }
-    }
-
-    /**
      * Multiuser ping (Tool tab): send a small row to the other users, log what they sent. The log is a private file in
      * this user's own storage and is never synced; the ping row itself travels like any other change.
      */
@@ -220,7 +207,6 @@ class SyncCoordinator(
             }
         }
         bus.subscribe(Topics.SYNC_NOW_REQUESTED, CAPABILITY_ID) { syncNow() }
-        bus.subscribe(Topics.USER_LINK_STATUS_CHANGED, CAPABILITY_ID) { status -> _userLink.value = status }
         bus.subscribe(Topics.FOREGROUND_SERVICE_REFUSED, CAPABILITY_ID) { owner ->
             // Android refused to run the background link (for example the app is not on screen).
             if (owner == LINK_OWNER) setBtStatus("Background sync could not start — open the app and try again")

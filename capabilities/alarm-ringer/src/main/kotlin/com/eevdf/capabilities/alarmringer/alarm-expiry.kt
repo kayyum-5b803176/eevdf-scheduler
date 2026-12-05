@@ -10,6 +10,7 @@ import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.ServiceLaunch
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.eventbus.UserLinkRing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -22,7 +23,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *  2. Keep the screen/CPU awake at once (short lock; the service takes over with the long one).
  *  3. Decide how to ring — the decision that used to be made inside the service, unchanged:
  *     is the app on screen, is an excluded app in front, does another phone ring instead
- *     (asked over the bus, 1 s), is the lock-screen overlay enabled.
+ *     (asked over the bus, 1 s), does another Android user of this phone ring instead (asked over the bus, a few seconds
+ *     at most), is the lock-screen overlay enabled.
  *  4. Hand the decision to the service in memory ([AlarmRingHandoff]).
  *  5. Ask `foreground-service`, over the bus, to show the "Timer expired" notification and keep the
  *     process alive — with [AlarmForegroundService] to start once it is showing. This is the event
@@ -39,8 +41,19 @@ internal object AlarmExpiry {
     /** How long to wait for the multi-device ring decision before ringing anyway. */
     private const val SHOULD_RING_TIMEOUT_MS = 1_000L
 
+    /** Another Android user of this phone rings instead. No answer within the shared limit means this one rings. */
+    private suspend fun otherUserRings(bus: EventBus, taskName: String): Boolean = try {
+        withTimeoutOrNull(UserLinkRing.ASK_TIMEOUT_MS) {
+            bus.request(Topics.USER_LINK_MAY_RING_REQUESTED, taskName, CAPABILITY_ID)
+        } == false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
     /** The CPU stays awake this long while the claim and the service come up. */
-    private const val PRE_SERVICE_WAKE_MS = 15_000L
+    private const val PRE_SERVICE_WAKE_MS = 20_000L
 
     suspend fun requestRing(context: Context, bus: EventBus, clock: Clock, taskName: String, taskType: String) {
         if (!AlarmRingHandoff.tryBegin()) {
@@ -67,7 +80,7 @@ internal object AlarmExpiry {
 
             // Multi-device sync (asked over the bus, never imported): in Handover mode only the
             // phone used last rings. No answer within a second means ring as always.
-            val silent = try {
+            val silentHere = try {
                 withTimeoutOrNull(SHOULD_RING_TIMEOUT_MS) {
                     bus.request(Topics.ALARM_SHOULD_RING_REQUESTED, taskName, CAPABILITY_ID)
                 } == false
@@ -76,6 +89,9 @@ internal object AlarmExpiry {
             } catch (e: Exception) {
                 false
             }
+            // Cross-user cards (asked over the bus too): when this phone rings, only ONE Android user of it does. A user
+            // that is not the one in front may wait a few seconds for the one in front to say it rings.
+            val silent = silentHere || otherUserRings(bus, taskName)
 
             val policy = AlarmNotificationPolicy.decide(
                 appForeground = appForeground,

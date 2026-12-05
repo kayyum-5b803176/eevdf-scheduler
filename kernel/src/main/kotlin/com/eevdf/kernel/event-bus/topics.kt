@@ -461,6 +461,16 @@ object Topics {
     /** user-link → settings screen: what the link is doing right now. Retained, so a screen drawn later is right at once. */
     val USER_LINK_STATUS_CHANGED = Topic<UserLinkStatus>("user-link.status-changed", retained = true)
 
+    /**
+     * Asked by alarm-ringer and task-wake right after the multi-device question ([ALARM_SHOULD_RING_REQUESTED]) says this
+     * phone rings: "should THIS Android user make the sound, or is another user of the phone ringing instead?" Payload:
+     * the task name. Answered by user-link, which may take up to a few seconds: a user that is not in the foreground
+     * waits a short step for the foreground user to say it rings, and rings itself when nobody does. The asker must wait
+     * long enough ([UserLinkRing.ASK_TIMEOUT_MS]). No answer, a timeout or the link being off all mean ring: a second
+     * ring is better than a missed one.
+     */
+    val USER_LINK_MAY_RING_REQUESTED = RequestTopic<String, Boolean>("user-link.may-ring-requested")
+
     // ── Scheduled wake (task-wake) ───────────────────────────────────────────
     //
     // The wake icon lives on the task card (task-list-screen), the wake itself lives in
@@ -861,3 +871,15 @@ data class AlarmRingingEvent(
      */
     val silent: Boolean = false,
 )
+
+/** Timing the askers of [Topics.USER_LINK_MAY_RING_REQUESTED] share with its answerer. */
+object UserLinkRing {
+    /** How long each lower-ranked user waits for the ones ahead of it to say they ring. */
+    const val STEP_MS = 3_000L
+
+    /** The most steps anyone waits, however many users the phone has. */
+    const val MAX_STEPS = 3
+
+    /** Longer than the longest wait: past this the asker rings without an answer. */
+    const val ASK_TIMEOUT_MS = STEP_MS * MAX_STEPS + 3_000L
+}

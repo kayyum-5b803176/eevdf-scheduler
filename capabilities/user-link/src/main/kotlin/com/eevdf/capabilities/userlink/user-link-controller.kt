@@ -14,6 +14,7 @@ import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.NotificationIconKind
 import com.eevdf.kernel.eventbus.NotificationImportance
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.eventbus.UserLinkRing
 import com.eevdf.kernel.eventbus.UserLinkStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -58,6 +60,10 @@ class UserLinkController internal constructor(
     private val ringingNow: () -> RingingAlarm? = { null },
     private val pollMs: Long = POLL_MS,
     private val heartbeatMs: Long = HEARTBEAT_MS,
+    /** A live check: is THIS Android user the one in the foreground right now? */
+    private val foreground: () -> Boolean = { false },
+    /** How long each lower-ranked user waits for the ones ahead of it to say they ring. */
+    private val stepMs: Long = UserLinkRing.STEP_MS,
 ) {
     private val engine = LinkEngine(store, myUserId, userName) { clock.nowEpochMillis() }
     private val lock = Any()
@@ -66,6 +72,7 @@ class UserLinkController internal constructor(
 
     @Volatile private var ringing: Ringing? = null
     @Volatile private var problem: String? = null
+    @Volatile private var lastRunAt = 0L
     private var users: List<String> = emptyList()
     private var lastStatus: UserLinkStatus? = null
     private var watchJob: Job? = null
@@ -85,13 +92,20 @@ class UserLinkController internal constructor(
         }
         bus.subscribe(Topics.ALARM_STOPPED, CAPABILITY_ID) {
             ringing = null
+            engine.setClaim(null)
             refreshOwn()
         }
+        // "Who ran the timer last": a start pressed or triggered here (a bubble tap, a call switch), or a start seen while
+        // this user is the one on screen. A start that merely arrives by sync into a background user does not count.
+        bus.subscribe(Topics.TIMER_START_REQUESTED, CAPABILITY_ID) { touchRun() }
+        bus.subscribe(Topics.ALARM_TIMER_START_REQUESTED, CAPABILITY_ID) { if (foreground()) touchRun() }
+        bus.respondTo(Topics.USER_LINK_MAY_RING_REQUESTED, CAPABILITY_ID) { taskName -> mayRing(taskName) }
         bus.subscribe(Topics.CARD_ACTION, CAPABILITY_ID) { action -> onCardAction(action) }
         bus.subscribe(Topics.USER_LINK_ENABLE_REQUESTED, CAPABILITY_ID) { on -> setEnabled(on) }
         bus.subscribe(Topics.APP_FOREGROUND_CHANGED, CAPABILITY_ID) { foreground ->
             // The app on screen is allowed to start the service; a process the system started in the background may not be.
             if (foreground && prefs.enabled) claimService(true)
+            if (prefs.enabled) refreshPresence()
         }
         bus.subscribe(Topics.FOREGROUND_SERVICE_REFUSED, CAPABILITY_ID) { owner ->
             if (owner == SERVICE_OWNER) {
@@ -127,9 +141,10 @@ class UserLinkController internal constructor(
     private suspend fun deactivate() {
         synchronized(lock) { watchJob?.cancel(); watchJob = null }
         claimService(false)
-        // Take my own cards back and clear what I put up for the others.
+        // Take my own cards back and clear what I put up for the others, then leave the registry so nobody waits for me.
         engine.setCards(emptyList())
-        if (store.writeProblem() == null) engine.publish()
+        engine.setClaim(null)
+        if (store.writeProblem() == null) { engine.publish(); engine.unregister() }
         for (id in shown.keys.toList()) bus.publish(Topics.CARD_HIDE, id, CAPABILITY_ID)
         shown.clear()
         pressedAt.clear()
@@ -148,6 +163,75 @@ class UserLinkController internal constructor(
         problem = if (ok) null else (store.writeProblem() ?: engine.lastError)
         publishStatus()
     }
+
+    // ── One user rings ────────────────────────────────────────────────────────
+
+    /** The Android user changed foreground (the platform's switch broadcast, or the app coming or going from the screen). */
+    fun notifyPresenceChanged() {
+        scope.launch { if (prefs.enabled) refreshPresence() }
+    }
+
+    private suspend fun touchRun() {
+        lastRunAt = clock.nowEpochMillis()
+        if (prefs.enabled) refreshPresence()
+    }
+
+    private suspend fun refreshPresence() {
+        if (engine.setPresence(foreground(), lastRunAt)) refreshOwn()
+    }
+
+    /**
+     * The answer to "may THIS user make the sound?" Rings at once when this is the foreground user; otherwise waits for the
+     * users ranked ahead to claim the alarm and rings itself when none did, after one step per rank. Whoever rings writes
+     * "I am ringing" first, which is what silences the others. Any trouble reading or writing means yes: a second ring
+     * beats a missed one.
+     */
+    private suspend fun mayRing(taskName: String): Boolean {
+        if (!prefs.enabled) return true
+        return try {
+            val me = RingCandidate(myUserId, foreground(), lastRunAt)
+            val ahead = engine.readOthers().map { RingCandidate(it.userId, it.foreground, it.lastRunAt) }
+            val waitMs = RingRanking.waitSteps(me, ahead) * stepMs
+            var waited = 0L
+            while (true) {
+                if (claimedByAnother(taskName)) return false
+                if (waited >= waitMs) break
+                val d = minOf(CLAIM_POLL_MS, waitMs - waited)
+                delay(d)
+                waited += d
+            }
+            val mine = LinkClaim(taskName, clock.nowEpochMillis())
+            engine.setClaim(mine)
+            if (!engine.publish()) { engine.setClaim(null); return true }      // cannot tell the others: ring anyway
+            // Two users that claimed at the same moment can each miss the other's write. Give both writes a moment to land,
+            // then every user looks at the same set of claims and agrees on one winner: the earliest claim, then the
+            // lowest user id. Alone on the phone there is nobody to wait for.
+            if (engine.readOthers().isNotEmpty()) {
+                delay(CLAIM_SETTLE_MS)
+                val beaten = claimsOfOthers(taskName).any { (user, c) -> c.at < mine.at || (c.at == mine.at && user < myUserId) }
+                if (beaten) {
+                    engine.setClaim(null)
+                    engine.publish()
+                    return false
+                }
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            true
+        }
+    }
+
+    private fun claimsOfOthers(taskName: String): List<Pair<Int, LinkClaim>> {
+        val t = clock.nowEpochMillis()
+        return engine.readOthers().mapNotNull { s ->
+            val c = s.claim ?: return@mapNotNull null
+            if (c.taskName == taskName && t - c.at <= CLAIM_FRESH_MS && engine.isLive(s)) s.userId to c else null
+        }
+    }
+
+    private fun claimedByAnother(taskName: String) = claimsOfOthers(taskName).isNotEmpty()
 
     // ── Viewer side: watch the others ─────────────────────────────────────────
 
@@ -205,6 +289,9 @@ class UserLinkController internal constructor(
         for (id in shown.keys.toList()) {
             if (id !in desired) { shown.remove(id); bus.publish(Topics.CARD_HIDE, id, CAPABILITY_ID) }
         }
+
+        // A claim whose alarm never reported ringing or stopping does not stay up for ever.
+        engine.currentClaim?.let { if (t - it.at > CLAIM_KEEP_MS) { engine.setClaim(null); changed = true } }
 
         // 3. Keep my own value fresh while it says something, and when something about it changed.
         val due = engine.hasLiveContent() && clock.nowEpochMillis() - engine.lastPublishAt >= heartbeatMs
@@ -279,6 +366,14 @@ class UserLinkController internal constructor(
         const val HEARTBEAT_MS = 30_000L
         /** A card whose Stop was pressed comes back if the owner still rings this long after. */
         const val RESHOW_MS = 10_000L
+        /** How often a waiting user looks for a claim from the users ahead of it. */
+        const val CLAIM_POLL_MS = 100L
+        /** After writing "I am ringing", how long to let a simultaneous claim of another user land before settling a tie. */
+        const val CLAIM_SETTLE_MS = 150L
+        /** A claim counts for the alarm that was claimed only this long after it was made. */
+        const val CLAIM_FRESH_MS = 30_000L
+        /** A claim nobody took back is dropped from my value after this long. */
+        const val CLAIM_KEEP_MS = 120_000L
         const val ACTION_STOP_ALARM = "STOP_ALARM"
         private const val CARD_PREFIX = "remote:u"
 

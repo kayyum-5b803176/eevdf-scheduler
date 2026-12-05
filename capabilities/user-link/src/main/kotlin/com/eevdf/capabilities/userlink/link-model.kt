@@ -14,6 +14,10 @@ package com.eevdf.capabilities.userlink
  *     C|<kind>|<sinceMs>|<title>
  *     M|<id>|<toUser>|<action>|<at>
  *     A|<id>
+ *     P|<foreground 0/1>|<lastRunAt>        who I am for the ring order (at most one)
+ *     R|<at>|<taskName>                     "I am ringing this" (at most one)
+ *
+ * A reader skips record letters it does not know, so a value written by a newer build still reads in an older one.
  */
 internal data class LinkCard(
     /** "ALARM" today. */
@@ -41,7 +45,16 @@ internal data class LinkSnapshot(
     val cards: List<LinkCard>,
     val commands: List<LinkCommand>,
     val acks: List<String>,
+    /** Was this user the foreground user when it last wrote? Only a hint for the others: it can go stale. */
+    val foreground: Boolean = false,
+    /** The last time this user ran the timer (ms). 0 = never seen. */
+    val lastRunAt: Long = 0L,
+    /** "I am ringing [LinkClaim.taskName]": tells the other users to stay silent. */
+    val claim: LinkClaim? = null,
 )
+
+/** One user saying it rings an alarm, so the others of the phone do not. */
+internal data class LinkClaim(val taskName: String, val at: Long)
 
 internal object LinkCodec {
     const val REGISTRY_KEY = "eevdf_link_users"
@@ -57,6 +70,8 @@ internal object LinkCodec {
             append("\nM|").append(esc(m.id)).append('|').append(m.to).append('|').append(esc(m.action)).append('|').append(m.at)
         }
         for (a in s.acks) append("\nA|").append(esc(a))
+        append("\nP|").append(if (s.foreground) 1 else 0).append('|').append(s.lastRunAt)
+        s.claim?.let { append("\nR|").append(it.at).append('|').append(esc(it.taskName)) }
     }
 
     /** Null for anything that is not a well-formed v1 value (damaged, other version, empty). */
@@ -69,15 +84,23 @@ internal object LinkCodec {
             val cards = ArrayList<LinkCard>()
             val commands = ArrayList<LinkCommand>()
             val acks = ArrayList<String>()
+            var foreground = false
+            var lastRunAt = 0L
+            var claim: LinkClaim? = null
             for (line in lines.drop(1)) {
                 val p = line.split('|')
                 when (p.firstOrNull()) {
                     "C" -> if (p.size == 4) cards.add(LinkCard(unesc(p[1]), unesc(p[3]), p[2].toLong()))
                     "M" -> if (p.size == 5) commands.add(LinkCommand(unesc(p[1]), p[2].toInt(), unesc(p[3]), p[4].toLong()))
                     "A" -> if (p.size == 2) acks.add(unesc(p[1]))
+                    "P" -> if (p.size == 3) { foreground = p[1] == "1"; lastRunAt = p[2].toLong() }
+                    "R" -> if (p.size == 3) claim = LinkClaim(unesc(p[2]), p[1].toLong())
                 }
             }
-            LinkSnapshot(userId, unesc(head[3]), head[1].toLong(), head[2].toLong(), cards, commands, acks)
+            LinkSnapshot(
+                userId, unesc(head[3]), head[1].toLong(), head[2].toLong(), cards, commands, acks,
+                foreground, lastRunAt, claim,
+            )
         } catch (_: NumberFormatException) {
             null
         }

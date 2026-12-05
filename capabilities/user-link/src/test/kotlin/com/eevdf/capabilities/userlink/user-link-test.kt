@@ -55,6 +55,7 @@ class UserLinkTest {
         override fun observe(onChange: () -> Unit): () -> Unit { allObservers.add(onChange); return { allObservers.remove(onChange) } }
     }
     private val allObservers = CopyOnWriteArrayList<() -> Unit>()
+    private val STEP = 400L
 
     private inner class User(
         val id: Int,
@@ -62,7 +63,10 @@ class UserLinkTest {
         heartbeatMs: Long = 30_000L,
         startEnabled: Boolean = false,
         ringingNow: () -> RingingAlarm? = { null },
+        foreground: Boolean = false,
+        stepMs: Long = STEP,
     ) {
+        val isForeground = java.util.concurrent.atomic.AtomicBoolean(foreground)
         val bus = EventBus(Supervisor())
         val prefs = object : LinkPrefs { override var enabled = startEnabled }
         val shows = CopyOnWriteArrayList<CardSpec>()
@@ -84,6 +88,7 @@ class UserLinkTest {
                 bus = bus, clock = clock, scope = scope, store = FakeStore(id, canWrite), myUserId = id,
                 userName = { "Phone · user $id" }, prefs = prefs, ringingNow = ringingNow,
                 pollMs = 30L, heartbeatMs = heartbeatMs,
+                foreground = { isForeground.get() }, stepMs = stepMs,
             )
         }
 
@@ -94,6 +99,13 @@ class UserLinkTest {
         fun stopAlarm() = runBlocking { bus.publish(Topics.ALARM_STOPPED, "task", "alarm-ringer") }
         fun press(cardId: String) = runBlocking { bus.publish(Topics.CARD_ACTION, CardAction(cardId, "stop"), "timer-card") }
         fun status() = statuses.lastOrNull()
+        fun startTimer() = runBlocking { bus.publish(Topics.TIMER_START_REQUESTED, Unit, "test") }
+        /** The answer to "may this user ring?", and how long it took. */
+        fun mayRing(task: String = "Study"): Pair<Boolean?, Long> {
+            val t0 = System.currentTimeMillis()
+            val answer = runBlocking { bus.request(Topics.USER_LINK_MAY_RING_REQUESTED, task, "alarm-ringer") }
+            return answer to (System.currentTimeMillis() - t0)
+        }
     }
 
     private fun eventually(what: String, check: () -> Boolean) {
@@ -212,6 +224,8 @@ class UserLinkTest {
         table[LinkCodec.key(1)] = LinkCodec.encode(
             LinkSnapshot(1, "Phone · user 1", 99, clock.nowEpochMillis(), listOf(LinkCard("ALARM", "Write report", 1L)), emptyList(), emptyList())
         )
+        // A killed process never left the registry (a clean switch-off does), so it is still listed.
+        table[LinkCodec.REGISTRY_KEY] = LinkCodec.formatRegistry(LinkCodec.parseRegistry(table[LinkCodec.REGISTRY_KEY]) + 1)
         eventually("the leftover card shows while it is fresh") { viewer.shows.size > shownBefore }
         viewer.hides.clear()
         offset.addAndGet(LinkEngine.STALE_MS + 5_000L)
@@ -226,8 +240,9 @@ class UserLinkTest {
         viewer.hides.clear()
         repeat(3) {
             offset.addAndGet(60_000L)                    // three minutes in total, in steps
-            val rev = LinkCodec.decode(1, table[LinkCodec.key(1)])!!.rev
-            eventually("heartbeat after step ${it + 1}") { LinkCodec.decode(1, table[LinkCodec.key(1)])!!.rev > rev }
+            val after = clock.nowEpochMillis()
+            // A write already under way when the clock jumped carries the old time; wait for one written after it.
+            eventually("heartbeat after step ${it + 1}") { LinkCodec.decode(1, table[LinkCodec.key(1)])!!.sentAt >= after }
         }
         Thread.sleep(150)
         assertTrue("still shown", viewer.hides.isEmpty())
@@ -261,7 +276,8 @@ class UserLinkTest {
         eventually("card gone") { "remote:u1:alarm" in viewer.hides }
         assertEquals(listOf("user-link"), owner.serviceStops)
         assertEquals(false, owner.prefs.enabled)
-        assertEquals(false, owner.status()?.enabled)
+        // Status events are delivered by the bus without a fixed order, so look for the report instead of the last one.
+        eventually("off reported") { owner.statuses.any { !it.enabled } }
     }
 
     @Test fun `a silent alarm, ringing on another phone, is not shared`() {
@@ -292,7 +308,7 @@ class UserLinkTest {
     @Test fun `Android refusing the service is reported`() {
         val u = User(1); u.enable()
         runBlocking { u.bus.publish(Topics.FOREGROUND_SERVICE_REFUSED, "user-link", "foreground-service") }
-        eventually("problem shown") { u.status()?.problem?.contains("would not keep") == true }
+        eventually("problem shown") { u.statuses.any { it.problem?.contains("would not keep") == true } }
     }
 
     @Test fun `without the adb permission the status says what to run, and cards are still received`() {
@@ -300,9 +316,7 @@ class UserLinkTest {
         owner.enable(); viewer.enable()
         owner.ring("Write report")
         eventually("received without permission") { viewer.shows.isNotEmpty() }
-        val problem = viewer.status()?.problem
-        assertNotNull(problem)
-        assertTrue(problem!!, problem.contains("adb shell pm grant --user 0"))
+        eventually("the adb command is reported") { viewer.statuses.any { it.problem?.contains("adb shell pm grant --user 0") == true } }
     }
 
     @Test fun `a registration lost to a simultaneous write comes back`() {
@@ -314,6 +328,142 @@ class UserLinkTest {
 
     @Test fun `the other users that are seen are listed in the status`() {
         val (_, viewer) = both()
-        eventually("owner listed") { viewer.status()?.users == listOf("Phone · user 1") }
+        eventually("owner listed") { viewer.statuses.any { it.users == listOf("Phone · user 1") } }
+    }
+
+    // ── One user rings ────────────────────────────────────────────────────────
+
+    private fun ask(vararg users: User, task: String = "Study"): List<Pair<Boolean?, Long>> {
+        val results = arrayOfNulls<Pair<Boolean?, Long>>(users.size)
+        val threads = users.mapIndexed { i, u -> Thread { results[i] = u.mayRing(task) }.also { it.start() } }
+        threads.forEach { it.join() }
+        return results.map { it!! }
+    }
+
+    @Test fun `a snapshot carries who the user is and what it claims, and an older value without them still reads`() {
+        val s = LinkSnapshot(
+            userId = 3, name = "n", rev = 1, sentAt = 5L, cards = emptyList(), commands = emptyList(), acks = emptyList(),
+            foreground = true, lastRunAt = 777L, claim = LinkClaim("Study | now", 888L),
+        )
+        assertEquals(s, LinkCodec.decode(3, LinkCodec.encode(s)))
+        val old = LinkCodec.decode(3, "v1|1|5|n\nC|ALARM|9|t")!!
+        assertEquals(false, old.foreground); assertEquals(0L, old.lastRunAt); assertNull(old.claim)
+        assertEquals(1, old.cards.size)
+    }
+
+    @Test fun `the foreground user rings first, then the one that ran the timer last, then the lowest id`() {
+        val a = RingCandidate(2, foreground = false, lastRunAt = 100)
+        val b = RingCandidate(1, foreground = false, lastRunAt = 900)
+        val c = RingCandidate(0, foreground = true, lastRunAt = 1)
+        val d = RingCandidate(5, foreground = false, lastRunAt = 900)
+        assertEquals(listOf(0, 1, 5, 2), RingRanking.order(listOf(a, b, c, d)).map { it.userId })
+    }
+
+    @Test fun `waiting steps - foreground at once, the others one step per rank, never more than the cap`() {
+        val fg = RingCandidate(0, true, 0)
+        val u1 = RingCandidate(1, false, 50)
+        val u2 = RingCandidate(2, false, 10)
+        val u3 = RingCandidate(3, false, 5)
+        val u4 = RingCandidate(4, false, 1)
+        assertEquals(0, RingRanking.waitSteps(fg, listOf(u1, u2)))
+        // nobody else is marked foreground: the best-ranked still leaves the first step to the foreground user
+        assertEquals(1, RingRanking.waitSteps(u1, listOf(u2, u3)))
+        assertEquals(2, RingRanking.waitSteps(u2, listOf(u1, u3)))
+        // another is marked foreground: it holds rank 0, so the best of the rest waits one step
+        assertEquals(1, RingRanking.waitSteps(u1, listOf(fg, u2)))
+        assertEquals(2, RingRanking.waitSteps(u2, listOf(fg, u1)))
+        assertEquals(com.eevdf.kernel.eventbus.UserLinkRing.MAX_STEPS, RingRanking.waitSteps(u4, listOf(fg, u1, u2, u3)))
+    }
+
+    @Test fun `with the foreground user ringing, the other user is told to stay silent`() {
+        val fg = User(0, foreground = true); val bg = User(1)
+        fg.enable(); bg.enable()
+        val (a, b) = ask(fg, bg)
+        assertEquals(true, a.first)
+        assertEquals(false, b.first)
+        assertTrue("the foreground user rings at once (${a.second} ms)", a.second < STEP)
+        assertTrue("the other one is told as soon as the claim shows, not after the whole wait (${b.second} ms)", b.second < STEP * 3 / 2 + 500)
+    }
+
+    @Test fun `when the foreground user is not running the link, the other user rings after one step`() {
+        val fg = User(0, foreground = true)        // switch left off: it will ring by itself, nobody can tell
+        val bg = User(1); bg.enable()
+        val (answer, took) = bg.mayRing()
+        assertEquals(true, answer)
+        assertTrue("it waited its step ($took ms)", took >= STEP - 50)
+        assertEquals("a user with the link off answers at once", true, fg.mayRing().first)
+    }
+
+    @Test fun `with nobody in front the user that ran the timer last rings, the other stays silent`() {
+        val ran = User(0); val other = User(1)
+        ran.enable(); other.enable()
+        ran.startTimer()                            // `ran` ran the timer last
+        eventually("its presence is written") { table.values.any { it.contains("\nP|0|") && !it.contains("\nP|0|0") } }
+        val (a, b) = ask(ran, other)
+        assertEquals(true, a.first)
+        assertEquals(false, b.first)
+    }
+
+    @Test fun `a user that never answers does not stop the alarm - the next one rings after its wait`() {
+        // user 1 is in front but its process is gone: its snapshot says foreground, nothing is ever claimed
+        val ghost = User(1, foreground = true); ghost.enable()
+        val bg = User(0); bg.enable()
+        ghost.controller.notifyPresenceChanged()
+        eventually("the ghost's hint is written") { table.values.any { it.contains("\nP|1|") } }
+        val (answer, took) = bg.mayRing()
+        assertEquals(true, answer)
+        assertTrue("it waited for the user in front first ($took ms)", took >= STEP - 50)
+    }
+
+    @Test fun `two users that both think they are in front never both ring`() {
+        repeat(5) { round ->
+            table.clear()
+            val a = User(10 + round * 2, foreground = true); val b = User(11 + round * 2, foreground = true)
+            a.enable(); b.enable()
+            val results = ask(a, b, task = "Round $round")
+            assertEquals("exactly one rings: $results", 1, results.count { it.first == true })
+        }
+    }
+
+    @Test fun `a claim is for that alarm only, and is gone once the alarm stops`() {
+        val fg = User(0, foreground = true); val bg = User(1)
+        fg.enable(); bg.enable()
+        assertEquals(true, fg.mayRing("A").first)
+        assertEquals("another alarm is not silenced", true, bg.mayRing("B").first)
+        fg.stopAlarm()
+        eventually("the claim is withdrawn") { table[LinkCodec.key(0)]?.contains("\nR|") == false }
+        // the next ring of the same task: the foreground user claims again and the other is silent again
+        val (x, y) = ask(fg, bg, task = "A")
+        assertEquals(true, x.first); assertEquals(false, y.first)
+    }
+
+    @Test fun `a claim from long ago does not silence a new alarm`() {
+        val fg = User(0, foreground = true); val bg = User(1)
+        fg.enable(); bg.enable()
+        assertEquals(true, fg.mayRing("A").first)
+        offset.addAndGet(UserLinkController.CLAIM_FRESH_MS + 1_000)
+        val (answer, _) = bg.mayRing("A")
+        assertEquals(true, answer)
+    }
+
+    @Test fun `with the switch off the answer is yes at once and nothing is claimed`() {
+        val u = User(0, foreground = true)
+        val (answer, took) = u.mayRing()
+        assertEquals(true, answer)
+        assertTrue(took < 200)
+        assertNull(table[LinkCodec.key(0)])
+    }
+
+    @Test fun `when the claim cannot be written the user rings anyway`() {
+        val u = User(0, canWrite = false, foreground = true); u.enable()
+        assertEquals(true, u.mayRing().first)
+    }
+
+    @Test fun `a user that switches off leaves the registry, so the others no longer wait for it`() {
+        val a = User(0); val b = User(1)
+        a.enable(); b.enable()
+        eventually("both registered") { LinkCodec.parseRegistry(table[LinkCodec.REGISTRY_KEY]) == setOf(0, 1) }
+        b.disable()
+        eventually("the registry forgets user 1") { LinkCodec.parseRegistry(table[LinkCodec.REGISTRY_KEY]) == setOf(0) }
     }
 }

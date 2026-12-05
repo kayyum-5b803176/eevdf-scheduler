@@ -6,6 +6,8 @@ import com.eevdf.kernel.eventbus.Topics
 
 /**
  * Cross-user cards: carries an expired-alarm card between the Android users of one phone, and the Stop back.
+ * Also ANSWERS `Topics.USER_LINK_MAY_RING_REQUESTED`, asked by alarm-ringer and task-wake: only one Android user of the
+ * phone makes the sound (the foreground user, else the one that ran the timer last, else the next after a short wait).
  * Reaches no other capability directly: everything it hears and says is a topic, and it draws nothing itself
  * (`timer-card` draws the card it publishes).
  */
@@ -26,10 +28,14 @@ object UserLinkManifest : CapabilityManifest {
         Topics.USER_LINK_ENABLE_REQUESTED,
         Topics.APP_FOREGROUND_CHANGED,
         Topics.FOREGROUND_SERVICE_REFUSED,
+        // Who ran the timer last, for the ring order.
+        Topics.TIMER_START_REQUESTED,
+        Topics.ALARM_TIMER_START_REQUESTED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
-        // If unavailable: no alarm card appears in the other users and their Stop does nothing. The alarm still
-        // rings, and stops, in the user that owns it exactly as before.
+        // If unavailable: every user rings as before (a request nobody answers means ring), no alarm card appears in
+        // the other users and their Stop does nothing. The alarm still rings, and stops, in the user that owns it
+        // exactly as before.
     }
 }

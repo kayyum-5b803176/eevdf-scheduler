@@ -57,4 +57,8 @@ object AlarmRingerManifest : CapabilityManifest {
  * ring. A silent alarm still posts its notification (no banner, no
  * full-screen screen) and publishes ALARM_RINGING with silent = true, which
  * sound and vibration skip; stopping works exactly as for a ringing alarm.
+ *
+ * ALSO ASKS `Topics.USER_LINK_MAY_RING_REQUESTED` (v6.85.0) right after that: user-link answers whether THIS Android
+ * user of the phone should make the sound (only one user rings). It may wait a few seconds for the user in front; no
+ * answer within the shared limit means ring. A "no" takes the same silent path.
  */

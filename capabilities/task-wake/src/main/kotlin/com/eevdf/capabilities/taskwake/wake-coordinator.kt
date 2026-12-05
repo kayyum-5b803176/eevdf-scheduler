@@ -25,6 +25,7 @@ import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.eventbus.UserLinkRing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -826,6 +827,20 @@ class WakeCoordinator(
     private suspend fun shouldStaySilent(taskName: String): Boolean = try {
         withTimeoutOrNull(SHOULD_RING_TIMEOUT_MS) {
             bus.request(Topics.ALARM_SHOULD_RING_REQUESTED, taskName, CAPABILITY_ID)
+        } == false || otherUserRings(taskName)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * Cross-user cards is asked, never imported: on a phone with several Android users only one of them rings. The asked
+     * user may wait a few seconds for the one in front to say it rings; no answer in time means this one rings.
+     */
+    private suspend fun otherUserRings(taskName: String): Boolean = try {
+        withTimeoutOrNull(UserLinkRing.ASK_TIMEOUT_MS) {
+            bus.request(Topics.USER_LINK_MAY_RING_REQUESTED, taskName, CAPABILITY_ID)
         } == false
     } catch (e: CancellationException) {
         throw e

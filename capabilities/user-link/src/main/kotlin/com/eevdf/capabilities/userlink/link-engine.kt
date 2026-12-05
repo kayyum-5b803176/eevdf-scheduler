@@ -17,6 +17,9 @@ internal class LinkEngine(
     private val lock = Any()
 
     private var cards: List<LinkCard> = emptyList()
+    private var foreground = false
+    private var lastRunAt = 0L
+    private var claim: LinkClaim? = null
     private val outbox = ArrayList<LinkCommand>()
     /** Ids of commands addressed to me that I already carried out (newest last), written into my value as acks. */
     private val acks = ArrayList<String>()
@@ -41,6 +44,24 @@ internal class LinkEngine(
 
     fun setCards(newCards: List<LinkCard>) = synchronized(lock) { cards = newCards }
 
+    /** Who I am for the ring order. Returns true when it differs from what my last snapshot said (so it is worth writing). */
+    fun setPresence(isForeground: Boolean, lastRun: Long): Boolean = synchronized(lock) {
+        val changed = isForeground != foreground || lastRun != lastRunAt
+        foreground = isForeground
+        lastRunAt = lastRun
+        changed
+    }
+
+    fun setClaim(newClaim: LinkClaim?) = synchronized(lock) { claim = newClaim }
+
+    val currentClaim: LinkClaim? get() = synchronized(lock) { claim }
+
+    /** Takes me out of the registry (the switch went off): the others stop counting me when they rank. */
+    fun unregister(): Boolean = synchronized(lock) {
+        val ids = LinkCodec.parseRegistry(store.get(LinkCodec.REGISTRY_KEY))
+        myUserId !in ids || store.put(LinkCodec.REGISTRY_KEY, LinkCodec.formatRegistry(ids - myUserId))
+    }
+
     /** Adds a command for [toUser]; call [publish] afterwards. */
     fun send(toUser: Int, action: String): LinkCommand = synchronized(lock) {
         val t = now()
@@ -64,6 +85,7 @@ internal class LinkEngine(
         val snapshot = LinkSnapshot(
             userId = myUserId, name = name(), rev = ++rev, sentAt = t,
             cards = cards, commands = outbox.toList(), acks = acks.takeLast(MAX_ACKS),
+            foreground = foreground, lastRunAt = lastRunAt, claim = claim,
         )
         val ok = store.put(LinkCodec.key(myUserId), LinkCodec.encode(snapshot))
         if (ok) lastPublishAt = t

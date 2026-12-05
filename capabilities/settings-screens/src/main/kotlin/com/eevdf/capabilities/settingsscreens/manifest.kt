@@ -6,7 +6,8 @@ import com.eevdf.kernel.eventbus.Topics
 
 object SettingsScreensManifest : CapabilityManifest {
     override val capabilityId = "settings-screens"
-    override val publishes: Set<Topic<*>> = emptySet()
+    // Event handle service page: the Cross-user cards switch is asked of user-link over the bus.
+    override val publishes: Set<Topic<*>> = setOf(Topics.USER_LINK_ENABLE_REQUESTED)
     override val subscribes: Set<Topic<*>> = emptySet()
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

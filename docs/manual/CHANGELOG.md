@@ -5,6 +5,34 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.85.0 — one user rings: a due timer or wake makes a sound in one Android user of the phone, not all of them
+
+`versionName` 6.84.0 → 6.85.0, `versionCode` untouched. No Room migration. Design: `docs/manual/USER-LINK.md`, section "One user rings".
+
+### Why
+All users of a phone share their data and each runs the app, so when a realtime task woke or a timer expired, every user rang at the same moment.
+
+### Added
+- **The rule:** the foreground user rings first, then the user that ran the timer last, then the lowest id. Every other user stays silent (silent path: the alarm card with Stop, no sound or vibration) and shows the mirrored alarm card from 6.84.0. A lower-ranked user waits 3 s per rank (at most 9 s) for the one ahead to claim the ring, and rings itself if none did. Fail-open everywhere.
+- **Kernel** (`topics.kt`): `USER_LINK_MAY_RING_REQUESTED` (request topic) and the constants `UserLinkRing` (`STEP_MS` 3 s, `MAX_STEPS` 3, `ASK_TIMEOUT_MS` 12 s). No new kernel file.
+- **`user-link`:** `ring-ranking.kt` (pure order), presence and claim records in the snapshot (`P|…`, `R|…`, older readers skip them), the answerer, last-run tracking from `TIMER_START_REQUESTED` and `ALARM_TIMER_START_REQUESTED`, user switch broadcast, leaving the registry when switched off.
+- **`alarm-ringer` (`alarm-expiry.kt`) and `task-wake` (`wake-coordinator.kt`)** ask the new question after the multi-device one and treat "no" as silent.
+- **Settings → App → "event handle service"** is now a page (`EventHandleSettingsActivity`): the Cross-user cards switch with status and the adb text, and a "Who rings" explanation. It talks to `user-link` over the bus only.
+
+### Changed
+- The **Cross-user cards switch moved** from the Multiuser sync Tool tab to that page. `SyncCoordinator.userLink` / `setUserLink()` and the two topics in its manifest are removed.
+- The alarm wake lock before the service takes over is 20 s (was 15 s) to cover the longest wait.
+
+### Tests
+`user-link-test.kt` now 32 (13 new): snapshot with presence and claim, older values still read; the order; the waiting steps; the foreground user rings and the other is silenced as soon as the claim shows; an absent foreground user costs one step; last-run user rings when nobody is in front; a ghost foreground user does not stop the alarm; two users that both think they are in front never both ring (5 rounds); a claim is per task and goes when the alarm stops; an old claim does not silence a new alarm; switch off answers yes at once; a refused write rings anyway; leaving the registry. Run 40 times on the JVM harness, all passed. Three older tests were rewritten because they sometimes failed on their own (status events reach a listener in no fixed order; a clock jump raced a write); the 6.84.0 code failed 2 of 30 runs of its own tests the same way.
+
+### Notes
+- **Not testable here:** `UserManager.isUserForeground`, the user switch broadcast and the Settings page run only on a phone. On Android 13 and older the foreground check falls back to "the app is on screen", so a user whose app is closed is not seen as foreground; the 3 s step still keeps it to one ring.
+- **"Last ran the timer"** is approximated: a start pressed here, or a start seen while this user is on screen.
+- A phone with the switch on in only some users: the others ring as before.
+
+---
+
 ## 6.84.0 — cross-user cards: an alarm ringing in one Android user shows in the others, with a Stop that works
 
 `versionName` 6.83.1 → 6.84.0, `versionCode` untouched. No Room migration. Full design: `docs/manual/USER-LINK.md`.

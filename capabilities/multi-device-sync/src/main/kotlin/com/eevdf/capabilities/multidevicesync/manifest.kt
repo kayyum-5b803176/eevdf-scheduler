@@ -24,8 +24,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         // "Keep syncing when the app is closed": a claim on the shared foreground service.
         Topics.FOREGROUND_SERVICE_START_REQUESTED,
         Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
-        // Cross-user cards: the Tool tab's on/off switch, asked of the user-link capability.
-        Topics.USER_LINK_ENABLE_REQUESTED,
     )
 
     override val subscribes: Set<Topic<*>> = setOf(
@@ -37,8 +35,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Topics.ALARM_RINGING,
         Topics.ALARM_STOPPED,
         Topics.FOREGROUND_SERVICE_REFUSED,
-        // Cross-user cards: what the link is doing, for the Tool tab's status line.
-        Topics.USER_LINK_STATUS_CHANGED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

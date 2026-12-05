@@ -1,9 +1,9 @@
-# user-link — cross-user cards (6.84.0)
+# user-link — cross-user cards and one user rings (6.85.0)
 
 An Android phone can have several users, and each runs this app in its own process with its own database and its own
 event bus. When a timer's alarm rings in one user, the others used to know nothing until you switched to it.
 `capabilities/user-link` carries the ringing alarm's **card** to the other users and carries their **Stop** back.
-Phase 1 covers the expired-alarm card and Stop. It is off by default, per user, switched on in Multiuser sync → Tool tab.
+Phase 1 covers the expired-alarm card and Stop, and (6.85.0) makes only one user of the phone ring. It is off by default, per user, switched on in Settings → App → event handle service.
 
 ## How it works
 
@@ -34,7 +34,37 @@ ALARM_STOP_REQUESTED ◀─ command ◀── eevdf_link_u<viewer> ◀── CAR
   90 s as gone (the owner's process was probably killed), so a dead owner does not leave a card up for ever.
 - **Staying alive:** while on, the capability holds the shared foreground service (owner `user-link`, type
   `SPECIAL_USE`, notification 7424, no time limit) so the process survives its user being switched away. The claim is
-  renewed when the app comes on screen; if Android refuses it the Tool tab says so.
+  renewed when the app comes on screen; if Android refuses it the settings page says so.
+
+## One user rings (6.85.0)
+
+A phone's users share their data, so a timer, class wake or scheduled wake that comes due used to ring in **every** user at
+once. Now `alarm-ringer` (timers) and `task-wake` (wakes) ask one more question over the bus, right after the existing
+multi-device question says this phone rings: `USER_LINK_MAY_RING_REQUESTED` (task name → yes/no), answered by `user-link`.
+A "no" takes the existing silent path (`AlarmRingingEvent.silent`: card and Stop, no sound or vibration), and the viewer
+cards above let the person stop it from any user.
+
+- **Order:** the user in the **foreground** first (live check: `UserManager.isUserForeground` on Android 14+, "the app is on
+  screen" on older versions), then the user that **ran the timer last** (a start pressed or triggered in that user, or seen
+  while it is on screen; a start that only arrives by sync does not count), then the lowest user id (`ring-ranking.kt`).
+- **Claim:** whoever rings first writes `R|time|task` in its own value ("I am ringing this"). The others, which wait before
+  deciding, see it and stay silent. The foreground user does not wait; every other user waits one step (3 s) for it, the
+  next two, and so on, at most 3 steps (9 s). When nobody has claimed by then, that user rings and claims. So a foreground
+  user that is not running the app, or whose switch is off, costs the next user 3 s, never the alarm.
+- **Simultaneous claims:** two users that claim in the same instant each let the other's write land (150 ms), then both look
+  at the same claims; the earliest claim, then the lowest user id, keeps the ring. Alone on the phone there is no wait.
+- **Fail open:** a switch that is off, no answer, an error, a write the system refuses, or a timeout (12 s) all mean ring.
+  A second ring is better than a missed one. A claim counts only for the same task name, for 30 s after it was made, and
+  is withdrawn when the alarm stops; one nobody withdrew is dropped after 2 minutes.
+- **Presence hints:** each user writes `P|foreground|lastRunAt` when its foreground state changes (the platform's user
+  switch broadcast, the app coming on or off screen) or a timer starts. The others only use it to rank; it can be stale,
+  so a user's own live foreground check always wins for itself.
+- **Switching off** removes the user from the registry, so the others stop counting it. A killed process stays listed; the
+  others then wait at most their step for it.
+- **Other phones:** unchanged. Phones linked over Bluetooth still ring together (Swarm) or by hand-over, each applying
+  this rule to its own users.
+- **Needs the switch on in every user** that should take part; a user with it off rings as before.
+- `task-wake` asks while holding its internal lock, so in a background user a wake's own bookkeeping can wait up to 9 s.
 
 ## Requirements and limits
 
@@ -53,7 +83,7 @@ ALARM_STOP_REQUESTED ◀─ command ◀── eevdf_link_u<viewer> ◀── CAR
 
 `link-model.kt` (wire format, `LinkStore`) · `link-engine.kt` (publish / read / commands, pure) ·
 `user-link-controller.kt` (the bus side) · `android-user-link.kt` (the global settings and the preference) ·
-`manifest.kt` · tests in `user-link-test.kt` (two simulated users, each with a real bus, sharing one fake settings table).
+`ring-ranking.kt` (the order) · `manifest.kt` · tests in `user-link-test.kt` (two simulated users, each with a real bus, sharing one fake settings table).
 
 ## Phases
 

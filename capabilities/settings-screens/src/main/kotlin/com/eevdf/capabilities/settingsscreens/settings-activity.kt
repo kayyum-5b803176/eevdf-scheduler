@@ -110,8 +110,8 @@ class SettingsActivity : AppCompatActivity() {
         )))
         tabContentApp.addView(renderNavCard(this, NavCardEntity(
             title = "event handle service",
-            subtitle = "no settings available yet",
-            navigable = false,
+            subtitle = "cross-user cards, one user rings",
+            onNavigate = { startActivity(Intent(this@SettingsActivity, EventHandleSettingsActivity::class.java)) },
         )))
         tabContentApp.addView(renderNavCard(this, NavCardEntity(
             title = "auto switch",
