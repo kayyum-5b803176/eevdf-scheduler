@@ -16,6 +16,7 @@ import com.eevdf.capabilities.notification.NotificationPostHandler
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
 import com.eevdf.capabilities.runhistory.TaskSavedCompactionHandler
 import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
+import com.eevdf.capabilities.settingsstorage.state.QuietPrefs
 import com.eevdf.capabilities.taskstorage.logic.BackupCheckpointHandler
 import com.eevdf.capabilities.taskwake.WakeCoordinator
 import com.eevdf.capabilities.timercard.TimerCardController
@@ -93,5 +94,7 @@ class ApplicationEntry : Application() {
         // Publishes Topics.APP_FOREGROUND_CHANGED — alarm-ringer (and any
         // future reader) consumes it via the bus, not this call.
         appForegroundTracker.install(this)
+        // "Foreground user" (Settings → platform → alarm): learn when this Android user goes to the front or the back.
+        QuietPrefs.startTracking(this)
     }
 }

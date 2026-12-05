@@ -5,6 +5,20 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.87.1 — "Foreground user" works on Android 12 and 13
+
+`versionName` 6.87.0 → 6.87.1, `versionCode` untouched.
+
+### Fixed
+- `UserManager.isUserForeground` exists only from Android 14, so on Android 12 and 13 the switch did nothing (and the single-ringer / wake hand-off of 6.85–6.86 fell back to "the app is on screen"). Both now ask the platform for the current user by name (`ActivityManager.getCurrentUser`, hidden but long-standing) and compare it with this process's user; if the platform refuses, they use what the user-switch broadcasts last said; if nothing is known, `QuietPrefs` says "foreground" (the switch does nothing, never silencing the user in use) and `user-link` falls back to "app on screen".
+- `QuietPrefs.startTracking(this)` is called from `ApplicationEntry.onCreate` so the broadcasts are heard from the start of the process.
+
+### Notes
+- Reading the current user by name is a hidden-API call. If a vendor blocks it, the broadcast state is used, which is unknown until the first user switch after the process starts; until then the switch stays off in effect. The Android 12 phone is the thing to check.
+- Android 14 and newer are unchanged.
+
+---
+
 ## 6.87.0 — "Foreground user" switch: a user that is not in front stays silent to a person
 
 `versionName` 6.86.0 → 6.87.0, `versionCode` untouched. No Room migration.

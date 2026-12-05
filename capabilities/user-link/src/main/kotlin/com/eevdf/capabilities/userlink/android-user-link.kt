@@ -46,7 +46,10 @@ fun createUserLinkController(
     // The platform says when this Android user goes to the foreground or the background; the ring order uses it.
     try {
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context?, intent: Intent?) = controller.notifyPresenceChanged()
+            override fun onReceive(c: Context?, intent: Intent?) {
+                trackedForeground = intent?.action == Intent.ACTION_USER_FOREGROUND
+                controller.notifyPresenceChanged()
+            }
         }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_USER_FOREGROUND)
@@ -59,22 +62,34 @@ fun createUserLinkController(
     return controller
 }
 
+/** What the platform's user-switch broadcasts last said about this process's user (null = nothing yet). */
+@Volatile private var trackedForeground: Boolean? = null
+
 /**
- * Is this Android user in the foreground right now? Android 14 and newer answer it directly. On older versions the best
- * available signal is "the app is on screen", which is true only while the app is open.
+ * Is this Android user in the foreground right now?
+ *  1. Android 14 and newer: `UserManager.isUserForeground`.
+ *  2. Older (Android 12, 13): the current user is asked of the platform by name (the call is hidden) and compared with
+ *     this process's user.
+ *  3. If that is refused: what the user-switch broadcasts last said.
+ *  4. Last: "the app is on screen", true only while the app is open.
  */
 private fun foregroundCheck(app: Context, bus: EventBus): () -> Boolean {
     val um = app.getSystemService(Context.USER_SERVICE) as? android.os.UserManager
+    val me = android.os.Process.myUid() / 100_000
     return {
+        var answer: Boolean? = null
         if (Build.VERSION.SDK_INT >= 34 && um != null) {
-            try {
-                um.isUserForeground
-            } catch (_: Exception) {
-                bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true
-            }
-        } else {
-            bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true
+            answer = try { um.isUserForeground } catch (_: Exception) { null }
         }
+        if (answer == null) {
+            val current = try {
+                Class.forName("android.app.ActivityManager").getMethod("getCurrentUser").invoke(null) as? Int
+            } catch (_: Throwable) {
+                null
+            }
+            answer = if (current != null) current == me else trackedForeground
+        }
+        answer ?: (bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true)
     }
 }
 

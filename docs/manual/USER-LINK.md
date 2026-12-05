@@ -44,8 +44,7 @@ multi-device question says this phone rings: `USER_LINK_MAY_RING_REQUESTED` (tas
 A "no" takes the existing silent path (`AlarmRingingEvent.silent`: card and Stop, no sound or vibration), and the viewer
 cards above let the person stop it from any user.
 
-- **Order:** the user in the **foreground** first (live check: `UserManager.isUserForeground` on Android 14+, "the app is on
-  screen" on older versions), then the user that **ran the timer last** (a start pressed or triggered in that user, or seen
+- **Order:** the user in the **foreground** first (live check: `UserManager.isUserForeground` on Android 14+; on Android 12 and 13 the current user is asked of the platform by name, then the user-switch broadcasts, then "the app is on screen"), then the user that **ran the timer last** (a start pressed or triggered in that user, or seen
   while it is on screen; a start that only arrives by sync does not count), then the lowest user id (`ring-ranking.kt`).
 - **Claim:** whoever rings first writes `R|time|task` in its own value ("I am ringing this"). The others, which wait before
   deciding, see it and stay silent. The foreground user does not wait; every other user waits one step (3 s) for it, the

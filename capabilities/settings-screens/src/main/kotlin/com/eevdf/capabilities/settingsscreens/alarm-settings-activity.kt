@@ -53,7 +53,7 @@ class AlarmSettingsActivity : AppCompatActivity() {
                 this,
                 ToggleCardEntity(
                     title = "Foreground user",
-                    description = "When on, a timer or wake that comes due while this Android user is in the background makes no sound or vibration, shows no notification banner or full-screen page, and does not light the screen. Everything else keeps working as usual, so switching back finds the normal state. The setting is saved for this user only: turn it on in each user that should stay quiet. Needs Android 14 or newer; on older versions it does nothing.",
+                    description = "When on, a timer or wake that comes due while this Android user is in the background makes no sound or vibration, shows no notification banner or full-screen page, and does not light the screen. Everything else keeps working as usual, so switching back finds the normal state. The setting is saved for this user only: turn it on in each user that should stay quiet. Works on Android 12 and newer.",
                     checked = QuietPrefs.isForegroundOnly(this),
                     onCheckedChange = { isChecked -> QuietPrefs.setForegroundOnly(this, isChecked) },
                 ),
