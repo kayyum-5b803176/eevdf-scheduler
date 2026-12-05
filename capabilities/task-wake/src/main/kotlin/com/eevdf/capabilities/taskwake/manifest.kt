@@ -54,7 +54,7 @@ object TaskWakeManifest : CapabilityManifest {
         // Unavailable → the wake icon's taps and the profile choice are dropped, and an armed
         // wake does nothing when it comes due. The AlarmManager entry belongs to the OS and
         // survives; the wake is picked up again the next time this capability is attached.
-        // It also ASKS `Topics.USER_LINK_MAY_RING_REQUESTED` (6.85.0) before an alert rings: no answer means ring.
+        // It also ASKS `Topics.USER_LINK_HAND_OFF_REQUESTED` (6.86.0) before an alert rings, so the user the person is in rings for it: no answer means ring here.
         // If `notification` is unavailable, the "wake due / missed" notice simply is not shown
         // while the app is closed; the preempt card still appears when the app is opened.
     }

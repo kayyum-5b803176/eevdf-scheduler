@@ -5,6 +5,34 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.86.0 — the timer, alarm and wake cards can be controlled from any user, and a wake rings in the user you are in
+
+`versionName` 6.85.0 → 6.86.0, `versionCode` untouched. No Room migration. Design: `docs/manual/USER-LINK.md`.
+
+### Why
+In 6.85.0 a timer rang in one user only, but a wake still rang in the user that held it: wakes are not synced, so no other user heard them and nobody could claim them. You had to switch to that user to turn it off.
+
+### Added
+- **Timer and wake (preempt) cards in every user** with their buttons: Next, Start/Pause, INT; Dismiss, Preempt/Select. A button pressed in another user is answered by the user that holds the card, as the same card action. The alarm card keeps its own path and Stop.
+- **Wake hand-off:** the holder asks `USER_LINK_HAND_OFF_REQUESTED`; the user the person is in plays the alert and shows a notification with Dismiss; the holder stays silent; no answer in 3 s means the holder rings itself. Alert ends when the card is answered anywhere.
+- **Kernel** (`topics.kt`): `USER_LINK_HAND_OFF_REQUESTED` and `WakeHandOff`. No new kernel file.
+- **`user-link`:** card records in the snapshot (`K|`, `B|`), a command argument, the `CARD` and `RING` commands, `UserLinkActionReceiver` (declared in its manifest).
+- **`task-wake`:** `shouldStaySilent` now asks the hand-off instead of the plain may-ring question (timers keep the 6.85.0 rule).
+
+### Fixed
+- Two users claiming a ring in the same instant could both ring when one did not yet know the other was registered; every user now waits for the other's write to land whenever another user is registered.
+- A user switching off could be put back in the registry by a write already under way.
+
+### Tests
+`user-link-test.kt` now 47 (15 new): the card wire format with every field, and a command argument; a card shows in the other user with its buttons and goes when hidden; a button reaches the holder as its own card action, long press too; a press for a card that is gone is dropped; no duplicate of a card the viewer has, nothing shared back; the alarm card is not shared twice; the wake rings in the user in front and shows its card there; Preempt reaches the wake and silences the alert; the notification's Dismiss; the alert stops when the holder answers; a wake held in front rings there; nobody known in front → the holder rings; a front user that does not answer → the holder rings and the request is taken back; a wake already claimed is not handed over; switch off → not handed over. 3 full runs passed after the last change.
+
+### Notes
+- **Not testable here:** the notification, the sound and the settings page run only on a phone; the foreground check is the one from 6.85.0.
+- A wake whose profile holder has its app killed is not in the card list until it runs again.
+- The notification's Dismiss is the only button on it; Preempt is on the card.
+
+---
+
 ## 6.85.0 — one user rings: a due timer or wake makes a sound in one Android user of the phone, not all of them
 
 `versionName` 6.84.0 → 6.85.0, `versionCode` untouched. No Room migration. Design: `docs/manual/USER-LINK.md`, section "One user rings".

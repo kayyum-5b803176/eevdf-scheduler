@@ -1,5 +1,7 @@
 package com.eevdf.capabilities.userlink
 
+import com.eevdf.kernel.eventbus.CardSpec
+
 /**
  * One Android user's end of the cross-user link: publish my own snapshot, read the others', carry commands.
  * Pure — no bus, no coroutines, no Android; [UserLinkController] drives it and [LinkStore] is the only seam.
@@ -20,6 +22,9 @@ internal class LinkEngine(
     private var foreground = false
     private var lastRunAt = 0L
     private var claim: LinkClaim? = null
+    private var shared: List<CardSpec> = emptyList()
+    /** False between [unregister] and [resume]: a look or a write already under way must not put me back in the registry. */
+    private var active = true
     private val outbox = ArrayList<LinkCommand>()
     /** Ids of commands addressed to me that I already carried out (newest last), written into my value as acks. */
     private val acks = ArrayList<String>()
@@ -40,7 +45,7 @@ internal class LinkEngine(
     }
 
     /** True when there is something this user has to keep refreshing (a card it owns, or a command not yet answered). */
-    fun hasLiveContent(): Boolean = synchronized(lock) { cards.isNotEmpty() || outbox.isNotEmpty() }
+    fun hasLiveContent(): Boolean = synchronized(lock) { cards.isNotEmpty() || outbox.isNotEmpty() || shared.isNotEmpty() }
 
     fun setCards(newCards: List<LinkCard>) = synchronized(lock) { cards = newCards }
 
@@ -54,19 +59,33 @@ internal class LinkEngine(
 
     fun setClaim(newClaim: LinkClaim?) = synchronized(lock) { claim = newClaim }
 
+    /** The cards my own screens and capabilities show, for the others. Returns true when they differ from what is set. */
+    fun setShared(cards: List<CardSpec>): Boolean = synchronized(lock) {
+        val changed = cards != shared
+        shared = cards
+        changed
+    }
+
     val currentClaim: LinkClaim? get() = synchronized(lock) { claim }
 
     /** Takes me out of the registry (the switch went off): the others stop counting me when they rank. */
     fun unregister(): Boolean = synchronized(lock) {
+        active = false
         val ids = LinkCodec.parseRegistry(store.get(LinkCodec.REGISTRY_KEY))
         myUserId !in ids || store.put(LinkCodec.REGISTRY_KEY, LinkCodec.formatRegistry(ids - myUserId))
     }
 
     /** Adds a command for [toUser]; call [publish] afterwards. */
-    fun send(toUser: Int, action: String): LinkCommand = synchronized(lock) {
+    fun send(toUser: Int, action: String, arg: String = ""): LinkCommand = synchronized(lock) {
         val t = now()
-        LinkCommand(id = "$myUserId-$t-${counter++}", to = toUser, action = action, at = t).also { outbox.add(it) }
+        LinkCommand(id = "$myUserId-$t-${counter++}", to = toUser, action = action, at = t, arg = arg).also { outbox.add(it) }
     }
+
+    /** The switch went on again. */
+    fun resume() = synchronized(lock) { active = true }
+
+    /** Takes back a command nobody carried out yet (the sender decided not to wait any longer). */
+    fun withdraw(id: String) = synchronized(lock) { outbox.removeAll { it.id == id } }
 
     /**
      * Makes sure I am in the registry of users. Two users registering at the same moment can overwrite each other's
@@ -74,23 +93,28 @@ internal class LinkEngine(
      * False when the settings refused.
      */
     fun ensureRegistered(): Boolean = synchronized(lock) {
+        if (!active) return true
         val ids = LinkCodec.parseRegistry(store.get(LinkCodec.REGISTRY_KEY))
         myUserId in ids || store.put(LinkCodec.REGISTRY_KEY, LinkCodec.formatRegistry(ids + myUserId))
     }
 
     /** Writes my snapshot (and registers me). False when the settings refused. */
     fun publish(): Boolean = synchronized(lock) {
+        if (!active) return true
         if (!ensureRegistered()) return false
         val t = now()
         val snapshot = LinkSnapshot(
             userId = myUserId, name = name(), rev = ++rev, sentAt = t,
             cards = cards, commands = outbox.toList(), acks = acks.takeLast(MAX_ACKS),
-            foreground = foreground, lastRunAt = lastRunAt, claim = claim,
+            foreground = foreground, lastRunAt = lastRunAt, claim = claim, shared = shared,
         )
         val ok = store.put(LinkCodec.key(myUserId), LinkCodec.encode(snapshot))
         if (ok) lastPublishAt = t
         ok
     }
+
+    /** True when another user is registered, whether or not its snapshot has been written yet. */
+    fun hasOtherUsers(): Boolean = LinkCodec.parseRegistry(store.get(LinkCodec.REGISTRY_KEY)).any { it != myUserId }
 
     /** Reads every other registered user's snapshot. Damaged or missing values are skipped. */
     fun readOthers(): List<LinkSnapshot> =

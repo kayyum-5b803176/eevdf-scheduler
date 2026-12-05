@@ -1,4 +1,4 @@
-# user-link — cross-user cards and one user rings (6.85.0)
+# user-link — cross-user cards, one user rings, and the timer, alarm and wake cards controllable from any user (6.86.0)
 
 An Android phone can have several users, and each runs this app in its own process with its own database and its own
 event bus. When a timer's alarm rings in one user, the others used to know nothing until you switched to it.
@@ -66,6 +66,40 @@ cards above let the person stop it from any user.
 - **Needs the switch on in every user** that should take part; a user with it off rings as before.
 - `task-wake` asks while holding its internal lock, so in a background user a wake's own bookkeeping can wait up to 9 s.
 
+## The timer, alarm and wake cards in every user (6.86.0)
+
+The app has three card kinds, and all three can now be controlled from any Android user of the phone.
+
+- **Timer card and wake (preempt) card:** every card a user's own side shows is written into its snapshot (`K|` line, its buttons
+  as `B|` lines under it). The other users show it as an ordinary card with id `remote:u<holder>:c:<its own id>` and
+  "in <holder>" added to its subtitle. A button pressed there is written as a `CARD` command (card id, button id, long
+  flag); the holder replays it on its own bus as the very same `CARD_ACTION`, so `task-list-screen` or `task-wake` answers it
+  exactly as if it were pressed there. Nothing about timers or wakes is known to this capability.
+- **Alarm card:** unchanged from 6.84.0 (its own path, built from `ALARM_RINGING`, works with no screen); the general path
+  skips `ALARM` cards so it is never shown twice.
+- **No duplicates:** a card the viewer already shows itself (same kind and title, as a synced timer) is not shown a second
+  time, and two holders of the same card show it once. Cards this capability puts up are never shared back.
+- **Writes:** a burst of card changes is written once, 250 ms after it settles; a card that is up is rewritten every 30 s like
+  an alarm card, so a dead holder's cards disappear after 90 s. A button pressed for a card that is already gone is dropped.
+
+### A wake rings in the user the person is in
+
+A scheduled wake lives only in the user that holds it (the wake tables are not synced), and a class wake is planned only where
+that user's app ran, so no other user hears it and the 6.85.0 claim never came. `task-wake` now asks
+`USER_LINK_HAND_OFF_REQUESTED` (the wake's name, title, text, sound profile and card id) instead:
+
+- the holder is itself the foreground user → it claims and rings itself;
+- another user already claimed this wake (a class wake heard in both) → stay silent;
+- otherwise the holder sends a `RING` command to the user marked foreground and waits one step (3 s) for its claim. That user
+  checks it really is in the foreground, claims, plays the alert (`WAKE_ALERT_REQUESTED`: sound and vibration) and posts a
+  notification with a Dismiss button; the wake card (above) is its screen. The holder stays silent;
+- nobody marked foreground, no answer in a step, a refused write, or the switch off → the holder rings itself, and the request is
+  taken back so the other user cannot ring after it.
+
+The alert stops when any button is pressed on that card, from the notification's Dismiss (which answers the wake with Dismiss),
+or when the wake's card disappears from the holder (answered there). Dismiss and Preempt from the front user act on the wake
+in the holder.
+
 ## Requirements and limits
 
 - **Permission:** writing global settings needs `WRITE_SECURE_SETTINGS`, granted over adb once for each Android user
@@ -83,7 +117,7 @@ cards above let the person stop it from any user.
 
 `link-model.kt` (wire format, `LinkStore`) · `link-engine.kt` (publish / read / commands, pure) ·
 `user-link-controller.kt` (the bus side) · `android-user-link.kt` (the global settings and the preference) ·
-`ring-ranking.kt` (the order) · `manifest.kt` · tests in `user-link-test.kt` (two simulated users, each with a real bus, sharing one fake settings table).
+`ring-ranking.kt` (the order) · `UserLinkActionReceiver` (the notification button, in `android-user-link.kt`) · `manifest.kt` · tests in `user-link-test.kt` (two simulated users, each with a real bus, sharing one fake settings table).
 
 ## Phases
 

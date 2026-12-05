@@ -26,6 +26,7 @@ import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.eventbus.UserLinkRing
+import com.eevdf.kernel.eventbus.WakeHandOff
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -792,7 +793,7 @@ class WakeCoordinator(
     private suspend fun alertLocked(key: String, taskId: String, taskName: String, title: String, text: String, profile: String) {
         if (alerting == key) return
         alerting = key
-        val silent = shouldStaySilent(taskName)
+        val silent = shouldStaySilent(taskName, title, text, profile)
         if (!foreground) {
             bgAlert = true
             WakeAlertWakeLock.acquire(appContext)
@@ -824,10 +825,10 @@ class WakeCoordinator(
     }
 
     /** Multi-device sync is asked, never imported; no answer within a second means ring as always. */
-    private suspend fun shouldStaySilent(taskName: String): Boolean = try {
+    private suspend fun shouldStaySilent(taskName: String, title: String, text: String, profile: String): Boolean = try {
         withTimeoutOrNull(SHOULD_RING_TIMEOUT_MS) {
             bus.request(Topics.ALARM_SHOULD_RING_REQUESTED, taskName, CAPABILITY_ID)
-        } == false || otherUserRings(taskName)
+        } == false || handedToAnotherUser(WakeHandOff(taskName, title, text, profile, WAKE_CARD_ID))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -835,13 +836,14 @@ class WakeCoordinator(
     }
 
     /**
-     * Cross-user cards is asked, never imported: on a phone with several Android users only one of them rings. The asked
-     * user may wait a few seconds for the one in front to say it rings; no answer in time means this one rings.
+     * A wake lives in the Android user that holds it, so no other user hears it. user-link is asked (never imported) to hand
+     * the ring to the user the person is in: true means that user rings and shows the wake card, and this one stays silent.
+     * It may take a few seconds; no answer in time means this user rings.
      */
-    private suspend fun otherUserRings(taskName: String): Boolean = try {
+    private suspend fun handedToAnotherUser(request: WakeHandOff): Boolean = try {
         withTimeoutOrNull(UserLinkRing.ASK_TIMEOUT_MS) {
-            bus.request(Topics.USER_LINK_MAY_RING_REQUESTED, taskName, CAPABILITY_ID)
-        } == false
+            bus.request(Topics.USER_LINK_HAND_OFF_REQUESTED, request, CAPABILITY_ID)
+        } == true
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

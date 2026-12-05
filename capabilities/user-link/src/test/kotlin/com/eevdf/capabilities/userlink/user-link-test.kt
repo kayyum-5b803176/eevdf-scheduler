@@ -11,6 +11,12 @@ import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.eventbus.UserLinkStatus
+import com.eevdf.kernel.eventbus.WakeHandOff
+import com.eevdf.kernel.eventbus.CardButton
+import com.eevdf.kernel.eventbus.CardPriority
+import com.eevdf.kernel.eventbus.CardStrip
+import com.eevdf.kernel.eventbus.CardTint
+import com.eevdf.kernel.eventbus.StripState
 import com.eevdf.kernel.supervisor.Supervisor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +72,11 @@ class UserLinkTest {
         foreground: Boolean = false,
         stepMs: Long = STEP,
     ) {
+        val actions = CopyOnWriteArrayList<CardAction>()
+        val alerts = CopyOnWriteArrayList<String>()
+        val alertStops = CopyOnWriteArrayList<Unit>()
+        val posts = CopyOnWriteArrayList<com.eevdf.kernel.eventbus.NotificationContent>()
+        val cancels = CopyOnWriteArrayList<Int>()
         val isForeground = java.util.concurrent.atomic.AtomicBoolean(foreground)
         val bus = EventBus(Supervisor())
         val prefs = object : LinkPrefs { override var enabled = startEnabled }
@@ -84,11 +95,16 @@ class UserLinkTest {
             bus.subscribe(Topics.FOREGROUND_SERVICE_START_REQUESTED, "test") { serviceStarts.add(it) }
             bus.subscribe(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, "test") { serviceStops.add(it) }
             bus.subscribe(Topics.USER_LINK_STATUS_CHANGED, "test") { statuses.add(it) }
+            bus.subscribe(Topics.CARD_ACTION, "test") { actions.add(it) }
+            bus.subscribe(Topics.WAKE_ALERT_REQUESTED, "test") { alerts.add(it) }
+            bus.subscribe(Topics.WAKE_ALERT_STOP_REQUESTED, "test") { alertStops.add(it) }
+            bus.subscribe(Topics.NOTIFICATION_POST_REQUESTED, "test") { posts.add(it) }
+            bus.subscribe(Topics.NOTIFICATION_CANCEL_REQUESTED, "test") { cancels.add(it) }
             controller = UserLinkController(
                 bus = bus, clock = clock, scope = scope, store = FakeStore(id, canWrite), myUserId = id,
                 userName = { "Phone · user $id" }, prefs = prefs, ringingNow = ringingNow,
                 pollMs = 30L, heartbeatMs = heartbeatMs,
-                foreground = { isForeground.get() }, stepMs = stepMs,
+                foreground = { isForeground.get() }, stepMs = stepMs, ringGraceMs = 300L,
             )
         }
 
@@ -99,6 +115,15 @@ class UserLinkTest {
         fun stopAlarm() = runBlocking { bus.publish(Topics.ALARM_STOPPED, "task", "alarm-ringer") }
         fun press(cardId: String) = runBlocking { bus.publish(Topics.CARD_ACTION, CardAction(cardId, "stop"), "timer-card") }
         fun status() = statuses.lastOrNull()
+        fun showCard(spec: CardSpec) = runBlocking { bus.publish(Topics.CARD_SHOW, spec, "task-wake") }
+        fun hideCard(id: String) = runBlocking { bus.publish(Topics.CARD_HIDE, id, "task-wake") }
+        fun pressButton(cardId: String, buttonId: String, long: Boolean = false) =
+            runBlocking { bus.publish(Topics.CARD_ACTION, CardAction(cardId, buttonId, long), "timer-card") }
+        fun handOff(req: WakeHandOff): Pair<Boolean?, Long> {
+            val t0 = System.currentTimeMillis()
+            val answer = runBlocking { bus.request(Topics.USER_LINK_HAND_OFF_REQUESTED, req, "task-wake") }
+            return answer to (System.currentTimeMillis() - t0)
+        }
         fun startTimer() = runBlocking { bus.publish(Topics.TIMER_START_REQUESTED, Unit, "test") }
         /** The answer to "may this user ring?", and how long it took. */
         fun mayRing(task: String = "Study"): Pair<Boolean?, Long> {
@@ -420,6 +445,7 @@ class UserLinkTest {
             table.clear()
             val a = User(10 + round * 2, foreground = true); val b = User(11 + round * 2, foreground = true)
             a.enable(); b.enable()
+            eventually("both are registered") { LinkCodec.parseRegistry(table[LinkCodec.REGISTRY_KEY]).containsAll(listOf(a.id, b.id)) }
             val results = ask(a, b, task = "Round $round")
             assertEquals("exactly one rings: $results", 1, results.count { it.first == true })
         }
@@ -465,5 +491,186 @@ class UserLinkTest {
         eventually("both registered") { LinkCodec.parseRegistry(table[LinkCodec.REGISTRY_KEY]) == setOf(0, 1) }
         b.disable()
         eventually("the registry forgets user 1") { LinkCodec.parseRegistry(table[LinkCodec.REGISTRY_KEY]) == setOf(0) }
+    }
+
+    // ── Every card, and the wake that rings where the person is ───────────────
+
+    private fun timerCard(title: String = "Write report", clock: Long = 5_000_000L) = CardSpec(
+        id = "timer", kind = CardKind.TIMER, priority = CardPriority.TIMER, title = title, subtitle = "Study",
+        clockEpochMs = clock, clockText = "12:00",
+        strip = CardStrip(listOf(StripState.QUOTA, StripState.WAIT), blinkSegment = 3, blinkFast = true),
+        buttons = listOf(
+            CardButton("next", "Next"),
+            CardButton("startpause", "Pause", tint = CardTint.YELLOW, longPressId = "startpause-long"),
+            CardButton("int", "INT", textColorHex = "#FF0000", enabled = false),
+        ),
+    )
+
+    private fun wakeCard(title: String = "Maths class") = CardSpec(
+        id = "wake", kind = CardKind.WAKE, priority = CardPriority.WAKE, title = title, subtitle = "wants to preempt",
+        buttons = listOf(CardButton("dismiss", "Dismiss", closeOnPress = true), CardButton("primary", "Preempt", tint = CardTint.RED, closeOnPress = true)),
+        ignoresUserHide = true,
+    )
+
+    private fun remoteShows(u: User) = u.shows.filter { it.id.startsWith("remote:") }
+
+    @Test fun `a card with every field, and a command with an argument, survive the wire`() {
+        val s = LinkSnapshot(
+            userId = 3, name = "n", rev = 1, sentAt = 5L, cards = emptyList(),
+            commands = listOf(LinkCommand("3-1-0", 0, "CARD", 9L, "timer\u001Fstartpause\u001F0")),
+            acks = emptyList(), shared = listOf(timerCard("A | 50%\nB"), wakeCard()),
+        )
+        assertEquals(s, LinkCodec.decode(3, LinkCodec.encode(s)))
+        assertTrue("an older value (no card lines) still reads", LinkCodec.decode(3, "v1|1|5|n")!!.shared.isEmpty())
+    }
+
+    @Test fun `a card one user shows appears in the other with its buttons, and goes when it is hidden`() {
+        val (holder, viewer) = both()
+        holder.showCard(timerCard())
+        eventually("the viewer got the timer card") { remoteShows(viewer).isNotEmpty() }
+        val c = remoteShows(viewer).last()
+        assertEquals("remote:u1:c:timer", c.id)
+        assertEquals(CardKind.TIMER, c.kind)
+        assertEquals(timerCard().buttons, c.buttons)
+        assertEquals(timerCard().strip, c.strip)
+        assertEquals(5_000_000L, c.clockEpochMs)
+        assertTrue(c.subtitle, c.subtitle.contains("Study") && c.subtitle.contains("user 1"))
+        holder.showCard(timerCard(title = "Write report", clock = 6_000_000L))
+        eventually("the change travels") { remoteShows(viewer).any { it.clockEpochMs == 6_000_000L } }
+        holder.hideCard("timer")
+        eventually("the card goes") { "remote:u1:c:timer" in viewer.hides }
+    }
+
+    @Test fun `a button pressed on a mirrored card is answered on the holder as its own card`() {
+        val (holder, viewer) = both()
+        holder.showCard(timerCard())
+        eventually("shown") { remoteShows(viewer).isNotEmpty() }
+        viewer.pressButton("remote:u1:c:timer", "startpause")
+        eventually("the holder got the press") { holder.actions.any { it == CardAction("timer", "startpause", false) } }
+        viewer.pressButton("remote:u1:c:timer", "startpause-long", long = true)
+        eventually("a long press too") { holder.actions.any { it == CardAction("timer", "startpause-long", true) } }
+        assertTrue("the press is not sent back to the viewer's own bus", viewer.actions.none { !it.cardId.startsWith("remote:") })
+    }
+
+    @Test fun `a press for a card that is already gone is dropped`() {
+        val (holder, viewer) = both()
+        holder.showCard(timerCard())
+        eventually("shown") { remoteShows(viewer).isNotEmpty() }
+        holder.hideCard("timer")
+        eventually("gone") { "remote:u1:c:timer" in viewer.hides }
+        viewer.pressButton("remote:u1:c:timer", "startpause")
+        Thread.sleep(400)
+        assertTrue(holder.actions.none { it.cardId == "timer" })
+    }
+
+    @Test fun `a card the viewer has itself is not shown twice, and remote cards are never shared back`() {
+        val (holder, viewer) = both()
+        viewer.showCard(timerCard())                       // the same timer, synced into this user
+        holder.showCard(timerCard())
+        holder.showCard(wakeCard())
+        eventually("the wake card arrives") { remoteShows(viewer).any { it.kind == CardKind.WAKE } }
+        assertTrue("no second timer card", remoteShows(viewer).none { it.kind == CardKind.TIMER })
+        Thread.sleep(300)
+        assertTrue("the viewer shares nothing it only mirrors", table[LinkCodec.key(0)]?.contains("remote:") != true)
+    }
+
+    @Test fun `the expired-alarm card is carried by its own path, not shared a second time`() {
+        val (holder, _) = both()
+        holder.showCard(CardSpec("alarm", CardKind.ALARM, CardPriority.ALARM, "Done", buttons = listOf(CardButton("stop", "Stop"))))
+        Thread.sleep(500)
+        assertTrue(table[LinkCodec.key(1)]?.contains("\nK|") != true)
+    }
+
+    @Test fun `a wake held by a user the person is not in rings in the user they are in, and shows its card there`() {
+        val holder = User(1); val front = User(0, foreground = true)
+        holder.enable(); front.enable()
+        holder.showCard(wakeCard())
+        eventually("the front user's hint is written") { table[LinkCodec.key(0)]?.contains("\nP|1|") == true }
+        val (answer, took) = holder.handOff(WakeHandOff("Maths class", "Maths class", "wants to preempt", "ALARM", "wake"))
+        assertEquals("the holder stays silent", true, answer)
+        assertTrue("took $took ms", took < STEP)
+        // The claim is the answer the holder waits for; the sound and the notification follow it a moment later.
+        eventually("the front user rings") { front.alerts == listOf("ALARM") && front.posts.size == 1 }
+        assertTrue(holder.alerts.isEmpty())
+        assertEquals("Maths class", front.posts.single().title)
+        eventually("the card shows there") { remoteShows(front).any { it.kind == CardKind.WAKE } }
+    }
+
+    @Test fun `Preempt pressed in the front user reaches the wake and silences the alert there`() {
+        val holder = User(1); val front = User(0, foreground = true)
+        holder.enable(); front.enable()
+        holder.showCard(wakeCard())
+        eventually("hint") { table[LinkCodec.key(0)]?.contains("\nP|1|") == true }
+        assertEquals(true, holder.handOff(WakeHandOff("Maths class", "Maths class", "x", "ALARM", "wake")).first)
+        eventually("card shown") { remoteShows(front).any { it.kind == CardKind.WAKE } }
+        front.pressButton("remote:u1:c:wake", "primary")
+        eventually("the wake got Preempt") { holder.actions.any { it == CardAction("wake", "primary", false) } }
+        eventually("the alert stopped in the front user") { front.alertStops.isNotEmpty() && front.cancels.isNotEmpty() }
+    }
+
+    @Test fun `the notification's Dismiss answers the wake with Dismiss`() {
+        val holder = User(1); val front = User(0, foreground = true)
+        holder.enable(); front.enable()
+        holder.showCard(wakeCard())
+        eventually("hint") { table[LinkCodec.key(0)]?.contains("\nP|1|") == true }
+        assertEquals(true, holder.handOff(WakeHandOff("Maths class", "Maths class", "x", "ALARM", "wake")).first)
+        front.controller.dismissRingFromNotification()
+        eventually("the wake got Dismiss") { holder.actions.any { it == CardAction("wake", "dismiss", false) } }
+        eventually("the alert stopped") { front.alertStops.isNotEmpty() }
+    }
+
+    @Test fun `the alert stops by itself when the wake is answered on its own user`() {
+        val holder = User(1); val front = User(0, foreground = true)
+        holder.enable(); front.enable()
+        holder.showCard(wakeCard())
+        eventually("hint") { table[LinkCodec.key(0)]?.contains("\nP|1|") == true }
+        assertEquals(true, holder.handOff(WakeHandOff("Maths class", "Maths class", "x", "ALARM", "wake")).first)
+        eventually("card shown") { remoteShows(front).any { it.kind == CardKind.WAKE } }
+        holder.hideCard("wake")                            // Dismissed on the phone's other user
+        eventually("the alert stopped") { front.alertStops.isNotEmpty() && front.cancels.isNotEmpty() }
+    }
+
+    @Test fun `a wake held by the user in front rings there and says so`() {
+        val front = User(0, foreground = true); front.enable()
+        val (answer, _) = front.handOff(WakeHandOff("Maths class", "t", "x", "ALARM", "wake"))
+        assertEquals(false, answer)
+        eventually("it claims the wake") { table[LinkCodec.key(0)]?.contains("\nR|") == true }
+    }
+
+    @Test fun `with nobody known to be in front the holder rings`() {
+        val holder = User(1); holder.enable()
+        val other = User(0); other.enable()
+        val (answer, took) = holder.handOff(WakeHandOff("Maths class", "t", "x", "ALARM", "wake"))
+        assertEquals(false, answer)
+        assertTrue(took < STEP)
+    }
+
+    @Test fun `when the user in front does not answer the holder rings and the request is withdrawn`() {
+        val holder = User(1); holder.enable()
+        // A user that was in front and is gone: its hint says foreground, nothing will ever answer.
+        table[LinkCodec.key(7)] = LinkCodec.encode(
+            LinkSnapshot(7, "ghost", 1, clock.nowEpochMillis(), emptyList(), emptyList(), emptyList(), foreground = true)
+        )
+        table[LinkCodec.REGISTRY_KEY] = LinkCodec.formatRegistry(LinkCodec.parseRegistry(table[LinkCodec.REGISTRY_KEY]) + 7)
+        val (answer, took) = holder.handOff(WakeHandOff("Maths class", "t", "x", "ALARM", "wake"))
+        assertEquals(false, answer)
+        assertTrue("it waited its step ($took ms)", took >= STEP - 50)
+        eventually("the request is taken back") { table[LinkCodec.key(1)]?.contains("\nM|") == false }
+    }
+
+    @Test fun `a wake another user already rings is not handed over a second time`() {
+        val holder = User(1); val front = User(0, foreground = true)
+        holder.enable(); front.enable()
+        assertEquals(false, front.handOff(WakeHandOff("Maths class", "t", "x", "ALARM", "wake")).first)   // same wake heard in front too
+        eventually("claimed") { table[LinkCodec.key(0)]?.contains("\nR|") == true }
+        val (answer, took) = holder.handOff(WakeHandOff("Maths class", "t", "x", "ALARM", "wake"))
+        assertEquals(true, answer)
+        assertTrue(took < 300)
+        assertTrue(front.alerts.isEmpty())
+    }
+
+    @Test fun `with the switch off a wake is not handed over`() {
+        val holder = User(1)
+        assertEquals(false, holder.handOff(WakeHandOff("Maths class", "t", "x", "ALARM", "wake")).first)
     }
 }

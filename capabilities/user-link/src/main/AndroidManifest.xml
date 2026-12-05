@@ -9,4 +9,11 @@
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+
+    <application>
+        <!-- The Dismiss button of the notification that rings for a wake held by another Android user. -->
+        <receiver
+            android:name="com.eevdf.capabilities.userlink.UserLinkActionReceiver"
+            android:exported="false" />
+    </application>
 </manifest>

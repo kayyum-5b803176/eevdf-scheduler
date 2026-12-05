@@ -471,6 +471,15 @@ object Topics {
      */
     val USER_LINK_MAY_RING_REQUESTED = RequestTopic<String, Boolean>("user-link.may-ring-requested")
 
+    /**
+     * Asked by task-wake when a wake alert is about to ring. A wake lives only in the Android user that holds it, so no other
+     * user hears it; this asks user-link to hand the ring to the user the person is using. Answer true: another user took
+     * the ring (it plays the alert and shows the wake card there), stay silent here. Answer false, or no answer within
+     * [UserLinkRing.ASK_TIMEOUT_MS]: ring here, as before. The card's buttons, pressed in the other user, come back here as
+     * ordinary [CARD_ACTION]s on [WakeHandOff.cardId].
+     */
+    val USER_LINK_HAND_OFF_REQUESTED = RequestTopic<WakeHandOff, Boolean>("user-link.hand-off-requested")
+
     // ── Scheduled wake (task-wake) ───────────────────────────────────────────
     //
     // The wake icon lives on the task card (task-list-screen), the wake itself lives in
@@ -870,6 +879,17 @@ data class AlarmRingingEvent(
      * else (notification, stop, overrun) behaves exactly as for a ringing alarm.
      */
     val silent: Boolean = false,
+)
+
+/** Payload for [Topics.USER_LINK_HAND_OFF_REQUESTED]: what the other user needs to ring for this wake. */
+data class WakeHandOff(
+    val taskName: String,
+    val title: String,
+    val text: String,
+    /** DEFAULT / NOTIFICATION / ALARM / CUSTOM: the sound and vibration to play. */
+    val profile: String,
+    /** The wake card (already published) whose buttons the other user may press. */
+    val cardId: String,
 )
 
 /** Timing the askers of [Topics.USER_LINK_MAY_RING_REQUESTED] share with its answerer. */

@@ -1,5 +1,12 @@
 package com.eevdf.capabilities.userlink
 
+import com.eevdf.kernel.eventbus.CardButton
+import com.eevdf.kernel.eventbus.CardKind
+import com.eevdf.kernel.eventbus.CardSpec
+import com.eevdf.kernel.eventbus.CardStrip
+import com.eevdf.kernel.eventbus.CardTint
+import com.eevdf.kernel.eventbus.StripState
+
 /**
  * The wire format of the cross-user link: what one Android user publishes about itself in ONE global-setting value
  * (`eevdf_link_u<androidUserId>`). Pure Kotlin, no Android — runs in a JVM test.
@@ -12,10 +19,12 @@ package com.eevdf.capabilities.userlink
  *
  *     v1|<rev>|<sentAt>|<name>
  *     C|<kind>|<sinceMs>|<title>
- *     M|<id>|<toUser>|<action>|<at>
+ *     M|<id>|<toUser>|<action>|<at>|<arg>   (arg optional)
  *     A|<id>
  *     P|<foreground 0/1>|<lastRunAt>        who I am for the ring order (at most one)
  *     R|<at>|<taskName>                     "I am ringing this" (at most one)
+ *     K|<id>|<kind>|<priority>|<clockEpochMs>|<ignoresHide 0/1>|<title>|<subtitle>|<clockText>|<strip states>|<blinkSeg>|<blinkFast 0/1>
+ *     B|<id>|<label>|<enabled 0/1>|<tint>|<textColor>|<longPressId>|<closeOnPress 0/1>      a button of the K line above it
  *
  * A reader skips record letters it does not know, so a value written by a newer build still reads in an older one.
  */
@@ -33,6 +42,8 @@ internal data class LinkCommand(
     val to: Int,
     val action: String,
     val at: Long,
+    /** What the action needs: for "CARD" the card id, button id and long flag, for "RING" the wake to ring for. */
+    val arg: String = "",
 )
 
 internal data class LinkSnapshot(
@@ -51,6 +62,8 @@ internal data class LinkSnapshot(
     val lastRunAt: Long = 0L,
     /** "I am ringing [LinkClaim.taskName]": tells the other users to stay silent. */
     val claim: LinkClaim? = null,
+    /** Every card this user's own screens and capabilities are showing, for the other users to show and press. */
+    val shared: List<CardSpec> = emptyList(),
 )
 
 /** One user saying it rings an alarm, so the others of the phone do not. */
@@ -68,10 +81,23 @@ internal object LinkCodec {
         for (c in s.cards) append("\nC|").append(esc(c.kind)).append('|').append(c.sinceMs).append('|').append(esc(c.title))
         for (m in s.commands) {
             append("\nM|").append(esc(m.id)).append('|').append(m.to).append('|').append(esc(m.action)).append('|').append(m.at)
+            if (m.arg.isNotEmpty()) append('|').append(esc(m.arg))
         }
         for (a in s.acks) append("\nA|").append(esc(a))
         append("\nP|").append(if (s.foreground) 1 else 0).append('|').append(s.lastRunAt)
         s.claim?.let { append("\nR|").append(it.at).append('|').append(esc(it.taskName)) }
+        for (c in s.shared) {
+            append("\nK|").append(esc(c.id)).append('|').append(c.kind.name).append('|').append(c.priority).append('|')
+                .append(c.clockEpochMs).append('|').append(if (c.ignoresUserHide) 1 else 0).append('|')
+                .append(esc(c.title)).append('|').append(esc(c.subtitle)).append('|').append(esc(c.clockText)).append('|')
+                .append(c.strip.states.joinToString(",") { it.name }).append('|').append(c.strip.blinkSegment).append('|')
+                .append(if (c.strip.blinkFast) 1 else 0)
+            for (b in c.buttons) {
+                append("\nB|").append(esc(b.id)).append('|').append(esc(b.label)).append('|').append(if (b.enabled) 1 else 0).append('|')
+                    .append(b.tint?.name.orEmpty()).append('|').append(esc(b.textColorHex.orEmpty())).append('|')
+                    .append(esc(b.longPressId.orEmpty())).append('|').append(if (b.closeOnPress) 1 else 0)
+            }
+        }
     }
 
     /** Null for anything that is not a well-formed v1 value (damaged, other version, empty). */
@@ -87,19 +113,46 @@ internal object LinkCodec {
             var foreground = false
             var lastRunAt = 0L
             var claim: LinkClaim? = null
+            val shared = ArrayList<CardSpec>()
             for (line in lines.drop(1)) {
                 val p = line.split('|')
                 when (p.firstOrNull()) {
                     "C" -> if (p.size == 4) cards.add(LinkCard(unesc(p[1]), unesc(p[3]), p[2].toLong()))
-                    "M" -> if (p.size == 5) commands.add(LinkCommand(unesc(p[1]), p[2].toInt(), unesc(p[3]), p[4].toLong()))
+                    "M" -> if (p.size == 5 || p.size == 6) {
+                        commands.add(LinkCommand(unesc(p[1]), p[2].toInt(), unesc(p[3]), p[4].toLong(), if (p.size == 6) unesc(p[5]) else ""))
+                    }
                     "A" -> if (p.size == 2) acks.add(unesc(p[1]))
                     "P" -> if (p.size == 3) { foreground = p[1] == "1"; lastRunAt = p[2].toLong() }
                     "R" -> if (p.size == 3) claim = LinkClaim(unesc(p[2]), p[1].toLong())
+                    "K" -> if (p.size == 12) {
+                        val kind = CardKind.values().firstOrNull { it.name == p[2] }
+                        if (kind != null) {
+                            val states = p[9].split(',').filter { it.isNotEmpty() }.mapNotNull { n -> StripState.values().firstOrNull { it.name == n } }
+                            shared.add(
+                                CardSpec(
+                                    id = unesc(p[1]), kind = kind, priority = p[3].toInt(), title = unesc(p[6]), subtitle = unesc(p[7]),
+                                    clockEpochMs = p[4].toLong(), clockText = unesc(p[8]),
+                                    strip = CardStrip(states, p[10].toInt(), p[11] == "1"),
+                                    buttons = emptyList(), ignoresUserHide = p[5] == "1",
+                                ),
+                            )
+                        }
+                    }
+                    "B" -> if (p.size == 8 && shared.isNotEmpty()) {
+                        val last = shared.removeAt(shared.size - 1)
+                        val button = CardButton(
+                            id = unesc(p[1]), label = unesc(p[2]), enabled = p[3] == "1",
+                            tint = CardTint.values().firstOrNull { it.name == p[4] },
+                            textColorHex = unesc(p[5]).ifEmpty { null }, longPressId = unesc(p[6]).ifEmpty { null },
+                            closeOnPress = p[7] == "1",
+                        )
+                        shared.add(last.copy(buttons = last.buttons + button))
+                    }
                 }
             }
             LinkSnapshot(
                 userId, unesc(head[3]), head[1].toLong(), head[2].toLong(), cards, commands, acks,
-                foreground, lastRunAt, claim,
+                foreground, lastRunAt, claim, shared,
             )
         } catch (_: NumberFormatException) {
             null

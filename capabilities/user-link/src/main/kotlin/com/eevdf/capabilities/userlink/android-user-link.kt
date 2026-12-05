@@ -132,3 +132,13 @@ internal class AndroidLinkStore(context: Context) : LinkStore {
         const val PERMISSION = "android.permission.WRITE_SECURE_SETTINGS"
     }
 }
+
+/**
+ * The Dismiss button of the notification that rings for a wake held by another Android user: answers that wake's card
+ * with Dismiss, over the link, and silences it here. The controller is reached through the process's one instance.
+ */
+class UserLinkActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == UserLinkController.ACTION_DISMISS_RING) UserLinkController.current?.dismissRingFromNotification()
+    }
+}
