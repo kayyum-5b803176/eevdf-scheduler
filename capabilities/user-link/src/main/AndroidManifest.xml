@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-capability manifest fragment; AGP merges these at build time. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Cross-user cards write the phone's global settings. The system never shows this permission to the person:
+         it is granted once for each Android user with adb (pm grant, with the user option, the package and this
+         permission name). Reading the settings needs no permission. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+</manifest>

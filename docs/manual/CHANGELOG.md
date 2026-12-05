@@ -5,6 +5,32 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.84.0 — cross-user cards: an alarm ringing in one Android user shows in the others, with a Stop that works
+
+`versionName` 6.83.1 → 6.84.0, `versionCode` untouched. No Room migration. Full design: `docs/manual/USER-LINK.md`.
+
+### Why
+When a timer's alarm rang in one Android user, the other users could only stop it by switching to that user. The ping tests showed that a global setting reaches a user that is switched away, with no delay, so this builds the feature on that.
+
+### Added
+- **New capability `capabilities/user-link`** (registered in `settings.gradle.kts`, `composition`, `app`, and `application-entry.kt`). Off by default, per user.
+  - The owner publishes its ringing alarm (task name, start instant) in its own global-setting value `eevdf_link_u<userId>`; the other users that have it on show it as an ordinary ALARM card (`CARD_SHOW` with id `remote:u<owner>:alarm`, drawn by the unchanged `timer-card`), counting up by itself.
+  - Pressing Stop writes a `STOP_ALARM` command into the viewer's own value; the owner publishes `ALARM_STOP_REQUESTED`, which `alarm-ringer` handles with no screen involved, and `AlarmSync` carries the stop to other phones as for a local Stop.
+  - Single writer per value; commands are acknowledged by the target and expire after 30 s; a command is carried out once; the registry of users is re-checked on every look so a lost simultaneous write heals; an owner that is still ringing rewrites its value every 30 s and a viewer drops a card whose value is older than 90 s; a card whose Stop never arrived comes back after 10 s.
+  - While on it holds the shared foreground service (owner `user-link`, `SPECIAL_USE`, notification 7424, no time limit).
+- **Kernel topics** (`topics.kt`): `USER_LINK_ENABLE_REQUESTED`, `USER_LINK_STATUS_CHANGED` (retained) and the payload `UserLinkStatus`. No new kernel file.
+- **Tool tab:** a "Cross-user cards" switch above the ping cards, with a status line (off / on — seen: <users> / needs attention) and, when something is wrong, the sentence to act on (the adb command for this user).
+- `SyncCoordinator.userLink` / `setUserLink()` and the manifest lists carry the two topics.
+
+### Tests
+`user-link-test.kt` (new, 19): wire format with `|`, `%` and line breaks, damaged values; an alarm in one user shows in the other and goes when it stops; Stop in the viewer stops the owner once and the card does not flicker back; a command is not carried out twice and an old one is ignored; a Stop that never arrived brings the card back; a dead owner's card disappears and a long ring is not mistaken for one; nothing is shared while off; switching on during a ring shares it at once; switching off removes the card and releases the service; a silent alarm is not shared; a switch left on resumes at process start; the service claim; Android refusing it; no adb permission (cards still received, the command shown); a lost registry entry returns; the users seen are listed. Run six times on the JVM harness, all passed.
+
+### Notes
+- **Needs the adb permission in every user that takes part** (the viewer writes the Stop command): `adb shell pm grant --user N com.eevdf.scheduler.debug android.permission.WRITE_SECURE_SETTINGS`. The Tool tab shows the exact line.
+- **Privacy:** any app can read global settings, so the ringing task's name is readable by any app on the phone; writing needs the permission. A "hide the name" option is not built.
+- The card shows in the other user's main screen, so that app must be on screen; a notification with a Stop action is phase 3. A user whose process was killed sees nothing until it is started again.
+- Not compiled here (no Android SDK): `android-user-link.kt`, the Hilt binding, `PingToolTab` and `SyncCoordinator` were only checked for syntax; the pure logic and the controller were compiled and run.
+
 ## 6.83.1 — fix: manifest of the sync module did not parse
 
 `versionName` 6.83.0 → 6.83.1, `versionCode` untouched. The comment added to `capabilities/multi-device-sync/src/main/AndroidManifest.xml` in 6.83.0 contained a double hyphen (the adb `--user` option), which XML forbids inside a comment, so `processDebugManifest` failed with "The string "--" is not permitted within comments". The comment no longer contains one. Nothing else changed. All XML files edited since 6.52.0 were parsed with an XML parser this time.

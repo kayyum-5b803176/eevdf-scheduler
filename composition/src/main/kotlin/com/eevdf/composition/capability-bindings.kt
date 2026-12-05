@@ -35,6 +35,9 @@ import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.TaskForkDao
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.capabilities.taskwake.WakeCoordinator
+import com.eevdf.capabilities.userlink.UserLinkController
+import com.eevdf.capabilities.userlink.createUserLinkController
+import com.eevdf.kernel.contracts.AlarmRingingQuery
 import com.eevdf.capabilities.timercard.TimerCardController
 import com.eevdf.capabilities.taskstorage.TaskMembershipDao
 import com.eevdf.capabilities.taskstorage.logic.BackupCheckpointHandler
@@ -142,6 +145,19 @@ object CapabilityBindings {
         bus: EventBus,
         clock: Clock,
     ): SyncCoordinator = SyncCoordinator(context, bus, clock)
+
+    /**
+     * user-link: carries an expired-alarm card between the Android users of one phone and the Stop back
+     * (cross-user cards, off by default). Reaches the others only through the bus.
+     */
+    @Provides
+    @Singleton
+    fun provideUserLinkController(
+        @ApplicationContext context: Context,
+        bus: EventBus,
+        clock: Clock,
+        ringingQuery: AlarmRingingQuery,
+    ): UserLinkController = createUserLinkController(context, bus, clock, ringingQuery)
 
     /** run-history: opportunistic tier-compaction check on every task.saved. */
     @Provides

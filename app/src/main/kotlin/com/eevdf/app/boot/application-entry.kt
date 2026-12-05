@@ -6,6 +6,7 @@ import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
 import com.eevdf.capabilities.featuretoggles.LogcatCrashReporter
 import com.eevdf.capabilities.sound.SoundCueHandler
+import com.eevdf.capabilities.userlink.UserLinkController
 import com.eevdf.capabilities.vibration.VibrationCueHandler
 import com.eevdf.capabilities.multidevicesync.logic.SyncCoordinator
 import com.eevdf.capabilities.foregroundservice.ForegroundServiceController
@@ -78,6 +79,7 @@ class ApplicationEntry : Application() {
      */
     @Inject lateinit var timerOwnerHost: TimerOwnerHost
     @Inject lateinit var wakeCoordinator: WakeCoordinator   // subscribes to current-task / foreground / wake-icon topics
+    @Inject lateinit var userLinkController: UserLinkController   // cross-user cards: hears the alarm topics, resumes watching if left on
 
     override fun onCreate() {
         super.onCreate()

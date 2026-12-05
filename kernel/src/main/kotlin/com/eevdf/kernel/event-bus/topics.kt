@@ -449,6 +449,18 @@ object Topics {
      */
     val CARD_USER_HIDE = Topic<Boolean>("card.user-hide", retained = true)
 
+    // ── Cross-user cards (user-link) ─────────────────────────────────────────
+    //
+    // Each Android user runs its own process with its own bus. `user-link` carries an expired-alarm card from the user
+    // that rings it to the other users of the phone (through the phone's global settings) and carries their Stop back.
+    // The screen that owns the on/off switch asks over these two topics and never imports `user-link`.
+
+    /** settings screen → user-link: switch cross-user cards on (true) or off (false) for THIS Android user. */
+    val USER_LINK_ENABLE_REQUESTED = Topic<Boolean>("user-link.enable-requested")
+
+    /** user-link → settings screen: what the link is doing right now. Retained, so a screen drawn later is right at once. */
+    val USER_LINK_STATUS_CHANGED = Topic<UserLinkStatus>("user-link.status-changed", retained = true)
+
     // ── Scheduled wake (task-wake) ───────────────────────────────────────────
     //
     // The wake icon lives on the task card (task-list-screen), the wake itself lives in
@@ -517,6 +529,17 @@ data class CurrentTaskState(
     val membershipId: String? = null,
     /** "A" / "B" when the dispatched task holds an interrupt slot, else null. */
     val interruptSlot: String? = null,
+)
+
+/**
+ * Payload for [Topics.USER_LINK_STATUS_CHANGED].
+ * [problem] is a sentence for the person (a missing permission with the exact adb command, a write the system
+ * refused, ...) or null; [users] are the other Android users of this phone that have the link on and were seen.
+ */
+data class UserLinkStatus(
+    val enabled: Boolean = false,
+    val problem: String? = null,
+    val users: List<String> = emptyList(),
 )
 
 /** What a card looks like: picks the template. All three keep the look the app has always had. */
