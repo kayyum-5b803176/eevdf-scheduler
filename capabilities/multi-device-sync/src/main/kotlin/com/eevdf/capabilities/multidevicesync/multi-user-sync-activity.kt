@@ -189,16 +189,20 @@ class MultiUserSyncActivity : AppCompatActivity() {
 
     /** The Tool tab wants a faster look at the folder, but only while it is on screen. */
     private fun applyFastPoll() {
-        coordinator.setFastPoll(selectedTab == 1 && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+        val onScreen = selectedTab == 1 && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        coordinator.setFastPoll(onScreen)
+        coordinator.ping.setScreenWatch(onScreen)
     }
 
     override fun onResume() {
         super.onResume()
         applyFastPoll()
+        pingTab.onResume()
     }
 
     override fun onPause() {
         coordinator.setFastPoll(false)
+        coordinator.ping.setScreenWatch(false)
         super.onPause()
     }
 

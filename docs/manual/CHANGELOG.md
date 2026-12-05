@@ -5,6 +5,30 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.83.0 — multiuser ping: a second transport through the phone's global settings, and "listen in background"
+
+`versionName` 6.82.0 → 6.83.0, `versionCode` untouched. No migration.
+
+### Why
+A test on the device showed that a user in the background cannot use the shared SD card, so the sync-folder ping could not reach it. Global settings (`Settings.Global`) are one table for the whole phone, so every Android user sees the same value, and no card is involved.
+
+### Added
+- **Transport** card on the Tool tab: *Sync folder* (as before) or *Global setting*. It applies to sending and is fixed while a ping runs. The Global setting transport needs neither the card nor Multiuser Sync; the hint on the tab now says so.
+- **Global setting transport** (`logic/ping-global.kt`, pure; `logic/android-global-ping-store.kt`, Android): each sending user writes one key `eevdf_ping_u<androidUserId>` with `v1|seq|sentAt|running|name` (a few dozen bytes) and adds its id to the registry key `eevdf_ping_users`, so a receiver reads exactly the registered users' keys. A stopped ping leaves its `running=0` row, which is how the other users see the stop. Rows carry one phone marker, so the delay is always measured (one clock). Global senders use member ids `global:<id>`, so their numbers never mix with sync senders.
+- **Permission:** sending needs `WRITE_SECURE_SETTINGS`, declared in the manifest and granted over adb once per Android user: `adb shell pm grant --user N <package> android.permission.WRITE_SECURE_SETTINGS`. Without it Start refuses and the tab shows the exact command for the current user (selectable text). Receiving needs no permission. Some ROMs also need "USB debugging (security settings)" on.
+- **Watching:** while the Tool tab is on screen the app watches the global settings (a `ContentObserver` wakes it at once; a 2 s timeout is the safety net). Whatever was there when watching began is shown on the sender cards but not logged, so a stale "running" row left by a killed sender is never logged as a new ping.
+- **Listen in background** card: keeps watching after the user is switched away. It holds the shared foreground service (owner `sync-ping-listen`, DATA_SYNC, notification 7423) and switches itself off after 30 minutes; if Android refuses the service the card says so and turns itself off.
+- The log says which transport carried each ping ("via global setting" / "via sync folder").
+
+### Tests
+`ping-global-test.kt` (new, 11): codec and registry, one user reaching another (delay, state, stop), nothing stale logged, missing permission, refused write retried then stopped with the system's error, no sync needed, transport locked while running, listening in the background (service held and released, "app in background"), the 30-minute limit, Android refusing the service. With the 19 ping tests and 9 alarm tests: 39 pass on the JVM harness.
+
+### Notes
+- To measure it: grant the permission to each user that should send, set Transport to *Global setting* and switch *Listen in background* on in the receiving user, start the ping in the other user, switch users, wait, and read the log. "app in background" entries mean the global setting reached a user that was switched away.
+- Whether a background user's process stays alive (and so receives) depends on the ROM; the foreground service asks for it but cannot force it. If nothing arrives, the receiver's process was probably stopped — that, not the transport, is then the limit.
+- User ids appear in the registry for good (a few bytes); an uninstall leaves the keys behind in Settings until a factory reset or `adb shell settings delete global <key>`.
+- Not compiled here (no Android SDK): `PingToolTab`, `MultiUserSyncActivity`, `SyncCoordinator` and the Android store were only checked for syntax; the pure logic and its tests were compiled and run.
+
 ## 6.82.0 — multiuser ping keeps running when the user is switched away, and says why a write failed
 
 `versionName` 6.81.0 → 6.82.0, `versionCode` untouched. No migration.

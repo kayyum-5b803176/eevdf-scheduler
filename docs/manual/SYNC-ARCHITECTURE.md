@@ -214,7 +214,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
   phone's alarm (`ALARM_TIMER_START/PAUSE_REQUESTED`), which the task list
   screen would otherwise do.
 
-## 5e. Multiuser ping (6.81.0, keep-alive and failure handling 6.82.0)
+## 5e. Multiuser ping (6.81.0; keep-alive and failure handling 6.82.0; global-setting transport 6.83.0)
 
 `ping-sync.kt` (pure) + `ping-tool.kt`, tested in `ping-sync-test.kt`; screen: the **Tool** tab of Multiuser Sync.
 
@@ -222,6 +222,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
 - **Send:** write own row, push at once (`pushNow`, plus a Bluetooth round if a link is open), repeat every 2 / 5 / 10 s. Stops after 10 minutes, when sync is off, or after 5 failed writes in a row (one failure is noted with the folder's error text and retried). A run holds a foreground-service claim (`sync-ping`, DATA_SYNC) so the process survives a switch to another Android user. Numbers continue across runs.
 - **Receive:** after a merge that touched `shared_ping`, new rows go into a private per-user log (`filesDir/multiuser-ping-log.tsv`, 200 lines, not synced): received, missed (number gap), stopped. The delay is shown only for a sender on the same phone; each line says whether the receiving app was open or in the background.
 - **Fast look:** while the Tool tab is on screen the folder is looked at every 1.5 s instead of 10 s (`SyncCoordinator.setFastPoll`).
+- **Global-setting transport (6.83.0):** the same ping through `Settings.Global` for users that cannot reach the SD card: key `eevdf_ping_u<userId>` per sender plus a registry key `eevdf_ping_users`; written with the adb-granted `WRITE_SECURE_SETTINGS`, read with no permission; watched by a `ContentObserver` while the Tool tab is on screen or while "listen in background" holds a foreground-service claim. Independent of the journal and of sync being on. See `ping-global.kt`.
 - **Purpose:** to measure whether a background user can read and write the shared folder, which the limits in section 8 assume it cannot. Record the result here.
 
 ## 6. Bus topics

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Per-capability manifest fragment; AGP merges these at build time. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Phone-to-phone sync (v6.40.0). Paired devices only, no scanning, so
          Android 12+ needs only "Nearby devices" (BLUETOOTH_CONNECT). Bluetooth
@@ -12,6 +13,13 @@
          alive by the shared foreground-service capability (a connectedDevice claim);
          this capability no longer declares a service. Optional, off by default. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+
+    <!-- Multiuser ping, global-setting transport (6.83.0). The system never shows this permission to the user: it is
+         declared here so it can be granted over adb, once per Android user:
+         adb shell pm grant --user N <package> android.permission.WRITE_SECURE_SETTINGS -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <application>
         <activity

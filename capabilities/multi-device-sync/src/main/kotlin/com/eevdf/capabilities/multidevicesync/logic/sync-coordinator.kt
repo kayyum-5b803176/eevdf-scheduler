@@ -182,6 +182,8 @@ class SyncCoordinator(
             store = FilePingLogStore(File(appContext.filesDir, PING_LOG_FILE)),
             keepAlive = { on -> updatePingService(on) },
             failureReason = { lastPushFailure },
+            global = GlobalPingChannel(AndroidGlobalPingStore(appContext), android.os.Process.myUid() / 100_000),
+            listenKeepAlive = { on -> updatePingListenService(on) },
         )
     }
 
@@ -208,6 +210,7 @@ class SyncCoordinator(
         bus.subscribe(Topics.FOREGROUND_SERVICE_REFUSED, CAPABILITY_ID) { owner ->
             // Android refused to run the background link (for example the app is not on screen).
             if (owner == LINK_OWNER) setBtStatus("Background sync could not start — open the app and try again")
+            if (owner == PING_LISTEN_OWNER) ping.listenRefused()
             if (owner == PING_OWNER) scope.launch { report(Topics.SYNC_MAINTENANCE, "Ping could not keep running in the background — Android refused the service") }
         }
         bus.subscribe(Topics.BACKUP_RESTORE_REQUESTED, CAPABILITY_ID) { request ->
@@ -672,21 +675,31 @@ class SyncCoordinator(
      * the user switches to another Android user. Started only from the Tool tab (the app is on screen then), so
      * Android's background-start rules do not apply.
      */
-    private fun updatePingService(on: Boolean) {
+    private fun updatePingService(on: Boolean) = claimPingService(
+        PING_OWNER, PING_NOTIFICATION_ID, "Multiuser ping is running", "Sending a small message to the other users", on,
+    )
+
+    /** The same service, held while "listen in background" is on. */
+    private fun updatePingListenService(on: Boolean) = claimPingService(
+        PING_LISTEN_OWNER, PING_LISTEN_NOTIFICATION_ID, "Multiuser ping is listening",
+        "Watching for pings from the other users", on,
+    )
+
+    private fun claimPingService(owner: String, notificationId: Int, title: String, text: String, on: Boolean) {
         scope.launch {
             if (on) {
                 bus.publish(
                     Topics.FOREGROUND_SERVICE_START_REQUESTED,
                     ForegroundServiceRequest(
-                        ownerId = PING_OWNER,
+                        ownerId = owner,
                         type = ForegroundServiceType.DATA_SYNC,
                         content = NotificationContent(
-                            id = PING_NOTIFICATION_ID,
+                            id = notificationId,
                             channelId = PING_CHANNEL_ID,
                             channelName = "Multiuser ping",
                             importance = NotificationImportance.LOW,
-                            title = "Multiuser ping is running",
-                            text = "Sending a small message to the other users",
+                            title = title,
+                            text = text,
                             icon = NotificationIconKind.SYNC,
                             ongoing = true,
                             opensApp = true,
@@ -695,7 +708,7 @@ class SyncCoordinator(
                     CAPABILITY_ID,
                 )
             } else {
-                bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, PING_OWNER, CAPABILITY_ID)
+                bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, owner, CAPABILITY_ID)
             }
         }
     }
@@ -1198,6 +1211,8 @@ class SyncCoordinator(
         // The ping's claim on the foreground service, held only while a ping runs.
         private const val PING_OWNER = "sync-ping"
         private const val PING_NOTIFICATION_ID = 7422
+        private const val PING_LISTEN_OWNER = "sync-ping-listen"
+        private const val PING_LISTEN_NOTIFICATION_ID = 7423
         private const val PING_CHANNEL_ID = "eevdf_sync_ping"
 
         private const val PREFS = "eevdf_sync"
