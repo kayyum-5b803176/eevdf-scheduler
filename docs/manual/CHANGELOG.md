@@ -5,6 +5,23 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.87.0 — "Foreground user" switch: a user that is not in front stays silent to a person
+
+`versionName` 6.86.0 → 6.87.0, `versionCode` untouched. No Room migration.
+
+### Added
+- **Settings → Platform → Alarm → "Foreground user"** (off by default, saved per Android user in `QuietPrefs`, `settings-storage`). When on, and this Android user is not the one in the foreground, an expired timer, a scheduled wake and a class wake make no sound or vibration, post no banner and no full-screen page, and do not light the screen (the wake lock is a partial one, so the CPU stays up for the work underneath).
+- It uses the paths that already exist for Handover mode (`AlarmRingingEvent.silent`, `AlarmNotificationPolicy`, `WakeAlertPolicy`); only the screen-on lock is new (`AlarmWakeLock.acquire(..., screen = false)`, `AlarmRingHandoff.Pending.quiet`).
+- Alarms still fire, state still changes, sync and the link between users still run: nothing is cancelled or skipped, so switching back finds the normal state.
+- A wake held by a quiet user is still offered to the user the person is in (6.86.0 hand-off), which rings for it; if nobody takes it, the quiet user stays silent, as the switch says.
+
+### Notes
+- The foreground check is live (`UserManager.isUserForeground`, Android 14+). On older Android, or if the answer cannot be had, the switch does nothing.
+- The foreground-service notification Android requires while an alarm runs is still posted, without sound or banner; a notification of a background user is not shown in the foreground user's shade.
+- No automated test: the rule is two booleans read from preferences and the platform; it needs a phone with two users.
+
+---
+
 ## 6.86.0 — the timer, alarm and wake cards can be controlled from any user, and a wake rings in the user you are in
 
 `versionName` 6.85.0 → 6.86.0, `versionCode` untouched. No Room migration. Design: `docs/manual/USER-LINK.md`.

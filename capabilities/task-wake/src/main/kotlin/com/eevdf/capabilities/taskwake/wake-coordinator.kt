@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
+import com.eevdf.capabilities.settingsstorage.state.QuietPrefs
 import com.eevdf.capabilities.settingsstorage.state.WakePrefs
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskRepository
@@ -793,10 +794,15 @@ class WakeCoordinator(
     private suspend fun alertLocked(key: String, taskId: String, taskName: String, title: String, text: String, profile: String) {
         if (alerting == key) return
         alerting = key
-        val silent = shouldStaySilent(taskName, title, text, profile)
+        // Asked first even when quiet, so the user the person is in can still ring for this wake.
+        val silentElsewhere = shouldStaySilent(taskName, title, text, profile)
+        // "Foreground user" on, and this Android user is not in front: nothing a person would notice, no screen wake. The wake
+        // itself is handled exactly as before.
+        val quiet = QuietPrefs.shouldStayQuiet(appContext)
+        val silent = silentElsewhere || quiet
         if (!foreground) {
             bgAlert = true
-            WakeAlertWakeLock.acquire(appContext)
+            if (!quiet) WakeAlertWakeLock.acquire(appContext)
             // How the notification is posted: as an expired timer's — banner off for another phone or an excluded app in front,
             // full-screen page on with the Lock Screen Overlay setting (see WakeAlertPolicy).
             val style = WakeAlertPolicy.decide(silent, isExcludedAppInFront(), NotificationPrefs.isLockScreenOverlayEnabled(appContext))

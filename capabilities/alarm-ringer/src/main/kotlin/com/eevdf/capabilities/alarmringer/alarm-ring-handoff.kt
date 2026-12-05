@@ -18,6 +18,8 @@ internal object AlarmRingHandoff {
         val silent: Boolean,
         /** The full-screen alarm screen was asked for; the service checks it really appeared. */
         val attachFullScreenIntent: Boolean,
+        /** "Foreground user" is on and this user is not in front: the screen must not light either. */
+        val quiet: Boolean = false,
     )
 
     private val lock = Any()

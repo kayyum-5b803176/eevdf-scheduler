@@ -185,7 +185,7 @@ class AlarmForegroundService : Service() {
                     isAlarmRinging = true
                     Log.d(TAG, "EXPIRE fired: taskName=${pending.taskName} isDeviceLocked=${isDeviceLocked()}")
                     // Replaces the short lock taken at expiry with the long one.
-                    acquireWakeLock()
+                    AlarmWakeLock.acquire(this, AlarmWakeLock.RING_TIMEOUT_MS, screen = !pending.quiet)
 
                     // alarm.ringing (rule 3): `sound` and `vibration` (two fully independent
                     // capabilities, each reachable ONLY via the bus) own the playback. This
@@ -274,8 +274,6 @@ class AlarmForegroundService : Service() {
      * screen wake whatsoever. Reverting to a known-working baseline while the
      * actual full-screen-intent launch issue is investigated separately.
      */
-    private fun acquireWakeLock() = AlarmWakeLock.acquire(this, AlarmWakeLock.RING_TIMEOUT_MS)
-
     private fun releaseWakeLock() = AlarmWakeLock.release()
 
     // ── Notification ──────────────────────────────────────────────────────────

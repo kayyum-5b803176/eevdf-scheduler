@@ -100,6 +100,13 @@ The alert stops when any button is pressed on that card, from the notification's
 or when the wake's card disappears from the holder (answered there). Dismiss and Preempt from the front user act on the wake
 in the holder.
 
+## Foreground user switch (6.87.0)
+
+Settings → Platform → Alarm → "Foreground user" (`QuietPrefs`, per Android user, off by default) is independent of the link: with it
+on, a user that is not in the foreground makes nothing a person would notice when a timer expires or a wake comes due. A wake it
+holds is still offered to the user the person is in first (hand-off above); if nobody takes it, it stays silent, which overrides
+the "ring rather than miss" fallback for that user.
+
 ## Requirements and limits
 
 - **Permission:** writing global settings needs `WRITE_SECURE_SETTINGS`, granted over adb once for each Android user

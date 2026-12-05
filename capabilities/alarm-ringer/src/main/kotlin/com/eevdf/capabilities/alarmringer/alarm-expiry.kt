@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.eevdf.capabilities.permissions.PermissionChecker
 import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
+import com.eevdf.capabilities.settingsstorage.state.QuietPrefs
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
@@ -60,7 +61,10 @@ internal object AlarmExpiry {
             Log.d(TAG, "EXPIRE ignored: an alarm is already ringing (duplicate delivery?)")
             return
         }
-        AlarmWakeLock.acquire(context, PRE_SERVICE_WAKE_MS)
+        // "Foreground user" on, and this Android user is not the one in front: nothing a person would notice (sound, vibration,
+        // banner, full-screen page, screen wake). The alarm itself runs on exactly as before.
+        val quiet = QuietPrefs.shouldStayQuiet(context)
+        AlarmWakeLock.acquire(context, PRE_SERVICE_WAKE_MS, screen = !quiet)
         try {
             // app.foreground-changed (rule 3): reached via the bus's retained value, never a direct
             // import. AND-ed with our own overlay signal so the alarm screen itself cannot count as
@@ -91,7 +95,7 @@ internal object AlarmExpiry {
             }
             // Cross-user cards (asked over the bus too): when this phone rings, only ONE Android user of it does. A user
             // that is not the one in front may wait a few seconds for the one in front to say it rings.
-            val silent = silentHere || otherUserRings(bus, taskName)
+            val silent = quiet || silentHere || otherUserRings(bus, taskName)
 
             val policy = AlarmNotificationPolicy.decide(
                 appForeground = appForeground,
@@ -110,7 +114,7 @@ internal object AlarmExpiry {
             )
 
             AlarmRingHandoff.put(
-                AlarmRingHandoff.Pending(taskName, taskType, silent, decision.attachFullScreenIntent)
+                AlarmRingHandoff.Pending(taskName, taskType, silent, decision.attachFullScreenIntent, quiet)
             )
             bus.publish(
                 Topics.FOREGROUND_SERVICE_START_REQUESTED,

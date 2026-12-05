@@ -22,15 +22,17 @@ internal object AlarmWakeLock {
 
     /** Takes a new lock, then lets go of the previous one, so the device is never uncovered in between. */
     @Synchronized
-    fun acquire(context: Context, timeoutMs: Long) {
+    fun acquire(context: Context, timeoutMs: Long, screen: Boolean = true) {
         val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+        // [screen] false (a user that is not in the foreground, with "foreground user" on): the CPU stays awake for the work
+        // underneath, the screen does not light.
         @Suppress("DEPRECATION")
-        val fresh = pm.newWakeLock(
-            PowerManager.FULL_WAKE_LOCK or
-                PowerManager.ACQUIRE_CAUSES_WAKEUP or
-                PowerManager.ON_AFTER_RELEASE,
-            TAG,
-        ).also { it.acquire(timeoutMs) }
+        val flags = if (screen) {
+            PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE
+        } else {
+            PowerManager.PARTIAL_WAKE_LOCK
+        }
+        val fresh = pm.newWakeLock(flags, TAG).also { it.acquire(timeoutMs) }
         val old = lock
         lock = fresh
         old?.let { if (it.isHeld) it.release() }
