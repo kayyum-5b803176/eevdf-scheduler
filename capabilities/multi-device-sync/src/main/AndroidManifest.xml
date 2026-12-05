@@ -16,7 +16,7 @@
 
     <!-- Multiuser ping, global-setting transport (6.83.0). The system never shows this permission to the user: it is
          declared here so it can be granted over adb, once per Android user:
-         adb shell pm grant --user N <package> android.permission.WRITE_SECURE_SETTINGS -->
+         adb shell pm grant (with the user option and the user number) <package> android.permission.WRITE_SECURE_SETTINGS -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />

@@ -5,6 +5,10 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.83.1 — fix: manifest of the sync module did not parse
+
+`versionName` 6.83.0 → 6.83.1, `versionCode` untouched. The comment added to `capabilities/multi-device-sync/src/main/AndroidManifest.xml` in 6.83.0 contained a double hyphen (the adb `--user` option), which XML forbids inside a comment, so `processDebugManifest` failed with "The string "--" is not permitted within comments". The comment no longer contains one. Nothing else changed. All XML files edited since 6.52.0 were parsed with an XML parser this time.
+
 ## 6.83.0 — multiuser ping: a second transport through the phone's global settings, and "listen in background"
 
 `versionName` 6.82.0 → 6.83.0, `versionCode` untouched. No migration.
