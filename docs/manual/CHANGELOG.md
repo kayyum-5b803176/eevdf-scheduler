@@ -5,6 +5,32 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.81.2 — "Clean Project" no longer fails on `:capabilities:clean`
+
+`versionName` 6.81.1 → 6.81.2, `versionCode` untouched. Build file only; no app code or behaviour change.
+
+### Fixed
+- After 6.81.1, *Build → Clean Project* failed on the next project with `Cannot locate tasks that match ':capabilities:clean' as task 'clean' not found in project ':capabilities'`. `:capabilities` is only the parent folder of the capability modules (created implicitly by `include(":capabilities:…")`) and had no build file, so no `clean` task. Added `capabilities/build.gradle.kts` with `plugins { base }`. The capability modules are untouched.
+
+### Notes
+- `:app`, `:kernel` and `:composition` have their own build files, and the root project is expected to get `clean` from the detekt plugin (not checked), so `:capabilities` and `:build-logic` looked like the only projects without it. If Clean Project reports another project, it is the same cause.
+- Not run in the environment this was written in (no Android SDK). Check that *Clean Project* now completes.
+
+---
+
+## 6.81.1 — "Clean Project" no longer fails on `:build-logic:clean`
+
+`versionName` 6.81.0 → 6.81.1, `versionCode` untouched. Build file only; no app code or behaviour change.
+
+### Fixed
+- Android Studio's *Build → Clean Project* failed with `Cannot locate tasks that match ':build-logic:clean' as task 'clean' not found in project ':build-logic'`. It runs `clean` on every included build, and the root project of `build-logic` had no build file, so no `clean` task. Added `build-logic/build.gradle.kts` with `plugins { base }`, which adds the standard `clean`, `assemble` and `build` tasks. The `:convention` plugin project is untouched.
+
+### Notes
+- `build-logic` stays: it holds the `com.eevdf.android-library-convention` plugin used by every capability module.
+- Not run in the environment this was written in (no Android SDK). Check that *Clean Project* now completes.
+
+---
+
 ## 6.81.0 — "Foreground user": a user that is not in front stays silent
 
 Includes everything in 6.80.0. `versionName` 6.80.0 → 6.81.0, `versionCode` untouched. No database change.
@@ -20,6 +46,9 @@ Includes everything in 6.80.0. `versionName` 6.80.0 → 6.81.0, `versionCode` un
 - Not part of the settings backup (`wake_prefs` is not either): it describes this phone's users.
 - On Android 12/13 the answer depends on a hidden call and on broadcasts; if a vendor blocks the call and no switch has happened since the process started, the setting does nothing (rings) rather than silencing the wrong user. Check on an Android 12 phone with two users (`DEVICE_TESTS.md`).
 - Not compiled or run in the environment this was written in (no Android SDK): checked for structure only. Your Android Studio build is the first real compile.
+
+### Fixed
+- **Build → Clean Project** no longer fails with `Cannot locate tasks that match ':build-logic:clean'`: the included build's root project now applies the `base` plugin (`build-logic/build.gradle.kts`, new), which provides `clean`. Nothing else in `build-logic` changed.
 
 ---
 
