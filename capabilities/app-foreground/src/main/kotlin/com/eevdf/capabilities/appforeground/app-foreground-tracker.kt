@@ -3,6 +3,7 @@ package com.eevdf.capabilities.appforeground
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import android.util.Log
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +35,10 @@ import kotlinx.coroutines.launch
  * not wanting its own full-screen alarm overlay counted) handles that
  * locally instead of this class growing an exception per caller.
  *
+ * It also answers [Topics.USER_FOREGROUND_REQUESTED] — "is this Android user the one in front?" — through
+ * [ForegroundUserProbe]. That is the same generic question one level up (no caller gets a special case): the app on screen
+ * is one of the probe's inputs, read like every other consumer does, from the retained [Topics.APP_FOREGROUND_CHANGED].
+ *
  * [install] must be called once, from `Application.onCreate`.
  */
 class AppForegroundTracker(
@@ -48,6 +53,7 @@ class AppForegroundTracker(
     private var startedActivityCount = 0
 
     fun install(application: Application) {
+        installUserForegroundAnswer(application)
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 val wasBackground = startedActivityCount == 0
@@ -68,11 +74,23 @@ class AppForegroundTracker(
         })
     }
 
+    /** Answers "is this Android user in front?" — asked by alarm-ringer and task-wake when "Foreground user" is on. */
+    private fun installUserForegroundAnswer(application: Application) {
+        val probe = ForegroundUserProbe(application) { bus.getLast(Topics.APP_FOREGROUND_CHANGED) ?: false }
+        probe.start()
+        bus.respondTo(Topics.USER_FOREGROUND_REQUESTED, CAPABILITY_ID) { _ ->
+            val answer = probe.check()
+            Log.d(TAG, "user in front: ${answer.inFront} (via ${answer.via})")
+            answer.inFront
+        }
+    }
+
     private fun publish(foreground: Boolean) {
         scope.launch { bus.publish(Topics.APP_FOREGROUND_CHANGED, foreground, CAPABILITY_ID) }
     }
 
     private companion object {
         const val CAPABILITY_ID = "app-foreground"
+        const val TAG = "AppForeground"
     }
 }

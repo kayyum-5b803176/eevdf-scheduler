@@ -51,6 +51,10 @@ object AlarmRingerManifest : CapabilityManifest {
  * app closed: is an app on the Exclude App list in front? (`bus.respondTo`, so it is not in the sets above.) It is the same
  * foreground-app read and list the expired timer uses; any failure answers no.
  *
+ * ALSO ASKS `Topics.USER_FOREGROUND_REQUESTED` (v6.81.0, answered by app-foreground) when a timer expires and the
+ * "Foreground user" setting is on: a user that is not in front takes the same silent path as below. No answer within 1 s
+ * means in front: the alarm rings.
+ *
  * ALSO ASKS `Topics.ALARM_SHOULD_RING_REQUESTED` (v6.42.0) when a timer
  * expires: multi-device-sync answers whether THIS phone should make a sound
  * (Handover mode keeps the other phones silent). No answer within 1 s means

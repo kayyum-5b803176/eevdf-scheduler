@@ -3,6 +3,7 @@ package com.eevdf.capabilities.alarmringer
 import android.content.Context
 import android.util.Log
 import com.eevdf.capabilities.permissions.PermissionChecker
+import com.eevdf.capabilities.settingsstorage.state.ForegroundUserPrefs
 import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.EventBus
@@ -22,7 +23,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *  2. Keep the screen/CPU awake at once (short lock; the service takes over with the long one).
  *  3. Decide how to ring — the decision that used to be made inside the service, unchanged:
  *     is the app on screen, is an excluded app in front, does another phone ring instead
- *     (asked over the bus, 1 s), is the lock-screen overlay enabled.
+ *     (asked over the bus, 1 s), is the lock-screen overlay enabled — and, with the "Foreground user"
+ *     setting on, is this Android user the one in front (asked over the bus, 1 s; if not, ring silently).
  *  4. Hand the decision to the service in memory ([AlarmRingHandoff]).
  *  5. Ask `foreground-service`, over the bus, to show the "Timer expired" notification and keep the
  *     process alive — with [AlarmForegroundService] to start once it is showing. This is the event
@@ -38,6 +40,9 @@ internal object AlarmExpiry {
 
     /** How long to wait for the multi-device ring decision before ringing anyway. */
     private const val SHOULD_RING_TIMEOUT_MS = 1_000L
+
+    /** How long to wait for "is this user in front?" before ringing anyway. */
+    private const val USER_FOREGROUND_TIMEOUT_MS = 1_000L
 
     /** The CPU stays awake this long while the claim and the service come up. */
     private const val PRE_SERVICE_WAKE_MS = 15_000L
@@ -67,7 +72,11 @@ internal object AlarmExpiry {
 
             // Multi-device sync (asked over the bus, never imported): in Handover mode only the
             // phone used last rings. No answer within a second means ring as always.
-            val silent = try {
+            // "Foreground user" setting: on, and this Android user is not the one in front → the same silent path
+            // (card and notification, no sound, vibration, banner or full-screen page). Off → never asked. When it is
+            // on and says quiet, the Handover question is skipped: the answer is already silent.
+            val quiet = ForegroundUserPrefs.isEnabled(context) && !isUserInFront(bus)
+            val silent = quiet || try {
                 withTimeoutOrNull(SHOULD_RING_TIMEOUT_MS) {
                     bus.request(Topics.ALARM_SHOULD_RING_REQUESTED, taskName, CAPABILITY_ID)
                 } == false
@@ -87,7 +96,7 @@ internal object AlarmExpiry {
 
             Log.d(
                 TAG,
-                "EXPIRE decision: appForeground=$appForeground foregroundPkg=$foregroundPkg " +
+                "EXPIRE decision: appForeground=$appForeground foregroundPkg=$foregroundPkg quietUser=$quiet " +
                     "excludeAppMatch=$excludeAppMatch suppressBanner=${decision.suppressBanner} " +
                     "attachFullScreenIntent=${decision.attachFullScreenIntent} " +
                     "canUseFullScreenIntent=${PermissionChecker.canUseFullScreenIntent(context)}"
@@ -117,5 +126,19 @@ internal object AlarmExpiry {
             AlarmRingHandoff.clear()
             AlarmWakeLock.release()
         }
+    }
+
+    /**
+     * Is this Android user the one in front? Asked of `app-foreground` over the bus (never imported). No answer within a
+     * second, or any failure, means yes: the alarm rings as always — an extra ring is better than a missed one.
+     */
+    private suspend fun isUserInFront(bus: EventBus): Boolean = try {
+        withTimeoutOrNull(USER_FOREGROUND_TIMEOUT_MS) {
+            bus.request(Topics.USER_FOREGROUND_REQUESTED, Unit, CAPABILITY_ID)
+        } != false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        true
     }
 }

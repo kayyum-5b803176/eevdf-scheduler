@@ -17,7 +17,9 @@ import com.eevdf.kernel.eventbus.Topics
  * itself (`scheduler.class-task-woke`) — deciding by Linux's wakeup-preemption rules and raising the same card
  * and alert; with the app closed the alert holds the process and lights the screen like an expired timer. It also
  * ASKS `Topics.EXCLUDED_APP_IN_FRONT_REQUESTED` (v6.79.0, answered by alarm-ringer, not in the sets above): an
- * excluded app in front means the alert's banner is posted silently, as for the timer.
+ * excluded app in front means the alert's banner is posted silently, as for the timer. And, with the "Foreground user"
+ * setting on, it ASKS `Topics.USER_FOREGROUND_REQUESTED` (v6.81.0, answered by app-foreground): a user that is not in
+ * front stays silent, as in Handover. No answer means in front: the alert rings.
  * Its two dialogs (prompt, state popup) live in its own
  * [WakeHostActivity], so no screen needs them.
  */

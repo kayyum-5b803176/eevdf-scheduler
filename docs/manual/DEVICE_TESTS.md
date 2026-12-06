@@ -173,3 +173,14 @@ An RT task whose window opens in 3 min (and lasts long enough to still be open l
 6. A wake that comes due **on time** with the phone on is unchanged: alarm, card, no notice.
 7. The sleeper: the notice says "was due" at the moment its sleep ended, not at boot time.
 
+## Foreground user (by hand, a phone with two Android users, ideally also an Android 12 phone)
+
+Switch on Settings → Platform → Alarm → "Foreground user only" in user A, leave it off in user B. Watch logcat tag `AppForeground` (`user in front: … (via …)`) and `SchedulerAlarm` (`quietUser=`).
+
+1. A in front, timer expires → rings as always (sound, vibration, banner). `via=activity` (app open) or `isUserForeground` / `currentUser`.
+2. Start a 1-minute timer in A, switch to B (app not installed in B, or not opened). Timer expires → A is silent: no sound, vibration, banner or full-screen page; `quietUser=true`. Switch back to A: the alarm is still there; stop it.
+3. Same with a scheduled wake and with a class wake in A: silent while B is in front, normal when A is in front.
+4. Switch off the setting in A, repeat step 2 → A rings over B as before.
+5. Cold start: force-stop the app in A, switch to B, let a timer from A expire → the log still names a step; on Android 12/13 `via=currentUser`. If `via=broadcast` or `unknown`, the hidden call is blocked on that phone: write down the model.
+6. In B (setting off) nothing changes at any point.
+

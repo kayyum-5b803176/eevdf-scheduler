@@ -3,6 +3,7 @@ package com.eevdf.capabilities.taskwake
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import com.eevdf.capabilities.settingsstorage.state.ForegroundUserPrefs
 import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
 import com.eevdf.capabilities.settingsstorage.state.WakePrefs
 import com.eevdf.capabilities.taskstorage.Task
@@ -786,12 +787,15 @@ class WakeCoordinator(
      * vibration). With the app closed it also does what an expired timer does: holds the screen-on wake lock,
      * claims `foreground-service` so the process stays alive, and posts the alert notification — which takes
      * over the lock screen when the "lock screen overlay" setting is on, exactly as the timer's does.
-     * With multi-device sync in Handover mode a phone that is not the one in use stays silent.
+     * With multi-device sync in Handover mode a phone that is not the one in use stays silent. So does this Android user
+     * when the "Foreground user" setting is on and another user of the phone is in front.
      */
     private suspend fun alertLocked(key: String, taskId: String, taskName: String, title: String, text: String, profile: String) {
         if (alerting == key) return
         alerting = key
-        val silent = shouldStaySilent(taskName)
+        // "Foreground user" setting: on, and this Android user is not the one in front → the same silent path as Handover.
+        // Off → never asked. When quiet, the Handover question is skipped: the answer is already silent.
+        val silent = (ForegroundUserPrefs.isEnabled(appContext) && !isUserInFront()) || shouldStaySilent(taskName)
         if (!foreground) {
             bgAlert = true
             WakeAlertWakeLock.acquire(appContext)
@@ -822,6 +826,17 @@ class WakeCoordinator(
         false
     }
 
+    /** app-foreground is asked, never imported; no answer within a second (or any failure) means yes: the alert rings. */
+    private suspend fun isUserInFront(): Boolean = try {
+        withTimeoutOrNull(USER_FOREGROUND_TIMEOUT_MS) {
+            bus.request(Topics.USER_FOREGROUND_REQUESTED, Unit, CAPABILITY_ID)
+        } != false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        true
+    }
+
     /** Multi-device sync is asked, never imported; no answer within a second means ring as always. */
     private suspend fun shouldStaySilent(taskName: String): Boolean = try {
         withTimeoutOrNull(SHOULD_RING_TIMEOUT_MS) {
@@ -848,6 +863,7 @@ class WakeCoordinator(
         const val CURRENT_WAIT_MS = 4_000L                 // under the bus's 5 s limit
         const val SHOULD_RING_TIMEOUT_MS = 1_000L
         const val EXCLUDED_APP_TIMEOUT_MS = 1_000L
+        const val USER_FOREGROUND_TIMEOUT_MS = 1_000L
         const val REPLAN_DEBOUNCE_MS = 1_500L
         const val BUTTON_DISMISS = "dismiss"
         const val BUTTON_PRIMARY = "primary"

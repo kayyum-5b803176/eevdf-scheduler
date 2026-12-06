@@ -5,6 +5,24 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.81.0 — "Foreground user": a user that is not in front stays silent
+
+Includes everything in 6.80.0. `versionName` 6.80.0 → 6.81.0, `versionCode` untouched. No database change.
+
+### Added
+- **Settings → Platform → Alarm → "Foreground user only"** (skeleton card, toggle shape, with the info icon; off by default, saved per Android user in `ForegroundUserPrefs`, `settings-storage`). When on, and this Android user is not the one in the foreground, an expired timer, a scheduled wake and a class wake take the same silent path as multi-device Handover: the notification is posted, with no sound, vibration, banner or full-screen page. The timer, wake, sync and the alarm itself carry on as before; it stays silent until the app is opened (decided when it fires).
+- **`app.user-foreground-requested`** (`Topics.USER_FOREGROUND_REQUESTED`, request topic): "is this Android user the one in front?", answered by `app-foreground` (`ForegroundUserProbe`) and asked by `alarm-ringer` (timer expiry) and `task-wake` (`alertLocked`, which covers task wake, class wake and the preempt card) only when the setting is on. 1 s timeout; no answer or an error means yes, so the alarm rings.
+- **The check is a live ladder, never remembered:** an Activity of this app on screen (certain yes) → `UserManager.isUserForeground` (Android 14+) → the platform's current user asked by name and compared with this process's user (Android 12/13; a hidden but long-standing call) → the user-switch broadcasts heard since this process started → unknown = yes. A "no" is never saved to disk: it would go stale if the person switched into this user while its process was not running, and would silence the user in front. Which step answered is logged (`AppForeground`: `user in front: … (via …)`).
+
+### Notes
+- If the user in front does not have the app, nobody is alerted until the person switches back: the app cannot see another user's apps, and 6.80.0 has no link between users. The info sheet says so.
+- With the setting on and the user not in front, the Handover question is skipped (the answer is already silent). Sound and vibration are skipped through the existing `silent` flag; the screen wake lock behaves as for a Handover-silent alarm (unchanged).
+- Not part of the settings backup (`wake_prefs` is not either): it describes this phone's users.
+- On Android 12/13 the answer depends on a hidden call and on broadcasts; if a vendor blocks the call and no switch has happened since the process started, the setting does nothing (rings) rather than silencing the wrong user. Check on an Android 12 phone with two users (`DEVICE_TESTS.md`).
+- Not compiled or run in the environment this was written in (no Android SDK): checked for structure only. Your Android Studio build is the first real compile.
+
+---
+
 ## 6.80.0 — deadline / realtime wakes that came due while the phone was off arrive as "missed wake" notices
 
 Includes everything in 6.79.0. No database change, `versionCode` untouched. Last of the three fixes.

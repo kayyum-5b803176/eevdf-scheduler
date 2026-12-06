@@ -225,6 +225,15 @@ object Topics {
      */
     val EXCLUDED_APP_IN_FRONT_REQUESTED = RequestTopic<Unit, Boolean>("alarm.excluded-app-in-front-requested")
 
+    /**
+     * "Is THIS Android user the one in the foreground right now?" (a phone can have several users, each running its own
+     * copy of the app; only one is in front). Asked by alarm-ringer (expired timer) and task-wake (wake alert) when the
+     * "Foreground user" setting is on, to decide whether to stay silent. Answered by app-foreground, which checks live
+     * and never remembers a "no". No answer, an error, or a timeout all mean yes: ring — an extra ring is better than a
+     * missed one.
+     */
+    val USER_FOREGROUND_REQUESTED = RequestTopic<Unit, Boolean>("app.user-foreground-requested")
+
     // ── Overlay commands (published by task-list-screen, subscribed by ───────
     // call-autoswitch). Replace the 2 methods of the old OverlayController.
 

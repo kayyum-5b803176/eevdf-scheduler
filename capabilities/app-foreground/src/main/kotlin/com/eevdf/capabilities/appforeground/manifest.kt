@@ -15,6 +15,11 @@ import com.eevdf.kernel.eventbus.Topics
  * second exception for a second caller; that would be the same mistake
  * repeated (see the redecomposition note in `notification`'s manifest.kt
  * for the same principle applied there).
+ *
+ * ALSO ANSWERS `Topics.USER_FOREGROUND_REQUESTED` (v6.81.0): "is this Android user the one in the foreground?", asked by
+ * alarm-ringer and task-wake when the "Foreground user" setting is on. Still generic — it knows nothing about alarms; the
+ * callers decide what "not in front" means for them. A request topic is answered, not published, so it is not in the sets
+ * below. Fallback if this capability is unavailable: no answer, which the callers read as "in front" — they ring.
  */
 object AppForegroundManifest : CapabilityManifest {
     override val capabilityId = "app-foreground"
