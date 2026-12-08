@@ -6,6 +6,9 @@ plugins {
 android {
     namespace = "com.eevdf.capabilities.alarmringer"
     defaultConfig { minSdk = 31 }
+    sourceSets {
+        getByName("test") { java.srcDir("src/test/kotlin") }
+    }
 }
 dependencies {
     implementation(project(":kernel"))
@@ -25,4 +28,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+
+    testImplementation(libs.junit)
 }

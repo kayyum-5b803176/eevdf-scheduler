@@ -94,7 +94,7 @@ class SettingsActivity : AppCompatActivity() {
         )))
         tabContentPlatform.addView(renderNavCard(this, NavCardEntity(
             title = "alarm",
-            subtitle = "scheduled wake, re-arm after reboot",
+            subtitle = "restore alarms after reboot, foreground user",
             onNavigate = { startActivity(Intent(this@SettingsActivity, AlarmSettingsActivity::class.java)) },
         )))
         tabContentPlatform.addView(renderNavCard(this, NavCardEntity(

@@ -5,6 +5,30 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.82.0 — `boot-receiver`: alarms and wakes come back after a reboot
+
+`versionName` 6.81.2 → 6.82.0, `versionCode` untouched.
+
+### Fixed
+- After a reboot the timer alarm was gone (AlarmManager forgets alarms on reboot, app update and force-stop, and nothing put the timer back), and a running timer was not re-armed after in-app recovery. Wakes were only re-armed by accident, whenever the process happened to start, and ignored the settings switch.
+
+### Added
+- New capability `boot-receiver`. It publishes one event, `system.restore-requested`, with the reason `BOOT` (after the first unlock), `APP_UPDATED` or `PROCESS_START` (every app process start, so a phone whose autostart blocks the boot broadcast is still covered through the accessibility-bound bubble service). Participants rebuild their alarms from their own saved state and report on `system.restore-reported`.
+- `task-wake` (scheduled and class wakes) and `alarm-ringer` (the timer) subscribe. `WakeBootReceiver` is removed; the wake manifest keeps `WakeClockReceiver`.
+- A future timer or wake is set again with its original time (the timer's countdown notification is posted again). Up to 2 minutes late: rings as a normal alarm. More than 2 minutes late: a silent "Missed timer / Missed wake" notice, nothing else; the item stays pending, and opening the app finishes it and rings once. The 2 minutes are one constant, `RestoreRequest.MISSED_AFTER_MS`.
+- The existing switch (key `rearm_on_boot`, default on) is relabelled "Restore alarms after reboot" and is the main switch: off = nothing published, restored or announced.
+- `scripts/check_architecture.sh` step 8: a capability that calls `setAlarmClock` / `setExact*` must reference `SYSTEM_RESTORE_REQUESTED`. `ADDING_A_FEATURE.md` checklist line added.
+- `AlarmScheduler.onAlarmFired` is now synchronized, so an alarm broadcast and a restore of a just-due timer cannot both ring it.
+- Tests: `RestoreRequestTest`, `TimerRestorePlanTest` (alarm-ringer gets a test source set), topics catalogue.
+
+### Not covered
+- The locked-boot window before the first unlock. Clock and timezone changes (a later build; `WakeClockReceiver` is unchanged).
+
+### Notes
+- Not compiled or run in the environment this was written in (no Android SDK). The first Android Studio build is the first real compile; run the new section in `DEVICE_TESTS.md` on the realme and the Android 12 phone.
+
+---
+
 ## 6.81.2 — "Clean Project" no longer fails on `:capabilities:clean`
 
 `versionName` 6.81.1 → 6.81.2, `versionCode` untouched. Build file only; no app code or behaviour change.

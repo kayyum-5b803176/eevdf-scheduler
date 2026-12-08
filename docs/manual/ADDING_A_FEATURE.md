@@ -24,6 +24,7 @@ Copy this into the PR description.
 - [ ] No new `object` holding mutable state — use an injected `@Singleton` with `StateFlow`
 - [ ] Gated behind a `FeatureFlag` for its first release
 - [ ] Entry point wrapped in `safeFeature("name") { ... }` so a crash can't take down the alarm service
+- [ ] Anything that sets an AlarmManager alarm, or needs re-configuring after a reboot / app update, subscribes to `system.restore-requested` (published by `boot-receiver`) and rebuilds from its own saved state, **idempotently** and inside the bus's 5 s handler limit — `scripts/check_architecture.sh` (step 8) enforces the subscription
 - [ ] Unit tests for its logic; `./gradlew verifyAll` is green
 - [ ] Diff touches no file owned by another feature
 

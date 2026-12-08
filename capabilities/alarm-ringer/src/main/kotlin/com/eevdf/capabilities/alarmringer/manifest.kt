@@ -13,6 +13,8 @@ object AlarmRingerManifest : CapabilityManifest {
         Topics.FOREGROUND_SERVICE_START_REQUESTED,
         Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
         Topics.NOTIFICATION_CANCEL_REQUESTED,
+        Topics.NOTIFICATION_POST_REQUESTED,   // the silent "Missed timer" notice after a boot (v6.82.0)
+        Topics.SYSTEM_RESTORE_REPORTED,       // what it restored, for the event-log screen
     )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.ALARM_TIMER_START_REQUESTED,
@@ -24,6 +26,8 @@ object AlarmRingerManifest : CapabilityManifest {
         Topics.TIMER_EXPIRED,
         Topics.REALTIME_WINDOW_EXPIRED,
         Topics.FOREGROUND_SERVICE_REFUSED,
+        // boot-receiver: the system may have forgotten the timer alarm (boot, update, process start): put it back (v6.82.0).
+        Topics.SYSTEM_RESTORE_REQUESTED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
@@ -50,6 +54,10 @@ object AlarmRingerManifest : CapabilityManifest {
  * ALSO ANSWERS `Topics.EXCLUDED_APP_IN_FRONT_REQUESTED` (v6.79.0), asked by task-wake before it posts a wake alert with the
  * app closed: is an app on the Exclude App list in front? (`bus.respondTo`, so it is not in the sets above.) It is the same
  * foreground-app read and list the expired timer uses; any failure answers no.
+ *
+ * ALSO ANSWERS `Topics.SYSTEM_RESTORE_REQUESTED` (v6.82.0, from boot-receiver): the saved timer alarm is put back into
+ * AlarmManager with its original trigger time ([TimerRestorePlan]); a timer more than 2 minutes late gets a silent "Missed
+ * timer" notice and finishes, with one ring, when the app is opened; 2 minutes late or less rings as a normal expiry.
  *
  * ALSO ASKS `Topics.USER_FOREGROUND_REQUESTED` (v6.81.0, answered by app-foreground) when a timer expires and the
  * "Foreground user" setting is on: a user that is not in front takes the same silent path as below. No answer within 1 s

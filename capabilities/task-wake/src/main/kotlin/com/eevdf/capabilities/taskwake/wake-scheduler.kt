@@ -10,7 +10,7 @@ import com.eevdf.capabilities.navigationroutes.AppRoutes
  * The OS side of a wake: one AlarmManager entry per task, `setAlarmClock` — the same
  * Doze-immune call the task timer uses, so a wake fires on time with the screen off
  * and the app closed. It stores nothing: the wake table is the source of truth, this
- * only mirrors it into AlarmManager (and [WakeBootReceiver] rebuilds it after a reboot).
+ * only mirrors it into AlarmManager (and the coordinator rebuilds it when `boot-receiver` publishes `system.restore-requested`).
  */
 object WakeScheduler {
 

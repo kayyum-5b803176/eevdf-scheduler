@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.kernel.eventbus.RestoreRequest
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -105,7 +106,7 @@ object WakeRules {
     }
 
     /** A wake whose time passed this long ago is labelled "missed" (the phone was off, the app closed…). */
-    const val MISSED_AFTER_MS = 120_000L
+    const val MISSED_AFTER_MS = RestoreRequest.MISSED_AFTER_MS      // one app-wide rule, in the kernel
 
     fun isMissed(targetEpochMs: Long, nowMs: Long): Boolean = nowMs - targetEpochMs > MISSED_AFTER_MS
 

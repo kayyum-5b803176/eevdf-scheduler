@@ -13,6 +13,7 @@ import com.eevdf.capabilities.tasklistscreen.TimerOwnerHost
 import com.eevdf.capabilities.notification.NotificationCancelHandler
 import com.eevdf.capabilities.notification.NotificationPostHandler
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
+import com.eevdf.capabilities.bootreceiver.BootRestorer
 import com.eevdf.capabilities.runhistory.TaskSavedCompactionHandler
 import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
 import com.eevdf.capabilities.taskstorage.logic.BackupCheckpointHandler
@@ -78,6 +79,7 @@ class ApplicationEntry : Application() {
      */
     @Inject lateinit var timerOwnerHost: TimerOwnerHost
     @Inject lateinit var wakeCoordinator: WakeCoordinator   // subscribes to current-task / foreground / wake-icon topics
+    @Inject lateinit var bootRestorer: BootRestorer          // publishes system.restore-requested; its subscribers are the handlers above
 
     override fun onCreate() {
         super.onCreate()
@@ -91,5 +93,8 @@ class ApplicationEntry : Application() {
         // Publishes Topics.APP_FOREGROUND_CHANGED — alarm-ringer (and any
         // future reader) consumes it via the bus, not this call.
         appForegroundTracker.install(this)
+        // Last, after every handler above has subscribed: the process started, so put back what the system forgot
+        // (alarms after a boot, an update or a force-stop). A no-op while "Restore alarms after reboot" is off.
+        bootRestorer.install()
     }
 }

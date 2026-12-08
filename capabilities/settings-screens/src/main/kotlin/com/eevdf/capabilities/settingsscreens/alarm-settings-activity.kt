@@ -16,10 +16,10 @@ import com.eevdf.capabilities.settingsstorage.state.WakePrefs
 /**
  * Settings → platform → alarm: two settings.
  *
- *   • Re-arm wakes after reboot — ON (default): after the phone restarts, every wake that is
- *     still in the future is put back into AlarmManager. OFF: nothing is re-armed at boot;
- *     wakes are re-armed the next time the app is opened. A wake whose time passed while the
- *     phone was off is reported as "missed" either way — this switch never silences that.
+ *   • Restore alarms after reboot (key `rearm_on_boot`, unchanged) — ON (default): after the phone restarts, the app is
+ *     updated or its process starts again, the timer alarm and every scheduled / class wake still in the future are set
+ *     again, and a timer or wake more than 2 minutes late gets a silent "missed" notice. OFF: nothing is restored or
+ *     announced by itself; alarms are set again the next time the app is opened. This is the main switch of `boot-receiver`.
  *
  *   • Foreground user — OFF (default): nothing changes. ON: while this Android user is not the one in the foreground, an
  *     expired timer and a wake (scheduled or class) stay silent to a person, as in multi-device Handover; everything
@@ -43,8 +43,8 @@ class AlarmSettingsActivity : AppCompatActivity() {
             renderToggleCard(
                 this,
                 ToggleCardEntity(
-                    title = "Re-arm wakes after reboot",
-                    description = "When on, a task's scheduled wake that is still in the future is set again after the phone restarts, so it still fires on time. When off, wakes are set again the next time you open the app. A wake that came due while the phone was off is always reported as missed.",
+                    title = "Restore alarms after reboot",
+                    description = "When on, after the phone restarts (once it is unlocked) or the app is updated, the running timer and every scheduled or class wake still to come are set again, so they fire on time as if nothing happened. One that came due more than 2 minutes ago is not rung: you get a silent \"missed\" notice, and it rings once when you open the app. When off, nothing is restored until you open the app.",
                     checked = WakePrefs.isRearmOnBootEnabled(this),
                     onCheckedChange = { isChecked -> WakePrefs.setRearmOnBootEnabled(this, isChecked) },
                 ),

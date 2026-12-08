@@ -32,6 +32,7 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.TASK_SELECT_REQUESTED,
         Topics.WAKE_ALERT_REQUESTED,
         Topics.WAKE_ALERT_STOP_REQUESTED,
+        Topics.SYSTEM_RESTORE_REPORTED,     // what it restored, for the event-log screen
         // Class wakes: its own realtime-window / deadline-period transitions (task-storage publishes the sleep and slot ones).
         Topics.CLASS_TASK_WOKE,
         // With the app closed the alert claims the foreground service (keeps the process alive, shows the alert notification).
@@ -50,6 +51,8 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.WAKE_PROFILE_SET,
         Topics.CLASS_TASK_WOKE,
         Topics.TASK_SAVED,          // a task changed: the next class-wake alarm is planned again
+        // boot-receiver: the system may have forgotten the alarms (boot, update, process start): put them back (v6.82.0).
+        Topics.SYSTEM_RESTORE_REQUESTED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

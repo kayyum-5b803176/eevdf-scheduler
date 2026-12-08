@@ -7,11 +7,11 @@ import android.content.SharedPreferences
  * Preferences of the scheduled-wake feature (`task-wake`), set on Settings →
  * platform → alarm.
  *
- *   • Re-arm after reboot — ON (default): the boot receiver puts every still-future
- *     wake back into AlarmManager, so a wake survives a restart of the phone. OFF:
- *     nothing is re-armed at boot; the wakes are re-armed the next time the app is
- *     opened. Missed wakes (their time passed while the phone was off) are reported
- *     either way — this switch never silences them.
+ *   • Restore alarms after reboot (key `rearm_on_boot`) — ON (default): `boot-receiver` publishes
+ *     `system.restore-requested` after a boot (once unlocked), an app update and a process start, and
+ *     `task-wake` / `alarm-ringer` set their alarms again (a timer or wake more than 2 minutes late
+ *     gets a silent "missed" notice). OFF: nothing is published, restored or announced; alarms are
+ *     set again the next time the app is opened. The main switch of the whole capability.
  */
 object WakePrefs {
 

@@ -75,19 +75,32 @@ object AlarmScheduler {
         AlarmState.write(context, AlarmState.Scheduled(taskName, triggerEpoch, taskType))
 
         val receiverPi = buildReceiverPiCreate(context, taskName, taskType)
-        val showPi     = PendingIntent.getActivity(
-            context, REQUEST_CODE + 1,
-            AppRoutes.main(context).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-            },
-            PendingIntent.FLAG_IMMUTABLE
-        )
 
         alarmManager(context).setAlarmClock(
-            AlarmManager.AlarmClockInfo(triggerEpoch, showPi),
+            AlarmManager.AlarmClockInfo(triggerEpoch, showPendingIntent(context)),
             receiverPi
         )
     }
+
+    /**
+     * Put the saved alarm back into AlarmManager after the system forgot it (a reboot, an app update, a force-stop).
+     *
+     * Unlike [schedule] this does NOT rewrite the saved state: the trigger time is the one already stored, so the timer
+     * ends exactly when it would have if nothing had happened. Idempotent (same request code, FLAG_UPDATE_CURRENT). Only
+     * for a state that is still in the future — the caller decides that ([TimerRestorePlan]).
+     */
+    internal fun rearm(context: Context, state: AlarmState.Scheduled) {
+        alarmManager(context).setAlarmClock(
+            AlarmManager.AlarmClockInfo(state.triggerEpoch, showPendingIntent(context)),
+            buildReceiverPiCreate(context, state.taskName, state.taskType)
+        )
+    }
+
+    /**
+     * Whether AlarmManager still holds our alarm (its PendingIntent exists). False after a reboot, an update or a
+     * force-stop; true during an ordinary process restart, where there is nothing to restore.
+     */
+    internal fun isArmedInSystem(context: Context): Boolean = buildReceiverPiIfExists(context) != null
 
     /**
      * Cancel the pending alarm and return to Idle.
@@ -116,7 +129,8 @@ object AlarmScheduler {
      * Returns false if the state was already Idle or Ringing (ghost alarm guard):
      *   the caller must not start the alarm service.
      */
-    fun onAlarmFired(context: Context): Boolean {
+    @Synchronized
+    fun onAlarmFired(context: Context): Boolean {   // synchronized: the alarm broadcast and a restore of a just-due timer can meet
         return when (val state = AlarmState.read(context, clock.nowEpochMillis())) {
             is AlarmState.Scheduled -> {
                 AlarmState.write(context, AlarmState.Ringing(
@@ -179,6 +193,15 @@ object AlarmScheduler {
             Intent(context, TimerAlarmReceiver::class.java),
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         )
+
+    /** The "show" side of the alarm clock (what the status-bar alarm icon opens): the app's main screen. */
+    private fun showPendingIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, REQUEST_CODE + 1,
+        AppRoutes.main(context).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+        },
+        PendingIntent.FLAG_IMMUTABLE
+    )
 
     private fun alarmManager(context: Context) =
         context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

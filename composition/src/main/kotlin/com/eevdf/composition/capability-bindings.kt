@@ -16,6 +16,7 @@ import com.eevdf.capabilities.featuretoggles.FeatureFlags
 import com.eevdf.capabilities.featuretoggles.SharedPrefsFeatureFlags
 import com.eevdf.capabilities.multidevicesync.logic.SyncCoordinator
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
+import com.eevdf.capabilities.bootreceiver.BootRestorer
 import com.eevdf.capabilities.foregroundservice.ForegroundNotificationFactory
 import com.eevdf.capabilities.foregroundservice.ForegroundServiceController
 import com.eevdf.capabilities.notification.NotificationCancelHandler
@@ -202,6 +203,18 @@ object CapabilityBindings {
     @Provides
     @Singleton
     fun provideAppForegroundTracker(bus: EventBus): AppForegroundTracker = AppForegroundTracker(bus)
+
+    /**
+     * boot-receiver: turns "the phone booted / the app was updated / the process started" into one system.restore-requested,
+     * which alarm-ringer and task-wake (and any later feature) answer by rebuilding their own alarms.
+     */
+    @Provides
+    @Singleton
+    fun provideBootRestorer(
+        @ApplicationContext context: Context,
+        bus: EventBus,
+        clock: Clock,
+    ): BootRestorer = BootRestorer(context, bus, clock)
 
     /** alarm-ringer: diagnostic-only log on timer.expired / realtime-window.expired. */
     @Provides

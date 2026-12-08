@@ -184,3 +184,16 @@ Switch on Settings → Platform → Alarm → "Foreground user only" in user A, 
 5. Cold start: force-stop the app in A, switch to B, let a timer from A expire → the log still names a step; on Android 12/13 `via=currentUser`. If `via=broadcast` or `unknown`, the hidden call is blocked on that phone: write down the model.
 6. In B (setting off) nothing changes at any point.
 
+
+## Restore after reboot (by hand, realme / ColorOS and an Android 12 phone)
+
+Settings → Platform → Alarm → "Restore alarms after reboot" on (default). Watch logcat tags `BootRestorer` and the event log (`system.restore-reported`). After every reboot **unlock the phone** first: nothing is restored before the first unlock.
+
+1. Start a 10-minute timer, reboot, unlock. The alarm icon is back in the status bar, the countdown notification is back, and the timer rings at the original time.
+2. A scheduled wake and a class wake 10 minutes ahead, reboot, unlock: both fire on time. Same with the realme autostart switched **off** (the bubble accessibility service starts the process; `reason=PROCESS_START` in the log).
+3. Timer due in 3 minutes: power off, power on **after** it (more than 2 minutes late), unlock. One silent "Missed timer: …" notice (no sound, vibration, screen-on). Open the app: the run is finished, the alarm rings once, the notice is gone. Same for a scheduled wake ("Missed wake: …").
+4. Power on within 2 minutes of the due time: it rings as a normal alarm.
+5. Switch the setting **off**, repeat steps 1 and 3: no alarm after boot, no missed notice; opening the app sets everything again (and rings a missed one once).
+6. Update the app over itself (adb install -r), without opening it: the timer and wakes are set again (`reason=APP_UPDATED`).
+7. Force-stop the app with a timer running, then open it: the timer is still there and rings on time.
+8. Not covered: before the first unlock (direct boot), and a clock or timezone change.

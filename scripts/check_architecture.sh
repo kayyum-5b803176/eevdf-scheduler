@@ -130,6 +130,24 @@ else
   fail "expected $DB_FILE — did task-storage move?"
 fi
 
+echo "== 8. alarms survive a reboot: AlarmManager users subscribe to system.restore-requested (v6.82.0) =="
+# AlarmManager forgets every alarm on reboot, app update and force-stop. A capability that sets an exact alarm must
+# rebuild it from its own saved state when boot-receiver publishes Topics.SYSTEM_RESTORE_REQUESTED, or its alarm
+# silently disappears after a restart. boot-receiver itself only publishes.
+RESTORE_MISSING=0
+for f in $(grep -rlE 'setAlarmClock\(|setExactAndAllowWhileIdle\(|setExact\(' capabilities/*/src/main 2>/dev/null); do
+  cap=$(echo "$f" | cut -d/ -f2)
+  if ! grep -rq 'SYSTEM_RESTORE_REQUESTED' "capabilities/$cap/src/main"; then
+    echo "  $cap sets an exact alarm ($f) but never references SYSTEM_RESTORE_REQUESTED"
+    RESTORE_MISSING=$((RESTORE_MISSING + 1))
+  fi
+done
+if [ "$RESTORE_MISSING" -gt 0 ]; then
+  fail "$RESTORE_MISSING capability(ies) set exact alarms without subscribing to Topics.SYSTEM_RESTORE_REQUESTED. See docs/manual/ADDING_A_FEATURE.md."
+else
+  pass "every capability that sets an exact alarm subscribes to system.restore-requested"
+fi
+
 echo
 if [ "$FAIL" -eq 0 ]; then
   echo "Architecture guard: PASS"

@@ -234,6 +234,22 @@ object Topics {
      */
     val USER_FOREGROUND_REQUESTED = RequestTopic<Unit, Boolean>("app.user-foreground-requested")
 
+    // ── System restore (published by capabilities/boot-receiver) ──────────────
+    // AlarmManager forgets every alarm when the phone reboots, when the app is updated, and when it is force-stopped.
+    // `boot-receiver` is the one place that listens to those system triggers and says so here; each feature that keeps
+    // something time-critical (an alarm, a scheduled job, a configuration) subscribes and rebuilds it from its own saved
+    // data. Handlers must be idempotent (boot and process start often both fire) and finish well inside the bus's 5 s limit.
+
+    /**
+     * The phone booted and was unlocked, the app was updated, or the app process started: put alarms and
+     * configuration back. Published only when Settings → platform → alarm → "Restore alarms after reboot" is on.
+     * Published by boot-receiver; subscribed by every capability that owns an AlarmManager alarm (alarm-ringer, task-wake).
+     */
+    val SYSTEM_RESTORE_REQUESTED = Topic<RestoreRequest>("system.restore-requested")
+
+    /** One line from each participant saying what it restored — here only for the event-log screen. */
+    val SYSTEM_RESTORE_REPORTED = Topic<String>("system.restore-reported")
+
     // ── Overlay commands (published by task-list-screen, subscribed by ───────
     // call-autoswitch). Replace the 2 methods of the old OverlayController.
 
@@ -723,6 +739,35 @@ data class AlarmTimerStartRequest(
 )
 
 data class AlarmTimerExpireRequest(val taskName: String, val taskType: String = "DEFAULT")
+
+/** Why the app is asked to restore what the system forgot — see [Topics.SYSTEM_RESTORE_REQUESTED]. */
+enum class RestoreReason {
+    /** The phone booted and the user unlocked it for the first time (`BOOT_COMPLETED`, or a vendor quick-boot). */
+    BOOT,
+
+    /** The app was updated (`MY_PACKAGE_REPLACED`): an update removes every alarm the app had set. */
+    APP_UPDATED,
+
+    /** The app process started with no screen asking for it (an alarm, the call bubble service, a boot that skipped the broadcast). */
+    PROCESS_START,
+}
+
+/**
+ * The request behind [Topics.SYSTEM_RESTORE_REQUESTED].
+ *
+ * [nowEpochMs] is the wall-clock time the restore began, the same for every participant. [isMissed] is the one
+ * app-wide rule for "this was due while nothing was running": more than [MISSED_AFTER_MS] ago. A missed item is
+ * announced silently and waits for the app to be opened; one that is later than due by less than that rings as normal.
+ */
+data class RestoreRequest(val reason: RestoreReason, val nowEpochMs: Long) {
+
+    fun isMissed(dueEpochMs: Long): Boolean = nowEpochMs - dueEpochMs > MISSED_AFTER_MS
+
+    companion object {
+        /** More than this late = missed (2 minutes). Used by wakes and timers alike. */
+        const val MISSED_AFTER_MS = 120_000L
+    }
+}
 
 /** How loudly a notification's channel interrupts. Mapped to the platform's importance by `notification`. */
 enum class NotificationImportance { MIN, LOW, DEFAULT, HIGH }

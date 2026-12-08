@@ -20,6 +20,9 @@ internal object AlarmNotificationContent {
     /** The timer-expired alarm. */
     const val ID_EXPIRE = 3001
 
+    /** The silent "missed timer" notice after a boot: one at a time, so a fixed id; a new one replaces the old. */
+    const val ID_MISSED = 3002
+
     const val CHANNEL_TIMER = "eevdf_timer_fg_channel"
     const val CHANNEL_DELAY = "eevdf_delay_fg_channel"
     const val CHANNEL_ALARM = "eevdf_alarm_fg_channel_v2"
@@ -48,6 +51,29 @@ internal object AlarmNotificationContent {
         chronometerEpochMs = nowMs + remainingSecs.coerceAtLeast(1L) * 1000L,
         chronometerCountDown = true,
     )
+
+    /**
+     * A timer that ran out while the phone was off or the app was not running, found after a boot. Never an alarm: no
+     * sound, vibration, banner or lock-screen page. Tapping it opens the app, which finishes the run and rings once.
+     */
+    fun missed(taskName: String, dueEpochMs: Long) = NotificationContent(
+        id = ID_MISSED,
+        channelId = CHANNEL_TIMER,
+        channelName = "Task Timer",
+        importance = NotificationImportance.LOW,
+        title = "Missed timer: $taskName",
+        text = "Was due ${formatDue(dueEpochMs)}",
+        icon = NotificationIconKind.TIMER,
+        ongoing = false,
+        autoCancel = true,
+        opensApp = true,
+        silent = true,
+        showBadge = true,
+    )
+
+    /** Same wording as a missed wake's "Was due …", so the two notices read alike. */
+    internal fun formatDue(ms: Long): String =
+        java.text.SimpleDateFormat("EEE d MMM yyyy HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(ms))
 
     fun delay(taskName: String, delaySecs: Long, nowMs: Long) = NotificationContent(
         id = ID_ONGOING,

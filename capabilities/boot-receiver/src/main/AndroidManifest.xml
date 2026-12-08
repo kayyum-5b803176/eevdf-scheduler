@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-capability manifest fragment; AGP merges these at build time. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!--
+            The one receiver for "the system forgot our alarms". Not directBootAware, so Android delivers all of these
+            only after the user has unlocked the phone for the first time: nothing here touches the locked-boot state.
+              BOOT_COMPLETED / QUICKBOOT_POWERON : the phone booted (the quick-boot actions are vendor "fast boot" variants).
+              MY_PACKAGE_REPLACED                : the app was updated, which removes every alarm it had set.
+            RECEIVE_BOOT_COMPLETED is declared once in the app manifest.
+        -->
+        <receiver
+            android:name="com.eevdf.capabilities.bootreceiver.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

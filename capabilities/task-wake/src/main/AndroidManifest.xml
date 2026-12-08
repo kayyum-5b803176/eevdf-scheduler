@@ -44,14 +44,5 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
-
-        <!-- Boot: re-arms still-future wakes (if the setting is on) and ALWAYS reports missed ones. -->
-        <receiver
-            android:name="com.eevdf.capabilities.taskwake.WakeBootReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
     </application>
 </manifest>

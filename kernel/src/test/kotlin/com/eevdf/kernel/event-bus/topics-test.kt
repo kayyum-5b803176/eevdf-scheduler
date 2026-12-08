@@ -25,6 +25,8 @@ class TopicsTest {
             Topics.SYNC_FAILED.name,
             Topics.SYNC_DEVICE_EXCHANGED.name,
             Topics.SYNC_MAINTENANCE.name,
+            Topics.SYSTEM_RESTORE_REQUESTED.name,
+            Topics.SYSTEM_RESTORE_REPORTED.name,
         )
         assertEquals(names.size, names.toSet().size)
     }

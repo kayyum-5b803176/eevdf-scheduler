@@ -24,6 +24,7 @@ import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
+import com.eevdf.kernel.eventbus.RestoreRequest
 import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.Topics
 import kotlinx.coroutines.CancellationException
@@ -125,13 +126,12 @@ class WakeCoordinator(
             dao.get(taskId)?.profile ?: TaskWake.PROFILE_ALARM
         }
 
-        // Cold start: AlarmManager forgot nothing unless the phone rebooted, but re-arming is idempotent.
-        scope.launch {
-            rearmAll()
-            publishArmed()
-            evaluate()
-            catchUpOrReplan()
-        }
+        // What the system forgot (a reboot, an update, a force-stop) is put back by the restore subscription below, which
+        // `boot-receiver` triggers only while "Restore alarms after reboot" is on. A cold start itself no longer re-arms:
+        // with that switch off, wakes are re-armed when the app is opened (the foreground subscription above).
+        bus.subscribe(Topics.SYSTEM_RESTORE_REQUESTED, CAPABILITY_ID) { req -> onRestore(req) }
+
+        scope.launch { publishArmed() }          // the wake icons need to know what is armed, whatever the switch says
     }
 
     // ── Entered by the OS ─────────────────────────────────────────────────────
@@ -139,20 +139,42 @@ class WakeCoordinator(
     /** A wake's AlarmManager entry fired (the receiver is waiting for this to return). */
     suspend fun onWakeDue() = evaluate()
 
-    /** The phone booted: put future wakes back (if the setting allows) and report the missed ones (always). */
-    suspend fun onBoot() {
-        val now = System.currentTimeMillis()
-        val rearm = WakePrefs.isRearmOnBootEnabled(appContext)
+    /**
+     * `boot-receiver` says the system may have forgotten our alarms (a boot after the first unlock, an update, or a process
+     * start while "Restore alarms after reboot" is on). Idempotent: boot and process start often both arrive.
+     *
+     *  • Still-future wakes are put back into AlarmManager.
+     *  • A wake more than 2 minutes late ([RestoreRequest.isMissed]) gets a silent "Missed wake" notice — never sound, vibration
+     *    or a lock-screen page — unless the app is on screen (the card is the announcement then). It stays armed, so the
+     *    preempt card shows, and rings once, when the app is opened.
+     *  • A wake due but less late than that is not missed: [evaluate] rings it as a normal wake.
+     *  • The class-wake alarm is planned again, and one that came due meanwhile is caught up.
+     *
+     * Kept well inside the bus's 5 s limit: the evaluation (which may wait for the current task) has its own 3 s budget.
+     */
+    private suspend fun onRestore(req: RestoreRequest) {
+        var rearmed = 0
+        var missed = 0
         for (w in dao.getAll()) {
             if (w.phase != TaskWake.PHASE_ARMED) continue       // a CARD wake re-shows its card on the next open
-            if (w.targetEpochMs > now) {
-                if (rearm) WakeScheduler.schedule(appContext, w.taskId, w.targetEpochMs)
-            } else {
-                val name = repository.getTaskById(w.taskId)?.name ?: continue
-                post(WakeNotificationContent.missed(w.taskId, name, w.targetEpochMs))
+            if (w.targetEpochMs > req.nowEpochMs) {
+                WakeScheduler.schedule(appContext, w.taskId, w.targetEpochMs)
+                rearmed++
+            } else if (req.isMissed(w.targetEpochMs)) {
+                missed++
+                if (!foreground) {
+                    val name = repository.getTaskById(w.taskId)?.name ?: continue
+                    post(WakeNotificationContent.missed(w.taskId, name, w.targetEpochMs))
+                }
             }
         }
-        catchUpOrReplan()                                   // AlarmManager forgot the class-wake alarm too — and what came due meanwhile
+        withTimeoutOrNull(EVALUATE_BUDGET_MS) { evaluate() }   // rings a wake that is due but not missed
+        catchUpOrReplan()                                      // AlarmManager forgot the class-wake alarm too — and what came due meanwhile
+        bus.publish(
+            Topics.SYSTEM_RESTORE_REPORTED,
+            "task-wake (${req.reason}): $rearmed wake(s) re-armed, $missed missed",
+            CAPABILITY_ID,
+        )
     }
 
     // ── Entered by the host activity ──────────────────────────────────────────
@@ -865,6 +887,7 @@ class WakeCoordinator(
         const val EXCLUDED_APP_TIMEOUT_MS = 1_000L
         const val USER_FOREGROUND_TIMEOUT_MS = 1_000L
         const val REPLAN_DEBOUNCE_MS = 1_500L
+        const val EVALUATE_BUDGET_MS = 3_000L              // onRestore's evaluation; the whole handler must end inside the bus's 5 s
         const val BUTTON_DISMISS = "dismiss"
         const val BUTTON_PRIMARY = "primary"
     }
