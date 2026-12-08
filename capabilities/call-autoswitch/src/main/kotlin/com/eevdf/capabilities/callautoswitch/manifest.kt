@@ -19,14 +19,12 @@ object CallAutoswitchManifest : CapabilityManifest {
         Topics.TASK_SELECT_REQUESTED,
         Topics.TIMER_START_REQUESTED,
         Topics.TIMER_PAUSE_REQUESTED,
-        // (it also ASKS timer.state-requested, a request topic)
+        // (it also ASKS timer.state-requested, and — v6.84.0 — call-switch.mode-requested / -set-requested, which task-storage
+        //  answers: the saved green / blue mode of the call switch; request topics)
     )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.OVERLAY_CALL_STARTED_REQUESTED,
         Topics.OVERLAY_CALL_ENDED_REQUESTED,
-        // The hover bubble's dot: is the call task the one running.
-        Topics.TIMER_RUNNING_CHANGED,
-        Topics.CURRENT_TASK_CHANGED,
         // From `accessibility`: the bubble was tapped / really appeared.
         Topics.ACCESSIBILITY_BUBBLE_TAPPED,
         Topics.ACCESSIBILITY_BUBBLE_VISIBLE_CHANGED,

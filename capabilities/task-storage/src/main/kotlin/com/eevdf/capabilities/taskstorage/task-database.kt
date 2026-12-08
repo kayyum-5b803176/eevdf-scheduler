@@ -27,8 +27,9 @@ import com.eevdf.capabilities.taskstorage.Task
         TaskWake::class,                // ← new: scheduled wake per task (task-wake)
         WakeReturn::class,              // ← new: the wake preempt return stack
         TaskFork::class,                // ← new: "forked from" links (the process tree's PPID)
+        CallSwitchMode::class,          // ← new: the hover bubble's saved green / blue mode (device-local)
     ],
-    version  = 35,                      // ← bumped from 34 (task_fork table)
+    version  = 36,                      // ← bumped from 35 (call_switch_mode table)
     exportSchema = true
 )
 abstract class TaskDatabase : RoomDatabase() {
@@ -42,6 +43,7 @@ abstract class TaskDatabase : RoomDatabase() {
     abstract fun membershipAclDao(): MembershipAclDao   // ← new: hardlink ACL
     abstract fun taskWakeDao(): TaskWakeDao             // ← new: scheduled wakes
     abstract fun taskForkDao(): TaskForkDao             // ← new: forks
+    abstract fun callSwitchModeDao(): CallSwitchModeDao // ← new: bubble mode
 
     companion object {
         @Volatile
@@ -643,6 +645,19 @@ abstract class TaskDatabase : RoomDatabase() {
         }
 
         /**
+         * version 35 → 36 — adds `call_switch_mode`, the saved green / blue mode of the phone-call switch (see [CallSwitchMode]).
+         * A table of its own with no row: nothing existing changes, and "no row" means green, the old behaviour.
+         */
+        private val MIGRATION_35_36 = object : Migration(35, 36) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `call_switch_mode` (" +
+                        "`id` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
+        /**
          * version 34 → 35 — adds `task_fork`, the "forked from" link of every forked task (see [TaskFork]).
          * A table of its own: `tasks` is untouched, so nothing is rebuilt and no existing row changes.
          */
@@ -792,7 +807,7 @@ abstract class TaskDatabase : RoomDatabase() {
                         MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25,
                         MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
                         MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33,
-                        MIGRATION_33_34, MIGRATION_34_35,
+                        MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36,
                     )
                     .build()
                 INSTANCE = instance

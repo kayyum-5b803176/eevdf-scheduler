@@ -98,12 +98,13 @@ internal object SyncSchema {
     /**
      * Tables that are never synced: SQLite's, Android's, Room's, our own — and the
      * scheduled-wake tables, which hold absolute times and AlarmManager state that
-     * mean nothing on another phone (a synced wake would ring on every device).
+     * mean nothing on another phone (a synced wake would ring on every device) — and the call switch's green / blue mode,
+     * which is a choice about THIS phone's calls.
      */
     private fun isInternal(name: String): Boolean =
         name.startsWith("sqlite_") || name.startsWith("_sync_") ||
             name == "android_metadata" || name == "room_master_table" ||
-            name == "task_wake" || name == "wake_return"
+            name == "task_wake" || name == "wake_return" || name == "call_switch_mode"
 
     /**
      * Tables merged column by column. A task is edited in one place while its

@@ -11,10 +11,10 @@
     -->
     <string name="accessibility_service_description">Once this is on, Android starts the app by itself after the phone
         restarts, so timers and scheduled wakes are set again even where automatic start is blocked. While a phone call
-        is in progress it can also draw a small floating bubble above other apps; tapping it pauses or resumes the call
-        task you chose in Auto Switch. For the bubble it checks which app window is in front and whether the keyboard is
+        is in progress it can also draw a small floating bubble above other apps; tapping it turns the automatic switch to
+        the call task you chose in Auto Switch on (green) or off (blue). For the bubble it checks which app window is in front and whether the keyboard is
         showing, so the bubble can hide when it would be in the way. It does not read, store or send what is on your
         screen or anything you type, and it does not tap, swipe or press anything for you.</string>
 
-    <string name="bubble_content_description">Call task bubble. Tap to pause or resume the call task.</string>
+    <string name="bubble_content_description">Call switch bubble. Green: calls switch to the call task. Blue: calls switch nothing. Tap to change.</string>
 </resources>

@@ -531,7 +531,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="→ Toggles pause / resume on the assigned call task"
+                                android:text="→ Green: a call switches to the assigned call task. Blue: calls switch nothing. Tap changes it for this and later calls"
                                 android:textSize="@dimen/app_text_size_sm"
                                 android:textColor="@color/app_text_body"
                                 android:layout_marginTop="@dimen/app_spacing_cs" />

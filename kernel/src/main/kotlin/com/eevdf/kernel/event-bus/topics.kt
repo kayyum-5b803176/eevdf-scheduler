@@ -276,6 +276,16 @@ object Topics {
     /** Is the app's accessibility service switched on in Android's settings? (Enabled, not necessarily connected yet.) */
     val ACCESSIBILITY_STATUS_REQUESTED = RequestTopic<Unit, Boolean>("accessibility.status-requested")
 
+    // ── Call switching mode (v6.84.0): the hover bubble is a saved on / off switch for the phone-call task switch. ───
+    // GREEN (true, the default): a call switches to the call task and a call end switches back. BLUE (false): calls switch
+    // nothing. Saved in the database (task-storage, a device-local table), asked over the bus by call-autoswitch.
+
+    /** Is call switching on (green)? Answered with true when nothing is saved yet, or when it cannot be read. */
+    val CALL_SWITCH_MODE_REQUESTED = RequestTopic<Unit, Boolean>("call-switch.mode-requested")
+
+    /** Save the mode (true = green, false = blue). Answered with the value now stored, so the caller knows it was written. */
+    val CALL_SWITCH_MODE_SET_REQUESTED = RequestTopic<Boolean, Boolean>("call-switch.mode-set-requested")
+
     // ── Sound / vibration (published+subscribed by capabilities/sound and ────
     // capabilities/vibration respectively — the two capabilities never call
     // each other or anything else directly; every trigger and every actual
@@ -766,12 +776,13 @@ data class AlarmTimerExpireRequest(val taskName: String, val taskType: String = 
  *
  * @param wanted           A call is on, the bubble is switched on. `accessibility` still hides it while the keyboard is
  *                         up, this app is in front, the app list does not allow the app in front, or calibration is open.
- * @param callTaskRunning  The dot colour: true = green (the call task is the running timer), false = blue.
+ * @param switchOn         The dot colour: true = green (call switching is on), false = blue (off). Since v6.84.0 it is
+ *                         the saved call-switch mode, no longer "the call task is running".
  * @param onlyApps         Show only over these packages; empty = every app.
  */
 data class BubbleWanted(
     val wanted: Boolean,
-    val callTaskRunning: Boolean = false,
+    val switchOn: Boolean = true,
     val onlyApps: Set<String> = emptySet(),
 )
 

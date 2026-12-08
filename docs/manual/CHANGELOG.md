@@ -5,6 +5,38 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.84.1 — fix: the 6.84.0 kernel field rename hit the wrong class
+
+`versionName` 6.84.0 → 6.84.1, `versionCode` untouched.
+
+### Fixed
+- 6.84.0 renamed `callTaskRunning` to `switchOn` in `kernel/.../topics.kt` on the wrong data class (`TimerRunningState`, whose field is the timer's own and must keep its name) instead of `BubbleWanted`. The build failed in `accessibility`, `call-autoswitch` and `task-list-screen`. `TimerRunningState` is back exactly as in 6.83.0 and `BubbleWanted.switchOn` is in place. Only `topics.kt` changed in code.
+
+---
+
+## 6.84.0 — the hover bubble is a saved green / blue switch for call switching
+
+`versionName` 6.83.0 → 6.84.0, `versionCode` untouched.
+
+### Changed
+- **Green (the default): calls switch as before.** A call start switches to the call task (the task on the INT slot chosen in Auto Switch) and starts it; a call end switches back to the earlier task, resuming it if it was running.
+- **Blue: calls switch nothing.** A call start and end only show and hide the bubble, so it can be tapped.
+- **A tap flips the mode** (it no longer pauses / resumes the call task). Green → blue puts the earlier task back at once, like a call end; the later call end then does nothing. Blue → green switches to the call task at once, remembering the task that is current at the tap; it stays blue if no task holds the call slot.
+- The mode is **saved and kept** for every later call, across restarts, until the next tap.
+- The dot colour is now the saved mode, not "the call task is running". With the bubble switched off in Auto Switch the saved mode is ignored and calls switch as green does.
+
+### Added
+- Database 35 → 36: table `call_switch_mode` (one row; no row = green). Device-local: `SyncSchema` excludes it. `MIGRATION_35_36` only creates the table.
+- Bus topics `call-switch.mode-requested` and `call-switch.mode-set-requested`, answered by task-storage (`CallSwitchModeResponder`), so `call-autoswitch` never touches the database. A mode that cannot be read counts as green.
+- `CallSwitchHandler.onBubbleTapped`: a tap runs under the same lock as the call events. Tests in `CallSwitchFlowTest` for blue, tap switching, a kept mode and the no-call-task case.
+- `BubbleWanted.callTaskRunning` is now `switchOn`; `call-autoswitch` no longer listens to `timer.running-changed` / `task.current-changed` for the dot.
+
+### Notes
+- **Schema file:** `capabilities/task-storage/schemas/.../36.json` is not in this zip. Room writes it on the first build; commit it (until then `scripts/check_architecture.sh` step 7 reports the missing 36.json).
+- Not compiled or run in the environment this was written in (no Android SDK). Run "Bubble tap: green / blue call switching" in `DEVICE_TESTS.md`.
+
+---
+
 ## 6.83.0 — one accessibility service for the whole app: the `accessibility` capability
 
 `versionName` 6.82.0 → 6.83.0, `versionCode` untouched.

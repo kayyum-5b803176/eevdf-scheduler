@@ -10,6 +10,7 @@ import androidx.core.content.getSystemService
 import com.eevdf.capabilities.accessibility.AccessibilityStatus
 import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
+import com.eevdf.capabilities.callautoswitch.CallSwitchHandler
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
 import com.eevdf.capabilities.sound.SoundCueHandler
 import com.eevdf.capabilities.vibration.VibrationCueHandler
@@ -35,6 +36,8 @@ import com.eevdf.capabilities.taskstorage.TaskLinkDao
 import com.eevdf.capabilities.taskstorage.TaskLoadFactorDao
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.TaskForkDao
+import com.eevdf.capabilities.taskstorage.CallSwitchModeDao
+import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.capabilities.taskwake.WakeCoordinator
 import com.eevdf.capabilities.timercard.TimerCardController
@@ -136,7 +139,8 @@ object CapabilityBindings {
     fun provideOverlayCommandHandler(
         @ApplicationContext context: Context,
         bus: EventBus,
-    ): OverlayCommandHandler = OverlayCommandHandler(context, bus)
+        callSwitch: CallSwitchHandler,
+    ): OverlayCommandHandler = OverlayCommandHandler(context, bus, callSwitch)
 
     /**
      * multi-device-sync: the one object that reacts to task.saved,
@@ -288,6 +292,15 @@ object CapabilityBindings {
 
     @Provides
     fun provideTaskWakeDao(db: TaskDatabase): TaskWakeDao = db.taskWakeDao()
+
+    @Provides
+    fun provideCallSwitchModeDao(db: TaskDatabase): CallSwitchModeDao = db.callSwitchModeDao()
+
+    /** task-storage: answers the call switch's green / blue mode requests. Built at process start. */
+    @Provides
+    @Singleton
+    fun provideCallSwitchModeResponder(dao: CallSwitchModeDao, bus: EventBus): CallSwitchModeResponder =
+        CallSwitchModeResponder(dao, bus)
 
     @Provides
     fun provideTaskForkDao(db: TaskDatabase): TaskForkDao = db.taskForkDao()

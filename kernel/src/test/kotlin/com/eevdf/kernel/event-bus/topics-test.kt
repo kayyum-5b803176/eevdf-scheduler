@@ -31,6 +31,8 @@ class TopicsTest {
             Topics.ACCESSIBILITY_BUBBLE_TAPPED.name,
             Topics.ACCESSIBILITY_BUBBLE_VISIBLE_CHANGED.name,
             Topics.ACCESSIBILITY_STATUS_REQUESTED.name,
+            Topics.CALL_SWITCH_MODE_REQUESTED.name,
+            Topics.CALL_SWITCH_MODE_SET_REQUESTED.name,
         )
         assertEquals(names.size, names.toSet().size)
     }

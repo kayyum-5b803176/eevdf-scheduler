@@ -48,9 +48,21 @@ Manual check, with the debug app on a phone:
 1. Auto Switch ▸ Quick Switch on ▸ **Hover Bubble** on. The first time, a dialog explains the Accessibility service and opens Android's
    Accessibility settings: turn on **Scheduler service** (the debug build: **Scheduler service (debug)**). The badge in Auto Switch turns green. The same switch is shown on Settings ▸ Platform ▸ Alarm.
 2. **Fixed** position: press *Set portrait* / *Set landscape*, tap where the bubble should sit, *Save*. **Draggable**: drag it during a call.
-3. Call the phone. The bubble appears over another app (not over this one); tap = pause / resume the call task; rotate = it moves to that
+3. Call the phone. The bubble appears over another app (not over this one); tap = switch green ⇄ blue (see below); rotate = it moves to that
    orientation's spot; open the keyboard = it hides. The dot is green while the call task runs, blue otherwise, and changes when you start / stop it.
-4. With the bubble switched **off** in Auto Switch but the Scheduler service **on**: no bubble on a call, nothing else changes.
+4. With the bubble switched **off** in Auto Switch but the Scheduler service **on**: no bubble on a call; calls switch as they always did.
+
+### Bubble tap: green / blue call switching (6.84.0)
+
+Needs a task on the call's INT slot (Auto Switch). The dot is **green** by default.
+
+1. Green, run a normal task, call the phone: it switches to the call task and starts it. End the call: back on the earlier task, running again.
+2. Green, run a normal task, call, tap the bubble (**blue**): the earlier task comes back (running again if it was running). End the call: nothing more happens.
+3. Blue (from step 2), call again: nothing switches, the bubble still shows **blue**. End the call: nothing switches. Repeat once more; it stays blue.
+4. Blue, call, tap the bubble (**green**): it switches to the call task and starts it. End the call: back on the task that was current when you tapped.
+5. Reboot, force-stop the app, or wait a day with blue saved: the next call's bubble is still blue (the mode is in the database).
+6. Blue, call, tap with no task on the call slot: nothing switches and the bubble stays blue.
+7. Bubble switched off in Auto Switch while blue is saved: calls switch as green would (the mode is ignored).
 
 ## Class wake (by hand, real device)
 

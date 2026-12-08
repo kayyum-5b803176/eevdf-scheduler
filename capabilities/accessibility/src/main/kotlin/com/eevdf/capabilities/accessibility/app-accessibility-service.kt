@@ -121,7 +121,7 @@ class AppAccessibilityService : AccessibilityService(), SharedPreferences.OnShar
 
     private fun onWanted(w: BubbleWanted) {
         wanted = w
-        controller?.setCallTaskRunning(w.callTaskRunning)
+        controller?.setSwitchOn(w.switchOn)
         applyVisibility()
     }
 

@@ -10,7 +10,7 @@ import com.eevdf.kernel.eventbus.Topics
  * It does the Android work — the service, the bubble window and its drag / snap / rotation, the keyboard and app-in-front
  * checks, "is the service on" — and knows nothing about calls, tasks or timers. Other capabilities send it plain data:
  *
- *   • `accessibility.bubble-wanted` (retained): what the hover bubble should be now — published by call-autoswitch only on
+ *   • `accessibility.bubble-wanted` (retained): what the hover bubble should be now (shown or not, green or blue dot) — published by call-autoswitch only on
  *     a change. Retained because Android connects the service on its own schedule, possibly after the publish.
  *   • `accessibility.bubble-tapped` / `accessibility.bubble-visible-changed`: what comes back. Nothing high-frequency
  *     (drag, keyboard, foreground app) ever travels on the bus.

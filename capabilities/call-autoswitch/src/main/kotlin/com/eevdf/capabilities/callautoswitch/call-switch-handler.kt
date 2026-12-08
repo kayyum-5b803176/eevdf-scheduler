@@ -4,6 +4,7 @@ import android.content.Context
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
 import com.eevdf.kernel.eventbus.CallState
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.Topics
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,7 +21,7 @@ import javax.inject.Singleton
 @Singleton
 class CallSwitchHandler @Inject constructor(
     @ApplicationContext private val context: Context,
-    bus: EventBus,
+    private val bus: EventBus,
 ) {
 
     private val lock = Mutex()
@@ -30,7 +31,22 @@ class CallSwitchHandler @Inject constructor(
         store = PrefsCallReturnStore(context),
         callSlot = { AutoSwitchPrefs.getCallSlot(context) },
         detectionEnabled = { AutoSwitchPrefs.isCallDetectionEnabled(context) },
+        switchOn = { isSwitchOn() },
+        saveSwitchOn = { on -> bus.request(Topics.CALL_SWITCH_MODE_SET_REQUESTED, on, CAPABILITY_ID) },
     )
+
+    /**
+     * Is call switching on (the bubble's green)? The mode is saved in the database and asked over the bus; a missing answer
+     * counts as on. With the bubble feature switched OFF the mode is ignored and calls switch as they always did — otherwise
+     * a blue left behind would turn switching off with no bubble to turn it back on.
+     */
+    suspend fun isSwitchOn(): Boolean {
+        if (!AutoSwitchPrefs.isBubbleEnabled(context)) return true
+        return bus.request(Topics.CALL_SWITCH_MODE_REQUESTED, Unit, CAPABILITY_ID) ?: true
+    }
+
+    /** A tap on the hover bubble. Runs under the same lock as the call events, so a tap never overlaps a switch in progress. */
+    suspend fun onBubbleTapped() = lock.withLock { flow.onBubbleTapped() }
 
     /** Handles one call event. Suspends until the whole switch has been asked for (the caller keeps the process alive meanwhile). */
     suspend fun handle(state: CallState) = lock.withLock {
@@ -38,5 +54,9 @@ class CallSwitchHandler @Inject constructor(
             CallState.STARTED -> flow.onCallStarted()
             CallState.ENDED   -> flow.onCallEnded()
         }
+    }
+
+    private companion object {
+        const val CAPABILITY_ID = "call-autoswitch"
     }
 }

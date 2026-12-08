@@ -28,14 +28,23 @@ internal interface CallReturnStore {
  * It never reads or writes a task, the database, run time or an alarm. To switch it ASKS the timer owner, over the bus, the
  * way task-wake does for a preempt:
  *
- *   call started   timer.state-requested             what is current, is it running?   (remembered in [store])
- *                  scheduler.task-select-requested   select the task holding the call's INT slot
- *                  timer.state-requested             did that take? (no INT task assigned → nothing happens)
- *                  timer.start-requested             start it
- *   call ended     timer.pause-requested             pause the call task
- *                  scheduler.task-select-requested   select what the call interrupted, or nothing
- *                  timer.state-requested             is it current again?
- *                  timer.start-requested             start it — only if it was running before the call
+ *   to the call task   timer.state-requested             what is current, is it running?   (remembered in [store])
+ *                      scheduler.task-select-requested   select the task holding the call's INT slot
+ *                      timer.state-requested             did that take? (no INT task assigned → nothing happens)
+ *                      timer.start-requested             start it
+ *   back               timer.pause-requested             pause the call task
+ *                      scheduler.task-select-requested   select what the call interrupted, or nothing
+ *                      timer.state-requested             is it current again?
+ *                      timer.start-requested             start it — only if it was running before the call
+ *
+ * THE MODE (v6.84.0). Calls only switch while call switching is ON — the hover bubble's GREEN, the default. In BLUE nothing
+ * is switched: a call start and end only show / hide the bubble, so it can be tapped. The mode is saved (database, over the
+ * bus; see [switchOn] / [saveSwitchOn]) and stays as the user left it, across calls, until the bubble is tapped:
+ *
+ *   call started   green → "to the call task"          blue → nothing
+ *   call ended     green → "back"                       blue → nothing (nothing was remembered)
+ *   tap, green     save blue, then "back"               (as if the call had ended; the later call end then does nothing)
+ *   tap, blue      "to the call task", then save green  (remembers the task current NOW); stays blue if that failed
  *
  * The owner does every pause, select and start, credits the run, schedules the alarm and handles expiry — so a task this
  * starts is counted, and expires, exactly like one started with the Start button.
@@ -45,15 +54,48 @@ internal class CallSwitchFlow(
     private val store: CallReturnStore,
     private val callSlot: () -> String?,
     private val detectionEnabled: () -> Boolean,
+    /** Is call switching ON (green)? Asked fresh each time. The default keeps the behaviour from before the mode existed. */
+    private val switchOn: suspend () -> Boolean = { true },
+    /** Saves the mode; returns when it is written. */
+    private val saveSwitchOn: suspend (Boolean) -> Unit = {},
 ) {
 
     suspend fun onCallStarted() {
         if (!detectionEnabled()) return
         val slot = callSlot() ?: return
 
+        if (switchOn()) {
+            if (!switchToCallTask(slot, "Call started → {task}")) return
+        } else {
+            store.clear()   // blue: nothing is switched, so there is nothing to return to
+        }
+        bus.publish(Topics.OVERLAY_CALL_STARTED_REQUESTED, Unit, CAPABILITY_ID)
+    }
+
+    suspend fun onCallEnded() {
+        switchBack("Call ended → {task}", "Call ended")
+        bus.publish(Topics.OVERLAY_CALL_ENDED_REQUESTED, Unit, CAPABILITY_ID)
+    }
+
+    /** A tap on the hover bubble (during a call): flip the mode and do the switch that goes with it. */
+    suspend fun onBubbleTapped() {
+        val slot = callSlot() ?: return
+        if (switchOn()) {
+            saveSwitchOn(false)
+            switchBack("Switch off → {task}", "Switch off")
+        } else if (switchToCallTask(slot, "Switch on → {task}")) {
+            saveSwitchOn(true)
+        }
+    }
+
+    /**
+     * Remembers what is current and switches to the call task (starting it). False — and nothing remembered — when no INT task
+     * holds the slot or the timer owner does not answer: then nothing was switched.
+     */
+    private suspend fun switchToCallTask(slot: String, message: String): Boolean {
         val before = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
 
-        // Remember what the call interrupts (nothing, if the call task is already the current one).
+        // Remember what this interrupts (nothing, if the call task is already the current one).
         if (CallSwitchRules.hasSomethingToReturnTo(before, slot)) {
             store.begin(before!!.taskId, before.symlinkId, before.membershipId, before.running)
         } else {
@@ -63,7 +105,7 @@ internal class CallSwitchFlow(
         if (!CallSwitchRules.callTaskIsRunning(before, slot)) {
             bus.publish(
                 Topics.TASK_SELECT_REQUESTED,
-                TaskSelectRequest(interruptSlot = slot, message = "Call started → {task}"),
+                TaskSelectRequest(interruptSlot = slot, message = message),
                 CAPABILITY_ID,
             )
             // No INT task holds the slot (or it is hidden): the request was ignored and nothing changed. Starting now would
@@ -71,42 +113,41 @@ internal class CallSwitchFlow(
             val after = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
             if (!CallSwitchRules.callTaskIsCurrent(after, slot)) {
                 store.clear()
-                return
+                return false
             }
             bus.publish(Topics.TIMER_START_REQUESTED, Unit, CAPABILITY_ID)
         }
-        bus.publish(Topics.OVERLAY_CALL_STARTED_REQUESTED, Unit, CAPABILITY_ID)
+        return true
     }
 
-    suspend fun onCallEnded() {
+    /** Puts back what the switch interrupted. Does nothing when no switch is remembered (blue, or already put back). */
+    private suspend fun switchBack(message: String, noTaskMessage: String) {
         val memory = store.load()
         store.clear()
+        if (!memory.active) return
 
-        if (memory.active) {
-            bus.publish(Topics.TIMER_PAUSE_REQUESTED, Unit, CAPABILITY_ID)   // the call task: its run is credited by the owner
-            val previous = memory.taskId
-            if (previous != null) {
-                bus.publish(
-                    Topics.TASK_SELECT_REQUESTED,
-                    TaskSelectRequest(
-                        taskId = previous, symlinkId = memory.symlinkId, membershipId = memory.membershipId,
-                        message = "Call ended → {task}",
-                    ),
-                    CAPABILITY_ID,
-                )
-                // If that task is gone, finished or asleep the request was ignored; then there is nothing to resume.
-                if (memory.wasRunning) {
-                    val after = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
-                    if (CallSwitchRules.previousIsCurrent(after, previous)) {
-                        bus.publish(Topics.TIMER_START_REQUESTED, Unit, CAPABILITY_ID)
-                    }
+        bus.publish(Topics.TIMER_PAUSE_REQUESTED, Unit, CAPABILITY_ID)   // the call task: its run is credited by the owner
+        val previous = memory.taskId
+        if (previous != null) {
+            bus.publish(
+                Topics.TASK_SELECT_REQUESTED,
+                TaskSelectRequest(
+                    taskId = previous, symlinkId = memory.symlinkId, membershipId = memory.membershipId,
+                    message = message,
+                ),
+                CAPABILITY_ID,
+            )
+            // If that task is gone, finished or asleep the request was ignored; then there is nothing to resume.
+            if (memory.wasRunning) {
+                val after = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
+                if (CallSwitchRules.previousIsCurrent(after, previous)) {
+                    bus.publish(Topics.TIMER_START_REQUESTED, Unit, CAPABILITY_ID)
                 }
-            } else {
-                // Nothing was selected before the call: close the card again.
-                bus.publish(Topics.TASK_SELECT_REQUESTED, TaskSelectRequest(none = true, message = "Call ended"), CAPABILITY_ID)
             }
+        } else {
+            // Nothing was selected before the switch: close the card again.
+            bus.publish(Topics.TASK_SELECT_REQUESTED, TaskSelectRequest(none = true, message = noTaskMessage), CAPABILITY_ID)
         }
-        bus.publish(Topics.OVERLAY_CALL_ENDED_REQUESTED, Unit, CAPABILITY_ID)
     }
 
     private companion object {

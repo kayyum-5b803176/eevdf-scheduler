@@ -70,11 +70,13 @@ class CallSwitchFlowTest {
         override fun clear() { value = CallReturn(false, null, null, null, false) }
     }
 
-    private class Rig(answers: Boolean = true, var slot: String? = "A", var enabled: Boolean = true) {
+    private class Rig(answers: Boolean = true, var slot: String? = "A", var enabled: Boolean = true, var mode: Boolean = true) {
         val bus = EventBus(Supervisor())
         val owner = FakeOwner(bus, answers)
         val store = MemoryStore()
-        val flow = CallSwitchFlow(bus, store, { slot }, { enabled })
+        /** The saved green (true) / blue (false) mode, standing in for the database. */
+        val saved = mutableListOf<Boolean>()
+        val flow = CallSwitchFlow(bus, store, { slot }, { enabled }, switchOn = { mode }, saveSwitchOn = { mode = it; saved += it })
 
         init {
             owner.ordinaryTasks += listOf("t1", "t2")
@@ -82,6 +84,7 @@ class CallSwitchFlowTest {
         }
         fun start() = runBlocking { flow.onCallStarted() }
         fun end() = runBlocking { flow.onCallEnded() }
+        fun tap() = runBlocking { flow.onBubbleTapped() }
     }
 
     // ── call started ──────────────────────────────────────────────────────────
@@ -219,5 +222,113 @@ class CallSwitchFlowTest {
         rig.end()
         assertEquals("t2", rig.owner.current)
         assertFalse(rig.owner.running)
+    }
+
+    // ── the green / blue mode (v6.84.0) ──────────────────────────────────────
+
+    @Test fun blue_aCallStart_switchesNothing_butStillShowsTheBubble() {
+        val rig = Rig(mode = false).apply { owner.current = "t1"; owner.running = true }
+        rig.start()
+        assertEquals(listOf("overlay-started"), rig.owner.log)
+        assertEquals("t1", rig.owner.current)
+        assertTrue(rig.owner.running)
+        assertFalse(rig.store.value.active)
+    }
+
+    @Test fun blue_aCallEnd_switchesNothing() {
+        val rig = Rig(mode = false).apply { owner.current = "t1"; owner.running = true }
+        rig.start(); rig.owner.log.clear()
+        rig.end()
+        assertEquals(listOf("overlay-ended"), rig.owner.log)
+        assertEquals("t1", rig.owner.current)
+        assertTrue(rig.owner.running)
+    }
+
+    @Test fun blue_staysBlue_forTheNextCall() {
+        val rig = Rig(mode = false).apply { owner.current = "t1"; owner.running = true }
+        rig.start(); rig.end(); rig.start(); rig.end()
+        assertTrue(rig.saved.isEmpty())                       // nothing wrote the mode
+        assertFalse(rig.mode)
+        assertEquals("t1", rig.owner.current)
+        assertEquals(listOf("overlay-started", "overlay-ended", "overlay-started", "overlay-ended"), rig.owner.log)
+    }
+
+    @Test fun tap_greenToBlue_midCall_putsTheEarlierTaskBack_andResumesIt() {
+        val rig = Rig().apply { owner.current = "t1"; owner.running = true }
+        rig.start(); rig.owner.log.clear()
+        rig.tap()
+        assertEquals(listOf(false), rig.saved)
+        assertEquals(listOf("pause", "select task=t1", "start"), rig.owner.log)
+        assertEquals("t1", rig.owner.current)
+        assertTrue(rig.owner.running)
+        assertFalse(rig.store.value.active)
+    }
+
+    @Test fun tap_greenToBlue_leavesAPausedEarlierTaskPaused() {
+        val rig = Rig().apply { owner.current = "t1"; owner.running = false }
+        rig.start(); rig.owner.log.clear()
+        rig.tap()
+        assertEquals(listOf("pause", "select task=t1"), rig.owner.log)
+        assertEquals("t1", rig.owner.current)
+        assertFalse(rig.owner.running)
+    }
+
+    @Test fun tap_greenToBlue_thenTheCallEnds_doesNothingMore() {
+        val rig = Rig().apply { owner.current = "t1"; owner.running = true }
+        rig.start(); rig.tap(); rig.owner.log.clear()
+        rig.end()
+        assertEquals(listOf("overlay-ended"), rig.owner.log)
+        assertEquals("t1", rig.owner.current)
+        assertTrue(rig.owner.running)
+    }
+
+    @Test fun tap_blueToGreen_midCall_remembersTheTaskCurrentNow_andSwitchesToTheCallTask() {
+        val rig = Rig(mode = false).apply { owner.current = "t1"; owner.running = true }
+        rig.start(); rig.owner.log.clear()
+        rig.owner.current = "t2"; rig.owner.running = true   // the user changed task during the call
+        rig.tap()
+        assertEquals(listOf(true), rig.saved)
+        assertEquals(listOf("select slot=A", "start"), rig.owner.log)
+        assertEquals(CallReturn(true, "t2", null, null, true), rig.store.value)
+        assertEquals("int-a", rig.owner.current)
+        assertTrue(rig.owner.running)
+    }
+
+    @Test fun tap_blueToGreen_thenTheCallEnds_returnsToTheRememberedTask() {
+        val rig = Rig(mode = false).apply { owner.current = "t1"; owner.running = true }
+        rig.start(); rig.tap(); rig.owner.log.clear()
+        rig.end()
+        assertEquals(listOf("pause", "select task=t1", "start", "overlay-ended"), rig.owner.log)
+        assertEquals("t1", rig.owner.current)
+        assertTrue(rig.owner.running)
+    }
+
+    @Test fun tap_blueToGreen_withNoCallTaskOnTheSlot_staysBlue() {
+        val rig = Rig(mode = false).apply { owner.interruptBySlot.clear(); owner.current = "t1"; owner.running = true }
+        rig.start(); rig.owner.log.clear()
+        rig.tap()
+        assertEquals(listOf("select slot=A"), rig.owner.log)
+        assertTrue(rig.saved.isEmpty())
+        assertFalse(rig.mode)
+        assertEquals("t1", rig.owner.current)
+        assertTrue(rig.owner.running)
+        assertFalse(rig.store.value.active)
+    }
+
+    @Test fun tap_greenBlueGreen_inOneCall_endsBackOnTheEarlierTask() {
+        val rig = Rig().apply { owner.current = "t1"; owner.running = true }
+        rig.start(); rig.tap(); rig.tap(); rig.owner.log.clear()
+        assertEquals(listOf(false, true), rig.saved)
+        rig.end()
+        assertEquals(listOf("pause", "select task=t1", "start", "overlay-ended"), rig.owner.log)
+        assertEquals("t1", rig.owner.current)
+        assertTrue(rig.owner.running)
+    }
+
+    @Test fun tap_doesNothing_whenNoSlotIsChosen() {
+        val rig = Rig(slot = null)
+        rig.tap()
+        assertTrue(rig.owner.log.isEmpty())
+        assertTrue(rig.saved.isEmpty())
     }
 }

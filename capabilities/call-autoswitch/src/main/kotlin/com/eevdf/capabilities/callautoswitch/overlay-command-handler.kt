@@ -21,25 +21,29 @@ import kotlinx.coroutines.sync.withLock
  *   • out: `accessibility.bubble-wanted` — "a bubble, green or blue dot, only over these apps" or "no bubble". Published
  *     only when the wish CHANGES (a repeat costs nothing). It is retained on the bus, so a service that connects after a
  *     call started still gets it.
- *   • in:  `accessibility.bubble-tapped` → [BubbleTapHandler] (what a tap does); `accessibility.bubble-visible-changed`
- *     → on "appeared", refresh the dot and announce `overlay.shown` for the call task.
+ *   • in:  `accessibility.bubble-tapped` → [BubbleTapHandler] (flips the call-switch mode); `accessibility.bubble-visible-changed`
+ *     → on "appeared", announce `overlay.shown` for the call task.
  *
- * What changes the wish: a call starting / ending (`overlay.call-*-requested`), the timer's running state and current
- * task (the dot), and the Auto Switch settings (bubble on / off, app list).
+ * What changes the wish: a call starting / ending (`overlay.call-*-requested`), a tap (the saved call-switch mode, which is the
+ * dot colour: green = switching on, blue = off — see [CallSwitchFlow]), and the Auto Switch settings (bubble on / off, app list).
  *
  * It is built when the process starts, before any receiver or service can publish, so no call event is missed.
  */
 class OverlayCommandHandler(
     private val context: Context,
     private val bus: EventBus,
+    private val callSwitch: CallSwitchHandler,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val tapHandler = BubbleTapHandler(context, bus, scope)
+    private val tapHandler = BubbleTapHandler(
+        context = context,
+        scope = scope,
+        onTap = { callSwitch.onBubbleTapped() },
+        afterTap = { publishWanted() },
+    )
     private val lock = Mutex()
 
     private var callActive = false
-    private var anyTimerRunning = false
-    private var currentInterruptSlot: String? = null
     private var lastWanted: BubbleWanted? = null
 
     /** Held in a field: SharedPreferences keeps its listeners weakly, so a local one would be collected. */
@@ -59,21 +63,10 @@ class OverlayCommandHandler(
             publishWanted()
         }
 
-        // The dot: is the call task the one running. Both arrive as events from the timer owner.
-        bus.subscribe(Topics.TIMER_RUNNING_CHANGED, CAPABILITY_ID) { state ->
-            lock.withLock { anyTimerRunning = state.anyTimerRunning }
-            publishWanted()
-        }
-        bus.subscribe(Topics.CURRENT_TASK_CHANGED, CAPABILITY_ID) { state ->
-            lock.withLock { currentInterruptSlot = state.interruptSlot }
-            publishWanted()
-        }
-
         // What a tap does is the call logic's business.
         bus.subscribe(Topics.ACCESSIBILITY_BUBBLE_TAPPED, CAPABILITY_ID) { tapHandler.onBubbleTapped() }
 
-        // The bubble really appeared: the dot may be stale (no event seen yet in a process made for the call), so ask the
-        // owner where things stand, then announce `overlay.shown` for the call task, once per genuine show.
+        // The bubble really appeared: announce `overlay.shown` for the call task, once per genuine show.
         bus.subscribe(Topics.ACCESSIBILITY_BUBBLE_VISIBLE_CHANGED, CAPABILITY_ID) { shown ->
             if (shown) onBubbleShown()
         }
@@ -83,11 +76,11 @@ class OverlayCommandHandler(
 
     /** Computes the wish from what is known and publishes it only if it differs from the last one sent. */
     private suspend fun publishWanted() {
+        val switchOn = callSwitch.isSwitchOn()   // the saved mode, asked over the bus — before the lock, it is a bus round trip
         lock.withLock {
-            val slot = AutoSwitchPrefs.getCallSlot(context)
             val wanted = BubbleWanted(
                 wanted = callActive && AutoSwitchPrefs.isBubbleEnabled(context),
-                callTaskRunning = anyTimerRunning && slot != null && slot == currentInterruptSlot,
+                switchOn = switchOn,
                 onlyApps = AutoSwitchPrefs.getBubbleAppList(context),
             )
             if (wanted == lastWanted) return
@@ -98,11 +91,6 @@ class OverlayCommandHandler(
 
     private suspend fun onBubbleShown() {
         val state = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID) ?: return
-        lock.withLock {
-            anyTimerRunning = state.running
-            currentInterruptSlot = state.interruptSlot
-        }
-        publishWanted()
         val taskId = state.taskId
         if (taskId != null && state.interruptSlot == AutoSwitchPrefs.getCallSlot(context)) {
             bus.publish(Topics.OVERLAY_SHOWN, taskId, CAPABILITY_ID)

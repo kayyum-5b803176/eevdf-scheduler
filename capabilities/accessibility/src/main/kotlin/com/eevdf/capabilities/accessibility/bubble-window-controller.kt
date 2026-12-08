@@ -46,8 +46,8 @@ internal class BubbleWindowController(
     /** True while a finger is dragging the bubble, so a settings write mid-drag does not yank it back. */
     private var dragging = false
 
-    /** The dot colour: true = green (the call task is the running timer), false = blue. Set from `bubble-wanted`. */
-    private var callTaskRunning = false
+    /** The dot colour: true = green (call switching on), false = blue (off). Set from `bubble-wanted`. */
+    private var switchOn = true
 
     val isShown: Boolean get() = bubbleView != null
 
@@ -124,8 +124,8 @@ internal class BubbleWindowController(
     }
 
     /** The dot's colour follows the call logic's wish; no polling — a change arrives as a new `bubble-wanted`. */
-    fun setCallTaskRunning(running: Boolean) {
-        callTaskRunning = running
+    fun setSwitchOn(on: Boolean) {
+        switchOn = on
         applyDotColor(bubbleView)
     }
 
@@ -245,12 +245,12 @@ internal class BubbleWindowController(
 
     /**
      * Tints the status dot — the colours are the bubble's existing ones:
-     *   callTaskRunning = true  → green (#4CAF50): the call task is the active timer; a tap pauses / resumes it.
-     *   callTaskRunning = false → blue  (#1565C0): another task is running (or paused); a tap switches to the call task.
+     *   switchOn = true  → green (#4CAF50): call switching is on (the saved mode, set by call-autoswitch).
+     *   switchOn = false → blue  (#1565C0): call switching is off. What a tap does is not decided here: it is reported as a tap.
      */
     private fun applyDotColor(view: View?) {
         val dot = view?.findViewById<View>(R.id.bubbleDot) ?: return
-        val color = if (callTaskRunning)
+        val color = if (switchOn)
             Color.parseColor("#4CAF50")
         else
             Color.parseColor("#1565C0")
