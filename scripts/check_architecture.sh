@@ -148,6 +148,17 @@ else
   pass "every capability that sets an exact alarm subscribes to system.restore-requested"
 fi
 
+echo "== 9. one accessibility service, owned by the accessibility capability (v6.83.0) =="
+# Android shows one Accessibility line per service. A second AccessibilityService subclass would add a second line, and the
+# service belongs to `accessibility` (the way notifications belong to `notification`): other capabilities send it bus topics.
+EXTRA_A11Y=$(grep -rlE ':[[:space:]]*AccessibilityService\(' capabilities/*/src/main 2>/dev/null | grep -v '^capabilities/accessibility/' || true)
+if [ -n "$EXTRA_A11Y" ]; then
+  echo "$EXTRA_A11Y" | sed 's/^/  /'
+  fail "an AccessibilityService subclass outside capabilities/accessibility. Add a topic there instead (see accessibility/manifest.kt)."
+else
+  pass "no AccessibilityService outside the accessibility capability"
+fi
+
 echo
 if [ "$FAIL" -eq 0 ]; then
   echo "Architecture guard: PASS"

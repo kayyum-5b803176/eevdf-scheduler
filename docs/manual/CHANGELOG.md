@@ -5,6 +5,34 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.83.0 — one accessibility service for the whole app: the `accessibility` capability
+
+`versionName` 6.82.0 → 6.83.0, `versionCode` untouched.
+
+### Why
+After 6.82.0 the alarm restore on a phone that blocks the boot broadcast (realme, autostart off) only worked if the hover-bubble accessibility service happened to be on. Restore now has its own independent fallback: one app-wide service that does nothing but get started at boot.
+
+### Added
+- New capability `accessibility`. It owns the app's **one** accessibility service, shown as **"Scheduler service"** in Android's Accessibility list (**"Scheduler service (debug)"** in the debug build, from `app/src/debug/res`, so both builds can sit side by side). It works like `notification`: other capabilities send it plain data over the bus, it does the Android work.
+- It holds all the mechanics of the bubble: the window, drag, snapping to the edge, rotation, the saved position, the calibration screen, the keyboard / app-in-front checks and the show-or-hide rule. It knows nothing about calls, tasks or timers.
+- Four topics: `accessibility.bubble-wanted` (retained; the call logic's whole wish, published only on a change), `accessibility.bubble-tapped`, `accessibility.bubble-visible-changed` (only on a change) and `accessibility.status-requested`. Drag, keyboard and app-in-front never use the bus. With no bubble wanted and none shown the service ignores window events.
+- Settings → Platform → Alarm: a "Scheduler service" status card (On / Off, info text, button to Android's Accessibility settings).
+- `scripts/check_architecture.sh` step 9: no `AccessibilityService` subclass outside `capabilities/accessibility`.
+- `scripts/apply-6.83.0-deletions.sh` removes the superseded files (a zip cannot delete); run it after extracting the zip.
+
+### Changed
+- `call-autoswitch` is now only the bubble's brain (`OverlayCommandHandler`): call start / end, the timer state for the dot colour and the bubble settings go in, `accessibility.bubble-wanted` comes out; a tap and "bubble appeared" come back and it runs what a tap does and announces `overlay.shown`. The service, window controller, position, screen, visibility rule, calibration screen and their layouts, strings and tests moved to `accessibility`. The dot no longer polls once a second; it follows the wish.
+- `AppRoutes.bubbleCalibration(context, landscape)` opens the calibration screen in its new home.
+
+### You must
+- Enable **Scheduler service** once (Settings ▸ Accessibility). The old "Hover Bubble (call task)" entry is gone, because the service's component name changed; until the new one is on the bubble does not appear.
+- Run `scripts/apply-6.83.0-deletions.sh` (also removes `wake-boot-receiver.kt` from 6.82.0 if it is still there).
+
+### Notes
+- Not compiled or run in the environment this was written in (no Android SDK). The first Android Studio build is the first real compile. Check the bubble during a call (shows, dot colour, tap, drag, calibration, rotation, keyboard) and a reboot with autostart off and only the Scheduler service on.
+
+---
+
 ## 6.82.0 — `boot-receiver`: alarms and wakes come back after a reboot
 
 `versionName` 6.81.2 → 6.82.0, `versionCode` untouched.

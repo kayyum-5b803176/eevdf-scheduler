@@ -1,4 +1,4 @@
-package com.eevdf.capabilities.callautoswitch
+package com.eevdf.capabilities.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.content.SharedPreferences
@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
+import com.eevdf.kernel.eventbus.BubbleWanted
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
 import dagger.hilt.android.AndroidEntryPoint
@@ -20,22 +21,24 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * The hover bubble's host (6.67.0): an accessibility service that draws the call bubble.
+ * THE app's accessibility service (6.83.0): the single "Scheduler service" line in Android's Accessibility settings.
  *
- * Replaces the old overlay service. Being a bound accessibility service is what lets this app draw a
- * `TYPE_ACCESSIBILITY_OVERLAY` window without the "draw over other apps" permission and learn which app is in
- * front and whether the keyboard is up without the usage-access permission, and Android keeps an enabled
- * accessibility service alive on its own — so the bubble no longer needs a foreground-service notification.
+ * It does the Android work and nothing else; it knows nothing about calls, tasks or timers. Other capabilities talk to
+ * it over the bus with plain data, the way they talk to `notification`:
  *
- * It only DECIDES and forwards; the window is [BubbleWindowController], the tap is [BubbleTapHandler], the rule for
- * "show or hide" is [BubbleVisibility]. It reads which app window is active and whether an input-method window is
- * present — nothing from inside any app's content — and it never performs taps or gestures.
+ *   • in:  `accessibility.bubble-wanted` (retained) — what the hover bubble should be right now;
+ *   • out: `accessibility.bubble-tapped`, `accessibility.bubble-visible-changed` (only on a change).
  *
- * The bubble is shown while a call is in progress ([BubbleCallState]) and the rule allows it. Re-evaluated on:
- * a call starting or ending, a window change (debounced), a settings change, and a rotation.
+ * Starting by itself at every boot is the point for alarms: Android binds an enabled accessibility service on its own,
+ * which creates the app process, and every process start asks the app to restore its alarms. That needs nothing here.
+ *
+ * For the bubble it owns the window ([BubbleWindowController]), the keyboard / app-in-front checks and the show-or-hide
+ * rule ([BubbleVisibility]). It reads which app window is active and whether an input-method window is present —
+ * nothing from inside any app's content — and it never performs taps or gestures. While no bubble is wanted and none is
+ * on screen, window events are ignored, so an idle service costs nothing.
  */
 @AndroidEntryPoint
-class BubbleAccessibilityService : AccessibilityService(), SharedPreferences.OnSharedPreferenceChangeListener {
+class AppAccessibilityService : AccessibilityService(), SharedPreferences.OnSharedPreferenceChangeListener {
 
     @Inject lateinit var bus: EventBus
 
@@ -43,19 +46,7 @@ class BubbleAccessibilityService : AccessibilityService(), SharedPreferences.OnS
     private val job = SupervisorJob()
     private val scope = CoroutineScope(Dispatchers.IO + job)
 
-    /**
-     * What this service knows about the timer, from the owner's events: whether any timer runs and which INT slot the
-     * current task holds. Together with the call slot that is "is the call task running" — the dot's colour. Both are
-     * refreshed from the owner (`timer.state-requested`) each time the bubble appears, so a process that was just created
-     * for the call does not depend on having seen an earlier event.
-     */
-    @Volatile private var anyTimerRunning = false
-    @Volatile private var currentInterruptSlot: String? = null
-
-    private fun callTaskRunning(): Boolean {
-        val slot = currentInterruptSlot ?: return false
-        return anyTimerRunning && slot == AutoSwitchPrefs.getCallSlot(this)
-    }
+    @Volatile private var wanted = BubbleWanted(wanted = false)
 
     private var controller: BubbleWindowController? = null
     private var lastEventPackage: String? = null
@@ -69,23 +60,22 @@ class BubbleAccessibilityService : AccessibilityService(), SharedPreferences.OnS
         Log.d(TAG, "onServiceConnected")
         teardown()   // a re-connect must not leave a second set of subscriptions behind
 
-        bus.subscribe(Topics.TIMER_RUNNING_CHANGED, SUBSCRIBER_ID) { state ->
-            anyTimerRunning = state.anyTimerRunning
-            handler.post { controller?.refreshDot() }
-        }
-        bus.subscribe(Topics.CURRENT_TASK_CHANGED, SUBSCRIBER_ID) { state ->
-            currentInterruptSlot = state.interruptSlot
-            handler.post { controller?.refreshDot() }
-        }
+        controller = BubbleWindowController(
+            service = this,
+            onTap = { scope.launch { bus.publish(Topics.ACCESSIBILITY_BUBBLE_TAPPED, Unit, CAPABILITY_ID) } },
+            onVisibleChanged = { shown ->
+                scope.launch { bus.publish(Topics.ACCESSIBILITY_BUBBLE_VISIBLE_CHANGED, shown, CAPABILITY_ID) }
+            },
+        )
 
-        // A tap is a request to the timer owner (BubbleTapHandler); this service never touches tasks.
-        val tapHandler = BubbleTapHandler(context = this, bus = bus, scope = scope)
-        controller = BubbleWindowController(this, handler, tapHandler, { callTaskRunning() }) { onBubbleShown() }
-
+        bus.subscribe(Topics.ACCESSIBILITY_BUBBLE_WANTED, SUBSCRIBER_ID) { w ->
+            handler.post { onWanted(w) }
+        }
         AutoSwitchPrefs.registerChangeListener(this, this)
-        // The call may already be in progress (the process was just created for it): read the state now, follow it after.
-        BubbleCallState.setListener { handler.post { applyVisibility() } }
-        applyVisibility()
+
+        // The wish may have been published before the system connected this service (the process was just created for a
+        // call): it is retained, read it now and follow the bus after.
+        handler.post { onWanted(bus.getLast(Topics.ACCESSIBILITY_BUBBLE_WANTED) ?: BubbleWanted(wanted = false)) }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -121,33 +111,39 @@ class BubbleAccessibilityService : AccessibilityService(), SharedPreferences.OnS
 
     private fun teardown() {
         handler.removeCallbacksAndMessages(null)
-        BubbleCallState.setListener(null)
         AutoSwitchPrefs.unregisterChangeListener(this, this)
         bus.unsubscribeAll(SUBSCRIBER_ID)
         controller?.hide()
         controller = null
     }
 
-    // ── show / hide decision ──────────────────────────────────────────────────
+    // ── the wish, and the show / hide decision ────────────────────────────────
+
+    private fun onWanted(w: BubbleWanted) {
+        wanted = w
+        controller?.setCallTaskRunning(w.callTaskRunning)
+        applyVisibility()
+    }
 
     /** Coalesces rapid window churn (app switches, the keyboard bouncing) so the bubble does not flicker. */
     private fun scheduleVisibilityUpdate() {
-        // Nothing to decide while no call is on and the bubble is hidden.
-        if (!BubbleCallState.active && controller?.isShown != true) return
+        // Nothing to decide while no bubble is wanted and none is on screen.
+        if (!wanted.wanted && controller?.isShown != true) return
         handler.removeCallbacks(visibilityRunnable)
         handler.postDelayed(visibilityRunnable, DEBOUNCE_MS)
     }
 
     private fun applyVisibility() {
         val c = controller ?: return
-        val show = BubbleVisibility.shouldShow(
-            callActive        = BubbleCallState.active,
-            bubbleEnabled     = AutoSwitchPrefs.isBubbleEnabled(this),
+        val w = wanted
+        // Not wanted: no window work at all (no keyboard or app-in-front lookup).
+        val show = w.wanted && BubbleVisibility.shouldShow(
+            wanted            = true,
             calibrating       = AutoSwitchPrefs.isBubbleCalibrating(this),
             imeVisible        = isImeWindowPresent(),
             foregroundPackage = resolveForegroundPackage(),
             ownPackage        = packageName,
-            appList           = AutoSwitchPrefs.getBubbleAppList(this),
+            appList           = w.onlyApps,
         )
         if (show) c.show() else c.hide()
     }
@@ -180,24 +176,7 @@ class BubbleAccessibilityService : AccessibilityService(), SharedPreferences.OnS
         return fromWindows ?: lastEventPackage
     }
 
-    /**
-     * The bubble just appeared: ask the owner where things stand (so the dot is right even if no event was seen yet) and
-     * announce `overlay.shown` for the call task, once per genuine show.
-     */
-    private fun onBubbleShown() {
-        scope.launch {
-            val state = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID) ?: return@launch
-            anyTimerRunning = state.running
-            currentInterruptSlot = state.interruptSlot
-            handler.post { controller?.refreshDot() }
-            val taskId = state.taskId
-            if (taskId != null && state.interruptSlot == AutoSwitchPrefs.getCallSlot(this@BubbleAccessibilityService)) {
-                bus.publish(Topics.OVERLAY_SHOWN, taskId, CAPABILITY_ID)
-            }
-        }
-    }
-
-    // ── settings changes, applied live ────────────────────────────────────────
+    // ── position / calibration settings, applied live ─────────────────────────
 
     override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
         when (key) {
@@ -208,19 +187,19 @@ class BubbleAccessibilityService : AccessibilityService(), SharedPreferences.OnS
             AutoSwitchPrefs.KEY_BUBBLE_DRAGGABLE ->
                 handler.post { controller?.rewire() }
 
-            AutoSwitchPrefs.KEY_BUBBLE_ENABLED, AutoSwitchPrefs.KEY_BUBBLE_APP_LIST,
+            // The calibration screen opens / closes: a live bubble steps aside and comes back.
             AutoSwitchPrefs.KEY_BUBBLE_CALIBRATING ->
                 handler.post { applyVisibility() }
         }
     }
 
     private companion object {
-        const val TAG = "BubbleAccessibility"
+        const val TAG = "AppAccessibility"
         const val DEBOUNCE_MS = 200L
 
-        const val CAPABILITY_ID = "call-autoswitch"
+        const val CAPABILITY_ID = "accessibility"
 
-        /** Distinct from [CAPABILITY_ID]: teardown removes only THIS service's subscriptions, not the handler's. */
-        const val SUBSCRIBER_ID = "call-autoswitch.bubble"
+        /** Distinct from [CAPABILITY_ID]: teardown removes only THIS service's subscriptions. */
+        const val SUBSCRIBER_ID = "accessibility.service"
     }
 }

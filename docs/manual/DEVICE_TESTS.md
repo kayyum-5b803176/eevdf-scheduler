@@ -41,15 +41,16 @@ Notes:
 
 ## Hover bubble
 
-Unit tests (no device): `./gradlew :capabilities:call-autoswitch:testDebugUnitTest` (placement maths and the show/hide rule).
+Unit tests (no device): `./gradlew :capabilities:accessibility:testDebugUnitTest` (placement maths and the show/hide rule; they moved from call-autoswitch in 6.83.0).
 
 Manual check, with the debug app on a phone:
 
 1. Auto Switch ▸ Quick Switch on ▸ **Hover Bubble** on. The first time, a dialog explains the Accessibility service and opens Android's
-   Accessibility settings: turn on **Hover Bubble (call task)**. The badge in Auto Switch turns green.
+   Accessibility settings: turn on **Scheduler service** (the debug build: **Scheduler service (debug)**). The badge in Auto Switch turns green. The same switch is shown on Settings ▸ Platform ▸ Alarm.
 2. **Fixed** position: press *Set portrait* / *Set landscape*, tap where the bubble should sit, *Save*. **Draggable**: drag it during a call.
 3. Call the phone. The bubble appears over another app (not over this one); tap = pause / resume the call task; rotate = it moves to that
-   orientation's spot; open the keyboard = it hides.
+   orientation's spot; open the keyboard = it hides. The dot is green while the call task runs, blue otherwise, and changes when you start / stop it.
+4. With the bubble switched **off** in Auto Switch but the Scheduler service **on**: no bubble on a call, nothing else changes.
 
 ## Class wake (by hand, real device)
 
@@ -197,3 +198,10 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 6. Update the app over itself (adb install -r), without opening it: the timer and wakes are set again (`reason=APP_UPDATED`).
 7. Force-stop the app with a timer running, then open it: the timer is still there and rings on time.
 8. Not covered: before the first unlock (direct boot), and a clock or timezone change.
+
+## Scheduler service and reboot (by hand, realme with automatic start OFF for the app)
+
+1. Update from 6.82.0: Accessibility lists **Scheduler service**, no "Hover Bubble". Switch it on. Settings ▸ Platform ▸ Alarm shows "Scheduler service: On".
+2. Bubble switched **off**, service on: start a 10-minute timer and a wake, reboot, unlock. The alarm icon, the countdown notification and the wake are back (log `reason=PROCESS_START`). The restore does not depend on the bubble.
+3. Switch the service **off**, reboot with automatic start off: nothing is restored until the app is opened (Alarm settings says "Off").
+4. Install release and debug builds together: Accessibility lists "Scheduler service" and "Scheduler service (debug)".

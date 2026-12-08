@@ -18,7 +18,13 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.callautoswitch.R
+import com.eevdf.capabilities.navigationroutes.AppRoutes
+import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.Topics
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.switchmaterial.SwitchMaterial
 import dagger.hilt.android.AndroidEntryPoint
@@ -27,6 +33,14 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 @AndroidEntryPoint
 class AutoSwitchActivity : AppCompatActivity() {
+
+    @Inject lateinit var bus: EventBus
+
+    /**
+     * Whether the app's accessibility service ("Scheduler service") is switched on, as `accessibility` last answered. The
+     * toggle and the dialog read this; it is refreshed whenever the screen comes back (see [refreshBubbleAccessibilityBadge]).
+     */
+    private var accessibilityEnabled = false
 
     // ── Call detection views ──────────────────────────────────────────────────
     private lateinit var switchCallDetection:  SwitchMaterial
@@ -227,7 +241,7 @@ class AutoSwitchActivity : AppCompatActivity() {
 
         // Toggle — the bubble is drawn by an accessibility service, which only the user can switch on
         switchBubble.setOnCheckedChangeListener { _, checked ->
-            if (checked && !BubbleAccessibility.isEnabled(this)) {
+            if (checked && !accessibilityEnabled) {
                 switchBubble.isChecked = false
                 showAccessibilityDialog()
                 return@setOnCheckedChangeListener
@@ -245,10 +259,10 @@ class AutoSwitchActivity : AppCompatActivity() {
 
         // Fixed position: one calibration per orientation
         btnCalibratePortrait.setOnClickListener {
-            startActivity(BubbleCalibrationActivity.intent(this, landscape = false))
+            startActivity(AppRoutes.bubbleCalibration(this, landscape = false))
         }
         btnCalibrateLandscape.setOnClickListener {
-            startActivity(BubbleCalibrationActivity.intent(this, landscape = true))
+            startActivity(AppRoutes.bubbleCalibration(this, landscape = true))
         }
 
         // App list
@@ -256,7 +270,7 @@ class AutoSwitchActivity : AppCompatActivity() {
 
         // Accessibility badge: tap to open the service switch
         tvAccessibilityStatus.setOnClickListener {
-            if (!BubbleAccessibility.isEnabled(this)) showAccessibilityDialog()
+            if (!accessibilityEnabled) showAccessibilityDialog()
         }
     }
 
@@ -269,14 +283,18 @@ class AutoSwitchActivity : AppCompatActivity() {
         layoutBubbleCalibrate.visibility = if (draggable) View.GONE else View.VISIBLE
     }
 
+    /** Asks `accessibility` (over the bus) whether the service is on, then updates the badge. */
     private fun refreshBubbleAccessibilityBadge() {
-        val enabled = BubbleAccessibility.isEnabled(this)
-        tvAccessibilityStatus.text = if (enabled) "Accessibility service enabled"
-                                     else         "Accessibility service not enabled — tap to set up"
-        tvAccessibilityStatus.setTextColor(
-            ContextCompat.getColor(this, if (enabled) android.R.color.holo_green_dark
-                                          else        android.R.color.holo_red_dark)
-        )
+        lifecycleScope.launch {
+            val enabled = bus.request(Topics.ACCESSIBILITY_STATUS_REQUESTED, Unit, "call-autoswitch") ?: false
+            accessibilityEnabled = enabled
+            tvAccessibilityStatus.text = if (enabled) "Scheduler service enabled"
+                                         else         "Scheduler service not enabled — tap to set up"
+            tvAccessibilityStatus.setTextColor(
+                ContextCompat.getColor(this@AutoSwitchActivity, if (enabled) android.R.color.holo_green_dark
+                                                                else        android.R.color.holo_red_dark)
+            )
+        }
     }
 
     // ── App picker ────────────────────────────────────────────────────────────
@@ -354,17 +372,18 @@ class AutoSwitchActivity : AppCompatActivity() {
      */
     private fun showAccessibilityDialog() {
         MaterialAlertDialogBuilder(this)
-            .setTitle("Turn on the Hover Bubble service")
+            .setTitle("Turn on the Scheduler service")
             .setMessage(
-                "The hover bubble is drawn by an Android accessibility service.\n\n" +
+                "The hover bubble is drawn by the app's Android accessibility service, \"Scheduler service\". The same service also lets " +
+                "Android start the app after a restart, so your timers and wakes are set again.\n\n" +
                 "While a call is in progress it:\n" +
                 "• draws a small bubble above other apps, and\n" +
                 "• checks which app window is in front and whether the keyboard is showing, so the bubble can hide when it would be in the way.\n\n" +
                 "It does not read, store or send what is on your screen or anything you type, and it does not tap, swipe or press anything for you.\n\n" +
-                "Next: Accessibility settings ▸ Hover Bubble (call task) ▸ turn it on."
+                "Next: Accessibility settings ▸ Scheduler service ▸ turn it on."
             )
             .setPositiveButton("Open Accessibility settings") { _, _ ->
-                accessibilitySettingsResult.launch(BubbleAccessibility.settingsIntent())
+                accessibilitySettingsResult.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
             .setNegativeButton("Cancel", null)
             .show()

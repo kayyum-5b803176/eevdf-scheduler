@@ -9,9 +9,11 @@ object CallAutoswitchManifest : CapabilityManifest {
     override val publishes: Set<Topic<*>> = setOf(
         Topics.OVERLAY_SHOWN,
         Topics.PHONE_CALL_STATE_CHANGED,
-        // The bubble's lifecycle (OverlayCommandHandler records it for BubbleAccessibilityService).
+        // The bubble's lifecycle: task-list-screen's call events come in, OverlayCommandHandler turns them into the
+        // retained wish for `accessibility` (which draws the bubble) — v6.83.0.
         Topics.OVERLAY_CALL_STARTED_REQUESTED,
         Topics.OVERLAY_CALL_ENDED_REQUESTED,
+        Topics.ACCESSIBILITY_BUBBLE_WANTED,
         // Everything it wants done to tasks is a REQUEST to the timer owner (task-list-screen) — this capability
         // never writes tasks, the database, run time or alarms (6.68.0).
         Topics.TASK_SELECT_REQUESTED,
@@ -25,6 +27,9 @@ object CallAutoswitchManifest : CapabilityManifest {
         // The hover bubble's dot: is the call task the one running.
         Topics.TIMER_RUNNING_CHANGED,
         Topics.CURRENT_TASK_CHANGED,
+        // From `accessibility`: the bubble was tapped / really appeared.
+        Topics.ACCESSIBILITY_BUBBLE_TAPPED,
+        Topics.ACCESSIBILITY_BUBBLE_VISIBLE_CHANGED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
@@ -38,9 +43,9 @@ object CallAutoswitchManifest : CapabilityManifest {
 
 /**
  * RESOLVED — `OVERLAY_SHOWN` (was dead) is now published for real, from
- * `BubbleAccessibilityService` (via `BubbleWindowController.show()`), exactly once per genuine show
- * transition (`show()` returns early when the bubble is already on screen, so
- * it is not re-published on every visibility re-check). Payload is the
+ * `OverlayCommandHandler` when `accessibility.bubble-visible-changed` says the bubble appeared (v6.83.0; before that from
+ * the service itself), exactly once per genuine show transition (the window controller reports only real changes, so it
+ * is not re-published on every visibility re-check). Payload is the
  * call task's id, taken from the timer owner's `timer.state-requested` answer. Consumed by
  * task-list-screen's `TaskViewModel._overlayShownTaskId` — see that
  * capability's `subscribeToOverlayShown` for why the corresponding "hidden"

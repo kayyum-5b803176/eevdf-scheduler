@@ -1,4 +1,4 @@
-package com.eevdf.capabilities.callautoswitch
+package com.eevdf.capabilities.accessibility
 
 import kotlin.math.roundToInt
 

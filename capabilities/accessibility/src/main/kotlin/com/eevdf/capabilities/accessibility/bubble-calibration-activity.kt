@@ -1,4 +1,4 @@
-package com.eevdf.capabilities.callautoswitch
+package com.eevdf.capabilities.accessibility
 
 import android.content.Context
 import android.content.Intent
@@ -111,6 +111,7 @@ class BubbleCalibrationActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** Also spelled out in AppRoutes.bubbleCalibration — keep the two in step. */
         private const val EXTRA_LANDSCAPE = "extra_landscape"
 
         fun intent(context: Context, landscape: Boolean): Intent =

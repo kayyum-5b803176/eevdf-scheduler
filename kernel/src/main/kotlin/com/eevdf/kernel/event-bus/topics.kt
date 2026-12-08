@@ -256,6 +256,26 @@ object Topics {
     val OVERLAY_CALL_STARTED_REQUESTED = Topic<Unit>("overlay.call-started-requested")
     val OVERLAY_CALL_ENDED_REQUESTED = Topic<Unit>("overlay.call-ended-requested")
 
+    // ── Accessibility (the `accessibility` capability owns the app's ONE accessibility service, ───
+    // the way `notification` owns notifications: others send plain data, it does the Android work). v6.83.0.
+
+    /**
+     * What the hover bubble should be right now, as the call logic sees it. Published by call-autoswitch only when it
+     * changes; the latest one is RETAINED so a service that connects after the publish (the system binds it on its own
+     * schedule) still finds it with `getLast`. Drag, snapping, rotation, keyboard and app-in-front checks happen inside
+     * `accessibility` and never travel on the bus.
+     */
+    val ACCESSIBILITY_BUBBLE_WANTED = Topic<BubbleWanted>("accessibility.bubble-wanted", retained = true)
+
+    /** The bubble was tapped (not dragged). One event per tap. */
+    val ACCESSIBILITY_BUBBLE_TAPPED = Topic<Unit>("accessibility.bubble-tapped")
+
+    /** The bubble really appeared (true) or went away (false). Only on a change, so it is quiet. */
+    val ACCESSIBILITY_BUBBLE_VISIBLE_CHANGED = Topic<Boolean>("accessibility.bubble-visible-changed")
+
+    /** Is the app's accessibility service switched on in Android's settings? (Enabled, not necessarily connected yet.) */
+    val ACCESSIBILITY_STATUS_REQUESTED = RequestTopic<Unit, Boolean>("accessibility.status-requested")
+
     // ── Sound / vibration (published+subscribed by capabilities/sound and ────
     // capabilities/vibration respectively — the two capabilities never call
     // each other or anything else directly; every trigger and every actual
@@ -741,6 +761,20 @@ data class AlarmTimerStartRequest(
 data class AlarmTimerExpireRequest(val taskName: String, val taskType: String = "DEFAULT")
 
 /** Why the app is asked to restore what the system forgot — see [Topics.SYSTEM_RESTORE_REQUESTED]. */
+/**
+ * Payload for [Topics.ACCESSIBILITY_BUBBLE_WANTED]: the call logic's whole wish for the hover bubble.
+ *
+ * @param wanted           A call is on, the bubble is switched on. `accessibility` still hides it while the keyboard is
+ *                         up, this app is in front, the app list does not allow the app in front, or calibration is open.
+ * @param callTaskRunning  The dot colour: true = green (the call task is the running timer), false = blue.
+ * @param onlyApps         Show only over these packages; empty = every app.
+ */
+data class BubbleWanted(
+    val wanted: Boolean,
+    val callTaskRunning: Boolean = false,
+    val onlyApps: Set<String> = emptySet(),
+)
+
 enum class RestoreReason {
     /** The phone booted and the user unlocked it for the first time (`BOOT_COMPLETED`, or a vendor quick-boot). */
     BOOT,

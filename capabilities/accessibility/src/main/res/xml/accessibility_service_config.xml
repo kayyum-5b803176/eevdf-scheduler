@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Deliberately minimal. The service needs window events (which app is in front, is the keyboard up) and the window
+  The ONE config of the app's accessibility service: the union of what its features need, so it is as small as the
+  biggest of them. Today only the hover bubble asks for anything. The service needs window events (which app is in front, is the keyboard up) and the window
   list; it asks for NO gesture dispatch, NO accessibility button, NO key events and NO touch exploration.
 
   canRetrieveWindowContent is required by the platform for AccessibilityService.getWindows() together with
@@ -12,6 +13,6 @@
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagRetrieveInteractiveWindows"
     android:canRetrieveWindowContent="true"
-    android:description="@string/bubble_accessibility_description"
+    android:description="@string/accessibility_service_description"
     android:notificationTimeout="100"
-    android:summary="@string/bubble_accessibility_summary" />
+    android:summary="@string/accessibility_service_summary" />

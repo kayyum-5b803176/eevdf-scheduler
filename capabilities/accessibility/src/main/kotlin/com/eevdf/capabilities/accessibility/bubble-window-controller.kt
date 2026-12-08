@@ -1,10 +1,9 @@
-package com.eevdf.capabilities.callautoswitch
+package com.eevdf.capabilities.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.os.Handler
 import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -23,20 +22,19 @@ import kotlin.math.abs
  * re-placed when the screen rotates, and every WindowManager call guarded so a refused window can never crash the
  * service.
  *
- * What the bubble LOOKS like and what a tap or a drag DOES is unchanged from the old overlay service: the same
- * `overlay_bubble` layout with its green / blue dot, a tap runs [BubbleTapHandler], and in Draggable mode a drag
- * moves it (now saved as a fraction for the current orientation instead of raw pixels).
+ * What the bubble LOOKS like is unchanged: the same `overlay_bubble` layout with its green / blue dot. What a tap DOES
+ * is not decided here: it calls [onTap], which the service turns into the `accessibility.bubble-tapped` event; the
+ * call logic (call-autoswitch) acts on it. In Draggable mode a drag moves the bubble and saves the position as a
+ * fraction for the current orientation — all of that stays inside this capability.
  *
  * Everything here runs on the main thread.
  */
 internal class BubbleWindowController(
     private val service: AccessibilityService,
-    private val handler: Handler,
-    private val tapHandler: BubbleTapHandler,
-    /** Whether the call task is the one running right now — decides the dot colour. Supplied by the service. */
-    private val callTaskRunning: () -> Boolean,
-    /** Called once per genuine show (the transition to visible), so `overlay.shown` is not re-sent on every re-check. */
-    private val onShown: () -> Unit,
+    /** A genuine tap (not a drag). */
+    private val onTap: () -> Unit,
+    /** Called once per real change (appeared / went away), never on a re-check that changes nothing. */
+    private val onVisibleChanged: (Boolean) -> Unit,
 ) {
 
     private val windowManager: WindowManager = service.getSystemService(WindowManager::class.java)
@@ -48,13 +46,8 @@ internal class BubbleWindowController(
     /** True while a finger is dragging the bubble, so a settings write mid-drag does not yank it back. */
     private var dragging = false
 
-    /** Keeps the dot's colour current while the bubble is up (the timer state arrives as a bus event). */
-    private val dotTick = object : Runnable {
-        override fun run() {
-            refreshDot()
-            handler.postDelayed(this, DOT_TICK_MS)
-        }
-    }
+    /** The dot colour: true = green (the call task is the running timer), false = blue. Set from `bubble-wanted`. */
+    private var callTaskRunning = false
 
     val isShown: Boolean get() = bubbleView != null
 
@@ -88,17 +81,14 @@ internal class BubbleWindowController(
             windowManager.addView(view, params)
             bubbleView = view
             bubbleParams = params
-            handler.removeCallbacks(dotTick)
-            handler.postDelayed(dotTick, DOT_TICK_MS)
             Log.d(TAG, "bubble shown at x=${params.x} y=${params.y}")
-            onShown()
+            onVisibleChanged(true)
         } catch (e: Exception) {
             Log.e(TAG, "show: windowManager.addView failed", e)
         }
     }
 
     fun hide() {
-        handler.removeCallbacks(dotTick)
         dragging = false
         val view = bubbleView ?: return
         try {
@@ -108,6 +98,7 @@ internal class BubbleWindowController(
         }
         bubbleView = null
         bubbleParams = null
+        onVisibleChanged(false)
     }
 
     // ── live changes ──────────────────────────────────────────────────────────
@@ -132,7 +123,11 @@ internal class BubbleWindowController(
         wireTouch(view, params)
     }
 
-    fun refreshDot() = applyDotColor(bubbleView)
+    /** The dot's colour follows the call logic's wish; no polling — a change arrives as a new `bubble-wanted`. */
+    fun setCallTaskRunning(running: Boolean) {
+        callTaskRunning = running
+        applyDotColor(bubbleView)
+    }
 
     // ── position ──────────────────────────────────────────────────────────────
 
@@ -183,9 +178,8 @@ internal class BubbleWindowController(
     // ── touch ─────────────────────────────────────────────────────────────────
 
     /**
-     * Same behaviour as the old overlay service:
-     *  - Fixed:     a tap runs the tap action.
-     *  - Draggable: a tap (no movement) runs the tap action; a drag moves the bubble and, on release, saves where it
+     *  - Fixed:     a tap reports a tap.
+     *  - Draggable: a tap (no movement) reports a tap; a drag moves the bubble and, on release, saves where it
      *               was left (as a fraction for the current orientation).
      */
     private fun wireTouch(view: View, params: WindowManager.LayoutParams) {
@@ -193,7 +187,7 @@ internal class BubbleWindowController(
         view.setOnTouchListener(null)
 
         if (!AutoSwitchPrefs.isBubbleDraggable(service)) {
-            view.setOnClickListener { tapHandler.onBubbleTapped() }
+            view.setOnClickListener { onTap() }
             return
         }
 
@@ -234,7 +228,7 @@ internal class BubbleWindowController(
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (moved) saveCurrentPosition(params) else tapHandler.onBubbleTapped()
+                    if (moved) saveCurrentPosition(params) else onTap()
                     dragging = false
                     true
                 }
@@ -256,7 +250,7 @@ internal class BubbleWindowController(
      */
     private fun applyDotColor(view: View?) {
         val dot = view?.findViewById<View>(R.id.bubbleDot) ?: return
-        val color = if (callTaskRunning())
+        val color = if (callTaskRunning)
             Color.parseColor("#4CAF50")
         else
             Color.parseColor("#1565C0")
@@ -266,7 +260,6 @@ internal class BubbleWindowController(
     private companion object {
         const val TAG = "BubbleWindow"
         const val DRAG_THRESHOLD_PX = 8
-        const val DOT_TICK_MS = 1_000L
         const val DEFAULT_EDGE_MARGIN_DP = 8
     }
 }

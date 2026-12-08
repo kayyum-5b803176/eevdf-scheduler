@@ -1,4 +1,4 @@
-package com.eevdf.capabilities.callautoswitch
+package com.eevdf.capabilities.accessibility
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

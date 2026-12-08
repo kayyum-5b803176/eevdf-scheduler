@@ -11,6 +11,7 @@ dependencies {
     implementation(project(":kernel"))
     implementation(project(":capabilities:settings-storage"))
     implementation(project(":capabilities:design-system"))
+    implementation(project(":capabilities:navigation-routes"))   // AppRoutes.bubbleCalibration (the screen lives in `accessibility`)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.ktx)
@@ -23,7 +24,7 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
-    // Unit tests (src/test): BubblePositionTest, BubbleVisibilityTest — the bubble's placement and show/hide rules are
-    // pure Kotlin, so they run on the JVM with no device.
+    // Unit tests (src/test): the call-switch rules and flow are pure Kotlin, so they run on the JVM with no device.
+    // (The bubble's placement and show/hide tests moved to `accessibility` in 6.83.0.)
     testImplementation(libs.junit)
 }

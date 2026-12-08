@@ -1,10 +1,11 @@
-package com.eevdf.capabilities.callautoswitch
+package com.eevdf.capabilities.accessibility
 
 /**
  * The one rule for "should the hover bubble be on screen right now" — pure, so it is unit-tested on the JVM.
  *
- * It is on screen only while ALL of these hold:
- *  - a call is in progress, the bubble is switched on, and the calibration screen is not open;
+ * `wanted` is the call logic's wish (a call is on and the bubble is switched on, from `accessibility.bubble-wanted`).
+ * The bubble is on screen only while ALL of these hold:
+ *  - it is wanted and the calibration screen is not open;
  *  - the keyboard is not showing;
  *  - the app in front is not this app (it has its own timer card);
  *  - the app list allows it: an empty list means every app, otherwise the app in front must be on the list.
@@ -15,15 +16,14 @@ package com.eevdf.capabilities.callautoswitch
 internal object BubbleVisibility {
 
     fun shouldShow(
-        callActive: Boolean,
-        bubbleEnabled: Boolean,
+        wanted: Boolean,
         calibrating: Boolean,
         imeVisible: Boolean,
         foregroundPackage: String?,
         ownPackage: String,
         appList: Set<String>,
     ): Boolean {
-        if (!callActive || !bubbleEnabled || calibrating || imeVisible) return false
+        if (!wanted || calibrating || imeVisible) return false
         if (foregroundPackage == ownPackage) return false
         if (appList.isEmpty()) return true
         return foregroundPackage != null && foregroundPackage in appList

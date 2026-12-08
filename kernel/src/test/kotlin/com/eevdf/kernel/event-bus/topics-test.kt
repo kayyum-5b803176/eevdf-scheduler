@@ -27,6 +27,10 @@ class TopicsTest {
             Topics.SYNC_MAINTENANCE.name,
             Topics.SYSTEM_RESTORE_REQUESTED.name,
             Topics.SYSTEM_RESTORE_REPORTED.name,
+            Topics.ACCESSIBILITY_BUBBLE_WANTED.name,
+            Topics.ACCESSIBILITY_BUBBLE_TAPPED.name,
+            Topics.ACCESSIBILITY_BUBBLE_VISIBLE_CHANGED.name,
+            Topics.ACCESSIBILITY_STATUS_REQUESTED.name,
         )
         assertEquals(names.size, names.toSet().size)
     }

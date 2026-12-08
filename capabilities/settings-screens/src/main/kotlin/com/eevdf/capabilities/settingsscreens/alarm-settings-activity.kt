@@ -1,20 +1,29 @@
 package com.eevdf.capabilities.settingsscreens
 
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.view.MenuItem
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
+import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.designsystem.entities.SkeletonCardEntity
+import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.entities.SkeletonSmallInput
 import com.eevdf.capabilities.designsystem.entities.ToggleCardEntity
 import com.eevdf.capabilities.designsystem.renderers.renderSkeletonCard
 import com.eevdf.capabilities.designsystem.renderers.renderToggleCard
 import com.eevdf.capabilities.settingsstorage.state.ForegroundUserPrefs
 import com.eevdf.capabilities.settingsstorage.state.WakePrefs
+import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.Topics
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /**
- * Settings → platform → alarm: two settings.
+ * Settings → platform → alarm: two settings and one status line.
  *
  *   • Restore alarms after reboot (key `rearm_on_boot`, unchanged) — ON (default): after the phone restarts, the app is
  *     updated or its process starts again, the timer alarm and every scheduled / class wake still in the future are set
@@ -25,10 +34,18 @@ import com.eevdf.capabilities.settingsstorage.state.WakePrefs
  *     expired timer and a wake (scheduled or class) stay silent to a person, as in multi-device Handover; everything
  *     underneath goes on as before. Saved for this Android user only ([ForegroundUserPrefs]).
  *
+ *   • Scheduler service (status only) — whether the app's accessibility service is on. It is not needed for restoring alarms
+ *     (the boot broadcast does that), but on phones that block the boot broadcast (automatic start off) it is what starts
+ *     the app after a restart, so the alarms are restored without the bubble feature being in use. Asked of the
+ *     `accessibility` capability over the bus; the button opens Android's Accessibility settings.
+ *
  * Only the preferences live here ([WakePrefs], [ForegroundUserPrefs]); `task-wake` and `alarm-ringer` read them. Nothing in this screen
  * knows how a wake works.
  */
+@AndroidEntryPoint
 class AlarmSettingsActivity : AppCompatActivity() {
+
+    @Inject lateinit var bus: EventBus
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +92,41 @@ class AlarmSettingsActivity : AppCompatActivity() {
                 ),
             )
         )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshServiceStatus()   // the user may have just switched it on or off in Android's settings
+    }
+
+    /** Asks `accessibility` whether the service is on and shows the answer on a card; the button opens Android's switch. */
+    private fun refreshServiceStatus() {
+        lifecycleScope.launch {
+            val on = bus.request(Topics.ACCESSIBILITY_STATUS_REQUESTED, Unit, "settings-screens") ?: false
+            val container = findViewById<FrameLayout>(R.id.schedulerServiceContainer)
+            container.removeAllViews()
+            container.addView(
+                renderSkeletonCard(
+                    this@AlarmSettingsActivity,
+                    SkeletonCardEntity(
+                        title = "Scheduler service",
+                        subtitle = if (on) "On" else "Off: restore needs automatic start allowed for this app",
+                        smallInputs = listOf(
+                            SkeletonSmallInput.IconButton(SkeletonIcon.NAV_ARROW) {
+                                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            }
+                        ),
+                        info = "The app's one Android accessibility service. Once it is on, Android starts it by itself every time " +
+                            "the phone starts, which starts the app, so timers and wakes are restored even on phones that block " +
+                            "automatic start. It is also what draws the call bubble.\n\n" +
+                            "It does not read, store or send what is on your screen or anything you type, and it does not tap, " +
+                            "swipe or press anything for you.\n\n" +
+                            "Turn it on in Accessibility settings, under \"Scheduler service\". A phone that allows automatic start " +
+                            "for this app does not need it for restoring alarms.",
+                    ),
+                )
+            )
+        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

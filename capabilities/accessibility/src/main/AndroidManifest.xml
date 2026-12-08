@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-capability manifest fragment; AGP merges these at build time. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!--
+          THE app's one accessibility service (6.83.0) — one line in Settings ▸ Accessibility, whatever the app uses it
+          for. exported=true is required: the system binds to it. The user switches it on once; Android then starts it
+          on its own at every boot, which starts the app process (so alarms are restored even where autostart blocks the
+          boot broadcast) and lets it draw the hover bubble during calls. The label comes from a string resource so a
+          debug build can add " (debug)" and sit next to the release build in the list.
+        -->
+        <service
+            android:name="com.eevdf.capabilities.accessibility.AppAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <activity
+            android:name="com.eevdf.capabilities.accessibility.BubbleCalibrationActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/AppTheme.BubbleCalibration" />
+    </application>
+</manifest>

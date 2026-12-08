@@ -38,7 +38,7 @@ android {
         minSdk = 31
         targetSdk = 34
         versionCode = 1
-        versionName = "6.82.0"
+        versionName = "6.83.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -143,6 +143,7 @@ dependencies {
     implementation(project(":capabilities:fork-screen"))
     implementation(project(":capabilities:backup-restore"))
     implementation(project(":capabilities:app-foreground"))
+    implementation(project(":capabilities:accessibility"))
     implementation(project(":capabilities:boot-receiver"))
     implementation(project(":capabilities:alarm-ringer"))
     implementation(project(":capabilities:call-autoswitch"))

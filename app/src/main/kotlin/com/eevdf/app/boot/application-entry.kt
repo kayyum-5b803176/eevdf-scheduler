@@ -3,6 +3,7 @@ package com.eevdf.app.boot
 import android.app.Application
 import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
+import com.eevdf.capabilities.accessibility.AccessibilityStatus
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
 import com.eevdf.capabilities.featuretoggles.LogcatCrashReporter
 import com.eevdf.capabilities.sound.SoundCueHandler
@@ -60,6 +61,7 @@ class ApplicationEntry : Application() {
      */
     @Inject lateinit var backupCheckpointHandler: BackupCheckpointHandler
     @Inject lateinit var alarmCommandHandler: AlarmCommandHandler
+    @Inject lateinit var accessibilityStatus: AccessibilityStatus   // answers accessibility.status-requested
     @Inject lateinit var overlayCommandHandler: OverlayCommandHandler
     @Inject lateinit var syncCoordinator: SyncCoordinator
     @Inject lateinit var taskSavedCompactionHandler: TaskSavedCompactionHandler

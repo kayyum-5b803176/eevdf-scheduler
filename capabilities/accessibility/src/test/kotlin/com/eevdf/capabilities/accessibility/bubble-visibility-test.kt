@@ -1,28 +1,25 @@
-package com.eevdf.capabilities.callautoswitch
+package com.eevdf.capabilities.accessibility
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The one rule for whether the hover bubble is on screen: call, switches, keyboard, own app, app list. */
+/** The one rule for whether the hover bubble is on screen: wanted, calibration, keyboard, own app, app list. */
 class BubbleVisibilityTest {
 
     private val own = "com.eevdf.scheduler"
 
     private fun show(
-        callActive: Boolean = true,
-        bubbleEnabled: Boolean = true,
+        wanted: Boolean = true,
         calibrating: Boolean = false,
         imeVisible: Boolean = false,
         foreground: String? = "com.other.app",
         appList: Set<String> = emptySet(),
-    ) = BubbleVisibility.shouldShow(callActive, bubbleEnabled, calibrating, imeVisible, foreground, own, appList)
+    ) = BubbleVisibility.shouldShow(wanted, calibrating, imeVisible, foreground, own, appList)
 
     @Test fun shownDuringACallOnAnotherApp() = assertTrue(show())
 
-    @Test fun hiddenWithoutACall() = assertFalse(show(callActive = false))
-
-    @Test fun hiddenWhenTheBubbleIsSwitchedOff() = assertFalse(show(bubbleEnabled = false))
+    @Test fun hiddenWhenNotWanted() = assertFalse(show(wanted = false))
 
     @Test fun hiddenWhileCalibrating() = assertFalse(show(calibrating = true))
 

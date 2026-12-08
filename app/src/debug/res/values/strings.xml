@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Overrides the `accessibility` capability's label so the debug build's entry in Settings ▸ Accessibility reads
+      "Scheduler service (debug)" and sits next to the release build's "Scheduler service" (the debug build has its own
+      applicationIdSuffix, so both can be installed). A new build type adds its own suffix the same way.
+    -->
+    <string name="accessibility_service_label">Scheduler service (debug)</string>
+</resources>

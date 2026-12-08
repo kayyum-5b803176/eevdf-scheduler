@@ -51,6 +51,7 @@ include(
     ":capabilities:fork-screen",
     ":capabilities:backup-restore",
     ":capabilities:app-foreground",
+    ":capabilities:accessibility",
     ":capabilities:boot-receiver",
     ":capabilities:alarm-ringer",
     ":capabilities:call-autoswitch",

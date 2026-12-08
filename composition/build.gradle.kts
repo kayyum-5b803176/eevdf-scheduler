@@ -34,6 +34,7 @@ dependencies {
     implementation(project(":capabilities:task-wake"))
     implementation(project(":capabilities:timer-card"))
     implementation(project(":capabilities:app-foreground"))
+    implementation(project(":capabilities:accessibility"))
     implementation(project(":capabilities:boot-receiver"))
     implementation(project(":capabilities:alarm-ringer"))
     implementation(project(":capabilities:call-autoswitch"))

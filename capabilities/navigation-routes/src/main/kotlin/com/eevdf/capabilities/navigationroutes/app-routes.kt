@@ -43,9 +43,10 @@ public object AppRoutes {
     public const val LINKS: String       = "com.eevdf.capabilities.linksscreen.LinksActivity"
     public const val FORK: String        = "com.eevdf.capabilities.forkscreen.ForkActivity"
     public const val EVENT_LOG: String   = "com.eevdf.capabilities.eventlog.EventLogActivity"
+    public const val BUBBLE_CALIBRATION: String = "com.eevdf.capabilities.accessibility.BubbleCalibrationActivity"
 
     /** Every route, for the resolution test. Keep in step with the constants. */
-    public val ALL_ROUTES: List<String> = listOf(MAIN, ADD_TASK, STATS, SETTINGS, BACKUP, AUTO_SWITCH, SYNC, LINKS, FORK, EVENT_LOG)
+    public val ALL_ROUTES: List<String> = listOf(MAIN, ADD_TASK, STATS, SETTINGS, BACKUP, AUTO_SWITCH, SYNC, LINKS, FORK, EVENT_LOG, BUBBLE_CALIBRATION)
 
     /**
      * Builds an explicit Intent for [className] within this application.
@@ -66,4 +67,8 @@ public object AppRoutes {
     public fun links(context: Context): Intent = intent(context, LINKS)
     public fun fork(context: Context): Intent = intent(context, FORK)
     public fun eventLog(context: Context): Intent = intent(context, EVENT_LOG)
+
+    /** The hover bubble's position screen (in `accessibility`), for one orientation. The extra name is that screen's. */
+    public fun bubbleCalibration(context: Context, landscape: Boolean): Intent =
+        intent(context, BUBBLE_CALIBRATION).putExtra("extra_landscape", landscape)
 }

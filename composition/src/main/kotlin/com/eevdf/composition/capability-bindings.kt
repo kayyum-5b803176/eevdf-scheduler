@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Vibrator
 import androidx.core.content.getSystemService
+import com.eevdf.capabilities.accessibility.AccessibilityStatus
 import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
@@ -121,7 +122,15 @@ object CapabilityBindings {
         clock: Clock,
     ): AlarmCommandHandler = AlarmCommandHandler(context, bus, clock)
 
-    /** call-autoswitch: the 2 overlay command topics. */
+    /** accessibility: answers `accessibility.status-requested` (is the service on). Built at process start. */
+    @Provides
+    @Singleton
+    fun provideAccessibilityStatus(
+        @ApplicationContext context: Context,
+        bus: EventBus,
+    ): AccessibilityStatus = AccessibilityStatus(context, bus)
+
+    /** call-autoswitch: the hover bubble's brain (call events + timer state in, `accessibility.bubble-wanted` out). */
     @Provides
     @Singleton
     fun provideOverlayCommandHandler(

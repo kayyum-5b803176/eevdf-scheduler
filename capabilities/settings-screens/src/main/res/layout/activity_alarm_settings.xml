@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Alarm settings — scheduled wake. Same page skeleton as every other settings screen
-    (Toolbar + blank TabLayout + ScrollView/PageContent), with two cards that
+    (Toolbar + blank TabLayout + ScrollView/PageContent), with three cards that
     AlarmSettingsActivity.kt fills: re-arm via renderToggleCard(ToggleCardEntity), foreground user via renderSkeletonCard(SkeletonCardEntity).
 -->
 <LinearLayout
@@ -41,6 +41,11 @@
 
             <FrameLayout
                 android:id="@+id/foregroundUserContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <FrameLayout
+                android:id="@+id/schedulerServiceContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
 
