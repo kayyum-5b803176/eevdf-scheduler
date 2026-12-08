@@ -20,11 +20,12 @@ internal object CallSwitchRules {
         callTaskIsCurrent(state, slot) && state?.running == true
 
     /**
-     * Whether the call is interrupting something worth coming back to: a task is selected and it is not the call task.
-     * (Nothing selected, or the call task already current, leaves nothing to restore.)
+     * Whether the call is interrupting something worth coming back to: a task is selected. The call task counts like any
+     * other task (v6.84.2) — if it was already current, the call ends back on it in the state it had. Only "nothing
+     * selected" (or no answer from the timer owner) leaves nothing to restore.
      */
-    fun hasSomethingToReturnTo(state: TimerStateSnapshot?, slot: String): Boolean =
-        state?.taskId != null && state.interruptSlot != slot
+    fun hasSomethingToReturnTo(state: TimerStateSnapshot?): Boolean =
+        state?.taskId != null
 
     /** At call end: the task that was current before the call is current again, so it is safe to start it. */
     fun previousIsCurrent(state: TimerStateSnapshot?, previousTaskId: String): Boolean =

@@ -38,19 +38,21 @@ class CallSwitchRulesTest {
     // ── is there something to come back to ────────────────────────────────────
 
     @Test fun somethingToReturnTo_anOrdinaryTaskIsSelected() =
-        assertTrue(CallSwitchRules.hasSomethingToReturnTo(state(slot = null, running = true), "A"))
+        assertTrue(CallSwitchRules.hasSomethingToReturnTo(state(slot = null, running = true)))
 
     @Test fun somethingToReturnTo_aPausedTaskStillCounts() =
-        assertTrue(CallSwitchRules.hasSomethingToReturnTo(state(slot = null, running = false), "A"))
+        assertTrue(CallSwitchRules.hasSomethingToReturnTo(state(slot = null, running = false)))
 
     @Test fun nothingToReturnTo_whenNothingIsSelected() =
-        assertFalse(CallSwitchRules.hasSomethingToReturnTo(state(taskId = null), "A"))
+        assertFalse(CallSwitchRules.hasSomethingToReturnTo(state(taskId = null)))
 
-    @Test fun nothingToReturnTo_whenTheCallTaskIsAlreadyCurrent() =
-        assertFalse(CallSwitchRules.hasSomethingToReturnTo(state(slot = "A", running = true), "A"))
+    @Test fun somethingToReturnTo_theCallTaskCountsLikeAnyOtherTask() {
+        assertTrue(CallSwitchRules.hasSomethingToReturnTo(state(slot = "A", running = true)))
+        assertTrue(CallSwitchRules.hasSomethingToReturnTo(state(slot = "A", running = false)))
+    }
 
     @Test fun nothingToReturnTo_whenTheOwnerDidNotAnswer() =
-        assertFalse(CallSwitchRules.hasSomethingToReturnTo(null, "A"))
+        assertFalse(CallSwitchRules.hasSomethingToReturnTo(null))
 
     // ── at call end ───────────────────────────────────────────────────────────
 

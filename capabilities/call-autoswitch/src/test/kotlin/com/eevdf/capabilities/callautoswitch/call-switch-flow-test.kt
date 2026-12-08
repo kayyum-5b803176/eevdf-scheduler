@@ -92,7 +92,7 @@ class CallSwitchFlowTest {
     @Test fun start_aRunningTask_isRemembered_thenTheCallTaskIsSelectedAndStarted() {
         val rig = Rig().apply { owner.current = "t1"; owner.running = true }
         rig.start()
-        assertEquals(listOf("select slot=A", "start", "overlay-started"), rig.owner.log)
+        assertEquals(listOf("select slot=A", "pause", "start", "overlay-started"), rig.owner.log)
         assertEquals(CallReturn(true, "t1", null, null, true), rig.store.value)
         assertEquals("int-a", rig.owner.current)
         assertTrue(rig.owner.running)
@@ -102,7 +102,7 @@ class CallSwitchFlowTest {
         val rig = Rig().apply { owner.current = "t1"; owner.running = false }
         rig.start()
         assertEquals(CallReturn(true, "t1", null, null, false), rig.store.value)
-        assertEquals(listOf("select slot=A", "start", "overlay-started"), rig.owner.log)
+        assertEquals(listOf("select slot=A", "pause", "start", "overlay-started"), rig.owner.log)
     }
 
     @Test fun start_withNothingSelected_remembersNothing_andStillSwitches() {
@@ -113,11 +113,45 @@ class CallSwitchFlowTest {
         assertTrue(rig.owner.running)
     }
 
-    @Test fun start_whenTheCallTaskIsAlreadyRunning_asksNothingOfTheTimer_butStillShowsTheBubble() {
+    @Test fun start_whenTheCallTaskIsAlreadyRunning_isTreatedLikeAnyTask_paused_thenStarted() {
         val rig = Rig().apply { owner.current = "int-a"; owner.currentSlot = "A"; owner.running = true }
         rig.start()
-        assertEquals(listOf("overlay-started"), rig.owner.log)
-        assertEquals(CallReturn(true, null, null, null, false), rig.store.value)
+        assertEquals(listOf("select slot=A", "pause", "start", "overlay-started"), rig.owner.log)
+        assertEquals(CallReturn(true, "int-a", null, null, true), rig.store.value)   // remembered like any other task
+        assertEquals("int-a", rig.owner.current)
+        assertTrue(rig.owner.running)
+    }
+
+    @Test fun end_whenTheCallTaskWasAlreadyRunning_itIsStillTheCurrentRunningTask_notClosed() {
+        val rig = Rig().apply { owner.current = "int-a"; owner.currentSlot = "A"; owner.running = true }
+        rig.start(); rig.owner.log.clear()
+        rig.end()
+        assertEquals(listOf("pause", "select task=int-a", "start", "overlay-ended"), rig.owner.log)
+        assertEquals("int-a", rig.owner.current)
+        assertTrue(rig.owner.running)
+        assertFalse(rig.store.value.active)
+    }
+
+    @Test fun callTaskAlreadyPaused_startStartsIt_endPausesItAgain_andKeepsItSelected() {
+        val rig = Rig().apply { owner.current = "int-a"; owner.currentSlot = "A"; owner.running = false }
+        rig.start()
+        assertEquals(listOf("select slot=A", "pause", "start", "overlay-started"), rig.owner.log)
+        assertTrue(rig.owner.running)
+        rig.owner.log.clear()
+        rig.end()
+        assertEquals(listOf("pause", "select task=int-a", "overlay-ended"), rig.owner.log)
+        assertEquals("int-a", rig.owner.current)
+        assertFalse(rig.owner.running)
+    }
+
+    @Test fun tap_greenToBlue_whenTheCallTaskWasAlreadyRunning_leavesItRunningAndSelected() {
+        val rig = Rig().apply { owner.current = "int-a"; owner.currentSlot = "A"; owner.running = true }
+        rig.start(); rig.owner.log.clear()
+        rig.tap()
+        assertEquals(listOf("pause", "select task=int-a", "start"), rig.owner.log)
+        assertEquals("int-a", rig.owner.current)
+        assertTrue(rig.owner.running)
+        assertEquals(listOf(false), rig.saved)
     }
 
     @Test fun start_whenNoIntTaskHoldsTheSlot_startsNothing_andForgets() {
@@ -288,7 +322,7 @@ class CallSwitchFlowTest {
         rig.owner.current = "t2"; rig.owner.running = true   // the user changed task during the call
         rig.tap()
         assertEquals(listOf(true), rig.saved)
-        assertEquals(listOf("select slot=A", "start"), rig.owner.log)
+        assertEquals(listOf("select slot=A", "pause", "start"), rig.owner.log)
         assertEquals(CallReturn(true, "t2", null, null, true), rig.store.value)
         assertEquals("int-a", rig.owner.current)
         assertTrue(rig.owner.running)

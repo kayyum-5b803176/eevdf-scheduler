@@ -28,10 +28,12 @@ internal interface CallReturnStore {
  * It never reads or writes a task, the database, run time or an alarm. To switch it ASKS the timer owner, over the bus, the
  * way task-wake does for a preempt:
  *
- *   to the call task   timer.state-requested             what is current, is it running?   (remembered in [store])
+ *   to the call task   timer.state-requested             what is current, is it running?   (remembered in [store] — the
+ *                                                         call task itself too: it is treated like any other task)
  *                      scheduler.task-select-requested   select the task holding the call's INT slot
- *                      timer.state-requested             did that take? (no INT task assigned → nothing happens)
- *                      timer.start-requested             start it
+ *                      timer.state-requested             did that take? (no INT task assigned → nothing happens, nothing paused)
+ *                      timer.pause-requested             pause whatever runs (a call task that was already running is paused here)
+ *                      timer.start-requested             start the call task
  *   back               timer.pause-requested             pause the call task
  *                      scheduler.task-select-requested   select what the call interrupted, or nothing
  *                      timer.state-requested             is it current again?
@@ -89,34 +91,37 @@ internal class CallSwitchFlow(
     }
 
     /**
-     * Remembers what is current and switches to the call task (starting it). False — and nothing remembered — when no INT task
-     * holds the slot or the timer owner does not answer: then nothing was switched.
+     * Remembers what is current and switches to the call task (starting it). False — nothing remembered and nothing paused —
+     * when no INT task holds the slot or the timer owner does not answer: then nothing was switched.
      */
     private suspend fun switchToCallTask(slot: String, message: String): Boolean {
         val before = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
 
-        // Remember what this interrupts (nothing, if the call task is already the current one).
-        if (CallSwitchRules.hasSomethingToReturnTo(before, slot)) {
+        // Remember what this interrupts — whatever is current, the call task included (it is treated like any other task, so a
+        // call ends back on it in the state it had, never closing or pausing it for good).
+        if (CallSwitchRules.hasSomethingToReturnTo(before)) {
             store.begin(before!!.taskId, before.symlinkId, before.membershipId, before.running)
         } else {
             store.begin(null, null, null, false)
         }
 
-        if (!CallSwitchRules.callTaskIsRunning(before, slot)) {
-            bus.publish(
-                Topics.TASK_SELECT_REQUESTED,
-                TaskSelectRequest(interruptSlot = slot, message = message),
-                CAPABILITY_ID,
-            )
-            // No INT task holds the slot (or it is hidden): the request was ignored and nothing changed. Starting now would
-            // start whatever happens to be current — so only start the call task if it really is current.
-            val after = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
-            if (!CallSwitchRules.callTaskIsCurrent(after, slot)) {
-                store.clear()
-                return false
-            }
-            bus.publish(Topics.TIMER_START_REQUESTED, Unit, CAPABILITY_ID)
+        bus.publish(
+            Topics.TASK_SELECT_REQUESTED,
+            TaskSelectRequest(interruptSlot = slot, message = message),
+            CAPABILITY_ID,
+        )
+        // No INT task holds the slot (or it is hidden): the request was ignored and nothing changed. Pausing and starting now
+        // would stop the user's task for nothing — so only go on if the call task really is current.
+        val after = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
+        if (!CallSwitchRules.callTaskIsCurrent(after, slot)) {
+            store.clear()
+            return false
         }
+        // First pause, then start: whatever was running stops (when the call task itself was running, this is what makes
+        // the start clean), then the call task starts. Selecting a different task already paused the old one; this is then
+        // a no-op for the owner.
+        bus.publish(Topics.TIMER_PAUSE_REQUESTED, Unit, CAPABILITY_ID)
+        bus.publish(Topics.TIMER_START_REQUESTED, Unit, CAPABILITY_ID)
         return true
     }
 

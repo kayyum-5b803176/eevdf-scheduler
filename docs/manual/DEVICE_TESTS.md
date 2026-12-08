@@ -64,6 +64,15 @@ Needs a task on the call's INT slot (Auto Switch). The dot is **green** by defau
 6. Blue, call, tap with no task on the call slot: nothing switches and the bubble stays blue.
 7. Bubble switched off in Auto Switch while blue is saved: calls switch as green would (the mode is ignored).
 
+### Call task already current (6.84.2)
+
+Green. The call task is the card's task:
+1. **Running** when the call starts: the call ends with it still current and running; the card is not closed and it is not paused.
+2. **Paused** when the call starts: it runs during the call; the call ends with it still selected and paused.
+3. Tap blue in the middle of step 1's call: still running and selected.
+4. A normal task running, no call task on the slot (nothing assigned): a call pauses nothing.
+5. Nothing selected: the call selects the call task; the call end closes the card (unchanged).
+
 ## Class wake (by hand, real device)
 
 A deadline or realtime task that becomes runnable by itself asks to preempt, even with the app closed. No device test drives

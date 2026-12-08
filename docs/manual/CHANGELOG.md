@@ -5,6 +5,26 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.84.2 — the call task is treated like any other task when a call starts
+
+`versionName` 6.84.1 → 6.84.2, `versionCode` untouched.
+
+### Fixed
+- When the call task (the task on the INT slot) was already the current, running task and a call started, the call end paused it and closed the card: the call switch remembered "nothing to return to" for it. It was the same through the bubble's green → blue tap.
+
+### Changed
+- The call task is now remembered like any other task. **Call start:** remember what is current and whether it ran (the call task too), select the call task, then **pause, then start**. **Call end:** pause the call task, select the remembered task again, start it only if it was running. So an already-running call task ends the call running and selected; an already-paused one ends paused and selected; nothing selected still closes the card.
+- The pause comes after the select check, so a missing call task (no INT task on the slot) still pauses nothing.
+- No restart handling or run-history changes: the already-running call task is simply paused and started again, so its run history shows a short split at the call start and end.
+- `CallSwitchRules.hasSomethingToReturnTo` no longer takes the slot. The "call task already running, so ask nothing" shortcut is gone.
+- Tests: `CallSwitchFlowTest` and `CallSwitchRulesTest` updated; new cases for an already running and an already paused call task, and for the green → blue tap on a running call task.
+
+### Notes
+- A call that is already in progress when you update keeps the old behaviour for that call.
+- Not compiled or run in the environment this was written in (no Android SDK). Device check: "Call task already current" under "Bubble tap" in `DEVICE_TESTS.md`.
+
+---
+
 ## 6.84.1 — fix: the 6.84.0 kernel field rename hit the wrong class
 
 `versionName` 6.84.0 → 6.84.1, `versionCode` untouched.
