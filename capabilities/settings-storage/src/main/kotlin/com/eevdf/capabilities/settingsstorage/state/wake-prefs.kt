@@ -20,6 +20,8 @@ object WakePrefs {
     private const val KEY_CLASS_WAKE_DEADLINE = "class_wake_deadline"
     private const val KEY_CLASS_WAKE_REALTIME = "class_wake_realtime"
     private const val KEY_LINUX_RULE_SCHEDULED = "linux_rule_scheduled_wake"
+    private const val KEY_CLASS_END_DEADLINE = "class_end_deadline"
+    private const val KEY_CLASS_END_REALTIME = "class_end_realtime"
 
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -39,6 +41,26 @@ object WakePrefs {
         "dl_sched_class" -> prefs(ctx).getBoolean(KEY_CLASS_WAKE_DEADLINE, true)
         "rt_sched_class" -> prefs(ctx).getBoolean(KEY_CLASS_WAKE_REALTIME, true)
         else             -> false
+    }
+
+    /**
+     * Whether the END alert of [schedulerClass] is on: when the deadline budget of a task is spent ("dl_sched_class") or
+     * its realtime window closes ("rt_sched_class") while that task — or a task inside it — is running, a card asks to
+     * Dismiss or Pause. On by default; any other class never alerts.
+     */
+    fun isClassEndAlertEnabled(ctx: Context, schedulerClass: String): Boolean = when (schedulerClass) {
+        "dl_sched_class" -> prefs(ctx).getBoolean(KEY_CLASS_END_DEADLINE, true)
+        "rt_sched_class" -> prefs(ctx).getBoolean(KEY_CLASS_END_REALTIME, true)
+        else             -> false
+    }
+
+    fun setClassEndAlertEnabled(ctx: Context, schedulerClass: String, enabled: Boolean) {
+        val key = when (schedulerClass) {
+            "dl_sched_class" -> KEY_CLASS_END_DEADLINE
+            "rt_sched_class" -> KEY_CLASS_END_REALTIME
+            else             -> return
+        }
+        prefs(ctx).edit().putBoolean(key, enabled).apply()
     }
 
     /**

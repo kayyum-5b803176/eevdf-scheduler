@@ -5,6 +5,27 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.86.0 — End alert: a card when a deadline budget is spent or a realtime window closes while it runs
+
+`versionName` 6.85.0 → 6.86.0, `versionCode` untouched.
+
+### Added
+- **The end card.** When the runtime budget of a deadline task is used up (a 6 minute budget: at the 6th minute of running), or a realtime task's window closes, **while that task — or a task inside it, at any depth — is running**, a card like the preempt card appears with **Dismiss** (does nothing) and **Pause** (pauses the running task, which belongs to that class task; for a group it is the running child). Title "Deadline budget spent: X" / "Realtime window closed: X", second line `budget used up · "Draft" is running`.
+- **It never appears when nothing of that task runs.** An end is only planned from what is running, and the card is taken back the moment nothing of that task runs any more (paused, or another task selected). A window that closes, or a budget that was already spent when the run began, with nothing running raises nothing.
+- Same alert as the class wake: the wake profile rings, and with the app closed the alert holds the process, lights the screen and posts the alert notification — whose button is **Pause** here — and the lock-screen page has Dismiss and Pause. One card at a time: an end takes the place from a class-wake card (which comes back after it) and queues behind a scheduled wake's.
+- **Settings → core → rules:** `DL end alert` and `RT end alert`, both on by default.
+- `ClassEndRules` (pure, tested): the end of a deadline budget is `run start + budget left at the start`; no end when the budget was already spent or would outlast the period; the end of an RT window is its closing, rounded a second past like the wake planner.
+- `TimerStateSnapshot.runStartEpochMs` (kernel) and `TimerEngine.runStartEpochMs`: when the current run began, so the end can be planned — run time is credited to the budget only when the run stops.
+
+### Rules
+- The one class alarm also fires for the next end; any start, pause or switch of the running task plans it again. Planned ends are kept (`ends_armed`) so a cold process started by the alarm still knows what it stood for, and an end more than 2 minutes late (phone off) is dropped — nothing is left to pause.
+- Answered ends are remembered per episode (`END_<kind>:<task>:<time>`), so a catch-up never asks twice. Dismiss does not pause; Pause is ignored if the running task no longer belongs to the class task (the person switched meanwhile) — the card just closes.
+
+### Notes
+- Not compiled or run in the environment this was written in (no Android SDK). New tests: `ClassEndRulesTest`. Device check: start a DL task with a short budget and let it run out; open an RT window's last seconds with a task inside running; pause before it ends and confirm no card.
+
+---
+
 ## 6.85.0 — Hoist level: DL/RT hoisting can climb to the root again
 
 `versionName` 6.84.2 → 6.85.0, `versionCode` untouched.

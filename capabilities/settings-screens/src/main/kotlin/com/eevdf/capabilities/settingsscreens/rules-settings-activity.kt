@@ -16,6 +16,9 @@ import com.eevdf.capabilities.settingsstorage.state.WakePrefs
  *
  *   • DL wake  — a deadline task that becomes runnable by itself may ask to preempt. ON by default.
  *   • RT wake  — the same for a realtime task. ON by default.
+ *   • DL end alert / RT end alert — when a deadline task's runtime budget is used up, or a realtime task's window closes,
+ *     WHILE that task (or a task inside it) is running, a card asks to Dismiss or Pause. Never shown when nothing of it
+ *     runs. ON by default.
  *   • linux preemption rule — for alarm and timer wakes: inside a class, realtime needs a strictly higher
  *     priority and deadline an earlier deadline. OFF by default (an equal priority may preempt, as before).
  *
@@ -48,6 +51,22 @@ class RulesSettingsActivity : AppCompatActivity() {
                 "with the app closed.",
             checked = WakePrefs.isClassWakeEnabled(this, REALTIME),
             onChange = { WakePrefs.setClassWakeEnabled(this, REALTIME, it) },
+        )
+        addToggle(
+            content, "DL end alert",
+            info = "when the runtime budget of a deadline task is used up while it, or a task inside it, is running, " +
+                "a card asks to Dismiss or Pause.\n\n" +
+                "it never appears when nothing of that task is running.",
+            checked = WakePrefs.isClassEndAlertEnabled(this, DEADLINE),
+            onChange = { WakePrefs.setClassEndAlertEnabled(this, DEADLINE, it) },
+        )
+        addToggle(
+            content, "RT end alert",
+            info = "when the window of a realtime task closes while it, or a task inside it, is running, " +
+                "a card asks to Dismiss or Pause.\n\n" +
+                "it never appears when nothing of that task is running.",
+            checked = WakePrefs.isClassEndAlertEnabled(this, REALTIME),
+            onChange = { WakePrefs.setClassEndAlertEnabled(this, REALTIME, it) },
         )
         addToggle(
             content, "linux preemption rule",

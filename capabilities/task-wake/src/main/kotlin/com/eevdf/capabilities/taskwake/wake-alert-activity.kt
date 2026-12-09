@@ -21,7 +21,7 @@ import javax.inject.Inject
  * The preempt alert over the lock screen: the screen a full-screen intent opens when a wake comes due with the
  * app closed and the device locked or off — what the expired-timer screen is for the timer. It shows the same
  * card text the timer card does and has ONE button, Dismiss (through [WakeCoordinator]): preempting is answered
- * on the card, in the app. It closes by itself when the wake is answered anywhere else (the notification's
+ * on the card, in the app. A class END alert (deadline budget spent / realtime window closed) also has Pause. It closes by itself when the wake is answered anywhere else (the notification's
  * Dismiss, the card in the app).
  */
 @AndroidEntryPoint
@@ -82,6 +82,16 @@ class WakeAlertActivity : AppCompatActivity() {
                     finish()
                 }
             })
+            // A class END alert (budget spent / window closed) is answered with Pause as well.
+            data.pauseLabel?.let { label ->
+                addView(Button(context).apply {
+                    text = label
+                    setOnClickListener {
+                        coordinator.answerShownAsync(accepted = true)
+                        finish()
+                    }
+                })
+            }
         }
     }
 

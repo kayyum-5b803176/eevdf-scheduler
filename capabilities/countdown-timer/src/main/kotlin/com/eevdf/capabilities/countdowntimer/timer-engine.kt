@@ -112,6 +112,10 @@ class TimerEngine(
     private var activeTask:     Task?           = null
     private var inMemoryState:  TaskTimerState      = TaskTimerState.Idle
 
+    /** Epoch ms the CURRENT run began (the last start / resume); 0 while nothing is running. */
+    val runStartEpochMs: Long
+        get() = (inMemoryState as? TaskTimerState.Running)?.startTimeEpoch ?: 0L
+
     /**
      * The session for the most recent expiry, captured synchronously the instant
      * the slice hits zero (in onFinish / restoreFromDb) BEFORE expiredTask is

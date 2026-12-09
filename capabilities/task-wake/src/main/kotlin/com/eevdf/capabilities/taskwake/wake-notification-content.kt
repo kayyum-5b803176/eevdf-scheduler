@@ -29,6 +29,7 @@ internal object WakeNotificationContent {
     private const val ALERT_CHANNEL_ID = "task_wake_alert"
     private const val ALERT_ID = 3101
     private const val DISMISS_REQUEST_CODE = 41
+    private const val PAUSE_REQUEST_CODE = 43
     private const val FULL_SCREEN_REQUEST_CODE = 42
 
     /** The notification id for a task — one notice per task, so a new notice replaces the old. */
@@ -47,7 +48,10 @@ internal object WakeNotificationContent {
      * alert does. The channel is silent: sound and vibration come from `sound` / `vibration`, per profile.
      * One alert at a time, so a fixed id; a new one replaces the old.
      */
-    fun alert(taskId: String, title: String, text: String, suppressBanner: Boolean, fullScreen: Boolean) = NotificationContent(
+    fun alert(
+        taskId: String, title: String, text: String, suppressBanner: Boolean, fullScreen: Boolean,
+        pause: Boolean = false,
+    ) = NotificationContent(
         id = ALERT_ID,
         channelId = ALERT_CHANNEL_ID,
         channelName = "Preempt alert",
@@ -64,7 +68,13 @@ internal object WakeNotificationContent {
         publicOnLockScreen = true,
         channelDescription = "A wake or a deadline / realtime task wants to preempt the current task",
         channelAudible = false,
-        action = NotificationAction(
+        // A class END alert ([pause]) offers Pause — what it is for — instead of Dismiss; Dismiss stays on the lock-screen page.
+        action = if (pause) NotificationAction(
+            label = "Pause",
+            receiverClassName = WakeActionReceiver::class.java.name,
+            intentAction = WakeActionReceiver.ACTION_PAUSE,
+            requestCode = PAUSE_REQUEST_CODE,
+        ) else NotificationAction(
             label = "Dismiss",
             receiverClassName = WakeActionReceiver::class.java.name,
             intentAction = WakeActionReceiver.ACTION_DISMISS,

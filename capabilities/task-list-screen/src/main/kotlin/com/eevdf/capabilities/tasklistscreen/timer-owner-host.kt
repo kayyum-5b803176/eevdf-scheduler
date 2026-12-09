@@ -171,6 +171,7 @@ class TimerOwnerHost @Inject constructor(
             membershipId = task?.let { ref?.membershipId },
             running = running,
             interruptSlot = task?.takeIf { it.isInterrupt }?.interruptSlot,
+            runStartEpochMs = if (running) vm.timerEngine.runStartEpochMs else 0L,
         )
     }
 

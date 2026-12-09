@@ -683,6 +683,12 @@ data class TimerStateSnapshot(
     val membershipId: String? = null,
     val running: Boolean = false,
     val interruptSlot: String? = null,
+    /**
+     * Wall-clock epoch ms at which the CURRENT run began (the last Start / Resume), 0 when nothing runs.
+     * Run time is credited to the deadline budget when the run ends, so while it runs this is what tells a
+     * requester when the budget will be spent: `runStartEpochMs + remaining budget at the start`.
+     */
+    val runStartEpochMs: Long = 0L,
 )
 
 /** Why a deadline / realtime task became runnable — see [Topics.CLASS_TASK_WOKE]. */

@@ -18,6 +18,20 @@ internal data class PendingClassWake(
     val episode: String get() = "${cause.name}:$taskId:$atEpochMs"
 }
 
+/**
+ * A class END (deadline budget spent / realtime window closed while something of it runs) that has been announced and is
+ * not settled yet. [taskId] is the class task that ended; [shown] survives a restart so a card that was up comes back.
+ */
+internal data class PendingClassEnd(
+    val taskId: String,
+    val kind: ClassEndRules.Kind,
+    val atEpochMs: Long,
+    val shown: Boolean = false,
+) {
+    /** One end episode: what a dismissal is remembered against. */
+    val episode: String get() = "END_${kind.name}:$taskId:$atEpochMs"
+}
+
 /** The text form of the store's entries, kept apart from Android so it can be tested. */
 internal object ClassWakeCodec {
     private const val SEP = '\u001F'
@@ -30,6 +44,16 @@ internal object ClassWakeCodec {
         val cause = runCatching { ClassWakeCause.valueOf(f[1]) }.getOrNull() ?: return null
         val at = f[2].toLongOrNull() ?: return null
         return PendingClassWake(f[0], cause, at, f[3] == "1")
+    }
+
+    fun encodeEnd(p: PendingClassEnd): String = listOf(p.taskId, p.kind.name, p.atEpochMs, if (p.shown) 1 else 0).joinToString(SEP.toString())
+
+    fun decodeEnd(raw: String): PendingClassEnd? {
+        val f = raw.split(SEP)
+        if (f.size != 4) return null
+        val kind = runCatching { ClassEndRules.Kind.valueOf(f[1]) }.getOrNull() ?: return null
+        val at = f[2].toLongOrNull() ?: return null
+        return PendingClassEnd(f[0], kind, at, f[3] == "1")
     }
 
     fun encodeDismissed(episode: String, atMs: Long): String = "$episode$SEP$atMs"
@@ -59,6 +83,25 @@ internal class ClassWakeStore(context: Context) {
         prefs.edit().putStringSet(KEY_PENDING, all.map { ClassWakeCodec.encode(it) }.toSet()).apply()
     }
 
+    @Synchronized fun pendingEnds(): List<PendingClassEnd> =
+        prefs.getStringSet(KEY_ENDS_PENDING, emptySet()).orEmpty().mapNotNull { ClassWakeCodec.decodeEnd(it) }
+
+    @Synchronized fun savePendingEnds(all: Collection<PendingClassEnd>) {
+        prefs.edit().putStringSet(KEY_ENDS_PENDING, all.map { ClassWakeCodec.encodeEnd(it) }.toSet()).apply()
+    }
+
+    /**
+     * The class ENDS the planned alarm stands for (a realtime window about to close, a deadline budget about to be
+     * spent while something of it runs). Kept — not recomputed when the alarm fires — because a window that has just
+     * closed can no longer be asked when it closed, and a cold process knows nothing of what was planned.
+     */
+    @Synchronized fun armedEnds(): List<PendingClassEnd> =
+        prefs.getStringSet(KEY_ENDS_ARMED, emptySet()).orEmpty().mapNotNull { ClassWakeCodec.decodeEnd(it) }
+
+    @Synchronized fun saveArmedEnds(all: Collection<PendingClassEnd>) {
+        prefs.edit().putStringSet(KEY_ENDS_ARMED, all.map { ClassWakeCodec.encodeEnd(it) }.toSet()).apply()
+    }
+
     /**
      * The instant the class-wake alarm was last armed for (0 = none armed). AlarmManager forgets its alarms when the
      * phone is switched off or the app is force-stopped; this is what is left, so a target that is already past at the
@@ -86,6 +129,8 @@ internal class ClassWakeStore(context: Context) {
     private companion object {
         const val NAME = "class_wake_state"
         const val KEY_PENDING = "pending"
+        const val KEY_ENDS_PENDING = "ends_pending"
+        const val KEY_ENDS_ARMED = "ends_armed"
         const val KEY_DISMISSED = "dismissed"
         const val KEY_ARMED_AT = "armed_at"
         const val MAX_DISMISSED = 200

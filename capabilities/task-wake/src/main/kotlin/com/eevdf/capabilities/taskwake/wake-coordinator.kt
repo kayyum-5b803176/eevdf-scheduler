@@ -103,6 +103,15 @@ class WakeCoordinator(
     @Volatile private var currentKnown = false                                // false until something told us what is current
     private var replanJob: Job? = null
 
+    // ── Class ENDS: a deadline budget spent / a realtime window closed while something of it runs ──
+    private val endPending = LinkedHashMap<String, PendingClassEnd>()          // episode → end; restored in init
+    private var shownEnd: String? = null                                       // the episode whose Dismiss / Pause card is up
+
+    /** What is running and since when, as last told by the timer's owner (`timer.state-requested`). */
+    private data class RunState(val taskId: String? = null, val running: Boolean = false, val startMs: Long = 0L)
+    @Volatile private var runState = RunState()
+    @Volatile private var runKnown = false                                     // false until the owner has answered once
+
     /** Hears Settings ▸ core ▸ rules change (SharedPreferences keeps listeners weakly, so it is held here). */
     private val wakeSettingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> onWakeSettingsChanged() }
 
@@ -112,13 +121,16 @@ class WakeCoordinator(
         bus.subscribe(Topics.CURRENT_TASK_CHANGED, CAPABILITY_ID) { onCurrentChanged(it) }
         bus.subscribe(Topics.APP_FOREGROUND_CHANGED, CAPABILITY_ID) { isForeground ->
             foreground = isForeground
-            if (isForeground) { rearmAll(); evaluate(); replan() }
+            if (isForeground) { rearmAll(); announceEnds(); evaluate(); replan() }
         }
         bus.subscribe(Topics.WAKE_EDIT_REQUESTED, CAPABILITY_ID)  { startHost(WakeHostActivity.MODE_PROMPT, it) }
         bus.subscribe(Topics.WAKE_STATE_REQUESTED, CAPABILITY_ID) { startHost(WakeHostActivity.MODE_STATE, it) }
         bus.subscribe(Topics.WAKE_PROFILE_SET, CAPABILITY_ID) { setProfile(it.taskId, it.profile) }
         bus.subscribe(Topics.CARD_ACTION, CAPABILITY_ID) { action -> onCardAction(action) }
         classStore.pending().forEach { classPending[it.episode] = it }
+        classStore.pendingEnds().forEach { endPending[it.episode] = it }
+        // The timer started, paused or moved to another task: what is running (and so which end could come) has changed.
+        bus.subscribe(Topics.TIMER_RUNNING_CHANGED, CAPABILITY_ID) { onRunStateMaybeChanged() }
         WakePrefs.registerChangeListener(appContext, wakeSettingsListener)
         bus.subscribe(Topics.CLASS_TASK_WOKE, CAPABILITY_ID) { onClassWoke(it) }
         bus.subscribe(Topics.TASK_SAVED, CAPABILITY_ID) { requestReplan() }
@@ -270,6 +282,11 @@ class WakeCoordinator(
      * ([accepted] true) or Dismiss. Used by the card's buttons, the alert screen and the notification's button.
      */
     suspend fun answerShown(accepted: Boolean) {
+        val end = shownEnd
+        if (end != null) {
+            if (accepted) { refreshRunState(); pauseEnd(end) } else dismissEnd(end)      // Pause / Dismiss on an end card
+            return
+        }
         val episode = shownClass
         if (episode != null) {
             if (accepted) acceptClass(episode) else dismissClass(episode)
@@ -283,9 +300,9 @@ class WakeCoordinator(
     fun answerShownAsync(accepted: Boolean) { scope.launch { answerShown(accepted) } }
 
     /** What the alert screen draws: the card that is up. */
-    data class AlertData(val title: String, val subtitle: String)
+    data class AlertData(val title: String, val subtitle: String, val pauseLabel: String? = null)
 
-    fun alertData(): AlertData? = shownSpec?.let { AlertData(it.title, it.subtitle) }
+    fun alertData(): AlertData? = shownSpec?.let { AlertData(it.title, it.subtitle, if (shownEnd != null) "Pause" else null) }
 
     // ── Entered by the bus ────────────────────────────────────────────────────
 
@@ -312,6 +329,7 @@ class WakeCoordinator(
             }
         }
         evaluateLocked()                          // a wake that was waiting on the old current task may fire now
+        onRunStateMaybeChanged()                  // another task is current: which end could come has changed
     }
 
     // ── Internals ─────────────────────────────────────────────────────────────
@@ -354,12 +372,18 @@ class WakeCoordinator(
 
     private suspend fun evaluate() {
         refreshCurrentIfUnknown()
+        if (!runKnown && endPending.isNotEmpty()) refreshRunState()
         lock.withLock { evaluateLocked() }
     }
 
-    /** One card at a time: a class wake's card holds the place; otherwise a scheduled wake goes first. */
+    /**
+     * One card at a time. A scheduled wake goes first, unless a class wake's or an end's card holds the place. Then a class
+     * END (budget spent / window closed while it runs) — it is about the task running right now, so it takes the place from a
+     * class wake's card, which comes back once the end is answered — and last the class wakes.
+     */
     private suspend fun evaluateLocked() {
-        if (shownClass == null && evaluateScheduledLocked()) return
+        if (shownClass == null && shownEnd == null && evaluateScheduledLocked()) return
+        if (evaluateEndLocked()) return
         evaluateClassLocked()
     }
 
@@ -598,6 +622,8 @@ class WakeCoordinator(
             if (t.cause == ClassWakeCause.SLEEP_EXPIRED) continue       // announced by the repository, once it has woken them
             bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(t.taskId, t.cause, t.atMs), CAPABILITY_ID)
         }
+        // The alarm may also be a class END coming due (a window closing / a budget spent while it runs): announce it.
+        if (announceEnds()) refreshRunState()
         // The alarm may also be a waiting wake's realtime window closing (see replan): look at what is pending again, so a
         // wake whose window is over is withdrawn — its card, its alert — instead of waiting to be answered for nothing.
         evaluate()
@@ -617,13 +643,22 @@ class WakeCoordinator(
 
     /** Sets (or removes) the one AlarmManager entry for the soonest class transition. */
     suspend fun replan() {
-        if (!WakePrefs.isClassWakeEnabled(appContext, ClassWakeRules.DL) && !WakePrefs.isClassWakeEnabled(appContext, ClassWakeRules.RT)) {
+        val wakeOn = WakePrefs.isClassWakeEnabled(appContext, ClassWakeRules.DL) || WakePrefs.isClassWakeEnabled(appContext, ClassWakeRules.RT)
+        val endOn = endAlertsOn()
+        if (!wakeOn && !endOn) {
+            lock.withLock { classStore.saveArmedEnds(emptyList()) }
             ClassWakeScheduler.cancel(appContext)
             return
         }
+        val now = System.currentTimeMillis()
         // The tasks with a wake still waiting for an answer: their realtime window closing is worth an alarm too.
         val waiting = lock.withLock { classPending.values.mapTo(HashSet()) { it.taskId } }
-        val at = ClassWakePlanner.nextAlarmAt(repository.getNotCompletedTasksSync(), System.currentTimeMillis(), closeWatch = waiting)
+        val wakeAt = if (wakeOn) ClassWakePlanner.nextAlarmAt(repository.getNotCompletedTasksSync(), now, closeWatch = waiting) else null
+        val endAt: Long? = if (endOn) planEnds(now) else {
+            lock.withLock { classStore.saveArmedEnds(emptyList()) }
+            null
+        }
+        val at = listOfNotNull(wakeAt, endAt).minOrNull()
         if (at == null) ClassWakeScheduler.cancel(appContext) else ClassWakeScheduler.schedule(appContext, at)
     }
 
@@ -768,6 +803,183 @@ class WakeCoordinator(
         requestReplan()                          // the set of waiting wakes decides which closing alarm is worth setting
     }
 
+    // ── Class ENDS ────────────────────────────────────────────────────────────
+    //
+    // A deadline task whose runtime budget is used up, or a realtime task whose window closes, while that task — or a task
+    // inside it, at any depth — is RUNNING. The card has Dismiss (does nothing) and Pause (pauses the running task, which by
+    // construction belongs to that class task). It never appears when nothing of that task runs: an end is only ever planned
+    // from what is running ([ClassEndRules.endsFor]) and the card is withdrawn as soon as nothing of it runs any more.
+    //
+    //   plan     — [planEnds] stores the upcoming ends of the current run and returns the earliest, so the ONE class alarm
+    //              also fires for it; any change of what runs plans again.
+    //   announce — when the alarm fires, the ends that are due become pending ([announceEnds]).
+    //   show     — [evaluateEndLocked] puts the card up while the running task still belongs to the class task.
+    //   answer   — Pause asks the timer's owner to pause (`timer.pause-requested`); Dismiss only settles the episode.
+
+    private fun endAlertsOn(): Boolean =
+        WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.DL) || WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.RT)
+
+    /** What is running now and since when, asked of the timer's owner (answered from memory). An unanswered question keeps what was known. */
+    private suspend fun refreshRunState() {
+        val answer = try {
+            withTimeoutOrNull(CURRENT_WAIT_MS) { bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        val snap = answer ?: return
+        runState = if (snap.running && snap.taskId != null && snap.runStartEpochMs > 0L) RunState(snap.taskId, true, snap.runStartEpochMs) else RunState()
+        runKnown = true
+    }
+
+    /** The timer started, paused or moved: plan the next end again and take back a card whose task no longer runs. */
+    private fun onRunStateMaybeChanged() {
+        scope.launch {
+            refreshRunState()
+            replan()
+            evaluate()
+        }
+    }
+
+    /**
+     * Stores the ends of the current run that are still ahead (plus any already due and not yet announced) and returns the
+     * earliest one still ahead, or null. Called from [replan].
+     */
+    private suspend fun planEnds(now: Long): Long? {
+        if (!runKnown) refreshRunState()
+        val rs = runState
+        val ends = if (!rs.running) emptyList() else ClassEndRules.endsFor(
+            repository.getActiveTasksSync(), rs.taskId, rs.startMs, now,
+            dlEnabled = WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.DL),
+            rtEnabled = WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.RT),
+        ).filter { it.atMs > now }
+        lock.withLock {
+            val due = classStore.armedEnds().filter { it.atEpochMs <= now && !WakeRules.isMissed(it.atEpochMs, now) }   // not announced yet
+            classStore.saveArmedEnds(due + ends.map { PendingClassEnd(it.taskId, it.kind, it.atMs) })
+        }
+        return ends.minOfOrNull { it.atMs }
+    }
+
+    /** Turns the planned ends that have come due into pending ones. True when there is something new to show. */
+    private suspend fun announceEnds(): Boolean = lock.withLock {
+        val now = System.currentTimeMillis()
+        val armed = classStore.armedEnds()
+        val due = armed.filter { it.atEpochMs <= now }
+        if (due.isEmpty()) return@withLock false
+        classStore.saveArmedEnds(armed - due.toSet())
+        var added = false
+        for (p in due) {
+            if (WakeRules.isMissed(p.atEpochMs, now)) continue                        // long past (phone off): nothing to pause any more
+            if (endPending.containsKey(p.episode) || classStore.isDismissed(p.episode)) continue
+            endPending[p.episode] = p.copy(shown = false)
+            added = true
+        }
+        if (added) saveEndsLocked()
+        added
+    }
+
+    private fun saveEndsLocked() = classStore.savePendingEnds(endPending.values)
+
+    /**
+     * Settles the ends that can no longer be answered (the class task is gone, its alert is off, nothing of it runs) and puts the
+     * card of the earliest one up. True when an end's card is up afterwards.
+     */
+    private suspend fun evaluateEndLocked(): Boolean {
+        if (endPending.isEmpty()) return false
+        if (!runKnown) return shownEnd != null                  // not told yet what runs: judge nothing (a restored card stays as it was)
+        val visible = repository.getActiveTasksSync().associateBy { it.id }
+        val rs = runState
+        val running = if (rs.running) rs.taskId?.let { visible[it] } else null
+
+        for (p in endPending.values.toList()) {
+            val t = visible[p.taskId]
+            val dead = t == null ||
+                !WakePrefs.isClassEndAlertEnabled(appContext, t.schedulerClass) ||
+                classStore.isDismissed(p.episode) ||
+                running == null || !isInside(running, t.id, visible)
+            if (dead) {
+                if (shownEnd == p.episode) stopAlertLocked()
+                settleEndLocked(p.episode)
+            }
+        }
+
+        val pick = endPending.values.minByOrNull { it.atEpochMs } ?: return false
+        val task = visible[pick.taskId] ?: return false
+        val runningTask = running ?: return false
+        presentEnd(pick, task, runningTask)
+        return true
+    }
+
+    /** Puts the end's card up and alerts once. Safe to call again: it refreshes the text and never re-alerts. */
+    private suspend fun presentEnd(p: PendingClassEnd, task: Task, running: Task) {
+        // A class wake's card that is up gives the place up; that wake keeps waiting and comes back after this card.
+        shownClass?.let { up ->
+            classPending[up]?.let { classPending[up] = it.copy(shown = false); saveClassPendingLocked() }
+            stopAlertLocked()
+            shownClass = null
+            hideCardLocked()
+        }
+        val fresh = !p.shown
+        endPending[p.episode] = p.copy(shown = true)
+        saveEndsLocked()
+        shownEnd = p.episode
+
+        val card = CardSpec(
+            id = WAKE_CARD_ID, kind = CardKind.WAKE, priority = CardPriority.WAKE,
+            title = "${ClassEndRules.titleText(p.kind)}: ${task.name}",
+            subtitle = ClassEndRules.subtitleText(p.kind, task.name, running.name, running.id == task.id),
+            buttons = listOf(
+                CardButton(BUTTON_DISMISS, "Dismiss", closeOnPress = true),
+                CardButton(BUTTON_PRIMARY, "Pause", closeOnPress = true),
+            ),
+            ignoresUserHide = true,
+        )
+        showCardLocked(card)
+        if (fresh || foreground) {
+            alertLocked(p.episode, task.id, task.name, card.title, card.subtitle, dao.get(task.id)?.profile ?: TaskWake.PROFILE_ALARM, pause = true)
+        }
+    }
+
+    /**
+     * Pause on an end's card: pause the running task — only if it still belongs to the class task that ended — and settle.
+     * Whether it belongs was just asked of the timer's owner, so a task the person switched to meanwhile is left running.
+     */
+    private suspend fun pauseEnd(episode: String) = lock.withLock {
+        stopAlertLocked()
+        val p = endPending[episode]
+        val rs = runState
+        if (p != null && rs.running && rs.taskId != null) {
+            val visible = repository.getActiveTasksSync().associateBy { it.id }
+            val running = visible[rs.taskId]
+            val classTask = visible[p.taskId]
+            if (running != null && classTask != null && isInside(running, classTask.id, visible)) {
+                bus.publish(Topics.TIMER_PAUSE_REQUESTED, Unit, CAPABILITY_ID)
+            }
+        }
+        classStore.dismiss(episode, System.currentTimeMillis())       // answered: not asked again for this episode
+        settleEndLocked(episode)
+        evaluateLocked()
+    }
+
+    /** Dismiss on an end's card: nothing else happens. */
+    private suspend fun dismissEnd(episode: String) = lock.withLock {
+        stopAlertLocked()
+        classStore.dismiss(episode, System.currentTimeMillis())
+        settleEndLocked(episode)
+        evaluateLocked()
+    }
+
+    /** The end is over (answered, gone or moot): forget it and take its card down. Call under [lock]. */
+    private suspend fun settleEndLocked(episode: String) {
+        endPending.remove(episode)
+        saveEndsLocked()
+        if (shownEnd == episode) {
+            shownEnd = null
+            hideCardLocked()
+        }
+    }
+
     // ── What is current, when nothing has said so yet ─────────────────────────
 
     /**
@@ -812,7 +1024,9 @@ class WakeCoordinator(
      * With multi-device sync in Handover mode a phone that is not the one in use stays silent. So does this Android user
      * when the "Foreground user" setting is on and another user of the phone is in front.
      */
-    private suspend fun alertLocked(key: String, taskId: String, taskName: String, title: String, text: String, profile: String) {
+    private suspend fun alertLocked(
+        key: String, taskId: String, taskName: String, title: String, text: String, profile: String, pause: Boolean = false,
+    ) {
         if (alerting == key) return
         alerting = key
         // "Foreground user" setting: on, and this Android user is not the one in front → the same silent path as Handover.
@@ -829,7 +1043,7 @@ class WakeCoordinator(
                 ForegroundServiceRequest(
                     ownerId = ALERT_OWNER,
                     type = ForegroundServiceType.SPECIAL_USE,
-                    content = WakeNotificationContent.alert(taskId, title, text, style.suppressBanner, style.attachFullScreenIntent),
+                    content = WakeNotificationContent.alert(taskId, title, text, style.suppressBanner, style.attachFullScreenIntent, pause),
                 ),
                 CAPABILITY_ID,
             )

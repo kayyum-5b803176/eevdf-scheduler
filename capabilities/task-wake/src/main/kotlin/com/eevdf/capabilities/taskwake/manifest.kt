@@ -20,6 +20,9 @@ import com.eevdf.kernel.eventbus.Topics
  * excluded app in front means the alert's banner is posted silently, as for the timer. And, with the "Foreground user"
  * setting on, it ASKS `Topics.USER_FOREGROUND_REQUESTED` (v6.81.0, answered by app-foreground): a user that is not in
  * front stays silent, as in Handover. No answer means in front: the alert rings.
+ * It also raises the class END card — a deadline budget spent / a realtime window closed while that task or one inside it
+ * is running — with Dismiss and Pause; Pause publishes `timer.pause-requested`, and what is running (and since when) is
+ * asked with `timer.state-requested` (v6.86.0).
  * Its two dialogs (prompt, state popup) live in its own
  * [WakeHostActivity], so no screen needs them.
  */
@@ -35,6 +38,8 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.SYSTEM_RESTORE_REPORTED,     // what it restored, for the event-log screen
         // Class wakes: its own realtime-window / deadline-period transitions (task-storage publishes the sleep and slot ones).
         Topics.CLASS_TASK_WOKE,
+        // A class END card's Pause asks the timer's owner (task-list-screen) to pause the running timer.
+        Topics.TIMER_PAUSE_REQUESTED,
         // With the app closed the alert claims the foreground service (keeps the process alive, shows the alert notification).
         Topics.FOREGROUND_SERVICE_START_REQUESTED,
         Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
@@ -51,6 +56,7 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.WAKE_PROFILE_SET,
         Topics.CLASS_TASK_WOKE,
         Topics.TASK_SAVED,          // a task changed: the next class-wake alarm is planned again
+        Topics.TIMER_RUNNING_CHANGED, // the timer started / paused: which class END could come has changed
         // boot-receiver: the system may have forgotten the alarms (boot, update, process start): put them back (v6.82.0).
         Topics.SYSTEM_RESTORE_REQUESTED,
     )
