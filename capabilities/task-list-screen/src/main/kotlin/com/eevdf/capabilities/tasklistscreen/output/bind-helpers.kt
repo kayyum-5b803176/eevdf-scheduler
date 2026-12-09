@@ -176,6 +176,10 @@ internal fun TaskAdapter.bindQuotaOnly(holder: TaskViewHolder, item: TaskDisplay
             holder.tvDlStatus, holder.itemView.context,
             if (isDlActive) R.color.pillDlActive else R.color.pillInactive
         )
+    } else if (item.isDlHoistedByDescendant) {
+        holder.tvDlStatus.visibility = View.VISIBLE
+        holder.tvDlStatus.text = "DL ↑"
+        applyPillColor(holder.tvDlStatus, holder.itemView.context, R.color.pillDlHoisted)
     } else {
         holder.tvDlStatus.visibility = View.GONE
     }
@@ -194,6 +198,10 @@ internal fun TaskAdapter.bindQuotaOnly(holder: TaskViewHolder, item: TaskDisplay
                 "RT in ${formatDlDuration(secsUntil)}" else "RT · off"
             applyPillColor(holder.tvRtStatus, holder.itemView.context, R.color.pillInactive)
         }
+    } else if (item.isRtHoistedByDescendant) {
+        holder.tvRtStatus.visibility = View.VISIBLE
+        holder.tvRtStatus.text = "RT ↑"
+        applyPillColor(holder.tvRtStatus, holder.itemView.context, R.color.pillRtHoisted)
     } else {
         holder.tvRtStatus.visibility = View.GONE
     }

@@ -5,6 +5,32 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.85.0 — Hoist level: DL/RT hoisting can climb to the root again
+
+`versionName` 6.84.2 → 6.85.0, `versionCode` untouched.
+
+### Added
+- **Settings → core → system config → hoist level** (design-system DropdownCard; the "system config" card is navigable now, it said "no settings available yet"). Options:
+  - `sibling` — the behaviour 6.30.0 / 6.32.0 shipped: a DL/RT task only moves to the top of its own group; a group's place among ITS siblings is decided by its own class alone.
+  - `root` — **the default.** The hoist propagates through every ancestor: a group holding an active DL budget or open RT window anywhere beneath it ranks as DL/RT itself, so each ancestor lands at position 1 of its own level, up to the top. Same rule `TaskRepository.selectNextCgroup` already uses to pick, so the Schedule tab and the picker agree.
+- `HoistRanker` (task-storage, pure): rank = (tier, urgency) where tier is DL < RT < fair; DL urgency = soonest remaining period, RT = higher priority first, fair = the entry's own virtual deadline. A group's rank is the best of its own and all its descendants', computed once per rebuild.
+- Rows hoisted only because of something inside them show a dimmed `DL ↑` / `RT ↑` pill (`TaskDisplayItem.isDlHoistedByDescendant` / `isRtHoistedByDescendant`), distinct from the solid DL/RT pill a group with its own class shows.
+
+### Changed
+- At `root` the default Schedule tab, the drill-down level and every class-filtered tab order by that rank. On a class tab, entries holding something ACTIVE of that class sort ahead of those holding only an inactive one, then by the existing urgency. Changing the setting re-orders the tab at once.
+- This reverses the 6.30.0 "descendant-hoisting removed" decision as the default; `sibling` keeps that behaviour exactly.
+
+### Rules
+- Hardlink placements hoist per path (a placement is a door); children hidden through the active door never count.
+- **Symlinks never hoist their host**: a symlink is a display-only pointer, the picker never runs anything from it.
+- Which rows are listed is unchanged: an exhausted DL / closed RT leaf is still not shown on the Schedule tab.
+
+### Notes
+- Existing installs switch to `root` on update (the default). Pick `sibling` for the old ordering.
+- Not compiled or run in the environment this was written in (no Android SDK). New tests: `HoistRankerTest`.
+
+---
+
 ## 6.84.2 — the call task is treated like any other task when a call starts
 
 `versionName` 6.84.1 → 6.84.2, `versionCode` untouched.

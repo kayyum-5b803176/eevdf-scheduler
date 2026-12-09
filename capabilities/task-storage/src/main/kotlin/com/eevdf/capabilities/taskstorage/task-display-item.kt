@@ -76,6 +76,16 @@ data class TaskDisplayItem(
     val isRtGroupHoisted: Boolean = false,
 
     /**
+     * True when this GROUP sits at the top of its level because something INSIDE it is DL-active — its own
+     * class is not (that is [isDlGroupHoisted]). Only set at hoist level "root"; the adapter shows a dimmed
+     * "DL ↑" pill so a fair group that moved up is not mistaken for one with a deadline of its own.
+     */
+    val isDlHoistedByDescendant: Boolean = false,
+
+    /** The RT counterpart of [isDlHoistedByDescendant]: hoisted because a descendant's RT window is open. */
+    val isRtHoistedByDescendant: Boolean = false,
+
+    /**
      * For group tasks: whether this group is currently expanded (children visible).
      * Stamped at list-build time from the ViewModel expand-state maps so that
      * DiffUtil detects a content change when the group is toggled and triggers

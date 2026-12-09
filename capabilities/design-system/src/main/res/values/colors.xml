@@ -244,6 +244,9 @@
     <color name="pillDlActive">@color/app_orange_cd</color>
     <color name="pillRtActive">@color/app_green_xd</color>
     <color name="pillInactive">@color/app_grey_nd</color>
+    <!-- Dimmed variants: a GROUP hoisted because of a DL/RT task INSIDE it (hoist level "root"), not its own class. -->
+    <color name="pillDlHoisted">@color/app_orange_lt</color>
+    <color name="pillRtHoisted">@color/app_green_lt</color>
 
     <color name="rankDl">@color/app_azure_xd</color>
     <color name="rankRt">@color/app_green_xd</color>

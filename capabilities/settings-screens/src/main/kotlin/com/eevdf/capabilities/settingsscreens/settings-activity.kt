@@ -121,8 +121,8 @@ class SettingsActivity : AppCompatActivity() {
 
         tabContentCore.addView(renderNavCard(this, NavCardEntity(
             title = "system config",
-            subtitle = "no settings available yet",
-            navigable = false,
+            subtitle = "hoist level",
+            onNavigate = { startActivity(Intent(this@SettingsActivity, SystemConfigActivity::class.java)) },
         )))
         tabContentCore.addView(renderNavCard(this, NavCardEntity(
             title = "core algorithm",

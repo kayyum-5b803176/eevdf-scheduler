@@ -555,6 +555,11 @@ class TaskAdapter(
             }
             applyPillColor(holder.tvDlStatus, holder.itemView.context,
                 if (dlActive) R.color.pillDlActive else R.color.pillInactive)
+        } else if (item.isDlHoistedByDescendant) {
+            // A group with no deadline of its own, hoisted because a descendant is DL-active.
+            holder.tvDlStatus.visibility = View.VISIBLE
+            holder.tvDlStatus.text = "DL ↑"
+            applyPillColor(holder.tvDlStatus, holder.itemView.context, R.color.pillDlHoisted)
         } else {
             holder.tvDlStatus.visibility = View.GONE
         }
@@ -573,6 +578,10 @@ class TaskAdapter(
                     "RT in ${formatDlDuration(secsUntil)}" else "RT · off"
                 applyPillColor(holder.tvRtStatus, holder.itemView.context, R.color.pillInactive)
             }
+        } else if (item.isRtHoistedByDescendant) {
+            holder.tvRtStatus.visibility = View.VISIBLE
+            holder.tvRtStatus.text = "RT ↑"
+            applyPillColor(holder.tvRtStatus, holder.itemView.context, R.color.pillRtHoisted)
         } else {
             holder.tvRtStatus.visibility = View.GONE
         }
