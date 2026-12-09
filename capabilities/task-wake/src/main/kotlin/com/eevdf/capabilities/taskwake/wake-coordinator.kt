@@ -20,6 +20,8 @@ import com.eevdf.kernel.eventbus.CardButton
 import com.eevdf.kernel.eventbus.CardKind
 import com.eevdf.kernel.eventbus.CardPriority
 import com.eevdf.kernel.eventbus.CardSpec
+import com.eevdf.kernel.eventbus.ClassClose
+import com.eevdf.kernel.eventbus.ClassCloseCause
 import com.eevdf.kernel.eventbus.ClassWake
 import com.eevdf.kernel.eventbus.ClassWakeCause
 import com.eevdf.kernel.eventbus.CurrentTaskState
@@ -136,6 +138,8 @@ class WakeCoordinator(
         bus.subscribe(Topics.TIMER_RUNNING_CHANGED, CAPABILITY_ID) { onRunStateMaybeChanged() }
         WakePrefs.registerChangeListener(appContext, wakeSettingsListener)
         bus.subscribe(Topics.CLASS_TASK_WOKE, CAPABILITY_ID) { onClassWoke(it) }
+        // Off the bus's thread: it asks the timer's owner what runs (up to CURRENT_WAIT_MS), and a handler must end inside the bus's 5 s.
+        bus.subscribe(Topics.CLASS_TASK_CLOSED, CAPABILITY_ID) { ev -> scope.launch { onClassClosed(ev) } }
         bus.subscribe(Topics.TASK_SAVED, CAPABILITY_ID) { requestReplan() }
         bus.respondTo(Topics.WAKE_PROFILE_QUERY, CAPABILITY_ID) { taskId ->
             dao.get(taskId)?.profile ?: TaskWake.PROFILE_ALARM
@@ -626,7 +630,7 @@ class WakeCoordinator(
             bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(t.taskId, t.cause, t.atMs), CAPABILITY_ID)
         }
         // The alarm may also be a class END coming due (a window closing / a budget spent while it runs): announce it.
-        if (announceEnds()) refreshRunState()
+        announceEnds()
         // The alarm may also be a waiting wake's realtime window closing (see replan): look at what is pending again, so a
         // wake whose window is over is withdrawn — its card, its alert — instead of waiting to be answered for nothing.
         evaluate()
@@ -666,7 +670,7 @@ class WakeCoordinator(
         // An end that came due a moment ago may be in the store with its alarm not delivered yet — and the line above has just
         // cancelled that alarm, because nothing is ahead any more. Announce what is due here, so the card never depends on the alarm
         // beating the next plan (plans come every second while a timer runs).
-        if (endOn && announceEnds()) evaluate()
+        if (endOn) announceEnds()
     }
 
     /** Tasks change in bursts (every save publishes `task.saved`): plan once, a moment after the last one. */
@@ -879,23 +883,50 @@ class WakeCoordinator(
         return ends.minOfOrNull { it.atMs }
     }
 
-    /** Turns the planned ends that have come due into pending ones. True when there is something new to show. */
-    private suspend fun announceEnds(): Boolean = lock.withLock {
+    /**
+     * Announces the planned ends that have come due on `scheduler.class-task-closed` (the mirror of `class-task-woke`). Nothing is
+     * taken out of the store here: an end leaves "planned" only when [onClassClosed] has made it pending, so an announcement that is
+     * lost (the process dies, the handler fails) is made again by the next alarm, plan or return to the app — and one that is made
+     * twice is harmless, an episode being kept once. Ends long past (the phone was off) are dropped: nothing to pause any more.
+     * True when something was announced.
+     */
+    private suspend fun announceEnds(): Boolean {
         val now = System.currentTimeMillis()
-        val armed = classStore.armedEnds()
-        val due = armed.filter { it.atEpochMs <= now }
-        if (due.isEmpty()) return@withLock false
-        Log.d(TAG_END, "announce: ${due.size} due")
-        classStore.saveArmedEnds(armed - due.toSet())
-        var added = false
-        for (p in due) {
-            if (WakeRules.isMissed(p.atEpochMs, now)) continue                        // long past (phone off): nothing to pause any more
-            if (endPending.containsKey(p.episode) || classStore.isDismissed(p.episode)) continue
-            endPending[p.episode] = p.copy(shown = false)
-            added = true
+        val toAnnounce = lock.withLock {
+            val armed = classStore.armedEnds()
+            val due = armed.filter { it.atEpochMs <= now }
+            if (due.isEmpty()) return@withLock emptyList<PendingClassEnd>()
+            val gone = due.filter { WakeRules.isMissed(it.atEpochMs, now) || endPending.containsKey(it.episode) || classStore.isDismissed(it.episode) }
+            if (gone.isNotEmpty()) classStore.saveArmedEnds(armed - gone.toSet())             // missed, or already taken in / answered
+            due - gone.toSet()
         }
-        if (added) saveEndsLocked()
-        added
+        for (p in toAnnounce) {
+            Log.d(TAG_END, "announce: ${p.episode}")
+            bus.publish(Topics.CLASS_TASK_CLOSED, ClassClose(p.taskId, ClassCloseCause.valueOf(p.kind.name), p.atEpochMs), CAPABILITY_ID)
+        }
+        return toAnnounce.isNotEmpty()
+    }
+
+    /**
+     * `scheduler.class-task-closed`: a class task's window closed / its budget was spent. Makes the end pending (kept once per
+     * episode, saved before anything else so a restart brings it back), takes it out of "planned", asks the timer's owner what
+     * runs now, and looks at what is pending — the card goes up only if something of that class task is still running.
+     */
+    private suspend fun onClassClosed(ev: ClassClose) {
+        val kind = ClassEndRules.Kind.valueOf(ev.cause.name)
+        val p = PendingClassEnd(ev.taskId, kind, ev.atEpochMs)
+        val now = System.currentTimeMillis()
+        val relevant = lock.withLock {
+            classStore.saveArmedEnds(classStore.armedEnds().filter { it.episode != p.episode })      // heard: no longer waiting to be announced
+            when {
+                WakeRules.isMissed(p.atEpochMs, now) || classStore.isDismissed(p.episode) -> false
+                else -> { if (!endPending.containsKey(p.episode)) { endPending[p.episode] = p; saveEndsLocked() }; true }
+            }
+        }
+        if (!relevant) return
+        Log.d(TAG_END, "closed: ${p.episode}")
+        refreshRunState()
+        evaluate()
     }
 
     private fun saveEndsLocked() = classStore.savePendingEnds(endPending.values)
@@ -919,6 +950,7 @@ class WakeCoordinator(
                 running == null || !isInside(running, t.id, visible)
             if (dead) {
                 if (shownEnd == p.episode) stopAlertLocked()
+                classStore.dismiss(p.episode, System.currentTimeMillis())    // moot: not announced again, even by a late duplicate
                 settleEndLocked(p.episode)
             }
         }

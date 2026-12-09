@@ -551,6 +551,23 @@ object Topics {
 
     /** task-storage / task-wake → task-wake: this deadline or realtime task just became runnable. */
     val CLASS_TASK_WOKE = Topic<ClassWake>("scheduler.class-task-woke")
+
+    // ── Class END: the other endpoint of the interval ─────────────────────────
+    //
+    // A deadline / realtime task is runnable on an interval [woke, closed]: `class-task-woke` is its left endpoint (the window
+    // opens, the period starts), `class-task-closed` its right one (the window closes, the budget is spent). Same shape, same
+    // direction, mirrored causes:
+    //
+    //   RT_WINDOW_OPENED  ↔  RT_WINDOW_CLOSED
+    //   DL_PERIOD_STARTED ↔  DL_BUDGET_SPENT
+    //
+    //   task-wake ──class-task-closed──▶ task-wake   (its own AlarmManager entry, a re-plan, the app coming to the front)
+    //
+    // Only what is RUNNING can close: the instant is known from the running task (a window's closing, run start + budget left),
+    // so a task that is not running never announces one.
+
+    /** task-wake → task-wake: this deadline / realtime task's window just closed, or its budget was just spent, while it ran. */
+    val CLASS_TASK_CLOSED = Topic<ClassClose>("scheduler.class-task-closed")
 }
 
 /**
@@ -709,6 +726,21 @@ enum class ClassWakeCause {
  * names one wake "episode", so a dismissed card is not asked again for the same one.
  */
 data class ClassWake(val taskId: String, val cause: ClassWakeCause, val atEpochMs: Long)
+
+/** Why a deadline / realtime task stopped being runnable at its own instant — the mirror of [ClassWakeCause]. See [Topics.CLASS_TASK_CLOSED]. */
+enum class ClassCloseCause {
+    /** Its realtime activation window closed (mirror of [ClassWakeCause.RT_WINDOW_OPENED]). */
+    RT_WINDOW_CLOSED,
+    /** Its deadline runtime budget was used up (mirror of [ClassWakeCause.DL_PERIOD_STARTED]). */
+    DL_BUDGET_SPENT,
+}
+
+/**
+ * Payload for [Topics.CLASS_TASK_CLOSED]. [atEpochMs] is the instant of the closing itself, not of publishing; with [cause]
+ * and [taskId] it names one end "episode", so an answered card is not asked again for the same one. [taskId] is the
+ * deadline / realtime task (or group) that closed, not the running leaf inside it.
+ */
+data class ClassClose(val taskId: String, val cause: ClassCloseCause, val atEpochMs: Long)
 
 /** Payload for [Topics.WAKE_PROFILE_SET]. [profile] is DEFAULT / NOTIFICATION / ALARM / CUSTOM. */
 data class WakeProfileSet(val taskId: String, val profile: String)

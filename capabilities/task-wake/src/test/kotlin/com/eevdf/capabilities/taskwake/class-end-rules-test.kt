@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.taskwake
 
 import com.eevdf.capabilities.taskstorage.Task
+import com.eevdf.kernel.eventbus.ClassCloseCause
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -120,5 +121,11 @@ class ClassEndRulesTest {
         assertEquals("END_RT_WINDOW_CLOSED:task-1:123000", p.episode)
         assertNull(ClassWakeCodec.decodeEnd("garbage"))
         assertNull(ClassWakeCodec.decodeEnd("a\u001FNOPE\u001F1\u001F0"))
+    }
+
+    @Test
+    fun theKernelCauseMirrorsTheKindByName() {
+        // The coordinator maps one to the other with valueOf(name): they must stay the same set, in the same words.
+        assertEquals(ClassEndRules.Kind.values().map { it.name }, ClassCloseCause.values().map { it.name })
     }
 }

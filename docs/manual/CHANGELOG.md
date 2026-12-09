@@ -5,6 +5,24 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.87.0 — Class END has its own topic: `scheduler.class-task-closed`
+
+`versionName` 6.86.2 → 6.87.0, `versionCode` untouched.
+
+### Added
+- **Kernel topic `scheduler.class-task-closed`**, payload `ClassClose(taskId, cause, atEpochMs)`, `cause` a `ClassCloseCause`
+  (`RT_WINDOW_CLOSED`, `DL_BUDGET_SPENT`). It is the right endpoint of the interval whose left endpoint is
+  `scheduler.class-task-woke`; the causes mirror each other: `RT_WINDOW_OPENED` ↔ `RT_WINDOW_CLOSED`,
+  `DL_PERIOD_STARTED` ↔ `DL_BUDGET_SPENT`.
+
+### Changed
+- The end alert is announced on that topic and handled from it. An end is taken out of "planned" only when the handler has made
+  it pending, so a lost announcement (alarm late or cancelled, process killed, handler failed) is made again by the next
+  alarm, re-plan or return to the app, and a duplicate is harmless (one episode is kept once). An end that is moot (nothing of
+  it runs any more) is remembered as settled, so a late duplicate cannot bring it back.
+
+---
+
 ## 6.86.2 — End alert: an end that came due was lost when the next plan cancelled its alarm
 
 `versionName` 6.86.1 → 6.86.2, `versionCode` untouched.
