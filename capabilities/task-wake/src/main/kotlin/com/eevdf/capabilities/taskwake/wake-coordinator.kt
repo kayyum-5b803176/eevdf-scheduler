@@ -3,11 +3,14 @@ package com.eevdf.capabilities.taskwake
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.util.Log
 import com.eevdf.capabilities.settingsstorage.state.ForegroundUserPrefs
 import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
 import com.eevdf.capabilities.settingsstorage.state.WakePrefs
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskRepository
+import com.eevdf.capabilities.taskstorage.TaskTimerState
+import com.eevdf.capabilities.taskstorage.timerState
 import com.eevdf.capabilities.taskstorage.TaskWake
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.capabilities.taskstorage.WakeReturn
@@ -829,8 +832,18 @@ class WakeCoordinator(
             null
         }
         val snap = answer ?: return
-        runState = if (snap.running && snap.taskId != null && snap.runStartEpochMs > 0L) RunState(snap.taskId, true, snap.runStartEpochMs) else RunState()
+        // "Running" with no start epoch: the timer's owner said Start a moment before its engine had the run (or it restarted
+        // mid-run). Treating that as "nothing runs" would plan nothing, and nothing would ever correct it — so the run's start is
+        // read from the saved timer state instead, and failing that taken as now (a few ms early at worst).
+        val snapTaskId: String? = snap.taskId                       // a property of another module: copied so it can be smart-cast
+        var startMs = snap.runStartEpochMs
+        if (snap.running && snapTaskId != null && startMs <= 0L) {
+            startMs = (repository.getTaskById(snapTaskId)?.timerState as? TaskTimerState.Running)?.startTimeEpoch
+                ?: System.currentTimeMillis()
+        }
+        runState = if (snap.running && snapTaskId != null && startMs > 0L) RunState(snapTaskId, true, startMs) else RunState()
         runKnown = true
+        Log.d(TAG_END, "run state: running=${runState.running} task=${runState.taskId} start=${runState.startMs}")
     }
 
     /** The timer started, paused or moved: plan the next end again and take back a card whose task no longer runs. */
@@ -854,6 +867,7 @@ class WakeCoordinator(
             dlEnabled = WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.DL),
             rtEnabled = WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.RT),
         ).filter { it.atMs > now }
+        Log.d(TAG_END, "plan: running=${rs.running} ends=${ends.map { it.kind.name + '@' + (it.atMs - now) + "ms" }}")
         lock.withLock {
             val due = classStore.armedEnds().filter { it.atEpochMs <= now && !WakeRules.isMissed(it.atEpochMs, now) }   // not announced yet
             classStore.saveArmedEnds(due + ends.map { PendingClassEnd(it.taskId, it.kind, it.atMs) })
@@ -867,6 +881,7 @@ class WakeCoordinator(
         val armed = classStore.armedEnds()
         val due = armed.filter { it.atEpochMs <= now }
         if (due.isEmpty()) return@withLock false
+        Log.d(TAG_END, "announce: ${due.size} due")
         classStore.saveArmedEnds(armed - due.toSet())
         var added = false
         for (p in due) {
@@ -907,6 +922,7 @@ class WakeCoordinator(
         val pick = endPending.values.minByOrNull { it.atEpochMs } ?: return false
         val task = visible[pick.taskId] ?: return false
         val runningTask = running ?: return false
+        Log.d(TAG_END, "present: ${pick.episode}")
         presentEnd(pick, task, runningTask)
         return true
     }
@@ -1101,6 +1117,7 @@ class WakeCoordinator(
         const val EXCLUDED_APP_TIMEOUT_MS = 1_000L
         const val USER_FOREGROUND_TIMEOUT_MS = 1_000L
         const val REPLAN_DEBOUNCE_MS = 1_500L
+        const val TAG_END = "ClassEnd"
         const val EVALUATE_BUDGET_MS = 3_000L              // onRestore's evaluation; the whole handler must end inside the bus's 5 s
         const val BUTTON_DISMISS = "dismiss"
         const val BUTTON_PRIMARY = "primary"

@@ -5,6 +5,20 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.86.1 — End alert: a run the timer reports without a start time no longer plans nothing
+
+`versionName` 6.86.0 → 6.86.1, `versionCode` untouched.
+
+### Fixed
+- When the timer's owner said "running" but gave no start time for the run (Start heard a moment before the engine held
+  the run), the end alert took it as "nothing runs" and planned no alarm, and nothing corrected it later. The start is now
+  read from the saved timer state, or taken as now.
+
+### Added
+- Debug log lines under the tag `ClassEnd` (run state, planned ends, announce, present), to trace a missing card in logcat.
+
+---
+
 ## 6.86.0 — End alert: a card when a deadline budget is spent or a realtime window closes while it runs
 
 `versionName` 6.85.0 → 6.86.0, `versionCode` untouched.
