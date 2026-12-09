@@ -191,7 +191,12 @@ class TimerCardView @JvmOverloads constructor(
         tvWakeName.text     = spec.title
         tvWakeSubtitle.text = spec.subtitle
         bindButton(btnWakeDismiss, spec, spec.buttons.getOrNull(0))
-        bindButton(btnWakePrimary, spec, spec.buttons.getOrNull(1))
+        val primary = spec.buttons.getOrNull(1)
+        bindButton(btnWakePrimary, spec, primary)
+        // The layout's tint is green; a card that names another (the end card's Yield is orange, like Pause) gets it, and the next
+        // card without one gets green back — the view is reused.
+        btnWakePrimary.backgroundTintList = ColorStateList.valueOf(color(tintRes(primary?.tint ?: CardTint.GREEN)))
+        btnWakePrimary.jumpDrawablesToCurrentState()
     }
 
     /** Label, enabled state and press / hold wiring of one button; a button the card does not have is hidden. */

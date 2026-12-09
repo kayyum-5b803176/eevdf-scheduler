@@ -68,9 +68,9 @@ internal object WakeNotificationContent {
         publicOnLockScreen = true,
         channelDescription = "A wake or a deadline / realtime task wants to preempt the current task",
         channelAudible = false,
-        // A class END alert ([pause]) offers Pause — what it is for — instead of Dismiss; Dismiss stays on the lock-screen page.
+        // A class END alert ([pause]) offers Yield — what it is for — instead of Dismiss; Dismiss stays on the lock-screen page.
         action = if (pause) NotificationAction(
-            label = "Pause",
+            label = "Yield",
             receiverClassName = WakeActionReceiver::class.java.name,
             intentAction = WakeActionReceiver.ACTION_PAUSE,
             requestCode = PAUSE_REQUEST_CODE,

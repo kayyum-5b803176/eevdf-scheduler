@@ -5,6 +5,18 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.87.1 — End card: "Pause" is now "Yield", in orange
+
+`versionName` 6.87.0 → 6.87.1, `versionCode` untouched.
+
+### Changed
+- The end card's second button, its alert screen button and its notification action read **Yield** instead of Pause. What it does
+  is unchanged: it pauses the running task if it still belongs to the class task that ended.
+- On the card that button is orange (the Pause button's colour on the timer card) instead of green. The wake card's second button
+  now takes the tint its card names, and goes back to green for a card that names none (Preempt / Select).
+
+---
+
 ## 6.87.0 — Class END has its own topic: `scheduler.class-task-closed`
 
 `versionName` 6.86.2 → 6.87.0, `versionCode` untouched.

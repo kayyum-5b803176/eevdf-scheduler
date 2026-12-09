@@ -20,6 +20,7 @@ import com.eevdf.kernel.eventbus.CardButton
 import com.eevdf.kernel.eventbus.CardKind
 import com.eevdf.kernel.eventbus.CardPriority
 import com.eevdf.kernel.eventbus.CardSpec
+import com.eevdf.kernel.eventbus.CardTint
 import com.eevdf.kernel.eventbus.ClassClose
 import com.eevdf.kernel.eventbus.ClassCloseCause
 import com.eevdf.kernel.eventbus.ClassWake
@@ -309,7 +310,7 @@ class WakeCoordinator(
     /** What the alert screen draws: the card that is up. */
     data class AlertData(val title: String, val subtitle: String, val pauseLabel: String? = null)
 
-    fun alertData(): AlertData? = shownSpec?.let { AlertData(it.title, it.subtitle, if (shownEnd != null) "Pause" else null) }
+    fun alertData(): AlertData? = shownSpec?.let { AlertData(it.title, it.subtitle, if (shownEnd != null) "Yield" else null) }
 
     // ── Entered by the bus ────────────────────────────────────────────────────
 
@@ -983,7 +984,7 @@ class WakeCoordinator(
             subtitle = ClassEndRules.subtitleText(p.kind, task.name, running.name, running.id == task.id),
             buttons = listOf(
                 CardButton(BUTTON_DISMISS, "Dismiss", closeOnPress = true),
-                CardButton(BUTTON_PRIMARY, "Pause", closeOnPress = true),
+                CardButton(BUTTON_PRIMARY, "Yield", tint = CardTint.YELLOW, closeOnPress = true),
             ),
             ignoresUserHide = true,
         )
