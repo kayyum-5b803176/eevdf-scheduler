@@ -5,6 +5,17 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.86.2 — End alert: an end that came due was lost when the next plan cancelled its alarm
+
+`versionName` 6.86.1 → 6.86.2, `versionCode` untouched.
+
+### Fixed
+- The end alarm was planned correctly, but a plan made a moment after the end (plans come every second while a timer runs)
+  found nothing ahead and cancelled the alarm before it was delivered, so the end was never announced and no card came up.
+  A plan now announces any end that is already due itself, instead of relying on the alarm.
+
+---
+
 ## 6.86.1 — End alert: a run the timer reports without a start time no longer plans nothing
 
 `versionName` 6.86.0 → 6.86.1, `versionCode` untouched.

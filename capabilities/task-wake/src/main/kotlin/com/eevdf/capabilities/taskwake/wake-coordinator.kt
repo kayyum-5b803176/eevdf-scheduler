@@ -663,6 +663,10 @@ class WakeCoordinator(
         }
         val at = listOfNotNull(wakeAt, endAt).minOrNull()
         if (at == null) ClassWakeScheduler.cancel(appContext) else ClassWakeScheduler.schedule(appContext, at)
+        // An end that came due a moment ago may be in the store with its alarm not delivered yet — and the line above has just
+        // cancelled that alarm, because nothing is ahead any more. Announce what is due here, so the card never depends on the alarm
+        // beating the next plan (plans come every second while a timer runs).
+        if (endOn && announceEnds()) evaluate()
     }
 
     /** Tasks change in bursts (every save publishes `task.saved`): plan once, a moment after the last one. */
