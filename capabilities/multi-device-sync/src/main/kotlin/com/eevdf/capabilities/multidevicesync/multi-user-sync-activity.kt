@@ -1,9 +1,7 @@
 package com.eevdf.capabilities.multidevicesync
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.os.Environment
 import android.provider.Settings
 import android.view.MenuItem
 import android.view.View
@@ -13,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.multidevicesync.R
+import com.eevdf.capabilities.navigationroutes.FileManagerRoute
 import com.eevdf.capabilities.multidevicesync.logic.SyncCoordinator
 import com.eevdf.kernel.eventbus.SyncPhase
 import com.google.android.material.button.MaterialButton
@@ -20,6 +19,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.switchmaterial.SwitchMaterial
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 
 /**
@@ -69,22 +69,22 @@ class MultiUserSyncActivity : AppCompatActivity() {
     /** True while the switch is being set from code, so its listener ignores the change. */
     private var bindingSwitch = false
 
+    /** The in-app file manager, opened on the sync folder; it hands back the real path of the folder chosen. */
     private val folderPickerLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val uri = result.data?.data
-        if (result.resultCode == RESULT_OK && uri != null) {
-            persistFolderPermission(uri)
-            coordinator.setFolder(uri)
-            coordinator.refreshMembers()
+        val path = result.takeIf { it.resultCode == RESULT_OK }?.data?.getStringExtra(FileManagerRoute.EXTRA_RESULT_PATH)
+        if (path != null) {
+            if (coordinator.setFolderPath(File(path))) {
+                coordinator.refreshMembers()
+            } else {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Folder not usable")
+                    .setMessage("That folder is not on the phone's storage or an SD card, so it cannot be shared. Choose another one.")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
         }
-    }
-
-    /** Returning from the system "All files access" page. */
-    private val manageStorageLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        if (Environment.isExternalStorageManager()) launchFolderPicker()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,7 +142,7 @@ class MultiUserSyncActivity : AppCompatActivity() {
         switchEnable.setOnCheckedChangeListener { _, checked ->
             if (!bindingSwitch) onSwitchChanged(checked)
         }
-        btnPickFolder.setOnClickListener { requestStorageAccessThenPickFolder() }
+        btnPickFolder.setOnClickListener { pickFolder() }
         btnSyncNow.setOnClickListener {
             coordinator.syncNow()
             coordinator.refreshMembers()
@@ -173,7 +173,7 @@ class MultiUserSyncActivity : AppCompatActivity() {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Choose a folder first")
                 .setMessage("Pick the shared folder on the SD card, then switch sync on.")
-                .setPositiveButton("Choose folder") { _, _ -> requestStorageAccessThenPickFolder() }
+                .setPositiveButton("Choose folder") { _, _ -> pickFolder() }
                 .setNegativeButton("Cancel", null)
                 .show()
             return
@@ -335,52 +335,18 @@ class MultiUserSyncActivity : AppCompatActivity() {
 
     // ── Folder ────────────────────────────────────────────────────────────────
 
-    private fun persistFolderPermission(uri: Uri) {
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        try {
-            contentResolver.takePersistableUriPermission(uri, flags)
-        } catch (_: SecurityException) {
-            // Not every provider offers a persistable grant. The folder is
-            // reached by its real path anyway, so this is not fatal.
-        }
-    }
-
     /**
-     * The sync folder is read and appended to by its real path, which on
-     * Android 11+ needs "All files access". Without it a folder on an SD
-     * card cannot be reached at all, so this is asked for before the picker
-     * rather than offered as optional.
+     * Opens the file manager on the sync folder (its own remembered location, never the one export or import use).
+     * The manager asks for "All files access" itself when it is missing, which the sync folder needs: it is read and
+     * appended to by its real path.
      */
-    private fun requestStorageAccessThenPickFolder() {
-        if (Environment.isExternalStorageManager()) {
-            launchFolderPicker()
-            return
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Storage access")
-            .setMessage(
-                "To use a folder on the SD card, allow 'All files access' for this app on the next screen."
+    private fun pickFolder() {
+        folderPickerLauncher.launch(
+            FileManagerRoute.intent(
+                this, FileManagerRoute.ACTION_SYNC, FileManagerRoute.MODE_PICK_FOLDER,
+                title = "Sync folder",
+                startPath = coordinator.folderPath(),
             )
-            .setPositiveButton("Continue") { _, _ ->
-                manageStorageLauncher.launch(
-                    Intent(
-                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        Uri.parse("package:$packageName")
-                    )
-                )
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun launchFolderPicker() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-            addFlags(
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-        }
-        folderPickerLauncher.launch(intent)
+        )
     }
 }

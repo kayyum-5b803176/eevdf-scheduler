@@ -9,6 +9,7 @@ import android.widget.ScrollView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import com.eevdf.capabilities.navigationroutes.AppRoutes
+import com.eevdf.capabilities.navigationroutes.FileManagerRoute
 import com.eevdf.capabilities.settingsscreens.R
 import com.eevdf.capabilities.designsystem.entities.NavCardEntity
 import com.eevdf.capabilities.designsystem.renderers.renderNavCard
@@ -144,6 +145,18 @@ class SettingsActivity : AppCompatActivity() {
             title = "multiuser sync",
             subtitle = "share task state across devices",
             onNavigate = { startActivity(AppRoutes.sync(this@SettingsActivity)) },
+        )))
+        tabContentData.addView(renderNavCard(this, NavCardEntity(
+            title = "files",
+            subtitle = "browse, copy, move and manage files",
+            onNavigate = {
+                startActivity(
+                    FileManagerRoute.intent(
+                        this@SettingsActivity, FileManagerRoute.ACTION_FILES, FileManagerRoute.MODE_BROWSE,
+                        title = "Files",
+                    )
+                )
+            },
         )))
         tabContentData.addView(renderNavCard(this, NavCardEntity(
             title = "logs",

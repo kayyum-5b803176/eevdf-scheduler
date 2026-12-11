@@ -202,6 +202,43 @@ class SyncCoordinator(
 
     fun folderUri(): Uri? = prefs.getString(KEY_FOLDER, null)?.let { runCatching { Uri.parse(it) }.getOrNull() }
 
+    /** The sync folder's real path, or null when none is chosen or it is not reachable now. Where the file manager starts. */
+    fun folderPath(): String? = resolveFolder()?.absolutePath
+
+    /**
+     * Chooses the sync folder from a real path (what the in-app file manager returns). It is stored in the form the
+     * rest of this class already reads — a tree URI, `primary:Rel` or `<volume uuid>:Rel` — so [treeUriToFile] and
+     * [displayPath] work unchanged and an existing setup keeps working. False when the path is on no known volume.
+     */
+    fun setFolderPath(dir: File): Boolean {
+        val uri = pathToTreeUri(dir) ?: return false
+        setFolder(uri)
+        return true
+    }
+
+    private fun pathToTreeUri(dir: File): Uri? {
+        val target = try { dir.canonicalFile } catch (_: Exception) { dir.absoluteFile }
+        fun relativeTo(root: File?): String? {
+            if (root == null) return null
+            val r = try { root.canonicalFile } catch (_: Exception) { root.absoluteFile }
+            if (target.path == r.path) return ""
+            return if (target.path.startsWith(r.path + "/")) target.path.substring(r.path.length + 1) else null
+        }
+        val primary = relativeTo(Environment.getExternalStorageDirectory())
+        val docId = if (primary != null) {
+            "primary:$primary"
+        } else {
+            val sm = appContext.getSystemService(Context.STORAGE_SERVICE) as StorageManager
+            val hit = sm.storageVolumes.firstNotNullOfOrNull { v ->
+                val uuid = v.uuid
+                val rel = relativeTo(v.directory)
+                if (uuid != null && rel != null) "$uuid:$rel" else null
+            }
+            hit ?: return null
+        }
+        return Uri.parse("content://com.android.externalstorage.documents/tree/" + Uri.encode(docId))
+    }
+
     fun setFolder(uri: Uri) {
         prefs.edit().putString(KEY_FOLDER, uri.toString()).apply()
         session = null

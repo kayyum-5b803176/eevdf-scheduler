@@ -5,6 +5,41 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 6.88.0 — In-app file manager (no more system file dialogs)
+
+`versionName` 6.87.1 → 6.88.0, `versionCode` untouched.
+
+### Why
+The system picker remembers one folder for the whole app, while sync, export and import use different folders, so it had to
+be re-pointed every time. Each action now opens the app's own file manager on **its own remembered folder**.
+
+### Added
+- **New capability `file-manager`** (one screen, no tab list; the title and bottom bar follow the action):
+  - *Export backup* — name field and **Save here** (asks before replacing a file).
+  - *Import backup* — tap a `.zip` / `.db` to choose it ("Show all file types" in the menu).
+  - *Sync folder* — **Use this folder**; starts in the folder already chosen.
+  - *Files* (Settings → data → files) — plain file manager.
+- Operations, everywhere: open / view (text, image, zip contents), share and open-with, copy, move, rename (batch too), new
+  folder / file, delete, zip, extract, properties with folder size and SHA-256, recursive search, sort, hidden files,
+  storage list with free space, bookmarks, recent folders, multi-select, conflict dialog (replace / keep both / skip, for all),
+  progress with Cancel. Large jobs hold the foreground service so leaving the app does not stop them.
+- Delete goes to an in-app trash (`.eevdf_trash` per volume, purged after 30 days) with Undo; "Delete permanently" is offered.
+  Move and rename also have Undo.
+- The app's own data is browsable but read-only, except the safety-copies folder.
+- Needs "All files access" (already used by sync); the manager shows an **Allow access** screen if it is missing.
+- `FileManagerRoute` + `AppRoutes.FILE_MANAGER` in navigation-routes: capabilities open the manager by Intent and get the
+  chosen path back as the activity result. The bus is used only for the foreground-service claim.
+
+### Changed
+- **Data & Backup**: Export and Import open the file manager instead of the system dialogs. The backup code is unchanged; it is
+  given a file URI.
+- **Multiuser sync**: the folder is chosen in the file manager. The chosen path is stored in the same tree-URI form as before,
+  so existing setups keep working. `SyncCoordinator` gains `folderPath()` / `setFolderPath()`. Changing the folder only points
+  sync at the new one; data already in the old folder is not moved.
+- Settings → data gets a **files** row.
+
+---
+
 ## 6.87.1 — End card: "Pause" is now "Yield", in orange
 
 `versionName` 6.87.0 → 6.87.1, `versionCode` untouched.

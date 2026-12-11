@@ -19,6 +19,7 @@ import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.backuprestore.R
 import com.eevdf.capabilities.backuprestore.logic.BackupManager
+import com.eevdf.capabilities.navigationroutes.FileManagerRoute
 import com.eevdf.capabilities.taskstorage.TaskDatabase
 import com.eevdf.capabilities.taskstorage.TaskDao
 import com.google.android.material.button.MaterialButton
@@ -52,13 +53,20 @@ class DataBackupActivity : AppCompatActivity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var tvStatus:    TextView
 
+    // Export and import use the app's own file manager, never the system file dialogs; each remembers its own folder.
     private val exportLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream")
-    ) { uri: Uri? -> if (uri != null) performExport(uri) }
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val path = result.takeIf { it.resultCode == RESULT_OK }?.data?.getStringExtra(FileManagerRoute.EXTRA_RESULT_PATH)
+        if (path != null) performExport(Uri.fromFile(File(path)))
+    }
 
     private val importLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? -> if (uri != null) confirmImport(uri) }
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val path = result.takeIf { it.resultCode == RESULT_OK }?.data?.getStringExtra(FileManagerRoute.EXTRA_RESULT_PATH)
+        if (path != null) confirmImport(Uri.fromFile(File(path)))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,7 +107,13 @@ class DataBackupActivity : AppCompatActivity() {
     // ── Export ────────────────────────────────────────────────────────────────
     private fun launchExport() {
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-        exportLauncher.launch("eevdf_backup_$timestamp.zip")
+        exportLauncher.launch(
+            FileManagerRoute.intent(
+                this, FileManagerRoute.ACTION_EXPORT, FileManagerRoute.MODE_SAVE_FILE,
+                title = "Export backup",
+                suggestedName = "eevdf_backup_$timestamp.zip",
+            )
+        )
     }
 
     private fun performExport(uri: Uri) {
@@ -169,7 +183,13 @@ class DataBackupActivity : AppCompatActivity() {
     //    unless the restore itself changes that task.
 
     private fun launchImport() {
-        importLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+        importLauncher.launch(
+            FileManagerRoute.intent(
+                this, FileManagerRoute.ACTION_IMPORT, FileManagerRoute.MODE_PICK_FILE,
+                title = "Import backup",
+                extensions = listOf("zip", "db"),
+            )
+        )
     }
 
     private fun confirmImport(uri: Uri) = chooseRestoreMode { mode ->

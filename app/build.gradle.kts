@@ -38,7 +38,7 @@ android {
         minSdk = 31
         targetSdk = 34
         versionCode = 1
-        versionName = "6.87.1"
+        versionName = "6.88.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -153,6 +153,7 @@ dependencies {
     implementation(project(":capabilities:event-log"))
     implementation(project(":capabilities:task-wake"))   // wake receivers (manifest fragment) + host activity
     implementation(project(":capabilities:timer-card"))  // the card above the list (its controller is started here)
+    implementation(project(":capabilities:file-manager"))  // the in-app file manager (export, import, sync folder, free browsing)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

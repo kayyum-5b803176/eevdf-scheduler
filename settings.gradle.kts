@@ -61,4 +61,5 @@ include(
     ":capabilities:event-log",
     ":capabilities:task-wake",
     ":capabilities:timer-card",
+    ":capabilities:file-manager",
 )

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Per-capability manifest fragment. AGP's manifest merger combines these into
+  the single application manifest at build time.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- The in-app file manager: one screen, opened by each action (export, import, sync folder, safety copies, free browsing). -->
+        <activity
+            android:name="com.eevdf.capabilities.filemanager.FileManagerActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- "Open with" / "Share" hand a file to another app through this. -->
+        <provider
+            android:name="com.eevdf.capabilities.filemanager.FileManagerProvider"
+            android:authorities="${applicationId}.filemanager.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_manager_paths" />
+        </provider>
+    </application>
+</manifest>
