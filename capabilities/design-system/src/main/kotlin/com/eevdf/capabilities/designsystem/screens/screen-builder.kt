@@ -120,6 +120,7 @@ class ScreenBuilder(
                 "toggle" -> toggle(node)
                 "dropdown" -> dropdown(node)
                 "choice" -> choice(node)
+                "slider" -> slider(node)
                 "multichoice" -> multichoice(node)
                 "status" -> status(node)
                 "value" -> value(node)
@@ -190,6 +191,14 @@ class ScreenBuilder(
         val h = ChoiceHandle(card, node.list("options"), context, node.text("label") ?: "")
         h.initialise()
         handle.choices[node.id!!] = h
+        return card
+    }
+
+    private fun slider(node: Node): View {
+        val card = renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help")))
+        val h = SliderHandle(card, node.text("min")!!.toFloat(), node.text("max")!!.toFloat(), node.text("step")!!.toFloat())
+        h.initialise()
+        handle.sliders[node.id!!] = h
         return card
     }
 

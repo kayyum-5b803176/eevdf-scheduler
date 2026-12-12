@@ -1,0 +1,165 @@
+# Settings > platform > sound and vibration > profile settings: one tab per task type, the same six cards on each, and three more on
+# Notice. Ids start with the tab's name (default-, notice-, alert-, custom-); ProfileSettingsActivity binds every card in a loop over
+# the tabs, so a card added to one tab must be added to all four. Behaviour is in ProfileSettingsActivity; this file only says what is
+# on the screen. Every explanation is behind the card's info icon.
+screen: profile-settings
+title: Task Type Profiles
+tabs:
+  - label: Default
+    items:
+      - status:
+          id: default-timer-sound
+          label: Timer Sound
+      - slider:
+          id: default-sound-timeout
+          label: Sound Timeout
+          min: 0
+          max: 900
+          step: 15
+          help: |-
+            How long sound plays after timer expires (0 = no timeout).
+      - slider:
+          id: default-volume
+          label: Default Volume
+          min: 0
+          max: 100
+          step: 5
+      - slider:
+          id: default-fade-in
+          label: Gradual Volume Increase
+          min: 0
+          max: 300
+          step: 15
+      - choice:
+          id: default-vib-pattern
+          label: Vibration Pattern
+          options: [Single Pulse, Double Tap, Triple Tap, Slow Pulse, SOS, Heartbeat, Rapid Burst]
+      - slider:
+          id: default-vib-timeout
+          label: Vibration Timeout
+          min: 0
+          max: 900
+          step: 15
+  - label: Notice
+    items:
+      - status:
+          id: notice-timer-sound
+          label: Timer Sound
+      - slider:
+          id: notice-sound-timeout
+          label: Sound Timeout
+          min: 0
+          max: 900
+          step: 15
+          help: |-
+            How long sound plays after timer expires (0 = no timeout).
+      - slider:
+          id: notice-volume
+          label: Default Volume
+          min: 0
+          max: 100
+          step: 5
+      - slider:
+          id: notice-fade-in
+          label: Gradual Volume Increase
+          min: 0
+          max: 300
+          step: 15
+      - choice:
+          id: notice-vib-pattern
+          label: Vibration Pattern
+          options: [Single Pulse, Double Tap, Triple Tap, Slow Pulse, SOS, Heartbeat, Rapid Burst]
+      - slider:
+          id: notice-vib-timeout
+          label: Vibration Timeout
+          min: 0
+          max: 900
+          step: 15
+      - status:
+          id: notice-execute-sound
+          label: Execute Sound
+          help: |-
+            Played once when execute time starts.
+      - status:
+          id: notice-wait-sound
+          label: Wait Sound
+          help: |-
+            Played once when wait time begins.
+      - slider:
+          id: notice-action-volume
+          label: Action Volume
+          min: 0
+          max: 100
+          step: 5
+          help: |-
+            System notification volume for execute and wait sounds. Restored after playback.
+  - label: Alert
+    items:
+      - status:
+          id: alert-timer-sound
+          label: Timer Sound
+      - slider:
+          id: alert-sound-timeout
+          label: Sound Timeout
+          min: 0
+          max: 900
+          step: 15
+          help: |-
+            How long sound plays after timer expires (0 = no timeout).
+      - slider:
+          id: alert-volume
+          label: Default Volume
+          min: 0
+          max: 100
+          step: 5
+      - slider:
+          id: alert-fade-in
+          label: Gradual Volume Increase
+          min: 0
+          max: 300
+          step: 15
+      - choice:
+          id: alert-vib-pattern
+          label: Vibration Pattern
+          options: [Single Pulse, Double Tap, Triple Tap, Slow Pulse, SOS, Heartbeat, Rapid Burst]
+      - slider:
+          id: alert-vib-timeout
+          label: Vibration Timeout
+          min: 0
+          max: 900
+          step: 15
+  - label: Custom
+    items:
+      - status:
+          id: custom-timer-sound
+          label: Timer Sound
+      - slider:
+          id: custom-sound-timeout
+          label: Sound Timeout
+          min: 0
+          max: 900
+          step: 15
+          help: |-
+            How long sound plays after timer expires (0 = no timeout).
+      - slider:
+          id: custom-volume
+          label: Default Volume
+          min: 0
+          max: 100
+          step: 5
+      - slider:
+          id: custom-fade-in
+          label: Gradual Volume Increase
+          min: 0
+          max: 300
+          step: 15
+      - choice:
+          id: custom-vib-pattern
+          label: Vibration Pattern
+          options: [Single Pulse, Double Tap, Triple Tap, Slow Pulse, SOS, Heartbeat, Rapid Burst]
+      - slider:
+          id: custom-vib-timeout
+          label: Vibration Timeout
+          min: 0
+          max: 900
+          step: 15

@@ -144,6 +144,15 @@ object Screens {
                     if (f.required && f.kind != Kind.TEXT_LIST && props[f.name].isNullOrBlank()) problems += "$where.${f.name}: required"
                     if (f.required && f.kind == Kind.TEXT_LIST && lists[f.name].isNullOrEmpty()) problems += "$where.${f.name}: required (a list with at least one entry)"
                 }
+                if (type == "slider") {
+                    val lo = props["min"]?.toFloatOrNull()
+                    val hi = props["max"]?.toFloatOrNull()
+                    val st = props["step"]?.toFloatOrNull()
+                    if (props["min"] != null && lo == null) problems += "$where.min: must be a number"
+                    if (props["max"] != null && hi == null) problems += "$where.max: must be a number"
+                    if (props["step"] != null && (st == null || st <= 0f)) problems += "$where.step: must be a number above 0"
+                    if (lo != null && hi != null && lo >= hi) problems += "$where.max: must be above min"
+                }
                 if (spec.container && items.isEmpty() && !raws.containsKey("items")) problems += "$where.items: required"
                 out += Node(type, props, lists, items)
             }

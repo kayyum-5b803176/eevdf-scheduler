@@ -47,9 +47,18 @@ class ScreensTest {
     }
 
     @Test fun `unknown components and fields are named with where`() {
-        val p = problems("screen: t", "title: T", "body:", "  - slider: { id: x }", "  - toggle: { id: a, label: A, colour: red }")
-        assertTrue(p.any { it.startsWith("body[0]") && it.contains("unknown component 'slider'") })
+        val p = problems("screen: t", "title: T", "body:", "  - knob: { id: x }", "  - toggle: { id: a, label: A, colour: red }")
+        assertTrue(p.any { it.startsWith("body[0]") && it.contains("unknown component 'knob'") })
         assertTrue(p.any { it.startsWith("body[1].toggle.colour") && it.contains("how it looks") })
+    }
+
+    @Test fun `a slider needs a number range`() {
+        val good = ok("screen: t", "title: T", "body:", "  - slider: { id: v, label: V, min: 0, max: 100, step: 5 }")
+        assertEquals("100", good.body[0].text("max"))
+        val bad = problems("screen: t", "title: T", "body:", "  - slider: { id: v, label: V, min: 10, max: 5, step: 0 }")
+        assertTrue(bad.any { it.contains("max: must be above min") })
+        assertTrue(bad.any { it.contains("step: must be a number above 0") })
+        assertTrue(problems("screen: t", "title: T", "body:", "  - slider: { id: v, label: V, min: a, max: 5, step: 1 }").any { it.contains("min: must be a number") })
     }
 
     @Test fun `looks are refused with a reason`() {

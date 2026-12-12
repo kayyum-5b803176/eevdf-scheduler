@@ -97,6 +97,18 @@ object Catalog {
             ),
         ),
         ComponentSpec(
+            "slider", "Pick a number in a range. A card with the title, the current value as a line (code decides how it reads: \"80%\", \"1 min\") and a slider.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("min", Kind.TEXT, required = true, about = "the lowest value, a number"),
+                Field("max", Kind.TEXT, required = true, about = "the highest value, a number above min"),
+                Field("step", Kind.TEXT, required = true, about = "how far one notch moves it, a number above 0"),
+                Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
             "multichoice", "Pick any number of options from a list that code supplies. A card with a summary line; its hamburger opens the options as radio-marked rows in a bottom sheet that stays open while you tick.",
             listOf(
                 Field("id", Kind.ID, required = true),

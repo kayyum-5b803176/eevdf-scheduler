@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
+import com.eevdf.capabilities.designsystem.entities.SkeletonFullInput
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.entities.SkeletonSmallInput
 import com.eevdf.capabilities.designsystem.output.DropdownCardView
@@ -24,6 +25,7 @@ class ScreenHandle internal constructor() {
     internal val choices = HashMap<String, ChoiceHandle>()
     internal val values = HashMap<String, ValueHandle>()
     internal val navs = HashMap<String, NavHandle>()
+    internal val sliders = HashMap<String, SliderHandle>()
     internal val multichoices = HashMap<String, MultiChoiceHandle>()
     internal val statuses = HashMap<String, StatusHandle>()
     internal val slots = HashMap<String, SlotHandle>()
@@ -34,6 +36,7 @@ class ScreenHandle internal constructor() {
     fun choice(id: String): ChoiceHandle = choices[id] ?: missing("choice", id)
     fun value(id: String): ValueHandle = values[id] ?: missing("value", id)
     fun nav(id: String): NavHandle = navs[id] ?: missing("nav", id)
+    fun slider(id: String): SliderHandle = sliders[id] ?: missing("slider", id)
     fun multichoice(id: String): MultiChoiceHandle = multichoices[id] ?: missing("multichoice", id)
     fun status(id: String): StatusHandle = statuses[id] ?: missing("status", id)
     fun slot(id: String): SlotHandle = slots[id] ?: missing("custom", id)
@@ -128,10 +131,18 @@ class ChoiceHandle internal constructor(
         selected = get()
     }
 
+    private var previewAction: (() -> Unit)? = null
+
+    /** Adds a preview icon beside the hamburger; [action] runs when it is tapped (for example, to play the chosen pattern). */
+    fun onPreview(action: () -> Unit) { previewAction = action; show() }
+
     private fun show() {
         if (STYLE != OptionStyle.CLASSIC) card.metric = selected else card.subtitle = selected   // row 2
-        // Row 3 of the card: the hamburger. The whole card does the same.
-        card.smallInputs = listOf(SkeletonSmallInput.IconButton(SkeletonIcon.HAMBURGER) { open() })
+        // Row 3 of the card: the hamburger (after the preview icon, if any). The whole card opens the options too.
+        val buttons = ArrayList<SkeletonSmallInput>()
+        previewAction?.let { run -> buttons += SkeletonSmallInput.IconButton(SkeletonIcon.PREVIEW) { run() } }
+        buttons += SkeletonSmallInput.IconButton(SkeletonIcon.HAMBURGER) { open() }
+        card.smallInputs = buttons
     }
 
     internal fun initialise() {
@@ -187,6 +198,46 @@ class NavHandle internal constructor(private val card: NavCardView) {
         card.navigable = true
         card.onNavigate = action
     }
+}
+
+/**
+ * A number in a range, drawn as a skeleton card: the title (and the info icon), the value as a line (what it says is up to
+ * code: [format]) and the slider. The value is saved as the user moves it.
+ *
+ *     screen.slider("volume").bind({ prefs.volume }, { prefs.volume = it }) { "$it%" }
+ */
+class SliderHandle internal constructor(
+    private val card: SkeletonCardView,
+    private val min: Float,
+    private val max: Float,
+    private val step: Float,
+) {
+    private var current = min
+    private var format: (Int) -> String = { it.toString() }
+    private var listener: ((Int) -> Unit)? = null
+
+    /** Moves the slider to [v] and rewrites the line. Not reported to the listener. */
+    fun move(v: Int) { current = v.toFloat().coerceIn(min, max); draw() }
+
+    /** Shows [get]'s value now and calls [set] on every move; [format] writes the line ("80%", "1 min", …). */
+    fun bind(get: () -> Int, set: (Int) -> Unit, format: (Int) -> String = { it.toString() }) {
+        this.format = format
+        listener = set
+        move(get())
+    }
+
+    private fun draw() {
+        card.metric = format(current.toInt())
+        // Rebuilt for the new position; while the user drags, only the line changes (see below).
+        card.fullInput = SkeletonFullInput.Slider(min, max, step, current) { v ->
+            current = v
+            card.metric = format(v.toInt())
+            listener?.invoke(v.toInt())
+            Unit   // the safe call above would make the lambda's result Unit?
+        }
+    }
+
+    internal fun initialise() = draw()
 }
 
 /**

@@ -95,4 +95,17 @@ class PilotScreensTest {
         assertEquals(true, s.body.all { !it.text("help").isNullOrBlank() })
         assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
     }
+
+    @Test fun `profile settings has the same six cards on four tabs and three more on notice`() {
+        val s = load("profile-settings") ?: return
+        assertEquals(listOf("Default", "Notice", "Alert", "Custom"), s.tabs.map { it.label })
+        val six = listOf("timer-sound", "sound-timeout", "volume", "fade-in", "vib-pattern", "vib-timeout")
+        val tabNames = listOf("default", "notice", "alert", "custom")
+        s.tabs.forEachIndexed { i, tab ->
+            val extra = if (tabNames[i] == "notice") listOf("execute-sound", "wait-sound", "action-volume") else emptyList()
+            assertEquals((six + extra).map { "${tabNames[i]}-$it" }, tab.items.map { it.id })
+        }
+        assertEquals(true, s.tabs.flatMap { it.items }.all { it.text("subtitle") == null && it.text("description") == null })
+        assertEquals(7, s.tabs[0].items[4].list("options").size)
+    }
 }

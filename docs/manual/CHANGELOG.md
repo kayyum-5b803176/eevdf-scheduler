@@ -5,6 +5,29 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.11 — Task type profiles converted to a screen file (phase 8)
+
+`versionName` 7.0.10 → 7.0.11, `versionCode` untouched.
+
+### Changed
+- **Sound & vibration → Profile Settings** is `assets/screens/profile-settings.screen.yaml`: four tabs (Default, Notice, Alert,
+  Custom), each with six cards — Timer Sound, Sound Timeout, Default Volume, Gradual Volume Increase, Vibration Pattern,
+  Vibration Timeout — and three more on Notice (Execute Sound, Wait Sound, Action Volume). `ProfileSettingsActivity` extends
+  `ScreenActivity` and binds every card in one loop over the four profiles. `activity_profile_settings.xml` is deleted
+  (**delete it by hand**); the layout ceiling is 56.
+- **Sound cards** show the tone's name as the line under the title; their arrow opens Android's ringtone picker (it replaces the
+  "Choose" button).
+- **Slider cards** show the value as the line under the title; the end captions ("No timeout", "15 min", "0%", "100%") are gone.
+- **Vibration Pattern** is a card with the pattern as the line and a hamburger that opens the option sheet; a play icon beside it
+  previews the pattern (it replaces the dropdown box and its Preview link).
+- Descriptions are behind the `i` icon: Sound Timeout, Execute Sound, Wait Sound and Action Volume.
+
+### Added
+- Catalog component **`slider`** (`id`, `label`, `min`, `max`, `step`, `help`). `screen.slider(id).bind(get, set) { text }`.
+- `choice` code can add a preview icon (`.onPreview { }`). Both are documented in SCREENS.md.
+
+---
+
 ## 7.0.10 — Permission settings converted to a screen file (phase 7)
 
 `versionName` 7.0.9 → 7.0.10, `versionCode` untouched.

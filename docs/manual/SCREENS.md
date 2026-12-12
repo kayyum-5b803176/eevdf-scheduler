@@ -86,9 +86,15 @@ screen: a full-screen page with a close button (`OptionDialog`) or a bottom shee
 with no title and no lines between them, and a Close button at the bottom. The close button, swiping the sheet down,
 tapping outside it and Back close it unchanged.
 Fields: `id` (required), `label` (required), `options` (required, a list), `help`.
-Code: `screen.choice(id).bind(get, set)`, `.selected`, `.options` (replace the list from the file), `.disabled` (asked each time the
+Code: `screen.choice(id).bind(get, set)`, `.selected`, `.options` (replace the list from the file), `.onPreview { }` (adds a preview icon beside the hamburger), `.disabled` (asked each time the
 sheet opens: option → reason; those options show greyed as "name (reason)" and cannot be picked).
 *Test mode:* `ChoiceHandle.STYLE` is `OptionStyle.PAGE`, `SHEET` or `CLASSIC` (the 7.0.2 look: value under the title, radio dialog).
+
+### slider
+Pick a number in a range. A card with the title and an info icon (the `help` text), a line under it with the current value, and a
+slider. What the line says ("80%", "1 min", "Off") is up to code; the value is saved as the slider moves. Fields: `id` (required),
+`label` (required), `min`, `max`, `step` (required numbers; `max` above `min`, `step` above 0), `help`.
+Code: `screen.slider(id).bind(get, set) { value -> text }`, `.move(value)`.
 
 ### multichoice
 Pick any number of options from a list that code supplies at the moment it opens (for example the installed apps). A card in
