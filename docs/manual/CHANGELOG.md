@@ -5,6 +5,24 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.2 — Every screen has the tab bar; hoist level is a `choice` card
+
+`versionName` 7.0.1 → 7.0.2, `versionCode` untouched.
+
+### Changed
+- **The tab bar is always there.** A screen without `tabs` gets the blank tab bar under the toolbar, as the old layouts had, so
+  Rules and System config sit under the toolbar like every other screen. Rules' cards are unchanged.
+- **System config → hoist level** no longer uses a dropdown. It is the Exclude App style: a skeleton card with the title and an
+  `i` icon (the explanation) at the top, the current value under it, and a hamburger icon in the control row.
+  Tapping the card (or the icon) opens a bare list of radio buttons: no title, no Cancel or Save. Picking an option saves it and
+  closes the list.
+
+### Added
+- Catalog component **`choice`** (`id`, `label`, `options`, `help`) and `screen.choice(id).bind(get, set)`.
+  `dropdown` stays in the catalog, unused for now.
+
+---
+
 ## 7.0.1 — System config converted to a screen file (phase 1)
 
 `versionName` 7.0.0 → 7.0.1, `versionCode` untouched.

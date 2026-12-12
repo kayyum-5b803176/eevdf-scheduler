@@ -32,11 +32,12 @@ class PilotScreensTest {
         assertEquals("a deadline task that wakes by itself (sleep ends, a new period starts, a slot frees) asks to preempt the current task, even with the app closed.", s.body[0].text("help")!!.trim())
     }
 
-    @Test fun `system config has the hoist level dropdown with the options the preference knows`() {
+    @Test fun `system config has the hoist level choice with the options the preference knows`() {
         val s = load("system-config") ?: return
-        val d = s.body.single()
-        assertEquals("dropdown", d.type)
-        assertEquals("hoist-level", d.id)
-        assertEquals(listOf("sibling", "root"), d.list("options"))   // HoistLevel.SIBLING / ROOT labels
+        val c = s.body.single()
+        assertEquals("choice", c.type)
+        assertEquals("hoist-level", c.id)
+        assertEquals(listOf("sibling", "root"), c.list("options"))   // HoistLevel.SIBLING / ROOT labels
+        assertEquals(true, c.text("help")!!.contains("sibling:") && c.text("help")!!.contains("root:"))
     }
 }

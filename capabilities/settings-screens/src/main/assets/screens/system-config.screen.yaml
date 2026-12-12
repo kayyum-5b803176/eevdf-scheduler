@@ -2,4 +2,13 @@
 screen: system-config
 title: system config
 body:
-  - dropdown: { id: hoist-level, label: hoist level, options: [sibling, root] }
+  - choice:
+      id: hoist-level
+      label: hoist level
+      options: [sibling, root]
+      help: |-
+        how far a deadline or realtime task climbs on the Schedule tab.
+
+        sibling: the task only moves to the top of its own group (a group keeps the place its own class earns).
+
+        root: every parent group of an active deadline or realtime task is hoisted too, up to the top (default).

@@ -71,6 +71,12 @@ class ScreensTest {
         assertTrue(p.any { it.contains("body[2].nav.label") && it.contains("must be text") })
     }
 
+    @Test fun `choice needs an id, a label and options`() {
+        assertTrue(problems("screen: t", "title: T", "body:", "  - choice: { id: c, label: C, options: [a, b], help: why }").isEmpty())
+        val p = problems("screen: t", "title: T", "body:", "  - choice: { label: C }")
+        assertTrue(p.any { it.contains("choice.id") }); assertTrue(p.any { it.contains("choice.options") })
+    }
+
     @Test fun `ids are unique and well formed`() {
         val p = problems("screen: t", "title: T", "body:", "  - toggle: { id: a, label: A }", "  - toggle: { id: a, label: B }", "  - toggle: { id: Bad_Id, label: C }")
         assertTrue(p.any { it.contains("used twice") })

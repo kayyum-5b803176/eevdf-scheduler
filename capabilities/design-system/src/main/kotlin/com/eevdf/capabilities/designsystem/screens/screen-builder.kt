@@ -54,6 +54,16 @@ class ScreenBuilder(
             addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
+        // Every screen has the tab bar. Without tabs it is blank, but it keeps its height and look, so a screen with
+        // no tabs still sits under the toolbar the same way as one that has them.
+        val tabLayout = TabLayout(context).apply {
+            tabMode = TabLayout.MODE_FIXED
+            tabGravity = TabLayout.GRAVITY_FILL
+            setSelectedTabIndicatorColor(color(R.color.app_text_label))
+            setTabTextColors(color(R.color.app_text_body), color(R.color.app_text_label))
+        }
+        column.addView(tabLayout, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
         if (def.tabs.isEmpty()) {
             addNodes(content, def.body)
         } else {
@@ -64,23 +74,16 @@ class ScreenBuilder(
                     content.addView(this, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 }
             }
-            val tabLayout = TabLayout(context).apply {
-                tabMode = TabLayout.MODE_FIXED
-                tabGravity = TabLayout.GRAVITY_FILL
-                setSelectedTabIndicatorColor(color(R.color.app_text_label))
-                setTabTextColors(color(R.color.app_text_body), color(R.color.app_text_label))
-                def.tabs.forEach { addTab(newTab().setText(it.label)) }
-                addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-                    override fun onTabSelected(tab: TabLayout.Tab) {
-                        panes.forEachIndexed { i, p -> p.visibility = if (i == tab.position) View.VISIBLE else View.GONE }
-                        scroll.smoothScrollTo(0, 0)
-                    }
-                    override fun onTabUnselected(tab: TabLayout.Tab) {}
-                    override fun onTabReselected(tab: TabLayout.Tab) {}
-                })
-            }
+            def.tabs.forEach { tabLayout.addTab(tabLayout.newTab().setText(it.label)) }
+            tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+                override fun onTabSelected(tab: TabLayout.Tab) {
+                    panes.forEachIndexed { i, p -> p.visibility = if (i == tab.position) View.VISIBLE else View.GONE }
+                    scroll.smoothScrollTo(0, 0)
+                }
+                override fun onTabUnselected(tab: TabLayout.Tab) {}
+                override fun onTabReselected(tab: TabLayout.Tab) {}
+            })
             panes.forEachIndexed { i, p -> p.visibility = if (i == 0) View.VISIBLE else View.GONE }
-            column.addView(tabLayout, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         // A style gives a programmatic view its text and orientation but not its layout size, so the scroll area's
         // share of the screen is set here (it was App.PageScroll's weight in the old layouts).
@@ -116,6 +119,7 @@ class ScreenBuilder(
                 "nav" -> nav(node)
                 "toggle" -> toggle(node)
                 "dropdown" -> dropdown(node)
+                "choice" -> choice(node)
                 "value" -> value(node)
                 "note" -> note(node)
                 "custom" -> custom(node)
@@ -176,6 +180,14 @@ class ScreenBuilder(
     private fun dropdown(node: Node): View {
         val card = renderDropdownCard(context, DropdownCardEntity(title = node.text("label") ?: "", options = node.list("options")))
         handle.dropdowns[node.id!!] = DropdownHandle(card)
+        return card
+    }
+
+    private fun choice(node: Node): View {
+        val card = renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help")))
+        val h = ChoiceHandle(card, node.list("options"), context)
+        h.initialise()
+        handle.choices[node.id!!] = h
         return card
     }
 

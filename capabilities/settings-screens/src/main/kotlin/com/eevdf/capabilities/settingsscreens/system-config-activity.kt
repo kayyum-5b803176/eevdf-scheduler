@@ -20,7 +20,7 @@ class SystemConfigActivity : ScreenActivity() {
     override val screenName = "system-config"
 
     override fun onScreen(screen: ScreenHandle) {
-        screen.dropdown("hoist-level").bind(
+        screen.choice("hoist-level").bind(
             get = { HoistPrefs.getLevel(this).label },
             set = { label -> HoistPrefs.setLevel(this, HoistLevel.fromLabel(label)) },
         )

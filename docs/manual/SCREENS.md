@@ -25,6 +25,8 @@ body:                    # a plain page ...   (or `tabs:` below, never both)
   - note: A short paragraph.
 ```
 
+Every screen has the tab bar under the toolbar. Without `tabs` it is blank, but it keeps its height and look.
+
 ```yaml
 tabs:                    # ... or a page with tabs
   - label: platform
@@ -75,6 +77,13 @@ Code: `screen.toggle(id).bind(get, set)`, `.checked`, `.onChange { }`.
 ### dropdown
 Pick one of a list. Fields: `id` (required), `label` (required), `options` (required, a list).
 Code: `screen.dropdown(id).bind(get, set)`, `.selected`, `.options`.
+
+### choice
+Pick one of a few options. A card with the title, an info icon (the `help` text), the current value under the title and a
+hamburger icon in the card's control row; tapping the card or the icon opens a bare list of radio buttons (no title, no
+Cancel or Save). Picking an option saves it and closes the list; tapping outside closes it unchanged.
+Fields: `id` (required), `label` (required), `options` (required, a list), `help`.
+Code: `screen.choice(id).bind(get, set)`, `.selected`.
 
 ### value
 A label with a value beside it. Fields: `label` (required), `value`, `note`, `id`.

@@ -86,6 +86,16 @@ object Catalog {
                 SHOW_IF,
             ),
         ),
+        ComponentSpec(
+            "choice", "Pick one of a few options. A card with the current value; tapping it opens a bare list of radio buttons.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("options", Kind.TEXT_LIST, required = true, about = "shown in this order; the chosen one is the value"),
+                Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
+                SHOW_IF,
+            ),
+        ),
         ComponentSpec("note", "A short explanatory paragraph.", listOf(Field("text", Kind.TEXT, required = true), SHOW_IF), shorthand = "text"),
         ComponentSpec(
             "custom", "An empty place that the screen's code fills with its own view. Counted by the guard; keep these rare.",
