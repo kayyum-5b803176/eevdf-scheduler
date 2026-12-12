@@ -170,7 +170,7 @@ internal object OptionRows {
     }
 
     /** The height of a standard single-line list item in the current theme (48dp unless the theme says otherwise). */
-    private fun rowHeight(context: Context): Int {
+    fun rowHeight(context: Context): Int {
         val res = context.resources
         val value = TypedValue()
         return if (context.theme.resolveAttribute(androidx.appcompat.R.attr.listPreferredItemHeightSmall, value, true))

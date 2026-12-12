@@ -69,6 +69,9 @@ sealed class SkeletonSmallInput {
     /** A single icon-only button — hamburger, nav-arrow, preview, export, or any future icon. */
     data class IconButton(
         val icon: SkeletonIcon,
+        /** False draws it dimmed and ignores taps. */
+        val enabled: Boolean = true,
+        // Last, so a call can end with a trailing lambda: IconButton(icon) { … }.
         val onClick: () -> Unit,
     ) : SkeletonSmallInput()
 }

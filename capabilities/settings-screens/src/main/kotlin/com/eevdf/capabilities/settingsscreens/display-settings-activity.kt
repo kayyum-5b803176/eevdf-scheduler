@@ -1,249 +1,118 @@
 package com.eevdf.capabilities.settingsscreens
 
-import android.content.Intent
-import android.graphics.Color
-import android.os.Bundle
-import android.view.MenuItem
-import android.view.View
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
-import androidx.cardview.widget.CardView
-import com.eevdf.capabilities.settingsscreens.R
-import com.eevdf.capabilities.designsystem.entities.NavCardEntity
-import com.eevdf.capabilities.designsystem.entities.ToggleCardEntity
-import com.eevdf.capabilities.designsystem.renderers.renderNavCard
-import com.eevdf.capabilities.designsystem.renderers.renderToggleCard
-import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.switchmaterial.SwitchMaterial
-import com.google.android.material.tabs.TabLayout
+import android.content.res.Configuration
+import com.eevdf.capabilities.designsystem.output.OptionSheet
+import com.eevdf.capabilities.designsystem.screens.ScreenActivity
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
+import com.eevdf.capabilities.designsystem.screens.ToggleHandle
 import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
 
-class DisplaySettingsActivity : AppCompatActivity() {
+/**
+ * Display settings (`assets/screens/display.screen.yaml`): tab "ui" (dark mode, simple mode, SI unit format, window calibrate)
+ * and tab "render" (rows into the layout and color screens, which are not screen files).
+ *
+ * Window Calibrate is one card: its switch turns the feature on, its hamburger opens the profile sheet. The sheet lists the live
+ * window (size, multi-window, picture-in-picture) above FLOAT / NORMAL / MINI, each with a record button (save the current window
+ * size into it) and a clear button. The card's line shows the window and the profile it matches; it is refreshed whenever the
+ * screen is resumed or the window is resized, and the open sheet is redrawn with it.
+ */
+class DisplaySettingsActivity : ScreenActivity() {
 
-    private lateinit var tabLayout:        TabLayout
-    private lateinit var tabContentUi:      LinearLayout
-    private lateinit var tabContentRender:  LinearLayout
+    override val screenName = "display"
 
-    private lateinit var darkModeToggleGroup: MaterialButtonToggleGroup
+    private var calibrate: ToggleHandle? = null
+    private var sheet: OptionSheet.ActionSheetHandle? = null
 
-
-    private lateinit var switchAutoAdjust:   SwitchMaterial
-
-    // ── Window Calibrate: live stats + profile cards ──────────────────────────
-    private lateinit var tvWindowLiveStats:  TextView
-    private lateinit var cardCalFloat:       CardView
-    private lateinit var cardCalNormal:      CardView
-    private lateinit var cardCalMini:        CardView
-    private lateinit var tvCalFloatDims:     TextView
-    private lateinit var tvCalNormalDims:    TextView
-    private lateinit var tvCalMiniDims:      TextView
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_display_settings)
-
-        val toolbar = findViewById<Toolbar>(R.id.displaySettingsToolbar)
-        setSupportActionBar(toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "Display"
-
-        // ── ui / render tabs ────────────────────────────────────────────────
-        tabLayout       = findViewById(R.id.tabLayout)
-        tabContentUi     = findViewById(R.id.tabContentUi)
-        tabContentRender = findViewById(R.id.tabContentRender)
-
-        tabLayout.addTab(tabLayout.newTab().setText("ui"))
-        tabLayout.addTab(tabLayout.newTab().setText("render"))
-
-        tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) {
-                val showUi = tab.position == 0
-                tabContentUi.visibility     = if (showUi) View.VISIBLE else View.GONE
-                tabContentRender.visibility = if (showUi) View.GONE    else View.VISIBLE
-            }
-            override fun onTabUnselected(tab: TabLayout.Tab) {}
-            override fun onTabReselected(tab: TabLayout.Tab) {}
-        })
-
-        findViewById<FrameLayout>(R.id.layoutDemoCardContainer).addView(
-            renderNavCard(this, NavCardEntity(
-                title = "layout",
-                onNavigate = { startActivity(Intent(this, LayoutDemoActivity::class.java)) },
-            ))
+    override fun onScreen(screen: ScreenHandle) {
+        screen.choice("dark-mode").bind(
+            get = {
+                when (DisplayPrefs.getDarkMode(this)) { "light" -> "Light"; "dark" -> "Dark"; else -> "System" }
+            },
+            set = { label ->
+                DisplayPrefs.setDarkMode(this, label.lowercase())
+                DisplayPrefs.applyDarkMode(this)
+            },
         )
-
-        findViewById<FrameLayout>(R.id.colorMatrixCardContainer).addView(
-            renderNavCard(this, NavCardEntity(
-                title = "color",
-                onNavigate = { startActivity(Intent(this, ColorMatrixActivity::class.java)) },
-            ))
+        screen.toggle("simple-mode").bind(
+            get = { DisplayPrefs.isSimpleModeEnabled(this) },
+            set = { DisplayPrefs.setSimpleModeEnabled(this, it) },
         )
-
-        switchAutoAdjust  = findViewById(R.id.switchAutoAdjust)
-
-        darkModeToggleGroup = findViewById(R.id.darkModeToggleGroup)
-
-        // ── Dark mode toggle ──────────────────────────────────────────────
-        darkModeToggleGroup.check(when (DisplayPrefs.getDarkMode(this)) {
-            "light" -> R.id.btnDarkModeLight
-            "dark"  -> R.id.btnDarkModeDark
-            else    -> R.id.btnDarkModeSystem
-        })
-        darkModeToggleGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            val mode = when (checkedId) {
-                R.id.btnDarkModeLight  -> "light"
-                R.id.btnDarkModeDark   -> "dark"
-                else                   -> "system"
-            }
-            DisplayPrefs.setDarkMode(this, mode)
-            DisplayPrefs.applyDarkMode(this)
-        }
-
-        tvWindowLiveStats = findViewById(R.id.tvWindowLiveStats)
-        cardCalFloat      = findViewById(R.id.cardCalFloat)
-        cardCalNormal     = findViewById(R.id.cardCalNormal)
-        cardCalMini       = findViewById(R.id.cardCalMini)
-        tvCalFloatDims    = findViewById(R.id.tvCalFloatDims)
-        tvCalNormalDims   = findViewById(R.id.tvCalNormalDims)
-        tvCalMiniDims     = findViewById(R.id.tvCalMiniDims)
-
-        // ── Load saved prefs ──────────────────────────────────────────────────
-        switchAutoAdjust.isChecked = DisplayPrefs.isAutoAdjustEnabled(this)
-
-        // ── Switches ─────────────────────────────────────────────────────────
-        switchAutoAdjust.setOnCheckedChangeListener { _, isChecked ->
-            DisplayPrefs.setAutoAdjustEnabled(this, isChecked)
-        }
-
-        // RESOLVED: Simple Mode / SI Unit Format were hand-authored
-        // MaterialCardView + SwitchMaterial pairs; now real ToggleCard
-        // instances via the shared renderer.
-        findViewById<FrameLayout>(R.id.simpleModeContainer).addView(
-            renderToggleCard(
-                this,
-                ToggleCardEntity(
-                    title = "Simple Mode",
-                    description = "Unselected cards show name only. Tap to expand. Running task stays expanded.",
-                    checked = DisplayPrefs.isSimpleModeEnabled(this),
-                    onCheckedChange = { isChecked -> DisplayPrefs.setSimpleModeEnabled(this, isChecked) },
-                ),
+        screen.toggle("unit-format").bind(
+            get = { DisplayPrefs.isUnitFormatEnabled(this) },
+            set = { DisplayPrefs.setUnitFormatEnabled(this, it) },
+        )
+        calibrate = screen.toggle("window-calibrate").also { card ->
+            card.bind(
+                get = { DisplayPrefs.isAutoAdjustEnabled(this) },
+                set = { DisplayPrefs.setAutoAdjustEnabled(this, it) },
             )
-        )
-        findViewById<FrameLayout>(R.id.unitFormatContainer).addView(
-            renderToggleCard(
-                this,
-                ToggleCardEntity(
-                    title = "SI Unit Format",
-                    description = "VRT, VDL, Runs, TRT use SI suffixes. Floats: 88191 → 88.19K. Integers: 1800 → 1.8K. Time: 3d 28h 3s → 3d 28h.",
-                    checked = DisplayPrefs.isUnitFormatEnabled(this),
-                    onCheckedChange = { isChecked -> DisplayPrefs.setUnitFormatEnabled(this, isChecked) },
-                ),
-            )
-        )
-
-        // ── Calibrate profile cards ───────────────────────────────────────────
-        setupCalibrateCard(cardCalFloat,  DisplayPrefs.CalibrateProfile.FLOAT)
-        setupCalibrateCard(cardCalNormal, DisplayPrefs.CalibrateProfile.NORMAL)
-        setupCalibrateCard(cardCalMini,   DisplayPrefs.CalibrateProfile.MINI)
+            card.onMenu { openProfiles() }
+        }
+        refreshWindow()
     }
 
     override fun onResume() {
         super.onResume()
-        refreshWindowStats()
+        refreshWindow()
     }
 
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+    override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        refreshWindowStats()
+        refreshWindow()
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── Window calibrate ──────────────────────────────────────────────────────
 
-    /**
-     * Reads current window size from [resources.configuration] (same source as
-     * MainActivity so the values are directly comparable), updates the live
-     * stats banner, refreshes each profile card's saved-dimension label, and
-     * highlights whichever profile matches the current window.
-     *
-     * Called from [onResume] and [onConfigurationChanged] so it stays live
-     * while the user resizes the floating window.
-     */
-    private fun refreshWindowStats() {
-        val wDp     = resources.configuration.screenWidthDp
-        val hDp     = resources.configuration.screenHeightDp
-        val multi   = isInMultiWindowMode
-        val pip     = isInPictureInPictureMode
-        val matched = DisplayPrefs.matchProfile(this, wDp, hDp)
+    private fun windowWidth() = resources.configuration.screenWidthDp
+    private fun windowHeight() = resources.configuration.screenHeightDp
 
-        tvWindowLiveStats.text =
-            "w = ${wDp}dp   h = ${hDp}dp   multiWin = $multi   pip = $pip" +
-            if (matched != null) "   ▶ ${matched.name}" else ""
-
-        for (p in DisplayPrefs.CalibrateProfile.values()) {
-            val card   = cardFor(p)
-            val dimsTV = dimsViewFor(p)
-            val savedW = DisplayPrefs.getCalibrateW(this, p)
-            val savedH = DisplayPrefs.getCalibrateH(this, p)
-            val isSet  = savedW != DisplayPrefs.CALIBRATE_NOT_SET
-
-            dimsTV.text = if (isSet) "${savedW} × ${savedH} dp" else "not set"
-
-            // Background: active match → blue tint | saved no match → light gray | not set → white
-            card.setCardBackgroundColor(when {
-                matched == p -> Color.parseColor("#E3F2FD")
-                isSet        -> Color.parseColor("#F5F5F5")
-                else         -> Color.WHITE
-            })
-        }
+    /** Rewrites the card's line and redraws the sheet if it is open. */
+    private fun refreshWindow() {
+        val matched = DisplayPrefs.matchProfile(this, windowWidth(), windowHeight())
+        calibrate?.detail = "${windowWidth()} × ${windowHeight()}" + (matched?.let { " · ${it.name}" } ?: "")
+        sheet?.refresh()
     }
 
-    /**
-     * Attaches tap (record current size) and long-press (clear profile) to a
-     * calibrate profile [CardView].
-     */
-    private fun setupCalibrateCard(
-        card: CardView,
-        profile: DisplayPrefs.CalibrateProfile
-    ) {
-        card.setOnClickListener {
-            val wDp = resources.configuration.screenWidthDp
-            val hDp = resources.configuration.screenHeightDp
-            DisplayPrefs.setCalibrate(this, profile, wDp, hDp)
-            Toast.makeText(
-                this,
-                "${profile.name}: recorded ${wDp} × ${hDp} dp",
-                Toast.LENGTH_SHORT
-            ).show()
-            refreshWindowStats()
-        }
-        card.setOnLongClickListener {
-            DisplayPrefs.clearCalibrate(this, profile)
-            Toast.makeText(this, "${profile.name} profile cleared", Toast.LENGTH_SHORT).show()
-            refreshWindowStats()
-            true
-        }
+    private fun openProfiles() {
+        sheet = OptionSheet.showActions(
+            context = this,
+            info = {
+                listOf(
+                    "Window" to "${windowWidth()} × ${windowHeight()} dp",
+                    "Multi-window" to isInMultiWindowMode.toString(),
+                    "Picture-in-picture" to isInPictureInPictureMode.toString(),
+                )
+            },
+            rows = {
+                val matched = DisplayPrefs.matchProfile(this, windowWidth(), windowHeight())
+                DisplayPrefs.CalibrateProfile.values().map { profile ->
+                    val w = DisplayPrefs.getCalibrateW(this, profile)
+                    val h = DisplayPrefs.getCalibrateH(this, profile)
+                    val isSet = w != DisplayPrefs.CALIBRATE_NOT_SET
+                    OptionSheet.ActionRow(
+                        name = profile.name,
+                        detail = if (isSet) "$w × $h" else "not set",
+                        marked = matched == profile,
+                        canRecord = !(isSet && w == windowWidth() && h == windowHeight()),
+                        canClear = isSet,
+                        onRecord = {
+                            DisplayPrefs.setCalibrate(this, profile, windowWidth(), windowHeight())
+                            refreshCard()
+                        },
+                        onClear = {
+                            DisplayPrefs.clearCalibrate(this, profile)
+                            refreshCard()
+                        },
+                    )
+                }
+            },
+            onDismiss = { sheet = null },
+        )
     }
 
-    private fun cardFor(p: DisplayPrefs.CalibrateProfile) = when (p) {
-        DisplayPrefs.CalibrateProfile.FLOAT  -> cardCalFloat
-        DisplayPrefs.CalibrateProfile.NORMAL -> cardCalNormal
-        DisplayPrefs.CalibrateProfile.MINI   -> cardCalMini
+    /** The card's line only; the sheet redraws itself after its own buttons. */
+    private fun refreshCard() {
+        val matched = DisplayPrefs.matchProfile(this, windowWidth(), windowHeight())
+        calibrate?.detail = "${windowWidth()} × ${windowHeight()}" + (matched?.let { " · ${it.name}" } ?: "")
     }
-
-    private fun dimsViewFor(p: DisplayPrefs.CalibrateProfile) = when (p) {
-        DisplayPrefs.CalibrateProfile.FLOAT  -> tvCalFloatDims
-        DisplayPrefs.CalibrateProfile.NORMAL -> tvCalNormalDims
-        DisplayPrefs.CalibrateProfile.MINI   -> tvCalMiniDims
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) { finish(); return true }
-        return super.onOptionsItemSelected(item)
-    }
-
 }

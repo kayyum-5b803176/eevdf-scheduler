@@ -265,6 +265,8 @@ class SkeletonCardView @JvmOverloads constructor(
                     SkeletonIcon.PREVIEW   -> R.drawable.outline_play_arrow_24
                     SkeletonIcon.EXPORT    -> R.drawable.outline_download_24
                 })
+                isEnabled = input.enabled
+                alpha = if (input.enabled) 1f else 0.35f
                 setOnClickListener { input.onClick() }
             }
         }

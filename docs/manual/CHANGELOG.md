@@ -5,6 +5,30 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.12 — Display settings converted to a screen file (phase 9)
+
+`versionName` 7.0.11 → 7.0.12, `versionCode` untouched.
+
+### Changed
+- **Settings → platform → display** is `assets/screens/display.screen.yaml` (tabs `ui` and `render`); `DisplaySettingsActivity`
+  extends `ScreenActivity` and only binds data. `activity_display_settings.xml` is deleted (**delete it by hand**); the layout
+  ceiling is 55. The render tab keeps its two rows (layout, color), which open the Layout demo and Color matrix screens.
+- **Dark Mode** is a card with the current mode as its line and a hamburger that opens the option sheet (Light, Dark, System),
+  replacing the three-button strip. **Simple Mode**, **SI Unit Format** and **Window Calibrate** show `enabled` / `disabled`;
+  every description is behind the `i` icon.
+- **Window Calibrate is one card.** Its switch turns the feature on; its hamburger (dimmed while off) opens a sheet with the live
+  window (size, multi-window, picture-in-picture) on top, a hairline, then FLOAT / NORMAL / MINI, each with its saved size, a
+  **record** button (saves the current window size into it) and a **clear** button. The sheet stays open and redraws after each,
+  and while the window is resized. The card's line reads `enabled · 411 × 842 · NORMAL` (the profile that matches, if any).
+  This replaces the live-stats banner, the three profile cards and press-and-hold. Saved sizes are kept when the switch is off.
+- The pale blue / grey profile card tints are gone; the matching profile has its mark filled in the sheet.
+
+### Added
+- `ToggleHandle.detail` and `.onMenu { }` (a hamburger beside the switch) and `OptionSheet.showActions` (info lines, hairline,
+  rows with record and clear buttons). Documented in SCREENS.md.
+
+---
+
 ## 7.0.11 — Task type profiles converted to a screen file (phase 8)
 
 `versionName` 7.0.10 → 7.0.11, `versionCode` untouched.

@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.designsystem.output
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -8,7 +9,9 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.widget.NestedScrollView
@@ -61,6 +64,130 @@ object OptionSheet {
         OptionRows.addMarks(column, options, selected, onChange)
     }
 
+    /** One profile row of [showActions]. */
+    class ActionRow(
+        val name: String,
+        /** The saved value, short ("411 × 842" or "not set"). */
+        val detail: String,
+        /** Draws the row's mark filled. */
+        val marked: Boolean,
+        val canRecord: Boolean,
+        val canClear: Boolean,
+        val onRecord: () -> Unit,
+        val onClear: () -> Unit,
+    )
+
+    /** What [showActions] gives back: [refresh] redraws the open sheet from the current values. */
+    class ActionSheetHandle internal constructor(private val render: () -> Unit) {
+        fun refresh() = render()
+    }
+
+    /**
+     * A sheet of named rows that each carry a record button and a clear button, under a few read-only lines. From the top:
+     * the drag handle, [info] (label and value per line), a hairline, the [rows], and the Close button. It stays open after a
+     * record or a clear and redraws itself, so the rows and the info always show the current values; call
+     * [ActionSheetHandle.refresh] when they change by other means (for example the window is resized).
+     */
+    fun showActions(
+        context: Context,
+        info: () -> List<Pair<String, String>>,
+        rows: () -> List<ActionRow>,
+        onDismiss: () -> Unit = {},
+    ): ActionSheetHandle {
+        var render: () -> Unit = {}
+        present(context) { column, dialog ->
+            dialog.setOnDismissListener { onDismiss() }
+            render = {
+                column.removeAllViews()
+                for ((label, value) in info()) addInfoLine(column, label, value)
+                column.addView(hairline(context))
+                for (row in rows()) addActionRow(column, row) { render() }
+            }
+            render()
+        }
+        return ActionSheetHandle { render() }
+    }
+
+    private fun addInfoLine(column: LinearLayout, label: String, value: String) {
+        val context = column.context
+        val res = context.resources
+        val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
+        val vertical = res.getDimensionPixelSize(R.dimen.app_spacing_sm)
+        column.addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(padding, vertical, padding, vertical)
+                addView(TextView(context).apply {
+                    text = label
+                    setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_sm))
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(TextView(context).apply {
+                    text = value
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(ContextCompat.getColor(context, R.color.app_text_title))
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_sm))
+                })
+            },
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+    }
+
+    private fun hairline(context: Context): View {
+        val res = context.resources
+        val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
+        return View(context).apply {
+            setBackgroundColor(ContextCompat.getColor(context, R.color.divider))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, res.getDimensionPixelSize(R.dimen.app_divider)).apply {
+                setMargins(padding, res.getDimensionPixelSize(R.dimen.app_spacing_sm), padding, res.getDimensionPixelSize(R.dimen.app_spacing_sm))
+            }
+        }
+    }
+
+    private fun addActionRow(column: LinearLayout, row: ActionRow, redraw: () -> Unit) {
+        val context = column.context
+        val res = context.resources
+        val density = res.displayMetrics.density
+        val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
+        val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
+
+        fun button(icon: Int, enabled: Boolean, description: String, action: () -> Unit) = ImageButton(context).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.app_text_title))
+            background = ContextCompat.getDrawable(context, R.drawable.bg_skeleton_icon_button)
+            contentDescription = description
+            isEnabled = enabled
+            alpha = if (enabled) 1f else 0.3f
+            setOnClickListener { action(); redraw() }
+            layoutParams = LinearLayout.LayoutParams((40f * density).toInt(), (36f * density).toInt()).apply { marginStart = gap }
+        }
+
+        column.addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = OptionRows.rowHeight(context)
+                setPadding(padding, 0, padding, 0)
+                addView(RadioButton(context).apply { isChecked = row.marked; isClickable = false; isFocusable = false })
+                addView(TextView(context).apply {
+                    text = row.name
+                    setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
+                    setPadding(gap, 0, 0, 0)
+                }, LinearLayout.LayoutParams((96f * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(TextView(context).apply {
+                    text = row.detail
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_sm))
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(button(R.drawable.outline_target_24, row.canRecord, "record ${row.name}", row.onRecord))
+                addView(button(R.drawable.outline_delete_24, row.canClear, "clear ${row.name}", row.onClear))
+            },
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+    }
+
     /** The Close button at the bottom of every option sheet. It sits outside the scrolling rows, so it stays put. */
     private fun addClose(root: LinearLayout, dialog: BottomSheetDialog) {
         val context = root.context
@@ -83,7 +210,7 @@ object OptionSheet {
         }
     }
 
-    private fun present(context: Context, addRows: (LinearLayout, BottomSheetDialog) -> Unit) {
+    internal fun present(context: Context, addRows: (LinearLayout, BottomSheetDialog) -> Unit): BottomSheetDialog {
         val res = context.resources
         val density = res.displayMetrics.density
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
@@ -127,5 +254,6 @@ object OptionSheet {
             state = BottomSheetBehavior.STATE_EXPANDED
         }
         dialog.show()
+        return dialog
     }
 }

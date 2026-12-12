@@ -1,0 +1,35 @@
+# Settings > platform > display: how the app looks and how it measures its window (tab "ui"), and the way into the layout and color
+# screens (tab "render"). Behaviour is bound in DisplaySettingsActivity; this file only says what is on the screen. Every explanation
+# is behind the card's info icon.
+screen: display
+title: Display
+tabs:
+  - label: ui
+    items:
+      - choice:
+          id: dark-mode
+          label: Dark Mode
+          options: [Light, Dark, System]
+          help: |-
+            Choose between light theme, dark theme, or follow the system setting.
+      - toggle:
+          id: simple-mode
+          label: Simple Mode
+          help: |-
+            Unselected cards show name only. Tap to expand. Running task stays expanded.
+      - toggle:
+          id: unit-format
+          label: SI Unit Format
+          help: |-
+            VRT, VDL, Runs, TRT use SI suffixes. Floats: 88191 → 88.19K. Integers: 1800 → 1.8K. Time: 3d 28h 3s → 3d 28h.
+      - toggle:
+          id: window-calibrate
+          label: Window Calibrate
+          help: |-
+            Hides stat rows on FLOAT / MINI profiles. NORMAL keeps full layout.
+
+            The hamburger opens the profiles. Record saves the current window size into a profile and clear removes it. The profile that matches the current window is marked.
+  - label: render
+    items:
+      - nav: { label: layout, to: LayoutDemoActivity }
+      - nav: { label: color, to: ColorMatrixActivity }

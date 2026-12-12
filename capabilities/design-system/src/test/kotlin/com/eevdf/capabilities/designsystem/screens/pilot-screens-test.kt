@@ -108,4 +108,15 @@ class PilotScreensTest {
         assertEquals(true, s.tabs.flatMap { it.items }.all { it.text("subtitle") == null && it.text("description") == null })
         assertEquals(7, s.tabs[0].items[4].list("options").size)
     }
+
+    @Test fun `display has a ui tab of four cards and a render tab of two rows, no description line`() {
+        val s = load("display") ?: return
+        assertEquals(listOf("ui", "render"), s.tabs.map { it.label })
+        assertEquals(listOf("dark-mode", "simple-mode", "unit-format", "window-calibrate"), s.tabs[0].items.map { it.id })
+        assertEquals(listOf("choice", "toggle", "toggle", "toggle"), s.tabs[0].items.map { it.type })
+        assertEquals(listOf("Light", "Dark", "System"), s.tabs[0].items[0].list("options"))
+        assertEquals(true, s.tabs[0].items.all { !it.text("help").isNullOrBlank() })
+        assertEquals(listOf("LayoutDemoActivity", "ColorMatrixActivity"), s.tabs[1].items.map { it.text("to") })
+        assertEquals(true, s.tabs.flatMap { it.items }.all { it.text("subtitle") == null && it.text("description") == null })
+    }
 }

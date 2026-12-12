@@ -57,7 +57,13 @@ class ScreenHandle internal constructor() {
 class ToggleHandle internal constructor(private val card: SkeletonCardView, private val screen: ScreenHandle) {
     var checked: Boolean = false
         set(value) { field = value; show() }
+
+    /** Text after the state on the line under the title ("enabled · 411 × 842"). Null shows the state alone. */
+    var detail: String? = null
+        set(value) { field = value; show() }
+
     private var listener: ((Boolean) -> Unit)? = null
+    private var menu: (() -> Unit)? = null
 
     /** Shows [get]'s value now and calls [set] each time the user flips it. */
     fun bind(get: () -> Boolean, set: (Boolean) -> Unit) {
@@ -69,14 +75,20 @@ class ToggleHandle internal constructor(private val card: SkeletonCardView, priv
     /** Called after the user flips it (not when code sets [checked]). */
     fun onChange(l: (Boolean) -> Unit) { listener = l }
 
+    /** Adds a hamburger beside the switch for settings that belong to this one; it is dimmed while the switch is off. */
+    fun onMenu(action: () -> Unit) { menu = action; show() }
+
     private fun show() {
-        card.metric = if (checked) "enabled" else "disabled"
+        card.metric = if (checked) "enabled" + (detail?.let { " · $it" } ?: "") else "disabled"
         // Rebuilt with the new state each time, so the switch and the state line cannot disagree.
-        card.smallInputs = listOf(SkeletonSmallInput.Toggle(checked = checked, onChange = { now ->
+        val inputs = ArrayList<SkeletonSmallInput>()
+        menu?.let { open -> inputs += SkeletonSmallInput.IconButton(SkeletonIcon.HAMBURGER, enabled = checked) { open() } }
+        inputs += SkeletonSmallInput.Toggle(checked = checked, onChange = { now ->
             checked = now
             listener?.invoke(now)
             screen.refreshVisibility()
-        }))
+        })
+        card.smallInputs = inputs
     }
 
     internal fun initialise() = show()
