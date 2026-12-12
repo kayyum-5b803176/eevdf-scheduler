@@ -1,0 +1,36 @@
+# Settings > platform > permission: one status card per permission or capability the app relies on. Each shows granted or not
+# granted and its arrow opens the matching Android settings page. The checks and the launchers are in PermissionsActivity; this
+# file only says what is on the screen. Every explanation is behind the card's info icon.
+screen: permission
+title: Permissions
+body:
+  - status:
+      id: notifications
+      label: Notifications
+      help: |-
+        Required for any alarm or timer notification to show at all.
+  - status:
+      id: full-screen-intents
+      label: Full screen intents
+      help: |-
+        Lets a timer expiry launch the full-screen alarm overlay while the device is locked. Without it, a locked-device expiry falls back to a normal notification.
+  - status:
+      id: exact-alarms
+      label: Alarms & reminders
+      help: |-
+        Lets timers fire at the exact scheduled second instead of being delayed by the system.
+  - status:
+      id: battery-optimization
+      label: Battery optimization
+      help: |-
+        While optimized, the system can throttle how alarms alert, including the full-screen overlay, especially on repeated firings close together. Set to Unrestricted for reliable alarms.
+  - status:
+      id: usage-access
+      label: Usage access
+      help: |-
+        Needed by the Exclude App feature (Notification settings) to detect which app is in the foreground when a timer expires.
+  - status:
+      id: overlay
+      label: Display over other apps
+      help: |-
+        Used by the bubble/auto-switch overlay feature to draw over other apps.

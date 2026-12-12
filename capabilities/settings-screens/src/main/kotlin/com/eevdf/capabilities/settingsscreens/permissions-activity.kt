@@ -3,142 +3,54 @@ package com.eevdf.capabilities.settingsscreens
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.provider.Settings
-import android.view.LayoutInflater
-import android.view.MenuItem
-import android.view.View
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
-import androidx.core.content.ContextCompat
-import com.eevdf.capabilities.settingsscreens.R
+import com.eevdf.capabilities.designsystem.screens.ScreenActivity
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
+import com.eevdf.capabilities.designsystem.screens.StatusHandle
 import com.eevdf.capabilities.permissions.PermissionChecker
 
 /**
- * Every permission/capability the app relies on, in one place, backed
- * entirely by [PermissionChecker] — the same object the service uses
- * for logging, so this screen and the service can never silently disagree
- * about what's actually granted.
+ * Every permission/capability the app relies on, in one place (`assets/screens/permission.screen.yaml`), backed entirely by
+ * [PermissionChecker] — the same object the service uses for logging, so this screen and the service can never silently
+ * disagree about what's actually granted.
  *
- * Previously these checks (and their "tap to fix" dialogs) were duplicated
- * inline inside NotificationSettingsActivity. Centralizing them here means:
- *   • one place to add a new permission check as the app grows,
- *   • the Notification settings page goes back to being just its two actual
- *     feature toggles, not a mix of feature + permission plumbing,
- *   • a single, consistent way to present "granted" vs "not granted".
+ * One status card per permission: its line reads "granted" or "not granted", its arrow opens the system settings page that
+ * fixes it. Every one of these is only grantable through system Settings, so the state can only change while this Activity
+ * is paused — it is re-read in [onResume] rather than cached.
  */
-class PermissionsActivity : AppCompatActivity() {
+class PermissionsActivity : ScreenActivity() {
 
-    private data class PermissionEntry(
-        val title: String,
-        val description: String,
-        val isGranted: () -> Boolean,
-        val onFix: () -> Unit
-    )
+    override val screenName = "permission"
 
-    private lateinit var container: LinearLayout
-    private lateinit var entries: List<PermissionEntry>
+    private class Entry(val status: StatusHandle, val isGranted: () -> Boolean)
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_permissions)
+    private var entries: List<Entry> = emptyList()
 
-        val toolbar = findViewById<Toolbar>(R.id.permissionsToolbar)
-        setSupportActionBar(toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "Permissions"
-
-        container = findViewById(R.id.permissionListContainer)
-        entries = buildEntries()
-        renderList()
+    override fun onScreen(screen: ScreenHandle) {
+        fun entry(id: String, isGranted: () -> Boolean, onFix: () -> Unit): Entry {
+            val status = screen.status(id)
+            status.onClick(onFix)
+            return Entry(status, isGranted)
+        }
+        entries = listOf(
+            entry("notifications", { PermissionChecker.hasNotificationPermission(this) }, ::openAppNotificationSettings),
+            entry("full-screen-intents", { PermissionChecker.canUseFullScreenIntent(this) }, ::openFullScreenIntentSettings),
+            entry("exact-alarms", { PermissionChecker.hasExactAlarmPermission(this) }, ::openExactAlarmSettings),
+            entry("battery-optimization", { PermissionChecker.isIgnoringBatteryOptimizations(this) }, ::openBatteryOptimizationSettings),
+            entry("usage-access", { PermissionChecker.hasUsageStatsPermission(this) }, ::openUsageAccessSettings),
+            entry("overlay", { PermissionChecker.hasOverlayPermission(this) }, ::openOverlaySettings),
+        )
+        refresh()
     }
 
     override fun onResume() {
         super.onResume()
-        // Every one of these is only grantable through system Settings, so
-        // state can only have changed while this Activity was paused —
-        // refresh on every return rather than caching anything.
-        renderList()
+        refresh()
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) { finish(); return true }
-        return super.onOptionsItemSelected(item)
-    }
-
-    private fun buildEntries(): List<PermissionEntry> = listOf(
-        PermissionEntry(
-            title = "Notifications",
-            description = "Required for any alarm or timer notification to show at all.",
-            isGranted = { PermissionChecker.hasNotificationPermission(this) },
-            onFix = { openAppNotificationSettings() }
-        ),
-        PermissionEntry(
-            title = "Full screen intents",
-            description = "Lets a timer expiry launch the full-screen alarm overlay while the device is locked. Without it, a locked-device expiry falls back to a normal notification.",
-            isGranted = { PermissionChecker.canUseFullScreenIntent(this) },
-            onFix = { openFullScreenIntentSettings() }
-        ),
-        PermissionEntry(
-            title = "Alarms & reminders",
-            description = "Lets timers fire at the exact scheduled second instead of being delayed by the system.",
-            isGranted = { PermissionChecker.hasExactAlarmPermission(this) },
-            onFix = { openExactAlarmSettings() }
-        ),
-        PermissionEntry(
-            title = "Battery optimization",
-            description = "While optimized, the system can throttle how alarms alert — including the full-screen overlay — especially on repeated firings close together. Set to Unrestricted for reliable alarms.",
-            isGranted = { PermissionChecker.isIgnoringBatteryOptimizations(this) },
-            onFix = { openBatteryOptimizationSettings() }
-        ),
-        PermissionEntry(
-            title = "Usage access",
-            description = "Needed by the Exclude App feature (Notification settings) to detect which app is in the foreground when a timer expires.",
-            isGranted = { PermissionChecker.hasUsageStatsPermission(this) },
-            onFix = { openUsageAccessSettings() }
-        ),
-        PermissionEntry(
-            title = "Display over other apps",
-            description = "Used by the bubble/auto-switch overlay feature to draw over other apps.",
-            isGranted = { PermissionChecker.hasOverlayPermission(this) },
-            onFix = { openOverlaySettings() }
-        )
-    )
-
-    private fun renderList() {
-        container.removeAllViews()
-        entries.forEachIndexed { index, entry ->
-            val row = LayoutInflater.from(this)
-                .inflate(R.layout.item_permission_row, container, false)
-
-            val granted = entry.isGranted()
-            row.findViewById<TextView>(R.id.tvPermissionTitle).text = entry.title
-            row.findViewById<TextView>(R.id.tvPermissionDescription).text = entry.description
-            row.findViewById<TextView>(R.id.tvPermissionStatus).apply {
-                text = if (granted) "Granted" else "Not granted — tap to fix"
-                setTextColor(
-                    ContextCompat.getColor(
-                        this@PermissionsActivity,
-                        if (granted) R.color.app_success_text else R.color.quotaTextExceeded
-                    )
-                )
-            }
-            row.findViewById<View>(R.id.rowPermission).setOnClickListener { entry.onFix() }
-            container.addView(row)
-
-            if (index != entries.lastIndex) {
-                container.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        resources.getDimensionPixelSize(R.dimen.app_divider)
-                    )
-                    setBackgroundColor(ContextCompat.getColor(this@PermissionsActivity, R.color.infoBoxBackground))
-                })
-            }
-        }
+    private fun refresh() {
+        for (e in entries) e.status.state = if (e.isGranted()) "granted" else "not granted"
     }
 
     // ── Settings launchers ──────────────────────────────────────────────────

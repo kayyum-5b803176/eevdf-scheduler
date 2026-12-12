@@ -86,4 +86,13 @@ class PilotScreensTest {
         assertEquals(true, s.body.all { !it.text("help").isNullOrBlank() })
         assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
     }
+
+    @Test fun `permission has six status cards, every explanation behind the info icon`() {
+        val s = load("permission") ?: return
+        assertEquals(6, s.body.size)
+        assertEquals(true, s.body.all { it.type == "status" })
+        assertEquals(6, s.body.map { it.id }.toSet().size)
+        assertEquals(true, s.body.all { !it.text("help").isNullOrBlank() })
+        assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
+    }
 }

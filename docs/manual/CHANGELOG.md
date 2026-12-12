@@ -5,6 +5,22 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.10 — Permission settings converted to a screen file (phase 7)
+
+`versionName` 7.0.9 → 7.0.10, `versionCode` untouched.
+
+### Changed
+- **Settings → platform → permission** is `assets/screens/permission.screen.yaml`: one `status` card per permission
+  (Notifications, Full screen intents, Alarms & reminders, Battery optimization, Usage access, Display over other apps), each with
+  the title and `i`, a `granted` / `not granted` line and an arrow button that opens the matching Android settings page.
+  `PermissionsActivity` extends `ScreenActivity`; the checks and the settings launchers are unchanged, and the state is re-read
+  every time you return to the screen.
+- Each permission's description is behind its card's `i`. The intro paragraph is gone, and so is the green / red status colour
+  ("Not granted — tap to fix" is now plain `not granted`; the arrow is the fix).
+- `activity_permissions.xml` and `item_permission_row.xml` are deleted (**delete both by hand**); the layout ceiling is 57.
+
+---
+
 ## 7.0.9 — Hardware keys converted to one screen file (phase 6)
 
 `versionName` 7.0.8 → 7.0.9, `versionCode` untouched.
