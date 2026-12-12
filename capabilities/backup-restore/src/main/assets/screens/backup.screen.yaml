@@ -1,0 +1,23 @@
+# Settings > data > data and backup: export the database, import a backup, restore an automatic safety copy. Behaviour (the file
+# manager, the restore dialogs, the progress and the result) is in DataBackupActivity; this file only says what is on the screen.
+# Every explanation is behind the card's info icon.
+screen: backup
+title: Data & Backup
+body:
+  - status:
+      id: export
+      label: Export Database
+      help: |-
+        Save a complete copy of the database to a .db file.
+  - status:
+      id: import
+      label: Import Database
+      help: |-
+        Bring back data from a backup made by any version of the app.
+
+        You choose: add what is missing (changes nothing you have), or replace everything. No restart. A safety copy is kept first.
+  - status:
+      id: safety
+      label: Safety copies
+      help: |-
+        A copy of the current data is made automatically before each restore and before first joining a sync group. Pick one to restore it, choosing add missing or replace as with an import.

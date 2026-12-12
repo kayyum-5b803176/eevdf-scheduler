@@ -10,8 +10,9 @@ class PilotScreensTest {
     private fun load(name: String): ScreenDef? {
         var dir: File? = File("").absoluteFile
         while (dir != null && !File(dir, "settings.gradle.kts").exists()) dir = dir.parentFile
-        val file = dir?.let { File(it, "capabilities/settings-screens/src/main/assets/screens/$name.screen.yaml") }
-        return if (file != null && file.exists()) Screens.parse(file.readText()) else null
+        // A screen file may live in any capability's assets.
+        val file = dir?.let { File(it, "capabilities").walkTopDown().firstOrNull { f -> f.isFile && f.name == "$name.screen.yaml" && "/build/" !in f.path } }
+        return if (file != null) Screens.parse(file.readText()) else null
     }
 
     @Test fun `settings has four tabs with the rows it always had`() {
@@ -118,5 +119,14 @@ class PilotScreensTest {
         assertEquals(true, s.tabs[0].items.all { !it.text("help").isNullOrBlank() })
         assertEquals(listOf("LayoutDemoActivity", "ColorMatrixActivity"), s.tabs[1].items.map { it.text("to") })
         assertEquals(true, s.tabs.flatMap { it.items }.all { it.text("subtitle") == null && it.text("description") == null })
+    }
+
+    @Test fun `backup has export, import and safety copies, every explanation behind the info icon`() {
+        val s = load("backup") ?: return
+        assertEquals(listOf("status", "status", "status"), s.body.map { it.type })
+        assertEquals(listOf("export", "import", "safety"), s.body.map { it.id })
+        assertEquals(true, s.body.all { !it.text("help").isNullOrBlank() })
+        assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
+        assertEquals(2, s.body[1].text("help")!!.split("\n\n").size)
     }
 }

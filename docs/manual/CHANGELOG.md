@@ -5,6 +5,27 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.13 — Data & Backup converted to a screen file (phase 10)
+
+`versionName` 7.0.12 → 7.0.13, `versionCode` untouched.
+
+### Changed
+- **Settings → data → data and backup** is `capabilities/backup-restore/src/main/assets/screens/backup.screen.yaml`;
+  `DataBackupActivity` extends `ScreenActivity`. `activity_data_backup.xml` is deleted (**delete it by hand**); the layout ceiling
+  is 54. The export, import and restore logic, the file manager, the bus topics and the dialogs are unchanged.
+- **Three cards:** *Export Database* (download button), *Import Database* (arrow, then the same Add missing / Replace dialogs) and
+  *Safety copies* (arrow, then the same list; its line shows how many are kept). Every description, including the import warning,
+  is behind the card's `i` icon.
+- **Progress and results:** while a card's work runs its line says what it is doing (`exporting…`, `reading backup…`,
+  `restoring…`) and all three buttons are dimmed; this replaces the progress bar. When it ends the line says the outcome in a few
+  words (`exported 120 tasks + settings`, `export failed`, `restored`, `restore failed`). A failure, and the restore report
+  (including the settings note), are shown in a dialog with OK; the status text under the cards is gone.
+
+### Added
+- `StatusHandle.enabled` and `.onClick(icon) { }` (a card button with another icon). Documented in SCREENS.md.
+
+---
+
 ## 7.0.12 — Display settings converted to a screen file (phase 9)
 
 `versionName` 7.0.11 → 7.0.12, `versionCode` untouched.

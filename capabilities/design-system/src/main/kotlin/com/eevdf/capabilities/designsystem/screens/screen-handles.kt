@@ -283,16 +283,33 @@ class MultiChoiceHandle internal constructor(private val card: SkeletonCardView,
     }
 }
 
-/** A state with a way to open it: the line under the title and the arrow button. */
+/** A state with a way to open it: the line under the title and one icon button. */
 class StatusHandle internal constructor(private val card: SkeletonCardView) {
     /** The line under the title ("enabled", "disabled", …). Null hides it. */
     var state: String?
         get() = card.metric
         set(v) { card.metric = v }
 
+    /** False dims the button and ignores taps (for example while the card's work is running). */
+    var enabled: Boolean = true
+        set(v) { field = v; draw() }
+
+    private var icon = SkeletonIcon.NAV_ARROW
+    private var action: (() -> Unit)? = null
+
     /** What the arrow button does; the button shows once this is set. */
-    fun onClick(action: () -> Unit) {
-        card.smallInputs = listOf(SkeletonSmallInput.IconButton(SkeletonIcon.NAV_ARROW) { action() })
+    fun onClick(action: () -> Unit) = onClick(SkeletonIcon.NAV_ARROW, action)
+
+    /** Like [onClick], with another icon (for example [SkeletonIcon.EXPORT]). */
+    fun onClick(icon: SkeletonIcon, action: () -> Unit) {
+        this.icon = icon
+        this.action = action
+        draw()
+    }
+
+    private fun draw() {
+        val run = action ?: return
+        card.smallInputs = listOf(SkeletonSmallInput.IconButton(icon, enabled = enabled) { run() })
     }
 }
 

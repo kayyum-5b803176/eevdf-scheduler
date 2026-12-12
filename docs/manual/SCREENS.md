@@ -112,6 +112,8 @@ Code: `screen.multichoice(id).summary`, `.onOpen { }`, `.choose(options, selecte
 A state with a way to open it. A card with the title, an info icon (the `help` text), a line under the title that code sets
 ("enabled", "disabled", …) and an arrow button whose action code sets. Use it for a row that reports something and leads to
 where it is changed. Fields: `id` (required), `label` (required), `help`.
+Code: `screen.status(id).state`, `.onClick { }` or `.onClick(icon) { }` (another icon, e.g. `SkeletonIcon.EXPORT`), `.enabled` (false dims
+the button while the card's work is running).
 Code: `screen.status(id).state = "enabled"`, `screen.status(id).onClick { … }` (the arrow shows once this is set).
 
 ### value
