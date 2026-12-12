@@ -1,0 +1,30 @@
+# Settings: the four-tab hub. Rows that open a screen of this module name its class; rows into other
+# capabilities use a route name that SettingsActivity maps (see its `routes`). "files" has an id because its
+# target needs more than a screen name, so SettingsActivity binds its click.
+screen: settings
+title: Settings
+tabs:
+  - label: platform
+    items:
+      - nav: { label: display,             subtitle: "appearance, layout, density",                to: DisplaySettingsActivity }
+      - nav: { label: sound and vibration, subtitle: "profiles, patterns, haptic feedback",        to: SoundVibrationActivity }
+      - nav: { label: notification,        subtitle: "lock screen overlay, exclude app",           to: NotificationSettingsActivity }
+      - nav: { label: alarm,               subtitle: "restore alarms after reboot, foreground user", to: AlarmSettingsActivity }
+      - nav: { label: permission,          subtitle: "notifications, full-screen, battery, alarms", to: PermissionsActivity }
+  - label: app
+    items:
+      - nav: { label: control,              subtitle: "hardware keys, quick action",         to: ButtonActionActivity }
+      - nav: { label: event handle service, subtitle: "no settings available yet" }
+      - nav: { label: auto switch,          subtitle: "pause and resume on incoming calls",  to: auto-switch }
+  - label: core
+    items:
+      - nav: { label: system config,  subtitle: "hoist level",                                   to: SystemConfigActivity }
+      - nav: { label: core algorithm, subtitle: "no settings available yet" }
+      - nav: { label: rules,          subtitle: "wake preemption: DL, RT, linux rule, end alerts", to: RulesSettingsActivity }
+  - label: data
+    items:
+      - nav: { label: data and backup, subtitle: "export and import app data",     to: backup }
+      - nav: { label: multiuser sync,  subtitle: "share task state across devices", to: sync }
+      - nav: { id: files, label: files, subtitle: "browse, copy, move and manage files" }
+      - nav: { label: logs,  subtitle: "no settings available yet" }
+      - nav: { label: about, subtitle: "no settings available yet" }

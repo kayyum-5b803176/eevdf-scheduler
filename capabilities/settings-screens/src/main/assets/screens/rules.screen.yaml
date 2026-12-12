@@ -1,0 +1,40 @@
+# Settings > core > rules: how a wake decides whether it may preempt the current task (task-wake reads these
+# preferences). Behaviour is bound in RulesSettingsActivity; this file only says what is on the screen.
+screen: rules
+title: rules
+body:
+  - toggle:
+      id: dl-wake
+      label: DL wake
+      help: >-
+        a deadline task that wakes by itself (sleep ends, a new period starts, a slot frees) asks to
+        preempt the current task, even with the app closed.
+  - toggle:
+      id: rt-wake
+      label: RT wake
+      help: >-
+        a realtime task asks to preempt when its window opens, its sleep ends or a slot frees, even
+        with the app closed.
+  - toggle:
+      id: dl-end-alert
+      label: DL end alert
+      help: |-
+        when the runtime budget of a deadline task is used up while it, or a task inside it, is running, a card asks to Dismiss or Pause.
+
+        it never appears when nothing of that task is running.
+  - toggle:
+      id: rt-end-alert
+      label: RT end alert
+      help: |-
+        when the window of a realtime task closes while it, or a task inside it, is running, a card asks to Dismiss or Pause.
+
+        it never appears when nothing of that task is running.
+  - toggle:
+      id: linux-rule
+      label: linux preemption rule
+      help: |-
+        for alarm and timer wakes.
+
+        when on, an RT wake needs a strictly higher priority (equal does not preempt) and a DL wake needs an earlier deadline, as in linux.
+
+        when off, an equal priority may preempt, as before.

@@ -1,0 +1,100 @@
+package com.eevdf.capabilities.designsystem.screens
+
+/** What kind of value a field takes. */
+enum class Kind {
+    /** Text. A number or true/false written plainly is accepted and read as its text. */
+    TEXT,
+    /** An identifier other code can bind to: lower-case letters, digits and '-', unique in the screen. */
+    ID,
+    /** A list of text. */
+    TEXT_LIST,
+    /** Where a nav row goes: a route name the screen's activity provides, or an activity class name. */
+    ROUTE,
+    /** "id" or "!id" of a toggle in the same screen: the item shows only while that toggle is on (or off, with "!"). */
+    SHOW_IF,
+}
+
+class Field(val name: String, val kind: Kind, val required: Boolean = false, val about: String = "")
+
+/**
+ * One component of the catalog: the only things a screen file may name. What each one looks like is decided by its
+ * renderer in the design system, never by the screen — so a field here says WHAT is shown, not how.
+ *
+ * [shorthand] is the field a bare value fills: `- note: some text` means `- note: { text: some text }`.
+ * [container] components hold `items`.
+ */
+class ComponentSpec(
+    val type: String,
+    val about: String,
+    val fields: List<Field>,
+    val shorthand: String? = null,
+    val container: Boolean = false,
+) {
+    fun field(name: String): Field? = fields.firstOrNull { it.name == name }
+}
+
+/**
+ * The catalog. Adding a component = one entry here + one renderer in the design system (+ a handle if code binds to
+ * it). Nothing in any screen file or activity changes. docs/manual/SCREENS.md is written from this list.
+ */
+object Catalog {
+    private val SHOW_IF = Field("showIf", Kind.SHOW_IF, about = "show only while this toggle is on (\"!id\": off)")
+
+    val components: List<ComponentSpec> = listOf(
+        ComponentSpec(
+            "section", "A heading with items below it.",
+            listOf(Field("title", Kind.TEXT, required = true), SHOW_IF),
+            shorthand = "title", container = true,
+        ),
+        ComponentSpec("divider", "A separator between groups of items.", listOf(SHOW_IF)),
+        ComponentSpec(
+            "nav", "A row that opens another screen. Without 'to' or an 'id' to bind, it is a plain, non-tappable row.",
+            listOf(
+                Field("id", Kind.ID, about = "lets code bind it (a click action, a changing subtitle)"),
+                Field("label", Kind.TEXT, required = true),
+                Field("subtitle", Kind.TEXT),
+                Field("to", Kind.ROUTE),
+                SHOW_IF,
+            ),
+            shorthand = "label",
+        ),
+        ComponentSpec(
+            "toggle", "An on/off setting with its current state and an optional explanation behind an info icon.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("help", Kind.TEXT, about = "the explanation; \\n\\n separates paragraphs"),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
+            "dropdown", "Pick one of a list of options.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("options", Kind.TEXT_LIST, required = true),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
+            "value", "A label with a value shown beside it (read-only; code may change the value).",
+            listOf(
+                Field("id", Kind.ID),
+                Field("label", Kind.TEXT, required = true),
+                Field("value", Kind.TEXT),
+                Field("note", Kind.TEXT),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec("note", "A short explanatory paragraph.", listOf(Field("text", Kind.TEXT, required = true), SHOW_IF), shorthand = "text"),
+        ComponentSpec(
+            "custom", "An empty place that the screen's code fills with its own view. Counted by the guard; keep these rare.",
+            listOf(Field("id", Kind.ID, required = true), SHOW_IF),
+            shorthand = "id",
+        ),
+    )
+
+    private val byType: Map<String, ComponentSpec> = components.associateBy { it.type }
+
+    fun spec(type: String): ComponentSpec? = byType[type]
+}

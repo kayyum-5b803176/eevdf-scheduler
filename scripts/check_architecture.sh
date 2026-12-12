@@ -159,6 +159,30 @@ else
   pass "no AccessibilityService outside the accessibility capability"
 fi
 
+echo "== 10. screens are defined by screen files, not layouts (v7.0.0) =="
+# A screen is a .screen.yaml in assets/screens plus an activity that extends ScreenActivity and only binds data. Looks live
+# in the design system alone, so (a) a ScreenActivity subclass never inflates or builds its own views, and (b) the number of
+# hand-written layout XML files outside design-system can only go down: convert a screen, lower scripts/layout-ceiling.txt.
+SCREEN_BAD=0
+for f in $(grep -rlE ':[[:space:]]*ScreenActivity\(' capabilities/*/src/main --include=*.kt 2>/dev/null | grep -v '^capabilities/design-system/'); do
+  if grep -nE 'setContentView|R\.layout\.|LayoutInflater|findViewById|TextView\(|LinearLayout\(|MaterialButton\(' "$f" >/dev/null; then
+    echo "  $f extends ScreenActivity but builds or inflates views itself"
+    SCREEN_BAD=$((SCREEN_BAD + 1))
+  fi
+done
+if [ "$SCREEN_BAD" -gt 0 ]; then
+  fail "$SCREEN_BAD ScreenActivity subclass(es) touch views. Put it in the screen file, or add a component to the design system's catalog."
+else
+  pass "no ScreenActivity subclass builds its own views"
+fi
+LAYOUTS=$(find capabilities -path '*src/main/res/layout/*.xml' -not -path 'capabilities/design-system/*' | wc -l)
+CEILING=$(tr -d '[:space:]' < scripts/layout-ceiling.txt 2>/dev/null || echo 0)
+if [ "$LAYOUTS" -gt "${CEILING:-0}" ]; then
+  fail "$LAYOUTS layout files outside design-system; the ceiling is $CEILING. Define the screen in a .screen.yaml instead (docs/manual/SCREENS.md)."
+else
+  pass "$LAYOUTS layout files outside design-system (ceiling $CEILING; lower scripts/layout-ceiling.txt as screens convert)"
+fi
+
 echo
 if [ "$FAIL" -eq 0 ]; then
   echo "Architecture guard: PASS"

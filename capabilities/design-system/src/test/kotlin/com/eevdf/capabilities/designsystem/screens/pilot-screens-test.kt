@@ -1,0 +1,34 @@
+package com.eevdf.capabilities.designsystem.screens
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.io.File
+
+/** The two screens converted first keep what the old layouts and activities had. */
+class PilotScreensTest {
+
+    private fun load(name: String): ScreenDef? {
+        var dir: File? = File("").absoluteFile
+        while (dir != null && !File(dir, "settings.gradle.kts").exists()) dir = dir.parentFile
+        val file = dir?.let { File(it, "capabilities/settings-screens/src/main/assets/screens/$name.screen.yaml") }
+        return if (file != null && file.exists()) Screens.parse(file.readText()) else null
+    }
+
+    @Test fun `settings has four tabs with the rows it always had`() {
+        val s = load("settings") ?: return
+        assertEquals(listOf("platform", "app", "core", "data"), s.tabs.map { it.label })
+        assertEquals(listOf(5, 3, 3, 5), s.tabs.map { it.items.size })
+        assertEquals("files", s.tabs[3].items[2].id)
+        // every row that has a target names one
+        val targets = s.allNodes().mapNotNull { it.text("to") }
+        assertEquals(11, targets.size)
+    }
+
+    @Test fun `rules has its five toggles in order, each with an explanation`() {
+        val s = load("rules") ?: return
+        assertEquals(listOf("dl-wake", "rt-wake", "dl-end-alert", "rt-end-alert", "linux-rule"), s.body.map { it.id })
+        assertEquals(true, s.body.all { !it.text("help").isNullOrBlank() })
+        assertEquals("when on, an RT wake needs a strictly higher priority (equal does not preempt) and a DL wake needs an earlier deadline, as in linux.", s.body[4].text("help")!!.split("\n\n")[1])
+        assertEquals("a deadline task that wakes by itself (sleep ends, a new period starts, a slot frees) asks to preempt the current task, even with the app closed.", s.body[0].text("help")!!.trim())
+    }
+}

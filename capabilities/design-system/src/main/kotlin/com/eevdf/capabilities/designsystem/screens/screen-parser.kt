@@ -1,0 +1,180 @@
+package com.eevdf.capabilities.designsystem.screens
+
+/** One thing on a screen: a catalog component with its fields. */
+class Node(val type: String, val props: Map<String, String>, val lists: Map<String, List<String>>, val items: List<Node>) {
+    val id: String? get() = props["id"]
+    fun text(name: String): String? = props[name]
+    fun list(name: String): List<String> = lists[name] ?: emptyList()
+}
+
+class TabDef(val label: String, val items: List<Node>)
+
+/** A whole screen: a title and either tabs or a plain body. */
+class ScreenDef(val id: String, val title: String, val tabs: List<TabDef>, val body: List<Node>) {
+    /** Every node, in order, including those inside sections. */
+    fun allNodes(): List<Node> {
+        val out = ArrayList<Node>()
+        fun walk(list: List<Node>) { for (n in list) { out += n; walk(n.items) } }
+        walk(body)
+        tabs.forEach { walk(it.items) }
+        return out
+    }
+}
+
+/** A screen file that does not follow the catalog. [problems] says everything wrong at once, each with where. */
+class ScreenException(val problems: List<String>) : Exception(problems.joinToString("\n"))
+
+/**
+ * Reads a screen file and checks it against the [Catalog]. The same code runs in the app (a bad file stops that screen
+ * with the full list of problems) and in the unit test that checks every screen file in the repository.
+ */
+object Screens {
+
+    fun parse(text: String): ScreenDef {
+        val problems = ArrayList<String>()
+        val def = build(text, problems)
+        if (problems.isNotEmpty() || def == null) throw ScreenException(problems.ifEmpty { listOf("the screen could not be read") })
+        return def
+    }
+
+    /** Everything wrong with [text], or an empty list when it is a valid screen. */
+    fun problems(text: String): List<String> {
+        val problems = ArrayList<String>()
+        build(text, problems)
+        return problems
+    }
+
+    /** Words that describe looks. A screen never says them; the design system decides. */
+    private val LOOKS = setOf(
+        "width", "height", "color", "colour", "size", "margin", "padding", "font", "style", "dp", "sp",
+        "background", "bg", "weight", "gravity", "align", "icon", "image", "drawable", "textsize", "bold",
+    )
+
+    private val ID = Regex("[a-z][a-z0-9-]*")
+
+    private fun build(text: String, problems: MutableList<String>): ScreenDef? {
+        val root = try {
+            Yaml.parse(text)
+        } catch (e: YamlException) {
+            problems += e.message ?: "unreadable"
+            return null
+        }
+        if (root !is Map<*, *>) { problems += "the file must be a mapping with 'screen', 'title' and 'body' or 'tabs'"; return null }
+        val ids = HashSet<String>()
+        val toggles = HashSet<String>()
+        val showIfs = ArrayList<Pair<String, String>>()   // path to the reference
+
+        for (key in root.keys) {
+            if (key !in setOf("screen", "title", "tabs", "body")) problems += unknown("", key.toString(), listOf("screen", "title", "tabs", "body"))
+        }
+        val id = root["screen"] as? String
+        if (id == null || !ID.matches(id)) problems += "screen: a name is required (lower-case letters, digits and '-')"
+        val title = (root["title"] as? String)?.takeIf { it.isNotBlank() }
+        if (title == null) problems += "title: required"
+        val hasTabs = root.containsKey("tabs")
+        val hasBody = root.containsKey("body")
+        if (hasTabs == hasBody) problems += "give either 'tabs' or 'body', exactly one"
+
+        fun nodes(raw: Any?, path: String, insideSection: Boolean): List<Node> {
+            val list = raw as? List<*>
+            if (list == null) { problems += "$path: must be a list"; return emptyList() }
+            val out = ArrayList<Node>()
+            list.forEachIndexed { index, element ->
+                val at = "$path[$index]"
+                val (type, value) = when (element) {
+                    is String -> element to null
+                    is Map<*, *> -> {
+                        if (element.size != 1) { problems += "$at: one component per list entry, written as '- type: …'"; return@forEachIndexed }
+                        element.keys.first().toString() to element.values.first()
+                    }
+                    else -> { problems += "$at: expected a component such as '- toggle: …'"; return@forEachIndexed }
+                }
+                val spec = Catalog.spec(type)
+                if (spec == null) {
+                    problems += "$at: unknown component '$type' (known: ${Catalog.components.joinToString { it.type }})"
+                    return@forEachIndexed
+                }
+                val where = "$at.$type"
+                val raws: Map<*, *> = when {
+                    value == null -> emptyMap<Any?, Any?>()
+                    value is Map<*, *> -> value
+                    spec.shorthand != null && value !is List<*> -> mapOf(spec.shorthand to value)
+                    else -> { problems += "$where: expected fields such as { ${spec.fields.firstOrNull()?.name ?: "…"}: … }"; return@forEachIndexed }
+                }
+                val props = LinkedHashMap<String, String>()
+                val lists = LinkedHashMap<String, List<String>>()
+                var items: List<Node> = emptyList()
+                for ((k, v) in raws) {
+                    val name = k.toString()
+                    if (name == "items" && spec.container) {
+                        if (insideSection) problems += "$where.items: a section cannot hold another section"
+                        items = nodes(v, "$where.items", insideSection = true)
+                        continue
+                    }
+                    val field = spec.field(name)
+                    if (field == null) {
+                        problems += if (name.lowercase() in LOOKS) {
+                            "$where.$name: screens say what something is, not how it looks; the design system decides that"
+                        } else unknown(where, name, spec.fields.map { it.name } + if (spec.container) listOf("items") else emptyList())
+                        continue
+                    }
+                    when (field.kind) {
+                        Kind.TEXT_LIST -> {
+                            val l = v as? List<*>
+                            if (l == null || l.any { it == null || it is Map<*, *> || it is List<*> }) problems += "$where.$name: must be a list of text"
+                            else lists[name] = l.map { it.toString() }
+                        }
+                        else -> {
+                            if (v == null || v is Map<*, *> || v is List<*>) { problems += "$where.$name: must be text"; continue }
+                            val s = v.toString()
+                            props[name] = s
+                            when (field.kind) {
+                                Kind.ID -> {
+                                    if (!ID.matches(s)) problems += "$where.$name: '$s' is not a valid id (lower-case letters, digits and '-')"
+                                    else if (!ids.add(s)) problems += "$where.$name: the id '$s' is used twice in this screen"
+                                    else if (type == "toggle") toggles += s
+                                }
+                                Kind.SHOW_IF -> showIfs += where to s.removePrefix("!")
+                                else -> {}
+                            }
+                        }
+                    }
+                }
+                for (f in spec.fields) {
+                    if (f.required && f.kind != Kind.TEXT_LIST && props[f.name].isNullOrBlank()) problems += "$where.${f.name}: required"
+                    if (f.required && f.kind == Kind.TEXT_LIST && lists[f.name].isNullOrEmpty()) problems += "$where.${f.name}: required (a list with at least one entry)"
+                }
+                if (spec.container && items.isEmpty() && !raws.containsKey("items")) problems += "$where.items: required"
+                out += Node(type, props, lists, items)
+            }
+            return out
+        }
+
+        var body: List<Node> = emptyList()
+        var tabs: List<TabDef> = emptyList()
+        if (hasBody) body = nodes(root["body"], "body", insideSection = false)
+        if (hasTabs) {
+            val raw = root["tabs"] as? List<*>
+            if (raw == null || raw.isEmpty()) problems += "tabs: must be a list with at least one tab"
+            else {
+                val labels = HashSet<String>()
+                tabs = raw.mapIndexedNotNull { i, t ->
+                    val at = "tabs[$i]"
+                    if (t !is Map<*, *>) { problems += "$at: expected '- label: …' with 'items'"; return@mapIndexedNotNull null }
+                    for (k in t.keys) if (k !in setOf("label", "items")) problems += unknown(at, k.toString(), listOf("label", "items"))
+                    val label = (t["label"] as? String)?.takeIf { it.isNotBlank() }
+                    if (label == null) problems += "$at.label: required" else if (!labels.add(label)) problems += "$at.label: '$label' is used by another tab"
+                    TabDef(label ?: "", nodes(t["items"], "$at.items", insideSection = false))
+                }
+            }
+        }
+        for ((where, ref) in showIfs) if (ref !in toggles) problems += "$where.showIf: '$ref' is not a toggle in this screen"
+
+        return if (problems.isEmpty()) ScreenDef(id!!, title!!, tabs, body) else null
+    }
+
+    private fun unknown(where: String, name: String, known: List<String>): String {
+        val prefix = if (where.isEmpty()) "" else "$where."
+        return "$prefix$name: not a known field (known: ${known.joinToString()})"
+    }
+}

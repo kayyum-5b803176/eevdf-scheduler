@@ -1,0 +1,198 @@
+package com.eevdf.capabilities.designsystem.screens
+
+import android.content.Context
+import android.content.Intent
+import android.util.TypedValue
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.widget.Toolbar
+import androidx.core.content.ContextCompat
+import com.eevdf.capabilities.designsystem.R
+import com.eevdf.capabilities.designsystem.entities.DropdownCardEntity
+import com.eevdf.capabilities.designsystem.entities.NavCardEntity
+import com.eevdf.capabilities.designsystem.entities.SkeletonCardEntity
+import com.eevdf.capabilities.designsystem.entities.ValueCardEntity
+import com.eevdf.capabilities.designsystem.renderers.renderDropdownCard
+import com.eevdf.capabilities.designsystem.renderers.renderNavCard
+import com.eevdf.capabilities.designsystem.renderers.renderSkeletonCard
+import com.eevdf.capabilities.designsystem.renderers.renderValueCard
+import com.google.android.material.tabs.TabLayout
+
+/** A built screen: the view to show, its toolbar, and the handles for code to bind to. */
+class BuiltScreen internal constructor(val root: View, val toolbar: Toolbar, val handle: ScreenHandle)
+
+/**
+ * Turns a [ScreenDef] into views. THIS FILE IS THE LOOK OF EVERY SCREEN: the page chrome (toolbar, tabs, scrolling
+ * content) and, per component, the one function below that draws it. To change how all toggles, or all headings, or all
+ * pages look, change it here (or in the card views and tokens it uses) — no screen file or activity is involved.
+ *
+ * [routes] turns a nav row's `to` into an activity class name; a name with a '.' is taken as a class name already, and
+ * anything else is looked up in [routes], then taken as a class in [hostPackage].
+ */
+class ScreenBuilder(
+    private val context: Context,
+    private val def: ScreenDef,
+    private val routes: Map<String, String>,
+    private val hostPackage: String,
+) {
+    private val handle = ScreenHandle()
+
+    fun build(): BuiltScreen {
+        val toolbar = toolbar()
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(color(R.color.screenBackground))
+            addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, actionBarSize()))
+        }
+        val content = LinearLayout(context, null, 0, R.style.App_PageContent)
+        val scroll = ScrollView(context, null, 0, R.style.App_PageScroll).apply {
+            clipToPadding = false
+            addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+        if (def.tabs.isEmpty()) {
+            addNodes(content, def.body)
+        } else {
+            val panes = def.tabs.map { tab ->
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addNodes(this, tab.items)
+                    content.addView(this, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+            }
+            val tabLayout = TabLayout(context).apply {
+                tabMode = TabLayout.MODE_FIXED
+                tabGravity = TabLayout.GRAVITY_FILL
+                setSelectedTabIndicatorColor(color(R.color.app_text_label))
+                setTabTextColors(color(R.color.app_text_body), color(R.color.app_text_label))
+                def.tabs.forEach { addTab(newTab().setText(it.label)) }
+                addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+                    override fun onTabSelected(tab: TabLayout.Tab) {
+                        panes.forEachIndexed { i, p -> p.visibility = if (i == tab.position) View.VISIBLE else View.GONE }
+                        scroll.smoothScrollTo(0, 0)
+                    }
+                    override fun onTabUnselected(tab: TabLayout.Tab) {}
+                    override fun onTabReselected(tab: TabLayout.Tab) {}
+                })
+            }
+            panes.forEachIndexed { i, p -> p.visibility = if (i == 0) View.VISIBLE else View.GONE }
+            column.addView(tabLayout, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        // A style gives a programmatic view its text and orientation but not its layout size, so the scroll area's
+        // share of the screen is set here (it was App.PageScroll's weight in the old layouts).
+        column.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        return BuiltScreen(column, toolbar, handle)
+    }
+
+    // ── Page chrome ───────────────────────────────────────────────────────────
+
+    private fun toolbar() = Toolbar(context).apply {
+        setBackgroundColor(color(R.color.screenBackground))
+        elevation = 4f * context.resources.displayMetrics.density
+        setTitleTextColor(color(R.color.app_text_title))
+        title = def.title
+    }
+
+    private fun actionBarSize(): Int {
+        val tv = TypedValue()
+        return if (context.theme.resolveAttribute(android.R.attr.actionBarSize, tv, true)) {
+            TypedValue.complexToDimensionPixelSize(tv.data, context.resources.displayMetrics)
+        } else (56 * context.resources.displayMetrics.density).toInt()
+    }
+
+    private fun color(res: Int) = ContextCompat.getColor(context, res)
+
+    // ── Components: one function each ─────────────────────────────────────────
+
+    private fun addNodes(parent: LinearLayout, nodes: List<Node>) {
+        for (node in nodes) {
+            val view = when (node.type) {
+                "section" -> section(node)
+                "divider" -> divider()
+                "nav" -> nav(node)
+                "toggle" -> toggle(node)
+                "dropdown" -> dropdown(node)
+                "value" -> value(node)
+                "note" -> note(node)
+                "custom" -> custom(node)
+                else -> error("no renderer for '${node.type}' — every catalog component needs one in ScreenBuilder")
+            }
+            node.text("showIf")?.let { ref ->
+                handle.conditional += Triple(view, ref.removePrefix("!"), !ref.startsWith("!"))
+            }
+            parent.addView(view)
+        }
+    }
+
+    private fun section(node: Node): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        val gap = context.resources.getDimensionPixelSize(R.dimen.app_card_gap)
+        addView(TextView(context, null, 0, R.style.App_Text_Label).apply {
+            text = node.text("title")
+            setPadding(gap * 2, gap, gap * 2, 0)
+        })
+        addNodes(this, node.items)
+    }
+
+    private fun divider(): View = View(context).apply {
+        setBackgroundColor(color(R.color.divider))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, context.resources.getDimensionPixelSize(R.dimen.app_divider),
+        ).apply { bottomMargin = context.resources.getDimensionPixelSize(R.dimen.app_card_gap) }
+    }
+
+    private fun note(node: Node): View {
+        val gap = context.resources.getDimensionPixelSize(R.dimen.app_card_gap)
+        return TextView(context, null, 0, R.style.App_Text_Hint).apply {
+            text = node.text("text")
+            setPadding(gap * 2, gap, gap * 2, gap)
+        }
+    }
+
+    private fun nav(node: Node): View {
+        val target = node.text("to")?.let { intentFor(it) }
+        val card = renderNavCard(context, NavCardEntity(
+            title = node.text("label") ?: "",
+            subtitle = node.text("subtitle"),
+            navigable = target != null || node.id != null,
+            onNavigate = target?.let { intent -> { context.startActivity(intent) } },
+        ))
+        node.id?.let { handle.navs[it] = NavHandle(card) }
+        return card
+    }
+
+    private fun toggle(node: Node): View {
+        val card = renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help")))
+        val h = ToggleHandle(card, handle)
+        h.initialise()
+        handle.toggles[node.id!!] = h
+        return card
+    }
+
+    private fun dropdown(node: Node): View {
+        val card = renderDropdownCard(context, DropdownCardEntity(title = node.text("label") ?: "", options = node.list("options")))
+        handle.dropdowns[node.id!!] = DropdownHandle(card)
+        return card
+    }
+
+    private fun value(node: Node): View {
+        val card = renderValueCard(context, ValueCardEntity(label = node.text("label") ?: "", value = node.text("value") ?: "", description = node.text("note")))
+        node.id?.let { handle.values[it] = ValueHandle(card) }
+        return card
+    }
+
+    private fun custom(node: Node): View {
+        val slot = FrameLayout(context)
+        handle.slots[node.id!!] = SlotHandle(slot)
+        return slot
+    }
+
+    private fun intentFor(to: String): Intent {
+        val className = routes[to] ?: if ('.' in to) to else "$hostPackage.$to"
+        return Intent().setClassName(context.packageName, className)
+    }
+}

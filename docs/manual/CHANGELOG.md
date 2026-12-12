@@ -5,6 +5,37 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.0 — Screens are defined in YAML; the design system draws them
+
+`versionName` 6.88.0 → 7.0.0, `versionCode` untouched. Read `docs/manual/SCREENS.md`.
+
+### Why
+Look and feel was spread over 68 hand-written layouts (328 raw text views, 236 hard-coded sizes and colours). A screen now
+says only what is on it; one set of renderers in the design system decides how it looks, so a design change is made once.
+
+### Added
+- **Screen files**: `assets/screens/<name>.screen.yaml`. Catalog: `section`, `divider`, `nav`, `toggle`, `dropdown`, `value`,
+  `note`, `custom`, plus `tabs`, and `showIf` on any item. A screen cannot state sizes, colours or styles (it is refused with a reason).
+- **`ScreenActivity`** (design-system): reads the file, builds the page (toolbar, tabs, scrolling content) and the items,
+  then calls `onScreen(handle)` so the activity can bind data and actions by id: `screen.toggle("id").bind(get, set)`,
+  `dropdown`, `value`, `nav(...).onClick`, `slot`. Handles touch data only, never looks.
+- **A YAML reader** with no library (`Yaml`), the catalog (`Catalog`), the validator (`Screens`). All plain Kotlin, unit-tested.
+- **Guards**: `ScreensTest` validates every `.screen.yaml` in the repository (unknown component or field, missing field,
+  duplicate id, bad `showIf`, file name ≠ `screen:`); `CatalogDocsTest` requires every component in SCREENS.md;
+  `check_architecture.sh` rule 10 forbids a ScreenActivity from building views and ratchets down the number of hand-written
+  layout files (`scripts/layout-ceiling.txt`, now 66).
+
+### Changed
+- **Settings** (4 tabs) and **Rules** are the first two screens converted. Same rows, order, texts and cards as before.
+  `settings-activity.kt` 150 → 25 lines, `rules-settings-activity.kt` 117 → 40; `activity_settings.xml` and
+  `activity_rules_settings.xml` are deleted.
+- design-system now depends on appcompat and has unit tests (junit).
+
+### Not yet (later batches)
+`text`, `number`, `slider`, `time`, `button`, `chips`, `banner`, `progress`, `list`, `empty`; the other ~60 layouts.
+
+---
+
 ## 6.88.0 — In-app file manager (no more system file dialogs)
 
 `versionName` 6.87.1 → 6.88.0, `versionCode` untouched.

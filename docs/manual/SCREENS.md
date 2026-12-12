@@ -1,0 +1,106 @@
+# Screens are defined, not built (v7.0.0)
+
+A screen is a file. It says **what is on the page**. It never says how anything looks. How a toggle, a heading or a page
+looks is decided once, in the design system, so changing the design means editing the design system and nothing else.
+
+```
+capabilities/<module>/src/main/assets/screens/<name>.screen.yaml     what is on the screen
+capabilities/<module>/.../<Name>Activity.kt                          extends ScreenActivity; binds data and actions only
+capabilities/design-system/.../screens/                              the catalog, the reader, the renderers (the looks)
+```
+
+## A screen file
+
+```yaml
+screen: rules            # the name; must equal the file name (rules.screen.yaml)
+title: rules             # the toolbar title
+body:                    # a plain page ...   (or `tabs:` below, never both)
+  - toggle:
+      id: dl-wake
+      label: DL wake
+      help: >-
+        text behind the info icon
+  - dropdown: { id: level, label: Level, options: [off, class, task] }
+  - divider
+  - note: A short paragraph.
+```
+
+```yaml
+tabs:                    # ... or a page with tabs
+  - label: platform
+    items:
+      - nav: { label: display, subtitle: "appearance", to: DisplaySettingsActivity }
+```
+
+YAML subset: `key: value`, `- list`, `{ inline: maps }`, `[inline, lists]`, quotes, `#` comments, and `|` / `>` block text.
+Quote text that contains `: ` or starts with a symbol. Tabs are not allowed.
+
+## An activity
+
+```kotlin
+class RulesSettingsActivity : ScreenActivity() {
+    override val screenName = "rules"                       // assets/screens/rules.screen.yaml
+    override fun onScreen(screen: ScreenHandle) {           // optional; only for items that have an id
+        screen.toggle("dl-wake").bind({ prefs.dlWake }) { prefs.dlWake = it }
+    }
+}
+```
+
+An activity never builds or inflates a view (`scripts/check_architecture.sh` rule 10). Handles read and write an item's
+data (state, text, what a tap does); they cannot change its look.
+
+`routes` (optional) maps a nav row's `to:` name to an activity class. A `to:` that contains a `.` is a class name; any
+other name is looked up in `routes`, then taken as a class in the activity's own package.
+
+## The catalog
+
+Every component: what it is and its fields. `showIf` is on every one: `showIf: some-toggle-id` (or `"!some-toggle-id"`)
+shows the item only while that toggle is on (off).
+
+### section
+A heading with items below it. Fields: `title` (required, the shorthand), `items` (required, a list of components; sections do not nest).
+
+### divider
+A separator between groups. No fields.
+
+### nav
+A row that opens another screen. Fields: `label` (required, the shorthand), `subtitle`, `to`, `id`.
+With neither `to` nor `id` it is a plain row that does nothing. With an `id`, code can set its subtitle or its click action
+(`screen.nav(id).onClick { … }`) for a target that needs more than a screen name.
+
+### toggle
+An on/off setting with its state line and an optional explanation behind an info icon. Fields: `id` (required), `label` (required), `help`.
+Code: `screen.toggle(id).bind(get, set)`, `.checked`, `.onChange { }`.
+
+### dropdown
+Pick one of a list. Fields: `id` (required), `label` (required), `options` (required, a list).
+Code: `screen.dropdown(id).bind(get, set)`, `.selected`, `.options`.
+
+### value
+A label with a value beside it. Fields: `label` (required), `value`, `note`, `id`.
+Code: `screen.value(id).value = "…"`.
+
+### note
+A short explanatory paragraph. Fields: `text` (required, the shorthand).
+
+### custom
+An empty place the activity fills with its own view. Field: `id` (required, the shorthand). Use only when no component fits;
+code: `screen.slot(id).container`. A custom item is a sign that the catalog is missing a component.
+
+## Rules the build enforces
+
+- `ScreensTest` reads every `*.screen.yaml` in the repository: unknown components or fields, missing required fields,
+  duplicate ids, a `showIf` that names no toggle, `tabs` together with `body`, a file name that differs from `screen:`.
+  A field that describes looks (`color`, `width`, `padding`, `style`, …) is refused with a reason.
+- `check_architecture.sh` rule 10: no ScreenActivity subclass touches views; the number of hand-written layout files
+  outside the design system can only go down (`scripts/layout-ceiling.txt`).
+- `CatalogDocsTest` fails if a catalog component is missing from this page.
+
+## Changing the design, or adding to it
+
+- **Change how something looks everywhere**: edit its function in `screens/screen-builder.kt` (or the card view or tokens
+  it uses). No screen file or activity changes.
+- **Add a component**: one entry in `screens/screen-catalog.kt`, one function in `screen-builder.kt`, a handle in
+  `screen-handles.kt` if code binds to it, a section above. Screens can use it at once.
+- **Convert an existing screen**: write its `.screen.yaml`, make its activity extend `ScreenActivity`, delete its layout
+  and lower `scripts/layout-ceiling.txt`.
