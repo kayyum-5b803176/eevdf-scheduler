@@ -9,9 +9,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.widget.NestedScrollView
 import com.eevdf.capabilities.designsystem.R
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -43,7 +43,6 @@ object OptionSheet {
             onPick(option)
             dialog.dismiss()
         }
-        addClose(column, dialog)
     }
 
     /**
@@ -59,14 +58,13 @@ object OptionSheet {
         onChange: (Set<String>) -> Unit,
     ) = present(context) { column, dialog ->
         OptionRows.addMarks(column, options, selected, onChange)
-        addClose(column, dialog)
     }
 
-    /** The Close button at the bottom of every option sheet. */
-    private fun addClose(column: LinearLayout, dialog: BottomSheetDialog) {
-        val context = column.context
+    /** The Close button at the bottom of every option sheet. It sits outside the scrolling rows, so it stays put. */
+    private fun addClose(root: LinearLayout, dialog: BottomSheetDialog) {
+        val context = root.context
         val padding = context.resources.getDimensionPixelSize(R.dimen.app_card_padding_md)
-        column.addView(
+        root.addView(
             MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 text = "Close"
                 setOnClickListener { dialog.dismiss() }
@@ -77,6 +75,13 @@ object OptionSheet {
         )
     }
 
+    /** A scroll area as tall as its rows, but never taller than [maxHeight]. */
+    private class CappedScroll(context: Context, private val maxHeight: Int) : NestedScrollView(context) {
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            super.onMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST))
+        }
+    }
+
     private fun present(context: Context, addRows: (LinearLayout, BottomSheetDialog) -> Unit) {
         val res = context.resources
         val density = res.displayMetrics.density
@@ -84,13 +89,18 @@ object OptionSheet {
         val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
         val dialog = BottomSheetDialog(context)
 
-        val column = LinearLayout(context).apply {
+        // Drag handle, then the rows (the only part that scrolls), then the Close button (fixed).
+        val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, gap, 0, padding)
+            // Rounded top corners in the card colour.
+            background = GradientDrawable().apply {
+                setColor(ContextCompat.getColor(context, R.color.cardBackground))
+                val r = res.getDimension(R.dimen.app_card_corner_radius)
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
         }
-
-        // Drag handle.
-        column.addView(View(context).apply {
+        root.addView(View(context).apply {
             background = GradientDrawable().apply {
                 setColor(ContextCompat.getColor(context, R.color.divider))
                 cornerRadius = HANDLE_HEIGHT_DP * density
@@ -101,21 +111,16 @@ object OptionSheet {
             }
         })
 
-        addRows(column, dialog)
+        val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        addRows(rows, dialog)
+        val scroll = CappedScroll(context, (res.displayMetrics.heightPixels * 0.6f).toInt())
+        scroll.addView(rows)
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addClose(root, dialog)
 
-        val scroll = ScrollView(context).apply {
-            addView(column)
-            // Rounded top corners in the card colour.
-            background = GradientDrawable().apply {
-                setColor(ContextCompat.getColor(context, R.color.cardBackground))
-                val r = res.getDimension(R.dimen.app_card_corner_radius)
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            }
-        }
-
-        dialog.setContentView(scroll)
+        dialog.setContentView(root)
         // The dialog's own sheet container paints a background of its own; ours is the one to show.
-        (scroll.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
+        (root.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
         dialog.behavior.apply {
             skipCollapsed = true
             state = BottomSheetBehavior.STATE_EXPANDED

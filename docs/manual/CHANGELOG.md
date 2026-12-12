@@ -5,6 +5,20 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.6 — Option sheet: long lists scroll properly, Close stays put
+
+`versionName` 7.0.5 → 7.0.6, `versionCode` untouched.
+
+### Fixed
+- With a long list (Exclude App), scrolling down closed the sheet and a second swipe was needed. The rows now scroll as a
+  nested scroller that the sheet hands touches to, so scrolling down scrolls the list and only a swipe on the handle (or on
+  a list already at its top) closes the sheet.
+
+### Changed
+- The **Close button is fixed** at the bottom of the sheet; only the rows scroll (up to 60% of the screen height).
+
+---
+
 ## 7.0.5 — Notification settings converted to a screen file (phase 3)
 
 `versionName` 7.0.4 → 7.0.5, `versionCode` untouched.
