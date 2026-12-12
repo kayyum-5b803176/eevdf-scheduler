@@ -5,6 +5,20 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.8 — Sound & vibration converted to a screen file (phase 5)
+
+`versionName` 7.0.7 → 7.0.8, `versionCode` untouched.
+
+### Changed
+- **Settings → platform → sound and vibration** is `assets/screens/sound-vibration.screen.yaml`; `SoundVibrationActivity` extends
+  `ScreenActivity` and only binds the haptic switch. `activity_sound_vibration.xml` is deleted (**delete it by hand**); the layout
+  ceiling is 61.
+- **Profile Settings** is a NavCard (title and arrow) that opens the Profile Settings screen. The "Configure Profiles" button and
+  the description line are gone; no new catalog component was needed.
+- **Haptic Feedback on Buttons** shows `enabled` / `disabled`; its description is behind the `i` icon.
+
+---
+
 ## 7.0.7 — Control settings converted to a screen file (phase 4)
 
 `versionName` 7.0.6 → 7.0.7, `versionCode` untouched.

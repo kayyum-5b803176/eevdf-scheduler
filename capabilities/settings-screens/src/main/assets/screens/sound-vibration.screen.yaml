@@ -1,0 +1,10 @@
+# Settings > platform > sound and vibration: the way into the per-task-type profiles and the haptic switch. Behaviour is bound
+# in SoundVibrationActivity; this file only says what is on the screen. Every explanation is behind the row's info icon.
+screen: sound-vibration
+title: Sound & Vibration
+body:
+  - nav: { label: Profile Settings, to: ProfileSettingsActivity }
+  - toggle:
+      id: haptic
+      label: Haptic Feedback on Buttons
+      help: Short vibration on every UI button tap.

@@ -67,4 +67,13 @@ class PilotScreensTest {
         assertEquals("HardwareKeyActionActivity", s.body[1].text("to"))
         assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
     }
+
+    @Test fun `sound and vibration has a profile settings row and a haptic toggle, no description line`() {
+        val s = load("sound-vibration") ?: return
+        assertEquals(listOf("nav", "toggle"), s.body.map { it.type })
+        assertEquals("ProfileSettingsActivity", s.body[0].text("to"))
+        assertEquals("haptic", s.body[1].id)
+        assertEquals(false, s.body[1].text("help").isNullOrBlank())
+        assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
+    }
 }
