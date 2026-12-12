@@ -18,13 +18,14 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
 /**
- * The bottom-sheet form of [OptionDialog]: the same rows (a radio mark and the option's name, nothing else), shown in a
- * sheet that slides up from the bottom, the way [InfoSheet] does.
+ * The bottom-sheet form of [OptionDialog]: the same rows (a radio mark and the option's name, nothing else, no lines
+ * between them), shown in a sheet that slides up from the bottom, the way [InfoSheet] does.
  *
- *     OptionSheet.show(context, "hoist level", listOf("sibling", "root"), selected = "sibling") { picked -> … }
+ *     OptionSheet.show(context, listOf("sibling", "root"), selected = "sibling") { picked -> … }
  *
- * It has a drag handle and the title, then the options from the top. Tapping a row picks it and closes the sheet.
- * Swiping down, tapping the dimmed area or Back close it without a change. It is as tall as its rows and scrolls inside
+ * It has a drag handle, the options from the top and a Close button at the bottom — no title: the card behind says what
+ * is being chosen. Tapping a row picks it and closes the sheet. The Close button, swiping down, tapping the dimmed area
+ * or Back close it without a change. It is as tall as its rows and scrolls inside
  * itself when they do not fit. Like [InfoSheet] it is built in code: no layout file, no manifest entry.
  */
 object OptionSheet {
@@ -34,15 +35,15 @@ object OptionSheet {
 
     fun show(
         context: Context,
-        title: CharSequence,
         options: List<String>,
         selected: String?,
         onPick: (String) -> Unit,
-    ) = present(context, title) { column, dialog ->
+    ) = present(context) { column, dialog ->
         OptionRows.addTo(column, options, selected) { option ->
             onPick(option)
             dialog.dismiss()
         }
+        addClose(column, dialog)
     }
 
     /**
@@ -56,8 +57,14 @@ object OptionSheet {
         options: List<String>,
         selected: Set<String>,
         onChange: (Set<String>) -> Unit,
-    ) = present(context, title = null) { column, dialog ->
+    ) = present(context) { column, dialog ->
         OptionRows.addMarks(column, options, selected, onChange)
+        addClose(column, dialog)
+    }
+
+    /** The Close button at the bottom of every option sheet. */
+    private fun addClose(column: LinearLayout, dialog: BottomSheetDialog) {
+        val context = column.context
         val padding = context.resources.getDimensionPixelSize(R.dimen.app_card_padding_md)
         column.addView(
             MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
@@ -70,7 +77,7 @@ object OptionSheet {
         )
     }
 
-    private fun present(context: Context, title: CharSequence?, addRows: (LinearLayout, BottomSheetDialog) -> Unit) {
+    private fun present(context: Context, addRows: (LinearLayout, BottomSheetDialog) -> Unit) {
         val res = context.resources
         val density = res.displayMetrics.density
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
@@ -93,16 +100,6 @@ object OptionSheet {
                 bottomMargin = padding
             }
         })
-
-        if (title != null) {
-            column.addView(TextView(context).apply {
-                text = title
-                setTextColor(ContextCompat.getColor(context, R.color.app_text_title))
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setPadding(padding, 0, padding, gap)
-            })
-        }
 
         addRows(column, dialog)
 

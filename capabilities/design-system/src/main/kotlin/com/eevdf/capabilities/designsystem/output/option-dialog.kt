@@ -101,90 +101,68 @@ object OptionDialog {
 
 /**
  * The rows both option pickers ([OptionDialog] and [OptionSheet]) show: a radio mark and the option's name, full width,
- * one hairline under each. The whole row is the tap target. Nothing else is ever on a row.
+ * no lines between rows. Every row is as tall as a standard single-line list item (what the rows of an AlertDialog's
+ * list use), so the spacing is the one the dialogs they replace had. The whole row is the tap target. Nothing else is
+ * ever on a row.
  */
 internal object OptionRows {
+
+    /** Rows for choosing ONE: tapping a row calls [onPick] with that option. */
     fun addTo(column: LinearLayout, options: List<String>, selected: String?, onPick: (String) -> Unit) {
-        val context = column.context
-        val res = context.resources
-        val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
-        val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
-        val hairline = res.getDimensionPixelSize(R.dimen.app_divider)
-        val dividerColor = ContextCompat.getColor(context, R.color.divider)
-        for (option in options) {
-            column.addView(
-                LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(padding, padding, padding, padding)
-                    isClickable = true
-                    addView(RadioButton(context).apply {
-                        isChecked = option == selected
-                        isClickable = false     // the whole row is the target
-                        isFocusable = false
-                    })
-                    addView(TextView(context).apply {
-                        text = option
-                        setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
-                        setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
-                        setPadding(gap, 0, 0, 0)
-                    })
-                    setOnClickListener { onPick(option) }
-                },
-                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-            )
-            column.addView(View(context).apply {
-                setBackgroundColor(dividerColor)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hairline)
-            })
-        }
+        for (option in options) addRow(column, option, option == selected) { onPick(option) }
     }
 
     /**
-     * Rows for choosing SEVERAL, with no lines between them: a radio-style mark and the name, each row as tall as a
-     * standard single-line list item (the same as the rows of an AlertDialog's list), so the spacing matches the
-     * dialogs they replace. Tapping a row flips that option's mark and calls [onChange] with the whole new set at once —
-     * there is no Save to press. [selected] is read once; the rows keep their own state after that.
+     * Rows for choosing SEVERAL: tapping a row flips that option's mark and calls [onChange] with the whole new set at
+     * once — there is no Save to press. [selected] is read once; the rows keep their own state after that.
      */
     fun addMarks(column: LinearLayout, options: List<String>, selected: Set<String>, onChange: (Set<String>) -> Unit) {
+        val now = selected.toMutableSet()
+        for (option in options) {
+            addRow(column, option, option in now) { mark ->
+                mark.isChecked = !mark.isChecked
+                if (mark.isChecked) now.add(option) else now.remove(option)
+                onChange(now.toSet())
+            }
+        }
+    }
+
+    private fun addRow(column: LinearLayout, label: String, checked: Boolean, onTap: (RadioButton) -> Unit) {
         val context = column.context
         val res = context.resources
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
         val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
-        val rowHeight = TypedValue().let {
-            if (context.theme.resolveAttribute(androidx.appcompat.R.attr.listPreferredItemHeightSmall, it, true))
-                TypedValue.complexToDimensionPixelSize(it.data, res.displayMetrics)
-            else (48f * res.displayMetrics.density).toInt()
+        val mark = RadioButton(context).apply {
+            isChecked = checked
+            isClickable = false     // the whole row is the target
+            isFocusable = false
         }
-        val now = selected.toMutableSet()
-        for (option in options) {
-            val mark = RadioButton(context).apply {
-                isChecked = option in now
-                isClickable = false     // the whole row is the target
-                isFocusable = false
-            }
-            column.addView(
-                LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    minimumHeight = rowHeight
-                    setPadding(padding, 0, padding, 0)
-                    isClickable = true
-                    addView(mark)
-                    addView(TextView(context).apply {
-                        text = option
-                        setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
-                        setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
-                        setPadding(gap, 0, 0, 0)
-                    })
-                    setOnClickListener {
-                        mark.isChecked = !mark.isChecked
-                        if (mark.isChecked) now.add(option) else now.remove(option)
-                        onChange(now.toSet())
-                    }
-                },
-                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-            )
-        }
+        column.addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = rowHeight(context)
+                setPadding(padding, 0, padding, 0)
+                isClickable = true
+                addView(mark)
+                addView(TextView(context).apply {
+                    text = label
+                    setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
+                    setPadding(gap, 0, 0, 0)
+                })
+                setOnClickListener { onTap(mark) }
+            },
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+    }
+
+    /** The height of a standard single-line list item in the current theme (48dp unless the theme says otherwise). */
+    private fun rowHeight(context: Context): Int {
+        val res = context.resources
+        val value = TypedValue()
+        return if (context.theme.resolveAttribute(androidx.appcompat.R.attr.listPreferredItemHeightSmall, value, true))
+            TypedValue.complexToDimensionPixelSize(value.data, res.displayMetrics)
+        else (48f * res.displayMetrics.density).toInt()
     }
 }

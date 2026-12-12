@@ -134,7 +134,7 @@ class ChoiceHandle internal constructor(
         }
         when (STYLE) {
             OptionStyle.PAGE -> OptionDialog.show(context, title, options, selected, pick)
-            OptionStyle.SHEET -> OptionSheet.show(context, title, options, selected, pick)
+            OptionStyle.SHEET -> OptionSheet.show(context, options, selected, pick)
             OptionStyle.CLASSIC -> AlertDialog.Builder(context)
                 .setSingleChoiceItems(options.toTypedArray(), options.indexOf(selected)) { dialog, which ->
                     pick(options[which])

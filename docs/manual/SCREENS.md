@@ -82,8 +82,9 @@ Code: `screen.dropdown(id).bind(get, set)`, `.selected`, `.options`.
 Pick one of a few options. A card in three rows: the title with an info icon (the `help` text), the current value, and a
 hamburger icon. The hamburger (or a tap anywhere on the card) opens the options, one full-width row each with a radio mark
 and the option's name only. Tapping a row picks it and closes. The options come in one of two forms, the same for every
-screen: a full-screen page with a close button (`OptionDialog`) or a bottom sheet with a drag handle (`OptionSheet`).
-The close button, swiping the sheet down, tapping outside it and Back close it unchanged.
+screen: a full-screen page with a close button (`OptionDialog`) or a bottom sheet (`OptionSheet`): a drag handle, the rows
+with no title and no lines between them, and a Close button at the bottom. The close button, swiping the sheet down,
+tapping outside it and Back close it unchanged.
 Fields: `id` (required), `label` (required), `options` (required, a list), `help`.
 Code: `screen.choice(id).bind(get, set)`, `.selected`.
 *Test mode:* `ChoiceHandle.STYLE` is `OptionStyle.PAGE`, `SHEET` or `CLASSIC` (the 7.0.2 look: value under the title, radio dialog).
