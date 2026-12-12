@@ -139,4 +139,52 @@ internal object OptionRows {
             })
         }
     }
+
+    /**
+     * Rows for choosing SEVERAL, with no lines between them: a radio-style mark and the name, each row as tall as a
+     * standard single-line list item (the same as the rows of an AlertDialog's list), so the spacing matches the
+     * dialogs they replace. Tapping a row flips that option's mark and calls [onChange] with the whole new set at once —
+     * there is no Save to press. [selected] is read once; the rows keep their own state after that.
+     */
+    fun addMarks(column: LinearLayout, options: List<String>, selected: Set<String>, onChange: (Set<String>) -> Unit) {
+        val context = column.context
+        val res = context.resources
+        val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
+        val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
+        val rowHeight = TypedValue().let {
+            if (context.theme.resolveAttribute(androidx.appcompat.R.attr.listPreferredItemHeightSmall, it, true))
+                TypedValue.complexToDimensionPixelSize(it.data, res.displayMetrics)
+            else (48f * res.displayMetrics.density).toInt()
+        }
+        val now = selected.toMutableSet()
+        for (option in options) {
+            val mark = RadioButton(context).apply {
+                isChecked = option in now
+                isClickable = false     // the whole row is the target
+                isFocusable = false
+            }
+            column.addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = rowHeight
+                    setPadding(padding, 0, padding, 0)
+                    isClickable = true
+                    addView(mark)
+                    addView(TextView(context).apply {
+                        text = option
+                        setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
+                        setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
+                        setPadding(gap, 0, 0, 0)
+                    })
+                    setOnClickListener {
+                        mark.isChecked = !mark.isChecked
+                        if (mark.isChecked) now.add(option) else now.remove(option)
+                        onChange(now.toSet())
+                    }
+                },
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
+        }
+    }
 }

@@ -7,11 +7,13 @@ import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.R
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
@@ -36,7 +38,39 @@ object OptionSheet {
         options: List<String>,
         selected: String?,
         onPick: (String) -> Unit,
-    ) {
+    ) = present(context, title) { column, dialog ->
+        OptionRows.addTo(column, options, selected) { option ->
+            onPick(option)
+            dialog.dismiss()
+        }
+    }
+
+    /**
+     * The sheet for choosing SEVERAL options: the drag handle, then the rows (a radio-style mark and the name, no title
+     * and no lines between rows), then a Close button at the bottom. Every tap calls [onChange] with the whole chosen set
+     * at once, so nothing needs saving; the sheet closes with the Close button, a swipe down, a tap on the dimmed area or
+     * Back.
+     */
+    fun showMany(
+        context: Context,
+        options: List<String>,
+        selected: Set<String>,
+        onChange: (Set<String>) -> Unit,
+    ) = present(context, title = null) { column, dialog ->
+        OptionRows.addMarks(column, options, selected, onChange)
+        val padding = context.resources.getDimensionPixelSize(R.dimen.app_card_padding_md)
+        column.addView(
+            MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = "Close"
+                setOnClickListener { dialog.dismiss() }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(padding, padding, padding, 0)
+            },
+        )
+    }
+
+    private fun present(context: Context, title: CharSequence?, addRows: (LinearLayout, BottomSheetDialog) -> Unit) {
         val res = context.resources
         val density = res.displayMetrics.density
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
@@ -60,18 +94,17 @@ object OptionSheet {
             }
         })
 
-        column.addView(TextView(context).apply {
-            text = title
-            setTextColor(ContextCompat.getColor(context, R.color.app_text_title))
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(padding, 0, padding, gap)
-        })
-
-        OptionRows.addTo(column, options, selected) { option ->
-            onPick(option)
-            dialog.dismiss()
+        if (title != null) {
+            column.addView(TextView(context).apply {
+                text = title
+                setTextColor(ContextCompat.getColor(context, R.color.app_text_title))
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding(padding, 0, padding, gap)
+            })
         }
+
+        addRows(column, dialog)
 
         val scroll = ScrollView(context).apply {
             addView(column)

@@ -21,6 +21,7 @@ import com.eevdf.capabilities.designsystem.entities.SkeletonCardEntity
 import com.eevdf.capabilities.designsystem.entities.SkeletonFullInput
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.entities.SkeletonSmallInput
+import com.eevdf.capabilities.designsystem.output.OptionSheet
 import com.eevdf.capabilities.designsystem.output.SkeletonCardView
 import com.eevdf.capabilities.designsystem.output.LayoutTokenPrefs
 import com.eevdf.capabilities.designsystem.output.ModelDiagramView
@@ -404,6 +405,31 @@ class LayoutDemoActivity : AppCompatActivity() {
             })),
         ))
         demoContainer.addView(excludeAppCard)
+        addDivider(demoContainer)
+
+        // v2 — the same card with a bottom sheet in place of the dialog (the older one above stays as it was).
+        addLabel(demoContainer, "Skeleton — nav-shaped, bottom sheet (v2 Exclude App)")
+        var excludeAppV2Selected = emptySet<String>()
+        fun excludeAppV2Summary() = if (excludeAppV2Selected.isEmpty()) "No apps selected"
+            else excludeAppOptions.filter { it in excludeAppV2Selected }.joinToString(", ")
+        lateinit var excludeAppV2Card: SkeletonCardView
+        // Three rows: the title (with the info icon), the chosen apps, the hamburger. The hamburger (or the card) opens a
+        // bottom sheet with ALL the options as radio-marked rows and a Close button; every tap is saved at once and shows
+        // in the card behind, so there is no Save or Cancel.
+        val openExcludeAppsV2 = {
+            OptionSheet.showMany(this, excludeAppOptions, excludeAppV2Selected) { now ->
+                excludeAppV2Selected = now
+                excludeAppV2Card.metric = excludeAppV2Summary()
+            }
+        }
+        excludeAppV2Card = renderSkeletonCard(this, SkeletonCardEntity(
+            title = "Exclude App v2",
+            metric = excludeAppV2Summary(),
+            info = "Hide the banner on these apps.",
+            smallInputs = listOf(SkeletonSmallInput.IconButton(icon = SkeletonIcon.HAMBURGER, onClick = { openExcludeAppsV2() })),
+        ))
+        excludeAppV2Card.setOnClickListener { openExcludeAppsV2() }
+        demoContainer.addView(excludeAppV2Card)
         addDivider(demoContainer)
 
         addLabel(demoContainer, "Skeleton — value-shaped (cf. Default Volume)")
