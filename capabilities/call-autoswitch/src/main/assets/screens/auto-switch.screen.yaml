@@ -1,0 +1,39 @@
+# Settings > auto switch. Three cards. Call Detection: switch plus a hamburger that chooses the call task (INT-A or INT-B).
+# Quick Switch: switch. Hover Bubble (shown while Quick Switch is on): switch plus three icons, each with its own sheet: the
+# Scheduler service, the bubble position, and the apps it shows on. Behaviour (permissions, dialogs, the sheets) is in
+# AutoSwitchActivity; this file only says what is on the screen. Every explanation is behind the card's info icon.
+screen: auto-switch
+title: Auto Switch
+body:
+  - toggle:
+      id: call-detection
+      label: Call Detection
+      help: |-
+        Pause and resume tasks automatically during phone calls. The hamburger chooses which task slot is switched to during a call: INT-A or INT-B.
+
+        When a call starts: the current task pauses and the app switches to the assigned call task.
+
+        When the call ends: it returns to the previous task and resumes.
+
+        Needs the phone permission, asked when you switch it on. No call content or phone numbers are accessed.
+  - toggle:
+      id: quick-switch
+      label: Quick Switch
+      help: |-
+        Hover bubble during calls. Switching tasks for a call works in the background either way.
+
+        Off: the task switch fires only while the app is open.
+
+        On: the switch happens in the background, and the hover bubble is available.
+  - toggle:
+      id: bubble
+      label: Hover Bubble
+      showIf: quick-switch
+      help: |-
+        Show a floating bubble during calls on the apps you choose.
+
+        The three icons: the Scheduler service that draws the bubble, the bubble's position (fixed per orientation, or draggable), and the apps it shows on. With no app ticked it shows on all apps.
+
+        Bubble colour: green means the call task timer is running. Blue means another task is running, or the timer is paused.
+
+        Tap the bubble: green, a call switches to the assigned call task. Blue, calls switch nothing. Tap changes it for this and later calls.

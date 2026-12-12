@@ -265,6 +265,9 @@ class SkeletonCardView @JvmOverloads constructor(
                     SkeletonIcon.PREVIEW   -> R.drawable.outline_play_arrow_24
                     SkeletonIcon.EXPORT    -> R.drawable.outline_download_24
                     SkeletonIcon.SYNC      -> R.drawable.outline_sync_24
+                    SkeletonIcon.ACCESSIBILITY -> R.drawable.outline_accessibility_24
+                    SkeletonIcon.MOVE      -> R.drawable.outline_open_with_24
+                    SkeletonIcon.APPS      -> R.drawable.outline_apps_24
                 })
                 isEnabled = input.enabled
                 alpha = if (input.enabled) 1f else 0.35f

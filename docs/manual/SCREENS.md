@@ -73,7 +73,7 @@ With neither `to` nor `id` it is a plain row that does nothing. With an `id`, co
 ### toggle
 An on/off setting with its state line and an optional explanation behind an info icon. Fields: `id` (required), `label` (required), `help`.
 Code: `screen.toggle(id).bind(get, set)`, `.checked`, `.onChange { }`, `.detail` (text after the state: "enabled · 411 × 842"),
-`.onAction(icon) { }` (an icon button beside the switch, e.g. `SkeletonIcon.SYNC`, shown only while the switch is on), `.onMenu { }` (a hamburger beside the switch, dimmed while the switch is off, for settings that belong to this one; the usual
+`.onIcon(icon) { }` (an icon button beside the switch that stays visible and is dimmed while the switch is off; call it once per icon, each icon opening its own sheet, e.g. `SkeletonIcon.ACCESSIBILITY`, `MOVE`, `APPS`), `.onAction(icon) { }` (an icon button beside the switch, e.g. `SkeletonIcon.SYNC`, shown only while the switch is on), `.onMenu { }` (a hamburger beside the switch, dimmed while the switch is off, for settings that belong to this one; the usual
 action is `OptionSheet.showActions`, a sheet of read-only info lines, a hairline and named rows that each carry a record and a
 clear button).
 

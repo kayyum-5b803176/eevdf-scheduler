@@ -87,4 +87,4 @@ sealed class SkeletonSmallInput {
  * HAMBURGER is for a card whose icon opens something IN PLACE (a dialog,
  * an expansion) without changing pages — see Exclude App.
  */
-enum class SkeletonIcon { NAV_ARROW, HAMBURGER, PREVIEW, EXPORT, SYNC }
+enum class SkeletonIcon { NAV_ARROW, HAMBURGER, PREVIEW, EXPORT, SYNC, ACCESSIBILITY, MOVE, APPS }

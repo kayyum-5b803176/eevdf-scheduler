@@ -5,6 +5,29 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.17 — Auto Switch converted to a screen file (phase 12)
+
+`versionName` 7.0.16 → 7.0.17, `versionCode` untouched.
+
+### Changed
+- **Settings → auto switch** is `capabilities/call-autoswitch/src/main/assets/screens/auto-switch.screen.yaml`;
+  `AutoSwitchActivity` extends `ScreenActivity` (still Hilt). `activity_auto_switch.xml` is deleted (**delete it by hand**); the layout
+  ceiling is 52. The preferences, the bubble service, the phone-permission flow and the accessibility disclosure are unchanged.
+- **Three cards.** *Call Detection*: switch plus a hamburger that opens INT-A / INT-B; the line reads `enabled · task INT-A`, or
+  `enabled · phone not allowed` if the permission was taken away (the separate permission badge and the Call task card are gone).
+  *Quick Switch*: switch (turning it off still turns the bubble off). *Hover Bubble* (shown while Quick Switch is on): switch plus
+  three icons, dimmed while it is off, each with its own sheet: **service** (the Scheduler service state, with *Set up* opening the
+  same disclosure dialog), **position** (Fixed / Draggable, then Portrait and Landscape rows with a record button that opens the
+  calibration screen; dimmed with `not used` while Draggable) and **apps** (tick the apps the bubble shows on; saved at every
+  tick; nothing ticked means all apps). The line reads `enabled · fixed · all apps`.
+- **Every explanation** (the call and quick-switch text, the bubble colours and tap behaviour) is behind the card's `i`.
+- **Status colours are gone** (the red and green permission and service badges).
+- New in the design system: `.onIcon(icon) { }` on the toggle handle, `SkeletonIcon.ACCESSIBILITY / MOVE / APPS` (three drawables),
+  `OptionSheet.showChoiceActions` (radio rows, a hairline, record rows) and `OptionSheet.showStatus` (a line, a note, an optional button);
+  `ActionRow` gained `showMark` and `showClear`.
+
+---
+
 ## 7.0.16 — Multiuser Sync: one Sync card
 
 `versionName` 7.0.15 → 7.0.16, `versionCode` untouched.

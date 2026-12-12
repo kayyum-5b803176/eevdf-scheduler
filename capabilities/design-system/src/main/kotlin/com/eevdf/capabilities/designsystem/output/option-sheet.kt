@@ -75,6 +75,10 @@ object OptionSheet {
         val canClear: Boolean,
         val onRecord: () -> Unit,
         val onClear: () -> Unit,
+        /** False leaves out the radio mark (a row that is not a choice). */
+        val showMark: Boolean = true,
+        /** False leaves out the clear button (a row that can only be recorded). */
+        val showClear: Boolean = true,
     )
 
     /** What [showActions] gives back: [refresh] redraws the open sheet from the current values. */
@@ -107,6 +111,71 @@ object OptionSheet {
             render()
         }
         return ActionSheetHandle { render() }
+    }
+
+    /**
+     * Radio rows that choose ONE of [options] (tapping a row picks it and the sheet stays open), a hairline, then [rows] that
+     * each carry a record button (and a clear button unless the row hides it). Redraws itself after every pick, record or
+     * clear; [ActionSheetHandle.refresh] redraws it when values change by other means (for example after coming back from a
+     * calibration screen).
+     */
+    fun showChoiceActions(
+        context: Context,
+        options: List<String>,
+        selected: () -> String?,
+        onPick: (String) -> Unit,
+        rows: () -> List<ActionRow>,
+        onDismiss: () -> Unit = {},
+    ): ActionSheetHandle {
+        var render: () -> Unit = {}
+        present(context) { column, dialog ->
+            dialog.setOnDismissListener { onDismiss() }
+            render = {
+                column.removeAllViews()
+                OptionRows.addTo(column, options, selected()) { picked -> onPick(picked); render() }
+                column.addView(hairline(context))
+                for (row in rows()) addActionRow(column, row) { render() }
+            }
+            render()
+        }
+        return ActionSheetHandle { render() }
+    }
+
+    /**
+     * A small sheet for one status: a line (label left, value right in monospace), a short note under it, and, when
+     * [buttonLabel] is given, an outlined button that closes the sheet and runs [onButton].
+     */
+    fun showStatus(
+        context: Context,
+        label: String,
+        value: String,
+        note: String,
+        buttonLabel: String? = null,
+        onButton: () -> Unit = {},
+    ) = present(context) { column, dialog ->
+        val res = context.resources
+        val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
+        addInfoLine(column, label, value)
+        column.addView(
+            TextView(context).apply {
+                text = note
+                setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_sm))
+                setPadding(padding, res.getDimensionPixelSize(R.dimen.app_spacing_sm), padding, res.getDimensionPixelSize(R.dimen.app_spacing_sm))
+            },
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+        if (buttonLabel != null) {
+            column.addView(
+                MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                    text = buttonLabel
+                    setOnClickListener { dialog.dismiss(); onButton() }
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    setMargins(padding, padding / 2, padding, 0)
+                },
+            )
+        }
     }
 
     private fun addInfoLine(column: LinearLayout, label: String, value: String) {
@@ -169,12 +238,12 @@ object OptionSheet {
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = OptionRows.rowHeight(context)
                 setPadding(padding, 0, padding, 0)
-                addView(RadioButton(context).apply { isChecked = row.marked; isClickable = false; isFocusable = false })
+                if (row.showMark) addView(RadioButton(context).apply { isChecked = row.marked; isClickable = false; isFocusable = false })
                 addView(TextView(context).apply {
                     text = row.name
                     setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
-                    setPadding(gap, 0, 0, 0)
+                    setPadding(if (row.showMark) gap else 0, 0, 0, 0)
                 }, LinearLayout.LayoutParams((96f * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(TextView(context).apply {
                     text = row.detail
@@ -183,7 +252,7 @@ object OptionSheet {
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_sm))
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(button(R.drawable.outline_target_24, row.canRecord, "record ${row.name}", row.onRecord))
-                addView(button(R.drawable.outline_delete_24, row.canClear, "clear ${row.name}", row.onClear))
+                if (row.showClear) addView(button(R.drawable.outline_delete_24, row.canClear, "clear ${row.name}", row.onClear))
             },
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )

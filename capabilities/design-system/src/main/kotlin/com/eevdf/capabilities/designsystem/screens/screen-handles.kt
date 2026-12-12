@@ -64,6 +64,7 @@ class ToggleHandle internal constructor(private val card: SkeletonCardView, priv
 
     private var listener: ((Boolean) -> Unit)? = null
     private var menu: (() -> Unit)? = null
+    private val icons = ArrayList<Pair<SkeletonIcon, () -> Unit>>()
     private var actionIcon: SkeletonIcon? = null
     private var action: (() -> Unit)? = null
 
@@ -83,12 +84,19 @@ class ToggleHandle internal constructor(private val card: SkeletonCardView, priv
     /** Adds an icon button beside the switch that runs [run] (for example [SkeletonIcon.SYNC]); it is hidden while the switch is off. */
     fun onAction(icon: SkeletonIcon, run: () -> Unit) { actionIcon = icon; action = run; show() }
 
+    /**
+     * Adds an icon button beside the switch that runs [run]; it stays visible and is dimmed while the switch is off. Call it once
+     * per icon: each icon opens its own menu. They show in the order added, after [onAction] and [onMenu] and before the switch.
+     */
+    fun onIcon(icon: SkeletonIcon, run: () -> Unit) { icons += icon to run; show() }
+
     private fun show() {
         card.metric = if (checked) "enabled" + (detail?.let { " · $it" } ?: "") else "disabled"
         // Rebuilt with the new state each time, so the switch and the state line cannot disagree.
         val inputs = ArrayList<SkeletonSmallInput>()
         if (checked) action?.let { run -> inputs += SkeletonSmallInput.IconButton(actionIcon ?: SkeletonIcon.SYNC) { run() } }
         menu?.let { open -> inputs += SkeletonSmallInput.IconButton(SkeletonIcon.HAMBURGER, enabled = checked) { open() } }
+        for ((icon, run) in icons) inputs += SkeletonSmallInput.IconButton(icon, enabled = checked) { run() }
         inputs += SkeletonSmallInput.Toggle(checked = checked, onChange = { now ->
             checked = now
             listener?.invoke(now)

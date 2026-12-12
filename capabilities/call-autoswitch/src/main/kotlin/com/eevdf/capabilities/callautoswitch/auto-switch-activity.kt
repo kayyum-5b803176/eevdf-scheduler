@@ -2,319 +2,251 @@ package com.eevdf.capabilities.callautoswitch
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.os.Bundle
 import android.provider.Settings
-import android.view.MenuItem
-import android.view.View
-import android.widget.ArrayAdapter
-import android.widget.AutoCompleteTextView
-import com.google.android.material.radiobutton.MaterialRadioButton
-import android.widget.RadioGroup
-import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.eevdf.capabilities.callautoswitch.R
+import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
+import com.eevdf.capabilities.designsystem.output.OptionSheet
+import com.eevdf.capabilities.designsystem.screens.ScreenActivity
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
+import com.eevdf.capabilities.designsystem.screens.ToggleHandle
 import com.eevdf.capabilities.navigationroutes.AppRoutes
+import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.switchmaterial.SwitchMaterial
-import dagger.hilt.android.AndroidEntryPoint
-import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
+/**
+ * Auto Switch (`assets/screens/auto-switch.screen.yaml`): three cards.
+ *
+ * Call Detection: switch plus a hamburger that chooses the call task slot (INT-A / INT-B); the line says which and whether the
+ * phone permission is missing. Quick Switch: switch. Hover Bubble (shown while Quick Switch is on): switch plus three icons,
+ * each with its own sheet — the Scheduler service (accessibility), the bubble position (Fixed / Draggable, and the portrait and
+ * landscape spots to record), and the apps it shows on.
+ */
 @AndroidEntryPoint
-class AutoSwitchActivity : AppCompatActivity() {
+class AutoSwitchActivity : ScreenActivity() {
 
     @Inject lateinit var bus: EventBus
 
+    override val screenName = "auto-switch"
+
     /**
      * Whether the app's accessibility service ("Scheduler service") is switched on, as `accessibility` last answered. The
-     * toggle and the dialog read this; it is refreshed whenever the screen comes back (see [refreshBubbleAccessibilityBadge]).
+     * bubble switch and the service sheet read this; it is refreshed whenever the screen comes back.
      */
     private var accessibilityEnabled = false
 
-    // ── Call detection views ──────────────────────────────────────────────────
-    private lateinit var switchCallDetection:  SwitchMaterial
-    private lateinit var layoutCallTaskPicker: View
-    private lateinit var actvCallSlot:        AutoCompleteTextView
-    private lateinit var tvPermissionStatus:   TextView
+    private lateinit var callCard: ToggleHandle
+    private lateinit var quickCard: ToggleHandle
+    private lateinit var bubbleCard: ToggleHandle
 
-    // ── Quick Switch views ───────────────────────────────────────────────────
-    private lateinit var switchQuickSwitch:      SwitchMaterial
-    private lateinit var layoutQuickSwitchOptions: View
+    /** The open Position sheet, redrawn when we come back from a calibration screen; null when none is open. */
+    private var positionSheet: OptionSheet.ActionSheetHandle? = null
 
-    // ── Hover bubble views ────────────────────────────────────────────────────
-    private lateinit var switchBubble:          SwitchMaterial
-    private lateinit var tvAccessibilityStatus: TextView
-    private lateinit var layoutBubbleOptions:   View
-    private lateinit var rgBubblePosition:      RadioGroup
-    private lateinit var rbFixed:               MaterialRadioButton
-    private lateinit var rbDraggable:           MaterialRadioButton
-    private lateinit var layoutBubbleCalibrate: View
-    private lateinit var btnCalibratePortrait:  MaterialButton
-    private lateinit var btnCalibrateLandscape: MaterialButton
-    private lateinit var btnConfigureApps:      MaterialButton
-    private lateinit var tvConfiguredApps:      TextView
-
-    // ── Inner helper ──────────────────────────────────────────────────────────
     private data class AppInfo(val packageName: String, val label: String)
-
-    // ── Permission launchers ──────────────────────────────────────────────────
 
     private val requestPhonePermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
             AutoSwitchPrefs.setCallDetectionEnabled(this, true)
-            applyCallToggleUi(true)
+            callCard.checked = true
         } else {
-            switchCallDetection.isChecked = false
+            callCard.checked = false
             showDeniedDialog("Phone permission denied",
                 "Call Detection is disabled. Grant the permission in App Settings.")
         }
-        refreshPermissionBadge()
+        refreshCall()
     }
 
     /** Launched when we redirect to Android's Accessibility settings. */
     private val accessibilitySettingsResult = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { refreshBubbleAccessibilityBadge() }
+    ) { refreshAccessibility() }
 
-    // ── Lifecycle ─────────────────────────────────────────────────────────────
+    override fun onScreen(screen: ScreenHandle) {
+        callCard = screen.toggle("call-detection")
+        quickCard = screen.toggle("quick-switch")
+        bubbleCard = screen.toggle("bubble")
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_auto_switch)
+        // ── Call Detection ──
+        callCard.bind({ AutoSwitchPrefs.isCallDetectionEnabled(this) }) { checked -> onCallChanged(checked) }
+        callCard.onMenu { chooseCallSlot() }
 
-        setSupportActionBar(findViewById<Toolbar>(R.id.autoSwitchToolbar))
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "Auto Switch"
+        // ── Quick Switch ──
+        quickCard.bind({ AutoSwitchPrefs.isQuickSwitchEnabled(this) }) { checked ->
+            AutoSwitchPrefs.setQuickSwitchEnabled(this, checked)
+            // Turning Quick Switch off also turns the bubble off, so its service does not start on the next call.
+            if (!checked && AutoSwitchPrefs.isBubbleEnabled(this)) {
+                AutoSwitchPrefs.setBubbleEnabled(this, false)
+                bubbleCard.checked = false
+            }
+        }
 
-        bindCallViews()
-        bindQuickSwitchViews()
-        bindBubbleViews()
-        setupSlotPicker()
+        // ── Hover Bubble ──
+        // The bubble is drawn by an accessibility service, which only the user can switch on.
+        bubbleCard.bind({ AutoSwitchPrefs.isBubbleEnabled(this) }) { checked ->
+            if (checked && !accessibilityEnabled) {
+                bubbleCard.checked = false
+                showAccessibilityDialog()
+            } else {
+                AutoSwitchPrefs.setBubbleEnabled(this, checked)
+            }
+        }
+        bubbleCard.onIcon(SkeletonIcon.ACCESSIBILITY) { showServiceSheet() }
+        bubbleCard.onIcon(SkeletonIcon.MOVE) { showPositionSheet() }
+        bubbleCard.onIcon(SkeletonIcon.APPS) { showAppsSheet() }
+
+        refreshCall()
+        refreshBubble()
     }
 
     override fun onResume() {
         super.onResume()
-        // Refresh badges every time we return (user may have granted perms in Settings)
-        refreshPermissionBadge()
-        refreshBubbleAccessibilityBadge()
+        // The user may have granted a permission in Settings, or recorded a bubble spot, while we were away.
+        refreshCall()
+        refreshBubble()
+        positionSheet?.refresh()
+        refreshAccessibility()
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) { finish(); return true }
-        return super.onOptionsItemSelected(item)
+    // ── Call detection ────────────────────────────────────────────────────────
+
+    private fun onCallChanged(checked: Boolean) {
+        if (!checked) {
+            AutoSwitchPrefs.setCallDetectionEnabled(this, false)
+            refreshCall()
+            return
+        }
+        when {
+            hasPhonePermission() -> {
+                AutoSwitchPrefs.setCallDetectionEnabled(this, true)
+                refreshCall()
+            }
+            // Stays off until the permission is granted.
+            shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE) -> {
+                callCard.checked = false
+                showPhonePermRationale()
+            }
+            else -> {
+                callCard.checked = false
+                requestPhonePermission.launch(Manifest.permission.READ_PHONE_STATE)
+            }
+        }
     }
 
-    // ── Call detection setup ──────────────────────────────────────────────────
+    private fun callSlotLabel(): String = if (AutoSwitchPrefs.getCallSlot(this) == "B") SLOT_B else SLOT_A
 
-    private fun bindCallViews() {
-        switchCallDetection  = findViewById(R.id.switchCallDetection)
-        layoutCallTaskPicker = findViewById(R.id.layoutCallTaskPicker)
-        actvCallSlot         = findViewById(R.id.actvCallSlot)
-        tvPermissionStatus   = findViewById(R.id.tvPermissionStatus)
+    private fun chooseCallSlot() {
+        OptionSheet.show(this, listOf(SLOT_A, SLOT_B), callSlotLabel(), { picked ->
+            AutoSwitchPrefs.setCallSlot(this, if (picked == SLOT_B) "B" else "A")
+            refreshCall()
+        })
+    }
 
+    private fun refreshCall() {
         val enabled = AutoSwitchPrefs.isCallDetectionEnabled(this)
-        switchCallDetection.isChecked = enabled
-        applyCallToggleUi(enabled)
-        refreshPermissionBadge()
+        if (callCard.checked != enabled) callCard.checked = enabled
+        callCard.detail = if (enabled && !hasPhonePermission()) "phone not allowed" else "task ${callSlotLabel()}"
+    }
 
-        switchCallDetection.setOnCheckedChangeListener { _, checked ->
-            if (checked) {
-                when {
-                    hasPhonePermission() -> {
-                        AutoSwitchPrefs.setCallDetectionEnabled(this, true)
-                        applyCallToggleUi(true)
-                    }
-                    shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE) ->
-                        showPhonePermRationale()
-                    else ->
-                        requestPhonePermission.launch(Manifest.permission.READ_PHONE_STATE)
-                }
-            } else {
-                AutoSwitchPrefs.setCallDetectionEnabled(this, false)
-                applyCallToggleUi(false)
-            }
+    // ── Hover bubble ──────────────────────────────────────────────────────────
+
+    private fun refreshBubble() {
+        val enabled = AutoSwitchPrefs.isBubbleEnabled(this)
+        if (bubbleCard.checked != enabled) bubbleCard.checked = enabled
+        val position = if (AutoSwitchPrefs.isBubbleDraggable(this)) "draggable" else "fixed"
+        val apps = AutoSwitchPrefs.getBubbleAppList(this).size
+        bubbleCard.detail = "$position · " + when (apps) {
+            0 -> "all apps"
+            1 -> "1 app"
+            else -> "$apps apps"
         }
     }
 
-    private fun setupSlotPicker() {
-        val options = listOf("INT-A", "INT-B")
+    /** Service icon: whether the accessibility service is on, and a way to set it up. */
+    private fun showServiceSheet() {
+        OptionSheet.showStatus(
+            this,
+            label = "Scheduler service",
+            value = if (accessibilityEnabled) "enabled" else "not enabled",
+            note = "Draws the bubble, and lets Android start the app after a restart. " +
+                if (accessibilityEnabled) "It is on."
+                else "Turn it on in Accessibility settings.",
+            buttonLabel = if (accessibilityEnabled) null else "Set up",
+        ) { showAccessibilityDialog() }
+    }
 
-        // Attach the dropdown adapter — inputType="none" + focusable="false" in the
-        // layout makes this a pure ExposedDropdownMenu with no keyboard involvement.
-        actvCallSlot.setAdapter(
-            ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, options)
+    /** Position icon: Fixed or Draggable, and (for Fixed) where the bubble sits in portrait and in landscape. */
+    private fun showPositionSheet() {
+        positionSheet = OptionSheet.showChoiceActions(
+            this,
+            options = listOf(POS_FIXED, POS_DRAGGABLE),
+            selected = { if (AutoSwitchPrefs.isBubbleDraggable(this)) POS_DRAGGABLE else POS_FIXED },
+            onPick = { picked ->
+                AutoSwitchPrefs.setBubbleDraggable(this, picked == POS_DRAGGABLE)
+                refreshBubble()
+            },
+            rows = { listOf(spotRow("Portrait", landscape = false), spotRow("Landscape", landscape = true)) },
+            onDismiss = { positionSheet = null },
         )
-
-        // Restore saved selection.
-        val savedSlot = AutoSwitchPrefs.getCallSlot(this)
-        actvCallSlot.setText(if (savedSlot == "B") "INT-B" else "INT-A", false)
-
-
-        actvCallSlot.setOnItemClickListener { _, _, position, _ ->
-            val slot  = if (position == 1) "B" else "A"
-            val label = options[position]
-            AutoSwitchPrefs.setCallSlot(this, slot)
-        }
-    }
-
-    private fun applyCallToggleUi(enabled: Boolean) {
-        layoutCallTaskPicker.visibility = if (enabled) View.VISIBLE else View.GONE
-    }
-
-    private fun refreshPermissionBadge() {
-        val granted = hasPhonePermission()
-        tvPermissionStatus.text = if (granted) "Phone permission granted"
-                                  else         "Phone permission not granted — tap to grant"
-        tvPermissionStatus.setTextColor(
-            ContextCompat.getColor(this, if (granted) android.R.color.holo_green_dark
-                                          else         android.R.color.holo_red_dark)
-        )
-        tvPermissionStatus.setOnClickListener {
-            if (!granted) requestPhonePermission.launch(Manifest.permission.READ_PHONE_STATE)
-        }
-    }
-
-    // ── Quick Switch setup ───────────────────────────────────────────────────
-
-    private fun bindQuickSwitchViews() {
-        switchQuickSwitch      = findViewById(R.id.switchQuickSwitch)
-        layoutQuickSwitchOptions = findViewById(R.id.layoutQuickSwitchOptions)
-
-        val enabled = AutoSwitchPrefs.isQuickSwitchEnabled(this)
-        switchQuickSwitch.isChecked = enabled
-        applyQuickSwitchUi(enabled)
-
-        switchQuickSwitch.setOnCheckedChangeListener { _, checked ->
-            AutoSwitchPrefs.setQuickSwitchEnabled(this, checked)
-            applyQuickSwitchUi(checked)
-            // If turning off Quick Switch while bubble was enabled, also disable
-            // the bubble so its service doesn't start on the next call.
-            if (!checked && AutoSwitchPrefs.isBubbleEnabled(this)) {
-                AutoSwitchPrefs.setBubbleEnabled(this, false)
-                switchBubble.isChecked = false
-                applyBubbleToggleUi(false)
-            }
-        }
-    }
-
-    private fun applyQuickSwitchUi(enabled: Boolean) {
-        layoutQuickSwitchOptions.visibility = if (enabled) View.VISIBLE else View.GONE
-    }
-
-    // ── Hover bubble setup ────────────────────────────────────────────────────
-
-    private fun bindBubbleViews() {
-        switchBubble           = findViewById(R.id.switchBubble)
-        tvAccessibilityStatus  = findViewById(R.id.tvAccessibilityStatus)
-        layoutBubbleOptions    = findViewById(R.id.layoutBubbleOptions)
-        rgBubblePosition       = findViewById(R.id.rgBubblePosition)
-        rbFixed                = findViewById<MaterialRadioButton>(R.id.rbFixed)
-        rbDraggable            = findViewById<MaterialRadioButton>(R.id.rbDraggable)
-        layoutBubbleCalibrate  = findViewById(R.id.layoutBubbleCalibrate)
-        btnCalibratePortrait   = findViewById(R.id.btnCalibratePortrait)
-        btnCalibrateLandscape  = findViewById(R.id.btnCalibrateLandscape)
-        btnConfigureApps       = findViewById(R.id.btnConfigureApps)
-        tvConfiguredApps       = findViewById(R.id.tvConfiguredApps)
-
-        // Restore saved state
-        val bubbleOn = AutoSwitchPrefs.isBubbleEnabled(this)
-        switchBubble.isChecked = bubbleOn
-        applyBubbleToggleUi(bubbleOn)
-
-        if (AutoSwitchPrefs.isBubbleDraggable(this)) rbDraggable.isChecked = true
-        else                                          rbFixed.isChecked     = true
-        applyPositionModeUi(AutoSwitchPrefs.isBubbleDraggable(this))
-        refreshConfiguredAppsText()
-
-        // Toggle — the bubble is drawn by an accessibility service, which only the user can switch on
-        switchBubble.setOnCheckedChangeListener { _, checked ->
-            if (checked && !accessibilityEnabled) {
-                switchBubble.isChecked = false
-                showAccessibilityDialog()
-                return@setOnCheckedChangeListener
-            }
-            AutoSwitchPrefs.setBubbleEnabled(this, checked)
-            applyBubbleToggleUi(checked)
-        }
-
-        // Position radio
-        rgBubblePosition.setOnCheckedChangeListener { _, checkedId ->
-            val draggable = checkedId == R.id.rbDraggable
-            AutoSwitchPrefs.setBubbleDraggable(this, draggable)
-            applyPositionModeUi(draggable)
-        }
-
-        // Fixed position: one calibration per orientation
-        btnCalibratePortrait.setOnClickListener {
-            startActivity(AppRoutes.bubbleCalibration(this, landscape = false))
-        }
-        btnCalibrateLandscape.setOnClickListener {
-            startActivity(AppRoutes.bubbleCalibration(this, landscape = true))
-        }
-
-        // App list
-        btnConfigureApps.setOnClickListener { showAppPickerDialog() }
-
-        // Accessibility badge: tap to open the service switch
-        tvAccessibilityStatus.setOnClickListener {
-            if (!accessibilityEnabled) showAccessibilityDialog()
-        }
-    }
-
-    private fun applyBubbleToggleUi(enabled: Boolean) {
-        layoutBubbleOptions.visibility = if (enabled) View.VISIBLE else View.GONE
     }
 
     /** Calibrating only makes sense for the Fixed position; Draggable is placed by dragging during a call. */
-    private fun applyPositionModeUi(draggable: Boolean) {
-        layoutBubbleCalibrate.visibility = if (draggable) View.GONE else View.VISIBLE
+    private fun spotRow(name: String, landscape: Boolean): OptionSheet.ActionRow {
+        val draggable = AutoSwitchPrefs.isBubbleDraggable(this)
+        val detail = when {
+            draggable -> "not used"
+            AutoSwitchPrefs.getBubbleFraction(this, landscape) != null -> "set"
+            else -> "not set"
+        }
+        return OptionSheet.ActionRow(
+            name = name, detail = detail, marked = false,
+            canRecord = !draggable, canClear = false,
+            onRecord = { startActivity(AppRoutes.bubbleCalibration(this, landscape)) },
+            onClear = {},
+            showMark = false, showClear = false,
+        )
     }
 
-    /** Asks `accessibility` (over the bus) whether the service is on, then updates the badge. */
-    private fun refreshBubbleAccessibilityBadge() {
-        lifecycleScope.launch {
-            val enabled = bus.request(Topics.ACCESSIBILITY_STATUS_REQUESTED, Unit, "call-autoswitch") ?: false
-            accessibilityEnabled = enabled
-            tvAccessibilityStatus.text = if (enabled) "Scheduler service enabled"
-                                         else         "Scheduler service not enabled — tap to set up"
-            tvAccessibilityStatus.setTextColor(
-                ContextCompat.getColor(this@AutoSwitchActivity, if (enabled) android.R.color.holo_green_dark
-                                                                else        android.R.color.holo_red_dark)
-            )
+    /** Apps icon: tick the apps the bubble shows on; nothing ticked means all apps. Saved at every tick. */
+    private fun showAppsSheet() {
+        val apps = getInstalledUserApps()
+        // Two apps can share a label; the package name tells them apart.
+        val duplicated = apps.groupingBy { it.label }.eachCount().filterValues { it > 1 }.keys
+        val shown = apps.associateBy { if (it.label in duplicated) "${it.label} (${it.packageName})" else it.label }
+        val current = AutoSwitchPrefs.getBubbleAppList(this)
+        OptionSheet.showMany(
+            this,
+            options = shown.keys.toList(),
+            selected = shown.filterValues { it.packageName in current }.keys,
+        ) { chosen ->
+            AutoSwitchPrefs.setBubbleAppList(this, chosen.mapNotNull { shown[it]?.packageName }.toSet())
+            refreshBubble()
         }
     }
 
-    // ── App picker ────────────────────────────────────────────────────────────
+    /** Asks `accessibility` (over the bus) whether the service is on. */
+    private fun refreshAccessibility() {
+        lifecycleScope.launch {
+            accessibilityEnabled = bus.request(Topics.ACCESSIBILITY_STATUS_REQUESTED, Unit, "call-autoswitch") ?: false
+        }
+    }
 
     /**
      * Returns all installed user-visible apps, sorted by label.
      *
-     * Uses [PackageManager.getInstalledApplications] rather than
-     * queryIntentActivities so the full package list is returned on Android 11+
-     * (API 30+), where queryIntentActivities is limited by package-visibility
-     * rules and only returns a handful of system apps without explicit <queries>
-     * declarations.  The QUERY_ALL_PACKAGES permission in the manifest lifts
-     * that restriction for getInstalledApplications.
-     *
-     * Apps are filtered to those that have a launcher entry (getLaunchIntent ≠
-     * null) so purely background services and libraries are excluded.
-     * EEVDF itself is always excluded from the list.
-     *
-     * Package names are used as identifiers so reinstalling an app does not
-     * require reconfiguring the bubble app list.
+     * Uses [PackageManager.getInstalledApplications] rather than queryIntentActivities so the full package list is returned on
+     * Android 11+ (API 30+), where queryIntentActivities is limited by package-visibility rules. The QUERY_ALL_PACKAGES
+     * permission in the manifest lifts that restriction. Apps are filtered to those that have a launcher entry so purely
+     * background services and libraries are excluded; EEVDF itself is always excluded. Package names are the identifiers, so
+     * reinstalling an app does not require reconfiguring the list.
      */
     private fun getInstalledUserApps(): List<AppInfo> {
         return packageManager
@@ -326,42 +258,6 @@ class AutoSwitchActivity : AppCompatActivity() {
             .map { ai -> AppInfo(ai.packageName, ai.loadLabel(packageManager).toString()) }
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
-    }
-
-    private fun showAppPickerDialog() {
-        val apps        = getInstalledUserApps()
-        val currentSet  = AutoSwitchPrefs.getBubbleAppList(this)
-        val checkedArr  = apps.map { it.packageName in currentSet }.toBooleanArray()
-        val mutableCheck = checkedArr.copyOf()
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Show bubble on these apps")
-            .setMultiChoiceItems(
-                apps.map { it.label }.toTypedArray(), mutableCheck
-            ) { _, which, isChecked -> mutableCheck[which] = isChecked }
-            .setPositiveButton("Save") { _, _ ->
-                val selected = apps.filterIndexed { i, _ -> mutableCheck[i] }
-                    .map { it.packageName }.toSet()
-                AutoSwitchPrefs.setBubbleAppList(this, selected)
-                refreshConfiguredAppsText()
-            }
-            .setNeutralButton("Clear all") { _, _ ->
-                AutoSwitchPrefs.setBubbleAppList(this, emptySet())
-                refreshConfiguredAppsText()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun refreshConfiguredAppsText() {
-        val list = AutoSwitchPrefs.getBubbleAppList(this)
-        tvConfiguredApps.text = if (list.isEmpty()) "All apps (no filter)"
-        else list.joinToString(", ") { pkg ->
-            // Try to resolve a friendly name; fall back to package name
-            try { packageManager.getApplicationLabel(
-                packageManager.getApplicationInfo(pkg, 0)).toString() }
-            catch (_: PackageManager.NameNotFoundException) { pkg }
-        }
     }
 
     // ── Permission dialogs ────────────────────────────────────────────────────
@@ -397,7 +293,7 @@ class AutoSwitchActivity : AppCompatActivity() {
             .setPositiveButton("Grant") { _, _ ->
                 requestPhonePermission.launch(Manifest.permission.READ_PHONE_STATE)
             }
-            .setNegativeButton("Cancel") { _, _ -> switchCallDetection.isChecked = false }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 
@@ -409,4 +305,11 @@ class AutoSwitchActivity : AppCompatActivity() {
     private fun hasPhonePermission(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) ==
             PackageManager.PERMISSION_GRANTED
+
+    private companion object {
+        const val SLOT_A = "INT-A"
+        const val SLOT_B = "INT-B"
+        const val POS_FIXED = "Fixed"
+        const val POS_DRAGGABLE = "Draggable"
+    }
 }

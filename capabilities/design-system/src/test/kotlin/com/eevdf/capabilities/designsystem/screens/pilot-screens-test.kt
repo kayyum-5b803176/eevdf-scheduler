@@ -143,4 +143,12 @@ class PilotScreensTest {
         assertEquals(true, all.all { !it.text("help").isNullOrBlank() })
         assertEquals(true, all.all { it.text("subtitle") == null && it.text("description") == null })
     }
+
+    @Test fun `auto switch has three toggle cards, the bubble shown only while quick switch is on, every explanation behind the info icon`() {
+        val s = load("auto-switch") ?: return
+        assertEquals(listOf("call-detection", "quick-switch", "bubble"), s.body.map { it.id })
+        assertEquals(true, s.body.all { it.type == "toggle" && !it.text("help").isNullOrBlank() })
+        assertEquals("quick-switch", s.body[2].text("showIf"))
+        assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
+    }
 }
