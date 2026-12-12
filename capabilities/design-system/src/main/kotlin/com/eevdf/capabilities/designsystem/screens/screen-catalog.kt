@@ -87,7 +87,7 @@ object Catalog {
             ),
         ),
         ComponentSpec(
-            "choice", "Pick one of a few options. A card with the current value; tapping it opens a bare list of radio buttons.",
+            "choice", "Pick one of a few options. A card with the current value; its hamburger opens the options as radio rows in a page or a bottom sheet.",
             listOf(
                 Field("id", Kind.ID, required = true),
                 Field("label", Kind.TEXT, required = true),

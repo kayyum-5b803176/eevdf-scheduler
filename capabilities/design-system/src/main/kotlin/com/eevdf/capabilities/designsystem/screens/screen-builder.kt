@@ -185,7 +185,7 @@ class ScreenBuilder(
 
     private fun choice(node: Node): View {
         val card = renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help")))
-        val h = ChoiceHandle(card, node.list("options"), context)
+        val h = ChoiceHandle(card, node.list("options"), context, node.text("label") ?: "")
         h.initialise()
         handle.choices[node.id!!] = h
         return card

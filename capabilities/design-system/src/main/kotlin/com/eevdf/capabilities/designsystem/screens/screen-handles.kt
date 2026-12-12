@@ -8,6 +8,8 @@ import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.entities.SkeletonSmallInput
 import com.eevdf.capabilities.designsystem.output.DropdownCardView
 import com.eevdf.capabilities.designsystem.output.NavCardView
+import com.eevdf.capabilities.designsystem.output.OptionDialog
+import com.eevdf.capabilities.designsystem.output.OptionSheet
 import com.eevdf.capabilities.designsystem.output.SkeletonCardView
 import com.eevdf.capabilities.designsystem.output.ValueCardView
 
@@ -89,11 +91,19 @@ class DropdownHandle internal constructor(private val card: DropdownCardView) {
     }
 }
 
-/** A pick-one item that shows its current value and opens a bare radio list. */
+/**
+ * A pick-one item, drawn as a skeleton card: row 1 the title (and the info icon), row 2 the current value, row 3 a
+ * hamburger. The hamburger (or a tap anywhere on the card) opens the options as a radio mark and a name each, in the
+ * form [STYLE] names: a full-screen page with a close button ([OptionDialog]) or a bottom sheet ([OptionSheet]).
+ * Picking one saves it and closes it.
+ *
+ * TEST MODE: [STYLE] = [OptionStyle.CLASSIC] brings back the 7.0.2 behaviour (value in the subtitle, a bare radio dialog).
+ */
 class ChoiceHandle internal constructor(
     private val card: SkeletonCardView,
     private val options: List<String>,
     private val context: Context,
+    private val title: String,
 ) {
     var selected: String? = null
         set(value) { field = value; show() }
@@ -106,8 +116,8 @@ class ChoiceHandle internal constructor(
     }
 
     private fun show() {
-        card.subtitle = selected
-        // Row 3 of the card: the hamburger that opens the list. The whole card opens it too.
+        if (STYLE != OptionStyle.CLASSIC) card.metric = selected else card.subtitle = selected   // row 2
+        // Row 3 of the card: the hamburger. The whole card does the same.
         card.smallInputs = listOf(SkeletonSmallInput.IconButton(SkeletonIcon.HAMBURGER) { open() })
     }
 
@@ -116,18 +126,32 @@ class ChoiceHandle internal constructor(
         card.setOnClickListener { open() }
     }
 
-    /** Radio list only: no title, no Cancel or Save. Picking an option saves it and closes; outside the list cancels. */
     private fun open() {
-        AlertDialog.Builder(context)
-            .setSingleChoiceItems(options.toTypedArray(), options.indexOf(selected)) { dialog, which ->
-                val picked = options[which]
-                selected = picked
-                listener?.invoke(picked)
-                dialog.dismiss()
-            }
-            .show()
+        val pick: (String) -> Unit = { picked ->
+            selected = picked
+            listener?.invoke(picked)
+            Unit   // a lambda's last expression is its result; the safe call above would make it Unit?
+        }
+        when (STYLE) {
+            OptionStyle.PAGE -> OptionDialog.show(context, title, options, selected, pick)
+            OptionStyle.SHEET -> OptionSheet.show(context, title, options, selected, pick)
+            OptionStyle.CLASSIC -> AlertDialog.Builder(context)
+                .setSingleChoiceItems(options.toTypedArray(), options.indexOf(selected)) { dialog, which ->
+                    pick(options[which])
+                    dialog.dismiss()
+                }
+                .show()
+        }
+    }
+
+    companion object {
+        /** TEST MODE switch: which picker the hamburger opens. */
+        val STYLE = OptionStyle.SHEET
     }
 }
+
+/** The forms a `choice` can open its options in. PAGE and SHEET show a radio mark and a name per option; CLASSIC is 7.0.2. */
+enum class OptionStyle { PAGE, SHEET, CLASSIC }
 
 /** A label-and-value item. */
 class ValueHandle internal constructor(private val card: ValueCardView) {
