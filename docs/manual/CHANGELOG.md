@@ -5,6 +5,25 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.4 — Alarm settings converted to a screen file (phase 2)
+
+`versionName` 7.0.3 → 7.0.4, `versionCode` untouched.
+
+### Changed
+- **Settings → platform → alarm** is `assets/screens/alarm.screen.yaml`; `AlarmSettingsActivity` extends `ScreenActivity` and only
+  binds data. `activity_alarm_settings.xml` is deleted (**delete it by hand**); the layout ceiling is 64.
+- **Every description is behind the `i` icon** (a rule for every screen from now on): *Restore alarms after reboot* no longer
+  prints its text on the card, and *Foreground user only* loses its subtitle line (its text was already in the `i`).
+- The toggles now show the `enabled` / `disabled` line like the Rules page.
+- **Scheduler service** shows its state as the metric line (`enabled` / `disabled`) instead of "On" / "Off: restore needs automatic
+  start allowed for this app"; that sentence is now in its `i` text. The arrow still opens Android's Accessibility settings.
+
+### Added
+- Catalog component **`status`** (`id`, `label`, `help`): a title, the info icon, a state line that code sets and an arrow button
+  whose action code sets. `screen.status(id).state`, `.onClick { }`. Documented in SCREENS.md.
+
+---
+
 ## 7.0.3 — Option sheet: the hoist level and Exclude App v2 pick from a bottom sheet (phase 1 closed)
 
 `versionName` 7.0.2 → 7.0.3, `versionCode` untouched.

@@ -40,4 +40,13 @@ class PilotScreensTest {
         assertEquals(listOf("sibling", "root"), c.list("options"))   // HoistLevel.SIBLING / ROOT labels
         assertEquals(true, c.text("help")!!.contains("sibling:") && c.text("help")!!.contains("root:"))
     }
+
+    @Test fun `alarm has two toggles and a status row, every explanation behind the info icon`() {
+        val s = load("alarm") ?: return
+        assertEquals(listOf("toggle", "toggle", "status"), s.body.map { it.type })
+        assertEquals(listOf("rearm-on-boot", "foreground-user", "scheduler-service"), s.body.map { it.id })
+        assertEquals(true, s.body.all { !it.text("help").isNullOrBlank() })
+        assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })   // no description lines on a card
+        assertEquals(4, s.body[1].text("help")!!.split("\n\n").size)
+    }
 }

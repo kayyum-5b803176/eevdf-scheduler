@@ -89,6 +89,12 @@ Fields: `id` (required), `label` (required), `options` (required, a list), `help
 Code: `screen.choice(id).bind(get, set)`, `.selected`.
 *Test mode:* `ChoiceHandle.STYLE` is `OptionStyle.PAGE`, `SHEET` or `CLASSIC` (the 7.0.2 look: value under the title, radio dialog).
 
+### status
+A state with a way to open it. A card with the title, an info icon (the `help` text), a line under the title that code sets
+("enabled", "disabled", …) and an arrow button whose action code sets. Use it for a row that reports something and leads to
+where it is changed. Fields: `id` (required), `label` (required), `help`.
+Code: `screen.status(id).state = "enabled"`, `screen.status(id).onClick { … }` (the arrow shows once this is set).
+
 ### value
 A label with a value beside it. Fields: `label` (required), `value`, `note`, `id`.
 Code: `screen.value(id).value = "…"`.

@@ -24,6 +24,7 @@ class ScreenHandle internal constructor() {
     internal val choices = HashMap<String, ChoiceHandle>()
     internal val values = HashMap<String, ValueHandle>()
     internal val navs = HashMap<String, NavHandle>()
+    internal val statuses = HashMap<String, StatusHandle>()
     internal val slots = HashMap<String, SlotHandle>()
     internal val conditional = ArrayList<Triple<View, String, Boolean>>()   // view, toggle id, shown while ON
 
@@ -32,6 +33,7 @@ class ScreenHandle internal constructor() {
     fun choice(id: String): ChoiceHandle = choices[id] ?: missing("choice", id)
     fun value(id: String): ValueHandle = values[id] ?: missing("value", id)
     fun nav(id: String): NavHandle = navs[id] ?: missing("nav", id)
+    fun status(id: String): StatusHandle = statuses[id] ?: missing("status", id)
     fun slot(id: String): SlotHandle = slots[id] ?: missing("custom", id)
 
     private fun missing(kind: String, id: String): Nothing =
@@ -173,6 +175,19 @@ class NavHandle internal constructor(private val card: NavCardView) {
     fun onClick(action: () -> Unit) {
         card.navigable = true
         card.onNavigate = action
+    }
+}
+
+/** A state with a way to open it: the line under the title and the arrow button. */
+class StatusHandle internal constructor(private val card: SkeletonCardView) {
+    /** The line under the title ("enabled", "disabled", …). Null hides it. */
+    var state: String?
+        get() = card.metric
+        set(v) { card.metric = v }
+
+    /** What the arrow button does; the button shows once this is set. */
+    fun onClick(action: () -> Unit) {
+        card.smallInputs = listOf(SkeletonSmallInput.IconButton(SkeletonIcon.NAV_ARROW) { action() })
     }
 }
 

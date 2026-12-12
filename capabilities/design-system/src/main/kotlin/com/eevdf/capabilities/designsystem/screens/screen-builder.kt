@@ -120,6 +120,7 @@ class ScreenBuilder(
                 "toggle" -> toggle(node)
                 "dropdown" -> dropdown(node)
                 "choice" -> choice(node)
+                "status" -> status(node)
                 "value" -> value(node)
                 "note" -> note(node)
                 "custom" -> custom(node)
@@ -188,6 +189,12 @@ class ScreenBuilder(
         val h = ChoiceHandle(card, node.list("options"), context, node.text("label") ?: "")
         h.initialise()
         handle.choices[node.id!!] = h
+        return card
+    }
+
+    private fun status(node: Node): View {
+        val card = renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help")))
+        handle.statuses[node.id!!] = StatusHandle(card)
         return card
     }
 

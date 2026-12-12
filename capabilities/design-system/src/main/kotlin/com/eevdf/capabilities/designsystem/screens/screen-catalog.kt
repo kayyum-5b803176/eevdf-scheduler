@@ -96,6 +96,15 @@ object Catalog {
                 SHOW_IF,
             ),
         ),
+        ComponentSpec(
+            "status", "A state with a way to open it: a line under the title that code sets (enabled or disabled), an arrow button whose action code sets, and an explanation behind the info icon.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
+                SHOW_IF,
+            ),
+        ),
         ComponentSpec("note", "A short explanatory paragraph.", listOf(Field("text", Kind.TEXT, required = true), SHOW_IF), shorthand = "text"),
         ComponentSpec(
             "custom", "An empty place that the screen's code fills with its own view. Counted by the guard; keep these rare.",
