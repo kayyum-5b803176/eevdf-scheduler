@@ -58,4 +58,13 @@ class PilotScreensTest {
         assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
         assertEquals(2, s.body[1].text("help")!!.split("\n\n").size)
     }
+
+    @Test fun `control has a quick action toggle and a hardware keys row with no description line`() {
+        val s = load("control") ?: return
+        assertEquals(listOf("toggle", "nav"), s.body.map { it.type })
+        assertEquals("quick-action", s.body[0].id)
+        assertEquals(false, s.body[0].text("help").isNullOrBlank())
+        assertEquals("HardwareKeyActionActivity", s.body[1].text("to"))
+        assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
+    }
 }

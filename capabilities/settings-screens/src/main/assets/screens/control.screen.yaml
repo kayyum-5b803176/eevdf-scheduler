@@ -1,0 +1,11 @@
+# Settings > app > control: the quick action switch and the way into the hardware keys. Behaviour is bound in
+# ButtonActionActivity; this file only says what is on the screen. Every explanation is behind the row's info icon.
+screen: control
+title: Control
+body:
+  - toggle:
+      id: quick-action
+      label: Quick Action
+      help: |-
+        Adds a floating button above the Add Task button. Tap it to instantly select the current interrupt task (INT-A or INT-B) and start the timer.
+  - nav: { label: Hardware Keys, to: HardwareKeyActionActivity }

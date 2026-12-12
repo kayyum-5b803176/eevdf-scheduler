@@ -5,6 +5,20 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.7 — Control settings converted to a screen file (phase 4)
+
+`versionName` 7.0.6 → 7.0.7, `versionCode` untouched.
+
+### Changed
+- **Settings → app → control** is `assets/screens/control.screen.yaml`; `ButtonActionActivity` extends `ScreenActivity` and only
+  binds the Quick Action switch. `activity_button_action.xml` is deleted (**delete it by hand**); the layout ceiling is 62.
+- The screen title is **Control** (was "Button Action"), the name on the Settings hub.
+- **Quick Action** shows `enabled` / `disabled`; its description is behind the `i` icon.
+- **Hardware Keys** is a NavCard (title and arrow) that opens the Hardware Keys screen. Its one-line description is gone: the
+  card has no `i` icon and no description line.
+
+---
+
 ## 7.0.6 — Option sheet: long lists scroll properly, Close stays put
 
 `versionName` 7.0.5 → 7.0.6, `versionCode` untouched.
