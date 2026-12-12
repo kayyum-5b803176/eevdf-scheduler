@@ -100,8 +100,9 @@ object OptionSheet {
             render = {
                 column.removeAllViews()
                 for ((label, value) in info()) addInfoLine(column, label, value)
-                column.addView(hairline(context))
-                for (row in rows()) addActionRow(column, row) { render() }
+                val actionRows = rows()
+                if (actionRows.isNotEmpty()) column.addView(hairline(context))
+                for (row in actionRows) addActionRow(column, row) { render() }
             }
             render()
         }

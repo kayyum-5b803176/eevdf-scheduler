@@ -131,4 +131,16 @@ class PilotScreensTest {
         assertEquals(true, all.all { it.text("subtitle") == null && it.text("description") == null })
         assertEquals(2, s.tabs[0].items[1].text("help")!!.split("\n\n").size)
     }
+
+    @Test fun `multiuser sync has a config tab and a bluetooth tab, every explanation behind the info icon`() {
+        val s = load("multiuser-sync") ?: return
+        assertEquals(listOf("config", "bluetooth"), s.tabs.map { it.label })
+        assertEquals(listOf("sync-enable", "folder", "ring-mode", "sync-now", "details"), s.tabs[0].items.map { it.id })
+        assertEquals(listOf("bluetooth", "peer", "keep-alive", "bt-status"), s.tabs[1].items.map { it.id })
+        assertEquals(listOf("Swarm", "Handover"), s.tabs[0].items[2].list("options"))
+        assertEquals("sync-enable", s.tabs[0].items[3].text("showIf"))
+        val all = s.tabs.flatMap { it.items }
+        assertEquals(true, all.all { !it.text("help").isNullOrBlank() })
+        assertEquals(true, all.all { it.text("subtitle") == null && it.text("description") == null })
+    }
 }

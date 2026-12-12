@@ -5,6 +5,27 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.15 — Multiuser Sync converted to a screen file (phase 11)
+
+`versionName` 7.0.14 → 7.0.15, `versionCode` untouched.
+
+### Changed
+- **Settings → multiuser sync** is `capabilities/multi-device-sync/src/main/assets/screens/multiuser-sync.screen.yaml`;
+  `MultiUserSyncActivity` extends `ScreenActivity` (still Hilt). `activity_multiuser_sync.xml` is deleted (**delete it by hand**);
+  the layout ceiling is 53. The sync logic, the folder picker, the join dialog, the Bluetooth permission and the phone list are unchanged.
+- **Two tabs.** `config`: *Enable Multiuser Sync* (its line carries the sync state: `enabled · up to date`), *Sync Folder* (the path
+  on the line, arrow opens the file manager), *When a timer ends* (Swarm / Handover, greyed with a reason while sync is off),
+  *Sync Now* (shown only while sync is on; line `last sync 2m ago`) and *Details* (arrow opens a sheet with the member list,
+  bytes written, data on the card and which phone rings). `bluetooth`: *Sync with another phone*, *Other phone*,
+  *Keep syncing when the app is closed* and *Bluetooth status* (arrow opens a sheet with the full status, last exchange and clock warning).
+- **Every explanation** (the old notes block, the pairing text, the ring-mode texts) is behind the card's `i` icon.
+- **Switches that used to be dimmed** (Bluetooth sync while sync is off, keep-alive while Bluetooth is off) now show a short
+  dialog explaining what to switch on first, and stay off.
+- **Status colours are gone**: a status is plain text on every screen.
+- `OptionSheet.showActions` draws no hairline when it has no rows (the two new sheets are info only).
+
+---
+
 ## 7.0.14 — Data & Backup split into auto and manual tabs
 
 `versionName` 7.0.13 → 7.0.14, `versionCode` untouched.
