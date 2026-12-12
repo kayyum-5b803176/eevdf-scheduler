@@ -5,6 +5,34 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.3 — Option sheet: the hoist level and Exclude App v2 pick from a bottom sheet (phase 1 closed)
+
+`versionName` 7.0.2 → 7.0.3, `versionCode` untouched.
+
+### Changed
+- **System config → hoist level** opens a **bottom sheet** instead of the 7.0.2 radio dialog. The card keeps its three rows
+  (title with the `i` icon, current value, hamburger); the hamburger or the card opens the sheet. The sheet is a drag handle,
+  the options as a radio mark and a name each, and a Close button at the bottom: no title, no lines between rows, rows as
+  tall as a standard list item. Tapping a row saves it and closes the sheet; Close, swiping down, tapping outside and Back
+  close it unchanged.
+- The sheet comes from one place, `OptionSheet` (design system), built in code like `InfoSheet` — no layout file, no
+  manifest entry. Every `choice` in every screen file uses it.
+
+### Added
+- `OptionSheet.show` (pick one) and `OptionSheet.showMany` (pick several; every tap is saved at once, no Save), and
+  `OptionDialog`, the same rows as a full-screen page with a close button. Both are built from the same row function, so they
+  cannot drift apart. `ChoiceHandle.STYLE` (`SHEET`, `PAGE`, `CLASSIC`) chooses which one a `choice` opens; `SHEET` is the
+  default and `CLASSIC` is the 7.0.2 radio dialog.
+- Layout demo → template tab: **Exclude App v2** (bottom sheet, radio marks, `i` icon, Close button) next to the original
+  Exclude App card, which is unchanged.
+- `outline_close_24` icon.
+
+### Why
+Research behind the choice (see the chat that produced this release): options should be visible, one action, with the
+result visible at once; a hidden menu behind an unlabelled icon is the weak form. The sheet shows every option on open.
+
+---
+
 ## 7.0.2 — Every screen has the tab bar; hoist level is a `choice` card
 
 `versionName` 7.0.1 → 7.0.2, `versionCode` untouched.
