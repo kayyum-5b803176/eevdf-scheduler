@@ -86,7 +86,8 @@ screen: a full-screen page with a close button (`OptionDialog`) or a bottom shee
 with no title and no lines between them, and a Close button at the bottom. The close button, swiping the sheet down,
 tapping outside it and Back close it unchanged.
 Fields: `id` (required), `label` (required), `options` (required, a list), `help`.
-Code: `screen.choice(id).bind(get, set)`, `.selected`.
+Code: `screen.choice(id).bind(get, set)`, `.selected`, `.options` (replace the list from the file), `.disabled` (asked each time the
+sheet opens: option → reason; those options show greyed as "name (reason)" and cannot be picked).
 *Test mode:* `ChoiceHandle.STYLE` is `OptionStyle.PAGE`, `SHEET` or `CLASSIC` (the 7.0.2 look: value under the title, radio dialog).
 
 ### multichoice

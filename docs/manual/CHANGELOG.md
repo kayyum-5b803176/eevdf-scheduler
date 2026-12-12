@@ -5,6 +5,28 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.9 — Hardware keys converted to one screen file (phase 6)
+
+`versionName` 7.0.8 → 7.0.9, `versionCode` untouched.
+
+### Changed
+- **Control → Hardware Keys** is `assets/screens/hardware-keys.screen.yaml`: one card per key (Volume Up, Volume Down, Power
+  Button), each with the title and `i`, the bound action as the line under it and a hamburger that opens the actions in the
+  bottom sheet. Picking one saves it and closes the sheet. The old key list and the per-key option page are merged into this screen.
+- An action already bound to another key is shown greyed as "Stop (used by Volume Up)" and cannot be picked, as the radio page
+  did. The Power button offers only None and Stop.
+- Every explanation is behind the `i` icon: the intro, the Stop / Stop and Start text, and the Power button warnings (the Power
+  card's `i`). The "Action on timer expiry" heading is gone.
+- `HardwareKeyActionActivity` extends `ScreenActivity`. `HardwareKeyOptionActivity` and its manifest entry are removed. Layouts
+  `activity_hardware_key_action.xml` and `activity_hardware_key_option.xml` and `hardware-key-option-activity.kt` are deleted
+  (**delete all three by hand**); the layout ceiling is 59.
+
+### Added
+- `choice` code can replace its options (`.options`) and mark some as not pickable right now (`.disabled`, option → reason).
+  The option sheet and page show those rows greyed with the reason in brackets. Documented in SCREENS.md.
+
+---
+
 ## 7.0.8 — Sound & vibration converted to a screen file (phase 5)
 
 `versionName` 7.0.7 → 7.0.8, `versionCode` untouched.

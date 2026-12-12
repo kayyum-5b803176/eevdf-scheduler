@@ -39,6 +39,7 @@ object OptionDialog {
         options: List<String>,
         selected: String?,
         onPick: (String) -> Unit,
+        disabled: Map<String, String> = emptyMap(),
     ) {
         val res = context.resources
         val density = res.displayMetrics.density
@@ -79,7 +80,7 @@ object OptionDialog {
         column.addView(rule(context, hairline, dividerColor))
 
         // Options: radio mark + name, one row each, from the top.
-        OptionRows.addTo(column, options, selected) { option ->
+        OptionRows.addTo(column, options, selected, disabled) { option ->
             onPick(option)
             dialog.dismiss()
         }
@@ -107,9 +108,19 @@ object OptionDialog {
  */
 internal object OptionRows {
 
-    /** Rows for choosing ONE: tapping a row calls [onPick] with that option. */
-    fun addTo(column: LinearLayout, options: List<String>, selected: String?, onPick: (String) -> Unit) {
-        for (option in options) addRow(column, option, option == selected) { onPick(option) }
+    /**
+     * Rows for choosing ONE: tapping a row calls [onPick] with that option. An option in [disabled] (option → reason) is
+     * shown greyed with its reason in brackets and cannot be tapped.
+     */
+    fun addTo(
+        column: LinearLayout, options: List<String>, selected: String?,
+        disabled: Map<String, String> = emptyMap(), onPick: (String) -> Unit,
+    ) {
+        for (option in options) {
+            val reason = disabled[option]
+            if (reason == null) addRow(column, option, option == selected) { onPick(option) }
+            else addRow(column, "$option ($reason)", false, enabled = false) { }
+        }
     }
 
     /**
@@ -127,7 +138,7 @@ internal object OptionRows {
         }
     }
 
-    private fun addRow(column: LinearLayout, label: String, checked: Boolean, onTap: (RadioButton) -> Unit) {
+    private fun addRow(column: LinearLayout, label: String, checked: Boolean, enabled: Boolean = true, onTap: (RadioButton) -> Unit) {
         val context = column.context
         val res = context.resources
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
@@ -143,7 +154,8 @@ internal object OptionRows {
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = rowHeight(context)
                 setPadding(padding, 0, padding, 0)
-                isClickable = true
+                isClickable = enabled
+                alpha = if (enabled) 1f else 0.4f
                 addView(mark)
                 addView(TextView(context).apply {
                     text = label

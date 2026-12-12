@@ -1,80 +1,45 @@
 package com.eevdf.capabilities.settingsscreens
 
-import android.content.Intent
-import android.os.Bundle
-import android.view.MenuItem
-import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
-import com.eevdf.capabilities.settingsscreens.R
+import com.eevdf.capabilities.designsystem.screens.ScreenActivity
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.settingsstorage.state.HardwareKeyPrefs
 
 /**
- * Lists the three assignable hardware keys (Volume Up / Volume Down / Power).
- * Each row shows the key name and its currently bound action, and opens
- * [HardwareKeyOptionActivity] for that key.
+ * Settings → control → hardware keys (`assets/screens/hardware-keys.screen.yaml`).
  *
- * Reached from the "Hardware Keys" card on [ButtonActionActivity].
+ * One card per assignable key (Volume Up / Volume Down / Power). Each shows the key's bound action and opens the actions
+ * in an option sheet. An action already bound to a DIFFERENT key is shown greyed with "(used by <key>)" and cannot be
+ * picked, so one action is never on two keys ([HardwareKeyPrefs.setAction] also clears it elsewhere as a safety net).
+ * The Power key offers only None / Stop ([HardwareKeyPrefs.selectableActionsFor]).
  *
- * The bound-action summary is refreshed in [onResume] so it updates after the
- * user returns from the option page.
+ * Reached from the "Hardware Keys" row on [ButtonActionActivity]. This screen replaces the old key list plus the
+ * per-key option page.
  */
-class HardwareKeyActionActivity : AppCompatActivity() {
+class HardwareKeyActionActivity : ScreenActivity() {
 
-    private lateinit var rowVolumeUp:   LinearLayout
-    private lateinit var rowVolumeDown: LinearLayout
-    private lateinit var rowPower:      LinearLayout
+    override val screenName = "hardware-keys"
 
-    private lateinit var tvVolumeUpValue:   TextView
-    private lateinit var tvVolumeDownValue: TextView
-    private lateinit var tvPowerValue:      TextView
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_hardware_key_action)
-
-        val toolbar = findViewById<Toolbar>(R.id.hwKeyActionToolbar)
-        setSupportActionBar(toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "Hardware Keys"
-
-        rowVolumeUp   = findViewById(R.id.rowVolumeUp)
-        rowVolumeDown = findViewById(R.id.rowVolumeDown)
-        rowPower      = findViewById(R.id.rowPower)
-
-        tvVolumeUpValue   = findViewById(R.id.tvVolumeUpValue)
-        tvVolumeDownValue = findViewById(R.id.tvVolumeDownValue)
-        tvPowerValue      = findViewById(R.id.tvPowerValue)
-
-        rowVolumeUp.setOnClickListener   { openOption(HardwareKeyPrefs.KEY_VOLUME_UP) }
-        rowVolumeDown.setOnClickListener { openOption(HardwareKeyPrefs.KEY_VOLUME_DOWN) }
-        rowPower.setOnClickListener      { openOption(HardwareKeyPrefs.KEY_POWER) }
+    override fun onScreen(screen: ScreenHandle) {
+        bindKey(screen, "volume-up", HardwareKeyPrefs.KEY_VOLUME_UP)
+        bindKey(screen, "volume-down", HardwareKeyPrefs.KEY_VOLUME_DOWN)
+        bindKey(screen, "power", HardwareKeyPrefs.KEY_POWER)
     }
 
-    override fun onResume() {
-        super.onResume()
-        refreshSummaries()
-    }
+    private fun bindKey(screen: ScreenHandle, id: String, key: String) {
+        val actions = HardwareKeyPrefs.selectableActionsFor(key)
+        fun actionOf(label: String) = actions.first { HardwareKeyPrefs.actionLabel(it) == label }
 
-    private fun refreshSummaries() {
-        tvVolumeUpValue.text =
-            HardwareKeyPrefs.actionLabel(HardwareKeyPrefs.getAction(this, HardwareKeyPrefs.KEY_VOLUME_UP))
-        tvVolumeDownValue.text =
-            HardwareKeyPrefs.actionLabel(HardwareKeyPrefs.getAction(this, HardwareKeyPrefs.KEY_VOLUME_DOWN))
-        tvPowerValue.text =
-            HardwareKeyPrefs.actionLabel(HardwareKeyPrefs.getAction(this, HardwareKeyPrefs.KEY_POWER))
-    }
-
-    private fun openOption(keyId: String) {
-        startActivity(
-            Intent(this, HardwareKeyOptionActivity::class.java)
-                .putExtra(HardwareKeyOptionActivity.EXTRA_KEY, keyId)
+        val card = screen.choice(id)
+        card.options = actions.map { HardwareKeyPrefs.actionLabel(it) }
+        card.disabled = {
+            actions.mapNotNull { action ->
+                HardwareKeyPrefs.keyBoundTo(this, action, exceptKey = key)
+                    ?.let { owner -> HardwareKeyPrefs.actionLabel(action) to "used by ${HardwareKeyPrefs.keyLabel(owner)}" }
+            }.toMap()
+        }
+        card.bind(
+            get = { HardwareKeyPrefs.actionLabel(HardwareKeyPrefs.getAction(this, key)) },
+            set = { label -> HardwareKeyPrefs.setAction(this, key, actionOf(label)) },
         )
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) { finish(); return true }
-        return super.onOptionsItemSelected(item)
     }
 }

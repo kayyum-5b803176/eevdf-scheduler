@@ -76,4 +76,14 @@ class PilotScreensTest {
         assertEquals(false, s.body[1].text("help").isNullOrBlank())
         assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
     }
+
+    @Test fun `hardware keys has one choice per key, every explanation behind the info icon`() {
+        val s = load("hardware-keys") ?: return
+        assertEquals(listOf("choice", "choice", "choice"), s.body.map { it.type })
+        assertEquals(listOf("volume-up", "volume-down", "power"), s.body.map { it.id })
+        assertEquals(listOf("None", "Stop"), s.body[2].list("options"))
+        assertEquals(3, s.body[0].list("options").size)
+        assertEquals(true, s.body.all { !it.text("help").isNullOrBlank() })
+        assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
+    }
 }

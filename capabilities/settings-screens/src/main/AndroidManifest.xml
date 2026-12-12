@@ -76,9 +76,5 @@
             android:exported="false"
             android:parentActivityName="com.eevdf.capabilities.settingsscreens.ButtonActionActivity" />
 
-        <activity
-            android:name="com.eevdf.capabilities.settingsscreens.HardwareKeyOptionActivity"
-            android:exported="false"
-            android:parentActivityName="com.eevdf.capabilities.settingsscreens.HardwareKeyActionActivity" />
     </application>
 </manifest>

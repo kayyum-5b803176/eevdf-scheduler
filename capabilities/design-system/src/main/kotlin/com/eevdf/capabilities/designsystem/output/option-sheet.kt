@@ -38,8 +38,9 @@ object OptionSheet {
         options: List<String>,
         selected: String?,
         onPick: (String) -> Unit,
+        disabled: Map<String, String> = emptyMap(),
     ) = present(context) { column, dialog ->
-        OptionRows.addTo(column, options, selected) { option ->
+        OptionRows.addTo(column, options, selected, disabled) { option ->
             onPick(option)
             dialog.dismiss()
         }

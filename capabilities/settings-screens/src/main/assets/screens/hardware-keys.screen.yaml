@@ -1,0 +1,32 @@
+# Settings > control > hardware keys: what each key does while a timer-expiry alarm is ringing. Behaviour is bound in
+# HardwareKeyActionActivity; this file only says what is on the screen. Every explanation is behind the card's info icon.
+# The options are the HardwareKeyPrefs action labels, in the order shown.
+screen: hardware-keys
+title: Hardware Keys
+body:
+  - choice:
+      id: volume-up
+      label: Volume Up
+      options: [None, Stop, Stop and Start (Restart)]
+      help: |-
+        What this key does when a timer expires and the alarm is ringing. An action can be assigned to only one key.
+
+        Stop dismisses the alarm. Stop and Start dismisses the alarm and immediately restarts the same task's timer from a full slice. These keys act only while a timer-expiry alarm is ringing.
+  - choice:
+      id: volume-down
+      label: Volume Down
+      options: [None, Stop, Stop and Start (Restart)]
+      help: |-
+        What this key does when a timer expires and the alarm is ringing. An action can be assigned to only one key.
+
+        Stop dismisses the alarm. Stop and Start dismisses the alarm and immediately restarts the same task's timer from a full slice. These keys act only while a timer-expiry alarm is ringing.
+  - choice:
+      id: power
+      label: Power Button
+      options: [None, Stop]
+      help: |-
+        What this key does when a timer expires and the alarm is ringing. An action can be assigned to only one key.
+
+        The Power button can only Stop the alarm. Android always turns the screen off when Power is pressed, so this works via screen-off detection (like the Clock app): the alarm is dismissed as the screen turns off. For Stop and Start, use Volume Up or Volume Down.
+
+        On most devices the Power button cannot be intercepted by an app while the screen is on; Volume keys are the reliable choice.

@@ -105,10 +105,19 @@ class DropdownHandle internal constructor(private val card: DropdownCardView) {
  */
 class ChoiceHandle internal constructor(
     private val card: SkeletonCardView,
-    private val options: List<String>,
+    options: List<String>,
     private val context: Context,
     private val title: String,
 ) {
+    /** The options, in the order shown. Starts as the screen file's list; code may replace it (for example per instance). */
+    var options: List<String> = options
+
+    /**
+     * Asked each time the sheet opens: options that cannot be picked right now, each with the reason shown in brackets
+     * after its name (option → reason). Default: none.
+     */
+    var disabled: () -> Map<String, String> = { emptyMap() }
+
     var selected: String? = null
         set(value) { field = value; show() }
     private var listener: ((String) -> Unit)? = null
@@ -137,8 +146,8 @@ class ChoiceHandle internal constructor(
             Unit   // a lambda's last expression is its result; the safe call above would make it Unit?
         }
         when (STYLE) {
-            OptionStyle.PAGE -> OptionDialog.show(context, title, options, selected, pick)
-            OptionStyle.SHEET -> OptionSheet.show(context, options, selected, pick)
+            OptionStyle.PAGE -> OptionDialog.show(context, title, options, selected, pick, disabled())
+            OptionStyle.SHEET -> OptionSheet.show(context, options, selected, pick, disabled())
             OptionStyle.CLASSIC -> AlertDialog.Builder(context)
                 .setSingleChoiceItems(options.toTypedArray(), options.indexOf(selected)) { dialog, which ->
                     pick(options[which])
