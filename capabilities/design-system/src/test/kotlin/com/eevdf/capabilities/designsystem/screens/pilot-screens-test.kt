@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
 
-/** The two screens converted first keep what the old layouts and activities had. */
+/** The converted screens keep what the old layouts and activities had. */
 class PilotScreensTest {
 
     private fun load(name: String): ScreenDef? {
@@ -30,5 +30,13 @@ class PilotScreensTest {
         assertEquals(true, s.body.all { !it.text("help").isNullOrBlank() })
         assertEquals("when on, an RT wake needs a strictly higher priority (equal does not preempt) and a DL wake needs an earlier deadline, as in linux.", s.body[4].text("help")!!.split("\n\n")[1])
         assertEquals("a deadline task that wakes by itself (sleep ends, a new period starts, a slot frees) asks to preempt the current task, even with the app closed.", s.body[0].text("help")!!.trim())
+    }
+
+    @Test fun `system config has the hoist level dropdown with the options the preference knows`() {
+        val s = load("system-config") ?: return
+        val d = s.body.single()
+        assertEquals("dropdown", d.type)
+        assertEquals("hoist-level", d.id)
+        assertEquals(listOf("sibling", "root"), d.list("options"))   // HoistLevel.SIBLING / ROOT labels
     }
 }

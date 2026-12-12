@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.1 — System config converted to a screen file (phase 1)
+
+`versionName` 7.0.0 → 7.0.1, `versionCode` untouched.
+
+- `system-config.screen.yaml` (one `dropdown`, the hoist level); `SystemConfigActivity` extends `ScreenActivity` and binds the
+  preference (47 → 25 lines). `activity_system_config.xml` is deleted; layout ceiling 66 → 65.
+- First on-device use of the `dropdown` component (written and unit-tested in 7.0.0, never drawn by a pilot screen).
+
+---
+
 ## 7.0.0 — Screens are defined in YAML; the design system draws them
 
 `versionName` 6.88.0 → 7.0.0, `versionCode` untouched. Read `docs/manual/SCREENS.md`.

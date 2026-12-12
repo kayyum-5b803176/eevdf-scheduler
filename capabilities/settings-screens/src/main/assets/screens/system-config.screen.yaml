@@ -1,0 +1,5 @@
+# Settings > core > system config. Behaviour is bound in SystemConfigActivity.
+screen: system-config
+title: system config
+body:
+  - dropdown: { id: hoist-level, label: hoist level, options: [sibling, root] }
