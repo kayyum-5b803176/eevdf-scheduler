@@ -89,6 +89,15 @@ Fields: `id` (required), `label` (required), `options` (required, a list), `help
 Code: `screen.choice(id).bind(get, set)`, `.selected`.
 *Test mode:* `ChoiceHandle.STYLE` is `OptionStyle.PAGE`, `SHEET` or `CLASSIC` (the 7.0.2 look: value under the title, radio dialog).
 
+### multichoice
+Pick any number of options from a list that code supplies at the moment it opens (for example the installed apps). A card in
+three rows like `choice`: the title with an info icon (the `help` text), a summary line that code sets, and a hamburger icon.
+The hamburger (or a tap on the card) calls the action code gave with `onOpen`; that action decides whether to open the sheet
+or show something else first (a permission dialog, say). The sheet is `OptionSheet`: a drag handle, one row per option with a
+radio-style mark and the name only, no title, no lines, a Close button. Every tap changes the set at once and the sheet stays
+open until Close, a swipe down, a tap outside or Back. Fields: `id` (required), `label` (required), `help`.
+Code: `screen.multichoice(id).summary`, `.onOpen { }`, `.choose(options, selected) { chosenNow -> }`.
+
 ### status
 A state with a way to open it. A card with the title, an info icon (the `help` text), a line under the title that code sets
 ("enabled", "disabled", …) and an arrow button whose action code sets. Use it for a row that reports something and leads to

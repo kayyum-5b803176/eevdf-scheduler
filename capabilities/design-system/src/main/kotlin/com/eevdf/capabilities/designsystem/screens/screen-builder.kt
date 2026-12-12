@@ -120,6 +120,7 @@ class ScreenBuilder(
                 "toggle" -> toggle(node)
                 "dropdown" -> dropdown(node)
                 "choice" -> choice(node)
+                "multichoice" -> multichoice(node)
                 "status" -> status(node)
                 "value" -> value(node)
                 "note" -> note(node)
@@ -189,6 +190,14 @@ class ScreenBuilder(
         val h = ChoiceHandle(card, node.list("options"), context, node.text("label") ?: "")
         h.initialise()
         handle.choices[node.id!!] = h
+        return card
+    }
+
+    private fun multichoice(node: Node): View {
+        val card = renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help")))
+        val h = MultiChoiceHandle(card, context)
+        h.initialise()
+        handle.multichoices[node.id!!] = h
         return card
     }
 

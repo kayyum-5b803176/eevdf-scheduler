@@ -1,0 +1,18 @@
+# Settings > notification: the lock screen overlay switch and the Exclude App picker. Behaviour (the permission nudges, the
+# installed-apps list) is in NotificationSettingsActivity; this file only says what is on the screen. Every explanation is
+# behind the row's info icon.
+screen: notification
+title: Notification
+body:
+  - toggle:
+      id: lock-screen-overlay
+      label: Lock Screen Overlay
+      help: |-
+        When on, a timer expiry shows the full-screen alarm overlay while the device is locked, like the Clock app. When off, it always shows a normal notification instead, even while locked.
+  - multichoice:
+      id: exclude-app
+      label: Exclude App
+      help: |-
+        The banner notification is not shown while one of the selected apps is in the foreground.
+
+        Only applies to the banner style, never the lock screen overlay.

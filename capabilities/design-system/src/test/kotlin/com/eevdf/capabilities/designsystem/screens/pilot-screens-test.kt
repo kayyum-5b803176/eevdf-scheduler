@@ -49,4 +49,13 @@ class PilotScreensTest {
         assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })   // no description lines on a card
         assertEquals(4, s.body[1].text("help")!!.split("\n\n").size)
     }
+
+    @Test fun `notification has a toggle and a multichoice, every explanation behind the info icon`() {
+        val s = load("notification") ?: return
+        assertEquals(listOf("toggle", "multichoice"), s.body.map { it.type })
+        assertEquals(listOf("lock-screen-overlay", "exclude-app"), s.body.map { it.id })
+        assertEquals(true, s.body.all { !it.text("help").isNullOrBlank() })
+        assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
+        assertEquals(2, s.body[1].text("help")!!.split("\n\n").size)
+    }
 }

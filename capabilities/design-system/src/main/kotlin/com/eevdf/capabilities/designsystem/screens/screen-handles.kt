@@ -24,6 +24,7 @@ class ScreenHandle internal constructor() {
     internal val choices = HashMap<String, ChoiceHandle>()
     internal val values = HashMap<String, ValueHandle>()
     internal val navs = HashMap<String, NavHandle>()
+    internal val multichoices = HashMap<String, MultiChoiceHandle>()
     internal val statuses = HashMap<String, StatusHandle>()
     internal val slots = HashMap<String, SlotHandle>()
     internal val conditional = ArrayList<Triple<View, String, Boolean>>()   // view, toggle id, shown while ON
@@ -33,6 +34,7 @@ class ScreenHandle internal constructor() {
     fun choice(id: String): ChoiceHandle = choices[id] ?: missing("choice", id)
     fun value(id: String): ValueHandle = values[id] ?: missing("value", id)
     fun nav(id: String): NavHandle = navs[id] ?: missing("nav", id)
+    fun multichoice(id: String): MultiChoiceHandle = multichoices[id] ?: missing("multichoice", id)
     fun status(id: String): StatusHandle = statuses[id] ?: missing("status", id)
     fun slot(id: String): SlotHandle = slots[id] ?: missing("custom", id)
 
@@ -175,6 +177,37 @@ class NavHandle internal constructor(private val card: NavCardView) {
     fun onClick(action: () -> Unit) {
         card.navigable = true
         card.onNavigate = action
+    }
+}
+
+/**
+ * A pick-any item, drawn like [ChoiceHandle]'s card: the title with the info icon, a summary line, a hamburger. The options
+ * are not in the screen file (they usually depend on the device), so code supplies them when the sheet is opened:
+ *
+ *     screen.multichoice("exclude-app").onOpen { if (allowed) choose(labels, chosen) { now -> save(now) } }
+ *
+ * The hamburger or a tap on the card calls the [onOpen] action; code decides whether to open the sheet ([choose]) or to
+ * show something else first.
+ */
+class MultiChoiceHandle internal constructor(private val card: SkeletonCardView, private val context: Context) {
+    /** The line under the title ("Chrome, Maps", "No apps selected", …). */
+    var summary: String?
+        get() = card.metric
+        set(v) { card.metric = v }
+
+    private var action: (() -> Unit)? = null
+
+    /** What the hamburger and a tap on the card do. */
+    fun onOpen(open: () -> Unit) { action = open }
+
+    /** Opens the bottom sheet: every tap calls [onChange] with the whole chosen set; the sheet stays open until closed. */
+    fun choose(options: List<String>, selected: Set<String>, onChange: (Set<String>) -> Unit) {
+        OptionSheet.showMany(context, options, selected, onChange)
+    }
+
+    internal fun initialise() {
+        card.smallInputs = listOf(SkeletonSmallInput.IconButton(SkeletonIcon.HAMBURGER) { action?.invoke() })
+        card.setOnClickListener { action?.invoke() }
     }
 }
 

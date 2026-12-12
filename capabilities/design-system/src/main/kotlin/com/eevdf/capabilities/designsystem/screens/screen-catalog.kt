@@ -97,6 +97,15 @@ object Catalog {
             ),
         ),
         ComponentSpec(
+            "multichoice", "Pick any number of options from a list that code supplies. A card with a summary line; its hamburger opens the options as radio-marked rows in a bottom sheet that stays open while you tick.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
             "status", "A state with a way to open it: a line under the title that code sets (enabled or disabled), an arrow button whose action code sets, and an explanation behind the info icon.",
             listOf(
                 Field("id", Kind.ID, required = true),

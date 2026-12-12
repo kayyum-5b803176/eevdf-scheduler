@@ -5,6 +5,27 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.5 — Notification settings converted to a screen file (phase 3)
+
+`versionName` 7.0.4 → 7.0.5, `versionCode` untouched.
+
+### Changed
+- **Settings → notification** is `assets/screens/notification.screen.yaml`; `NotificationSettingsActivity` extends `ScreenActivity`
+  and only binds data. `activity_notification.xml` is deleted (**delete it by hand**); the layout ceiling is 63.
+- **Lock Screen Overlay** keeps its switch and now shows `enabled` / `disabled`; its description is behind the `i` icon. Turning
+  it on without the full-screen permission still shows the "Full-screen access needed" dialog.
+- **Exclude App** is the v2 card: title with `i`, the chosen apps as the line under it, a hamburger. It opens the bottom sheet
+  (radio-marked rows, Close button, stays open while you tick, saved on every tap) instead of the Save / Clear all / Cancel dialog.
+  Its paragraph is behind the `i` icon. Without Usage Access the "Usage access needed" dialog still comes first.
+- Two installed apps with the same name are listed with their package in brackets, so they stay separate.
+- There is no Clear all any more: un-mark apps one at a time.
+
+### Added
+- Catalog component **`multichoice`** (`id`, `label`, `help`): options supplied by code. `screen.multichoice(id).summary`,
+  `.onOpen { }`, `.choose(options, selected) { }`. Documented in SCREENS.md.
+
+---
+
 ## 7.0.4 — Alarm settings converted to a screen file (phase 2)
 
 `versionName` 7.0.3 → 7.0.4, `versionCode` untouched.
