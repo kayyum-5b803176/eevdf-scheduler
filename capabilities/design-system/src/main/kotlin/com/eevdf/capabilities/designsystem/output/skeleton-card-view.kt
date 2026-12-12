@@ -269,6 +269,11 @@ class SkeletonCardView @JvmOverloads constructor(
                     SkeletonIcon.MOVE      -> R.drawable.outline_open_with_24
                     SkeletonIcon.APPS      -> R.drawable.outline_apps_24
                 })
+                if (input.positive) {
+                    imageTintList = android.content.res.ColorStateList.valueOf(
+                        androidx.core.content.ContextCompat.getColor(context, android.R.color.holo_green_dark)
+                    )
+                }
                 isEnabled = input.enabled
                 alpha = if (input.enabled) 1f else 0.35f
                 setOnClickListener { input.onClick() }

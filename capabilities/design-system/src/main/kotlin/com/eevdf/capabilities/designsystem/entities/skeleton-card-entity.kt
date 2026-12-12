@@ -71,6 +71,8 @@ sealed class SkeletonSmallInput {
         val icon: SkeletonIcon,
         /** False draws it dimmed and ignores taps. */
         val enabled: Boolean = true,
+        /** True draws the icon green (a good state, for example a permission that is granted). */
+        val positive: Boolean = false,
         // Last, so a call can end with a trailing lambda: IconButton(icon) { … }.
         val onClick: () -> Unit,
     ) : SkeletonSmallInput()

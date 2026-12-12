@@ -65,6 +65,7 @@ class ToggleHandle internal constructor(private val card: SkeletonCardView, priv
     private var listener: ((Boolean) -> Unit)? = null
     private var menu: (() -> Unit)? = null
     private val icons = ArrayList<Pair<SkeletonIcon, () -> Unit>>()
+    private val green = HashSet<SkeletonIcon>()
     private var actionIcon: SkeletonIcon? = null
     private var action: (() -> Unit)? = null
 
@@ -90,13 +91,19 @@ class ToggleHandle internal constructor(private val card: SkeletonCardView, priv
      */
     fun onIcon(icon: SkeletonIcon, run: () -> Unit) { icons += icon to run; show() }
 
+    /** Draws the icon added with [onIcon] green while [good] is true (for example the accessibility icon while the service is on). */
+    fun mark(icon: SkeletonIcon, good: Boolean) {
+        if (good) green += icon else green -= icon
+        show()
+    }
+
     private fun show() {
         card.metric = if (checked) "enabled" + (detail?.let { " · $it" } ?: "") else "disabled"
         // Rebuilt with the new state each time, so the switch and the state line cannot disagree.
         val inputs = ArrayList<SkeletonSmallInput>()
         if (checked) action?.let { run -> inputs += SkeletonSmallInput.IconButton(actionIcon ?: SkeletonIcon.SYNC) { run() } }
         menu?.let { open -> inputs += SkeletonSmallInput.IconButton(SkeletonIcon.HAMBURGER, enabled = checked) { open() } }
-        for ((icon, run) in icons) inputs += SkeletonSmallInput.IconButton(icon, enabled = checked) { run() }
+        for ((icon, run) in icons) inputs += SkeletonSmallInput.IconButton(icon, enabled = checked, positive = icon in green) { run() }
         inputs += SkeletonSmallInput.Toggle(checked = checked, onChange = { now ->
             checked = now
             listener?.invoke(now)

@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.18 — Accessibility icon turns green
+
+`versionName` 7.0.17 → 7.0.18, `versionCode` untouched.
+
+### Changed
+- **Hover Bubble:** the accessibility (service) icon is drawn green while the Scheduler service is on. New in the design system:
+  `SkeletonSmallInput.IconButton(positive = true)` and `ToggleHandle.mark(icon, good)`.
+
+---
+
 ## 7.0.17 — Auto Switch converted to a screen file (phase 12)
 
 `versionName` 7.0.16 → 7.0.17, `versionCode` untouched.

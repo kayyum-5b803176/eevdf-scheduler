@@ -236,6 +236,7 @@ class AutoSwitchActivity : ScreenActivity() {
     private fun refreshAccessibility() {
         lifecycleScope.launch {
             accessibilityEnabled = bus.request(Topics.ACCESSIBILITY_STATUS_REQUESTED, Unit, "call-autoswitch") ?: false
+            bubbleCard.mark(SkeletonIcon.ACCESSIBILITY, accessibilityEnabled)   // green while the service is on
         }
     }
 
