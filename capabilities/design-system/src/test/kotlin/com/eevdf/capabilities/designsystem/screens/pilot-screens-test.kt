@@ -121,12 +121,14 @@ class PilotScreensTest {
         assertEquals(true, s.tabs.flatMap { it.items }.all { it.text("subtitle") == null && it.text("description") == null })
     }
 
-    @Test fun `backup has export, import and safety copies, every explanation behind the info icon`() {
+    @Test fun `backup opens on the manual tab (export and import), then the auto tab (safety copies)`() {
         val s = load("backup") ?: return
-        assertEquals(listOf("status", "status", "status"), s.body.map { it.type })
-        assertEquals(listOf("export", "import", "safety"), s.body.map { it.id })
-        assertEquals(true, s.body.all { !it.text("help").isNullOrBlank() })
-        assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
-        assertEquals(2, s.body[1].text("help")!!.split("\n\n").size)
+        assertEquals(listOf("manual", "auto"), s.tabs.map { it.label })
+        assertEquals(listOf("export", "import"), s.tabs[0].items.map { it.id })
+        assertEquals(listOf("safety"), s.tabs[1].items.map { it.id })
+        val all = s.tabs.flatMap { it.items }
+        assertEquals(true, all.all { it.type == "status" && !it.text("help").isNullOrBlank() })
+        assertEquals(true, all.all { it.text("subtitle") == null && it.text("description") == null })
+        assertEquals(2, s.tabs[0].items[1].text("help")!!.split("\n\n").size)
     }
 }

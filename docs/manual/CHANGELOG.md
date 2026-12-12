@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.14 — Data & Backup split into auto and manual tabs
+
+`versionName` 7.0.13 → 7.0.14, `versionCode` untouched.
+
+### Changed
+- **Data & Backup has two tabs.** `manual` (first, so the screen opens on it) holds *Export Database* and *Import Database*; `auto` holds *Safety copies*. Only
+  `backup.screen.yaml` changed; the activity binds the same three cards by id.
+
+---
+
 ## 7.0.13 — Data & Backup converted to a screen file (phase 10)
 
 `versionName` 7.0.12 → 7.0.13, `versionCode` untouched.
