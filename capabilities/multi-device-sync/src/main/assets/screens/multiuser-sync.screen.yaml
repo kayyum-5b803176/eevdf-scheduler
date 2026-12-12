@@ -1,4 +1,4 @@
-# Settings > multiuser sync. Tab "config": the switch, the shared folder, what happens when a timer ends, Sync Now and the details.
+# Settings > multiuser sync. Tab "config": the Sync switch (with its sync-now icon), the shared folder, what happens when a timer ends and the details.
 # Tab "bluetooth": syncing with another phone. All behaviour (the folder picker, the join dialog, the Bluetooth permission and
 # phone choice, the sheets) is in MultiUserSyncActivity; this file only says what is on the screen. Every explanation is behind
 # the card's info icon, and every line under a title is one short line.
@@ -9,9 +9,11 @@ tabs:
     items:
       - toggle:
           id: sync-enable
-          label: Enable Multiuser Sync
+          label: Sync
           help: |-
             Share tasks, timers and history with the other users of this phone.
+
+            The sync icon beside the switch syncs right away while sync is on. Normally there is no need: changes are shared by themselves.
 
             Each user keeps their own data. When a user opens the app it catches up with the others. A new user can never erase what the others have. If the card is missing, nothing is lost: sync resumes when it is back.
 
@@ -32,12 +34,6 @@ tabs:
 
             Handover: only the phone used last rings. The other phones stay silent and stop with it. A phone that cannot reach the ringing phone rings anyway.
       - status:
-          id: sync-now
-          label: Sync Now
-          showIf: sync-enable
-          help: |-
-            Sync right away. Normally there is no need: changes are shared by themselves.
-      - status:
           id: details
           label: Details
           help: |-
@@ -50,7 +46,7 @@ tabs:
           help: |-
             Pair the two phones in Android's Bluetooth settings first, then choose the other phone here.
 
-            Both phones need this app open. They exchange changes about once a minute and on Sync Now.
+            Both phones need this app open. They exchange changes about once a minute and when you tap the sync icon on the config tab.
       - status:
           id: peer
           label: Other phone

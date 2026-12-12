@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.output.OptionSheet
 import com.eevdf.capabilities.designsystem.screens.ChoiceHandle
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
@@ -22,7 +23,7 @@ import javax.inject.Inject
 /**
  * Multiuser sync (`assets/screens/multiuser-sync.screen.yaml`), two tabs.
  *
- * config: Enable Multiuser Sync, Sync Folder, When a timer ends, Sync Now, Details.
+ * config: Sync (switch, with a sync-now icon while on), Sync Folder, When a timer ends, Details.
  * bluetooth: Sync with another phone, Other phone, Keep syncing when the app is closed, Bluetooth status.
  *
  * The user chooses the shared folder (the same one in every user), switches sync on (if the folder already holds other users'
@@ -41,7 +42,6 @@ class MultiUserSyncActivity : ScreenActivity() {
     private lateinit var enableCard: ToggleHandle
     private lateinit var folderCard: StatusHandle
     private lateinit var ringCard: ChoiceHandle
-    private lateinit var syncNowCard: StatusHandle
     private lateinit var detailsCard: StatusHandle
     private lateinit var bluetoothCard: ToggleHandle
     private lateinit var peerCard: StatusHandle
@@ -85,7 +85,6 @@ class MultiUserSyncActivity : ScreenActivity() {
         enableCard = screen.toggle("sync-enable")
         folderCard = screen.status("folder")
         ringCard = screen.choice("ring-mode")
-        syncNowCard = screen.status("sync-now")
         detailsCard = screen.status("details")
         bluetoothCard = screen.toggle("bluetooth")
         peerCard = screen.status("peer")
@@ -102,7 +101,7 @@ class MultiUserSyncActivity : ScreenActivity() {
             if (coordinator.ui.value.enabled) emptyMap()
             else mapOf(RING_SWARM to "switch sync on first", RING_HANDOVER to "switch sync on first")
         }
-        syncNowCard.onClick {
+        enableCard.onAction(SkeletonIcon.SYNC) {
             coordinator.syncNow()
             coordinator.refreshMembers()
         }
@@ -180,7 +179,7 @@ class MultiUserSyncActivity : ScreenActivity() {
         }
         if (checked && !state.enabled) {
             bluetoothCard.checked = false
-            say("Switch Multiuser Sync on first", "Phone-to-phone sync works through Multiuser Sync. Switch it on on the config tab, then come back.")
+            say("Switch Sync on first", "Phone-to-phone sync works through Sync. Switch it on on the config tab, then come back.")
             return
         }
         if (checked && !state.btPermission) {
@@ -259,7 +258,6 @@ class MultiUserSyncActivity : ScreenActivity() {
         }
         folderCard.state = state.folderLabel ?: "No folder selected"
         ringCard.selected = if (state.ringHandover) RING_HANDOVER else RING_SWARM
-        syncNowCard.state = if (state.lastSyncMs > 0L) "last sync ${formatAgo(state.lastSyncMs)}" else "not synced yet"
         detailsCard.state = "${state.members.size} members · ${state.pendingChanges} waiting"
 
         if (bluetoothCard.checked != state.btEnabled) bluetoothCard.checked = state.btEnabled
@@ -310,7 +308,7 @@ class MultiUserSyncActivity : ScreenActivity() {
 
     private fun bluetoothLines(s: SyncCoordinator.UiState): List<Pair<String, String>> {
         val lines = ArrayList<Pair<String, String>>()
-        lines.add("Status" to if (!s.enabled) "Switch Multiuser Sync on first." else s.btStatus)
+        lines.add("Status" to if (!s.enabled) "Switch Sync on first." else s.btStatus)
         if (s.btLastExchangeMs > 0L) lines.add("Last exchange" to "${formatAgo(s.btLastExchangeMs)} — ${s.btLastSummary ?: ""}")
         s.btClockWarning?.let { lines.add("Warning" to it) }
         if (s.btKeepAlive) lines.add("Background sync" to "on; a permanent notification shows while it runs")

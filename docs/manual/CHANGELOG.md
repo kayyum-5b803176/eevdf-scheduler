@@ -5,6 +5,17 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.16 — Multiuser Sync: one Sync card
+
+`versionName` 7.0.15 → 7.0.16, `versionCode` untouched.
+
+### Changed
+- **The switch card is now called *Sync*** (was *Enable Multiuser Sync*), and *Sync Now* is merged into it: a sync icon beside the
+  switch syncs right away, and it is hidden while sync is off. The separate *Sync Now* card is gone.
+- New in the toggle handle: `.onAction(icon) { }`, and a `SkeletonIcon.SYNC` icon (`outline_sync_24.xml`).
+
+---
+
 ## 7.0.15 — Multiuser Sync converted to a screen file (phase 11)
 
 `versionName` 7.0.14 → 7.0.15, `versionCode` untouched.

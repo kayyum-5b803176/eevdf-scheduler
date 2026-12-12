@@ -64,6 +64,8 @@ class ToggleHandle internal constructor(private val card: SkeletonCardView, priv
 
     private var listener: ((Boolean) -> Unit)? = null
     private var menu: (() -> Unit)? = null
+    private var actionIcon: SkeletonIcon? = null
+    private var action: (() -> Unit)? = null
 
     /** Shows [get]'s value now and calls [set] each time the user flips it. */
     fun bind(get: () -> Boolean, set: (Boolean) -> Unit) {
@@ -78,10 +80,14 @@ class ToggleHandle internal constructor(private val card: SkeletonCardView, priv
     /** Adds a hamburger beside the switch for settings that belong to this one; it is dimmed while the switch is off. */
     fun onMenu(action: () -> Unit) { menu = action; show() }
 
+    /** Adds an icon button beside the switch that runs [run] (for example [SkeletonIcon.SYNC]); it is hidden while the switch is off. */
+    fun onAction(icon: SkeletonIcon, run: () -> Unit) { actionIcon = icon; action = run; show() }
+
     private fun show() {
         card.metric = if (checked) "enabled" + (detail?.let { " · $it" } ?: "") else "disabled"
         // Rebuilt with the new state each time, so the switch and the state line cannot disagree.
         val inputs = ArrayList<SkeletonSmallInput>()
+        if (checked) action?.let { run -> inputs += SkeletonSmallInput.IconButton(actionIcon ?: SkeletonIcon.SYNC) { run() } }
         menu?.let { open -> inputs += SkeletonSmallInput.IconButton(SkeletonIcon.HAMBURGER, enabled = checked) { open() } }
         inputs += SkeletonSmallInput.Toggle(checked = checked, onChange = { now ->
             checked = now
