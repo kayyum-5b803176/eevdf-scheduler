@@ -110,6 +110,37 @@ class CardThemeTest {
         }
     }
 
+    @Test fun `chart colors read on every look's card and differ between looks`() {
+        val seen = HashSet<List<Int>>()
+        for (spec in CardThemes.all()) {
+            val v = spec.version ?: MaterialVersion.DEFAULT
+            for (night in listOf(false, true)) {
+                val p = CardPalettes.of(spec.theme, night, v)
+                val cc = ChartPalettes.of(spec.theme, night, v)
+                val asDay = spec.theme == CardTheme.MATERIAL && v == MaterialVersion.M2 && !night   // the colors the screen always had
+                val colors = listOf(cc.cognitive, cc.physical, cc.emotional) + Tone.values().map { cc.tone(it) }
+                if (!asDay) for ((i, col) in colors.withIndex()) {
+                    assertTrue("${spec.theme.id}/$v night=$night color #$i contrast", contrast(col, p.surface) >= 3.0)
+                }
+                assertEquals(5, cc.heat.size)
+                assertTrue(cc.heat(0) == cc.heat[0] && cc.heat(100) == cc.heat[4] && cc.heat(60) == cc.heat[3])
+                if (!night) assertTrue("${spec.theme.id}/$v series are new", seen.add(listOf(cc.cognitive, cc.physical, cc.emotional)))
+            }
+        }
+    }
+
+    @Test fun `every look has its own page and bar except material 2`() {
+        for (spec in CardThemes.all()) {
+            val v = spec.version ?: MaterialVersion.DEFAULT
+            for (night in listOf(false, true)) {
+                val p = CardPalettes.of(spec.theme, night, v)
+                if (spec.theme == CardTheme.MATERIAL && v == MaterialVersion.M2) { assertEquals(0, p.page); continue }
+                assertTrue("${spec.theme.id}/$v page", p.page != 0)
+                assertTrue("${spec.theme.id}/$v bar text", contrast(p.onBar, p.bar) >= 3.0)   // a bar title is large text (Material 1: white on teal)
+            }
+        }
+    }
+
     @Test fun `hms splits and adds back`() {
         assertEquals(Hms(1, 30, 0), Hms.of(5400))
         assertEquals(5400, Hms(1, 30, 0).total)

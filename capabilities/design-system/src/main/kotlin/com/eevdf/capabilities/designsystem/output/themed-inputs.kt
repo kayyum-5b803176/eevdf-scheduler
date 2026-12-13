@@ -24,6 +24,8 @@ import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.R
 import com.eevdf.capabilities.designsystem.entities.CardPalette
 import com.eevdf.capabilities.designsystem.entities.CardPalettes
+import com.eevdf.capabilities.designsystem.entities.ChartColors
+import com.eevdf.capabilities.designsystem.entities.ChartPalettes
 import com.eevdf.capabilities.designsystem.entities.CardThemeSpec
 import com.eevdf.capabilities.designsystem.entities.CardThemes
 import com.eevdf.capabilities.designsystem.entities.DurationControl
@@ -43,6 +45,8 @@ internal class Look(val context: Context) {
     private val version = CardThemePrefs.materialVersion(context)
     val spec: CardThemeSpec = CardThemes.spec(CardThemePrefs.get(context), version)
     val p: CardPalette = CardPalettes.of(spec.theme, ThemedInputs.isNight(context), version)
+    /** The colors the statistics draw with: series, tones, heat, row text. */
+    val chart: ChartColors = ChartPalettes.of(spec.theme, ThemedInputs.isNight(context), version)
     fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).roundToInt()
 }
 

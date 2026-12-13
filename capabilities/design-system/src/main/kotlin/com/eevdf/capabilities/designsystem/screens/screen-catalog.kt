@@ -216,6 +216,19 @@ object Catalog {
                 SHOW_IF,
             ),
         ),
+        ComponentSpec(
+            "panel", "A card with a title and an area that code fills with its own content: a list of rows, a chart, a calendar. The card, its title and its info icon follow the theme; what is drawn inside is the code's.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("help", Kind.TEXT, about = "the explanation behind the info icon (what the chart shows); \\n\\n separates paragraphs"),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
+            "stat", "One figure with its caption. Consecutive stat items form one group, arranged by the theme (cards two a row, one list of rows, or square tiles); code sets each figure.",
+            listOf(Field("id", Kind.ID, required = true), Field("label", Kind.TEXT, required = true)),
+        ),
         ComponentSpec("note", "A short explanatory paragraph.", listOf(Field("text", Kind.TEXT, required = true), SHOW_IF), shorthand = "text"),
         ComponentSpec(
             "custom", "An empty place that the screen's code fills with its own view. Counted by the guard; keep these rare.",

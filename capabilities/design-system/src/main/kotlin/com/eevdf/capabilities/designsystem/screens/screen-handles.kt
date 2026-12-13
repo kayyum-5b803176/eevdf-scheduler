@@ -50,6 +50,8 @@ class ScreenHandle internal constructor() {
     /** The tab bar: hide it, or hear which tab was picked. Present on every screen (blank when the screen has no tabs). */
     val tabs = TabControl()
     internal val slots = HashMap<String, SlotHandle>()
+    internal val panels = HashMap<String, PanelHandle>()
+    internal val stats = HashMap<String, StatHandle>()
     internal val conditional = ArrayList<Triple<View, String, Boolean>>()   // view, toggle id, shown while ON
 
     fun toggle(id: String): ToggleHandle = toggles[id] ?: missing("toggle", id)
@@ -65,6 +67,8 @@ class ScreenHandle internal constructor() {
     fun number(id: String): NumberHandle = numbers[id] ?: missing("number", id)
     fun duration(id: String): DurationHandle = durations[id] ?: missing("duration", id)
     fun slot(id: String): SlotHandle = slots[id] ?: missing("custom", id)
+    fun panel(id: String): PanelHandle = panels[id] ?: missing("panel", id)
+    fun stat(id: String): StatHandle = stats[id] ?: missing("stat", id)
     fun text(id: String): TextHandle = texts[id] ?: missing("text", id)
     fun pick(id: String): PickHandle = picks[id] ?: missing("pick", id)
     fun select(id: String): SelectHandle = selects[id] ?: missing("select", id)
@@ -400,6 +404,35 @@ class StatusHandle internal constructor(private val card: SkeletonCardView) {
         val run = action ?: return
         card.smallInputs = listOf(SkeletonSmallInput.IconButton(icon, enabled = enabled) { run() })
     }
+}
+
+/**
+ * A `panel` card: its [container] is where code puts rows, a chart or a calendar, and [empty] is a centered note shown instead
+ * when there is nothing to draw (hidden until [showEmpty] is called with a message).
+ */
+class PanelHandle internal constructor(private val card: com.eevdf.capabilities.designsystem.output.SkeletonCardView, val container: android.widget.LinearLayout, val empty: android.widget.TextView) {
+    /** Shows [message] under the container, or hides the note when it is null. */
+    fun showEmpty(message: String?) {
+        empty.text = message ?: ""
+        empty.visibility = if (message == null) View.GONE else View.VISIBLE
+    }
+
+    /** Hides or shows the whole card. */
+    var visible: Boolean
+        get() = card.visibility == View.VISIBLE
+        set(v) { card.visibility = if (v) View.VISIBLE else View.GONE }
+
+    /** The card's title. */
+    var title: String
+        get() = card.title
+        set(v) { card.title = v }
+}
+
+/** One figure of a `stat` group. */
+class StatHandle internal constructor(private val view: android.widget.TextView) {
+    var value: String
+        get() = view.text.toString()
+        set(v) { view.text = v }
 }
 
 /** An empty place for the activity's own view (a `custom` item). */

@@ -5,6 +5,31 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.5.2 — Build fix for 7.5.1
+
+`versionName` 7.5.1 → 7.5.2, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- `stats-charts-tab.kt`: the theme colors are named `pal`; inside a chart data set's `apply` block `colors` meant the data set's own color list.
+
+## 7.5.1 — Build fix for 7.5.0
+
+`versionName` 7.5.0 → 7.5.1, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- `stat-tiles.kt`: the stat cards use the one-argument `MaterialCardView(context)` (the four-argument form does not exist); `ThemedChrome.shape` styles them.
+- `screen-handles.kt`: `PanelHandle` names `android.widget.LinearLayout` in full (missing import).
+
+## 7.5.0 — Statistics is a screen file, and every look draws it its own way
+
+`versionName` 7.4.0 → 7.5.0, `versionCode` untouched. **Files are deleted: run `scripts/apply-7.5.0-deletions.sh` after extracting** (the four stats layouts, the three stats fragments, the pager adapter and `page-theme.kt`; layout ceiling 35 → 31). Not compiled here.
+
+- The Statistics screen is now `stats.screen.yaml` (tabs Overview, Charts, Calendar) and a `ScreenActivity`, like the other screens. It replaces the 7.4.0 `PageTheme` stop-gap, so it can no longer drift from the theme.
+- New catalog components `panel` (a card holding rows or a chart) and `stat` (a figure; consecutive ones form a tile grid).
+- iOS: the four figures are one inset list of rows. Carbon: joined square tiles with a 2dp gap.
+- Bootstrap, Argon, iOS and Carbon get their own page, bar and bar text colors. **This also changes every settings screen in those looks.**
+- Chart lines, bars, stat values and the calendar take a per-look palette; Material 2 in daylight keeps the old colors.
+- Material 2: statistics cards now match the settings cards (card title style instead of the small all-caps caption). The Overview window field is a row with a check icon; the Calendar month has previous/next icons.
+- Next phases: main-screen task card, then timer card, expiry alarm and preempt.
+
 ## 7.4.0 — Statistics screen follows the theme (phase 1)
 
 `versionName` 7.3.2 → 7.4.0, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

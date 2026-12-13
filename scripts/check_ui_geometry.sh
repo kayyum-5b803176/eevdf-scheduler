@@ -42,7 +42,6 @@ echo "[1/6] Raw dp on margin/padding — must come from the spacing/card-padding
 # code this same pass just wrote correctly.
 GRANDFATHERED_DP="
 dialog_group_picker.xml
-fragment_stats_calendar.xml
 item_group_picker_entry.xml
 item_group_picker_header.xml
 item_group_picker_divider.xml
@@ -119,7 +118,6 @@ echo "[3/6] Legacy text-color tokens — textPrimary/textSecondary/textOnHeader"
 # family exclusively. Grandfathered elsewhere until those screens are migrated.
 GRANDFATHERED_LEGACY_COLOR="
 activity_multiuser_sync.xml
-activity_stats.xml
 section_add_task_buttons.xml
 "
 

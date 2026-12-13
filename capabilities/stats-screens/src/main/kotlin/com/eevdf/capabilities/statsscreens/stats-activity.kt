@@ -1,41 +1,29 @@
 package com.eevdf.capabilities.statsscreens
 
-import android.os.Bundle
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
-import androidx.viewpager2.widget.ViewPager2
-import com.eevdf.capabilities.designsystem.output.PageTheme
-import com.eevdf.capabilities.statsscreens.R
-import com.google.android.material.tabs.TabLayout
-import com.google.android.material.tabs.TabLayoutMediator
+import androidx.lifecycle.lifecycleScope
+import com.eevdf.capabilities.designsystem.screens.ScreenActivity
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
+import com.eevdf.capabilities.runhistory.RunLogDao
+import com.eevdf.capabilities.taskstorage.TaskDao
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
+/**
+ * Task statistics. The page is `assets/screens/stats.screen.yaml` (three tabs of cards); each tab's class loads its numbers and
+ * fills the cards. Nothing here builds a view.
+ */
 @AndroidEntryPoint
-class StatsActivity : AppCompatActivity() {
+class StatsActivity : ScreenActivity() {
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_stats)
+    @Inject lateinit var taskDao: TaskDao
+    @Inject lateinit var runLogDao: RunLogDao
+    @Inject lateinit var clock: com.eevdf.kernel.clock.Clock
 
-        val toolbar   = findViewById<Toolbar>(R.id.statsToolbar)
-        val tabLayout = findViewById<TabLayout>(R.id.statsTabLayout)
-        val viewPager = findViewById<ViewPager2>(R.id.statsViewPager)
+    override val screenName = "stats"
 
-        setSupportActionBar(toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        toolbar.setNavigationOnClickListener { finish() }
-        PageTheme.activity(findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0), toolbar, tabLayout)
-
-        viewPager.adapter = StatsPagerAdapter(this)
-        viewPager.offscreenPageLimit = 2      // keep all 3 fragments alive
-        viewPager.isUserInputEnabled  = false // tab-tap only — no swipe
-
-        TabLayoutMediator(tabLayout, viewPager) { tab, position ->
-            tab.text = when (position) {
-                0    -> "Overview"
-                1    -> "Charts"
-                else -> "Calendar"
-            }
-        }.attach()
+    override fun onScreen(screen: ScreenHandle) {
+        StatsOverviewTab(this, lifecycleScope, screen, taskDao, runLogDao, clock)
+        StatsChartsTab(this, lifecycleScope, screen, taskDao, runLogDao, clock)
+        StatsCalendarTab(this, lifecycleScope, screen, taskDao, runLogDao, clock)
     }
 }

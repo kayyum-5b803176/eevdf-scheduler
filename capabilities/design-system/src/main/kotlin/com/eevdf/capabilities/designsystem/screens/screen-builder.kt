@@ -17,6 +17,7 @@ import com.eevdf.capabilities.designsystem.entities.DurationControl
 import com.eevdf.capabilities.designsystem.entities.EntryControl
 import com.eevdf.capabilities.designsystem.entities.ChipsControl
 import com.eevdf.capabilities.designsystem.output.Look
+import com.eevdf.capabilities.designsystem.output.StatTiles
 import com.eevdf.capabilities.designsystem.output.ThemedChrome
 import com.eevdf.capabilities.designsystem.entities.NumberControl
 import com.eevdf.capabilities.designsystem.entities.PickControl
@@ -102,7 +103,7 @@ class ScreenBuilder(
         // A style gives a programmatic view its text and orientation but not its layout size, so the scroll area's
         // share of the screen is set here (it was App.PageScroll's weight in the old layouts).
         column.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        ThemedChrome.page(column, scroll, toolbar, look)
+        ThemedChrome.page(column, scroll, toolbar, look, tabLayout)
         if (def.bar.isNotEmpty()) column.addView(bar(def.bar), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return BuiltScreen(column, toolbar, handle)
     }
@@ -128,7 +129,19 @@ class ScreenBuilder(
     // ── Components: one function each ─────────────────────────────────────────
 
     private fun addNodes(parent: LinearLayout, nodes: List<Node>) {
-        for (node in nodes) {
+        var i = 0
+        while (i < nodes.size) {
+            val node = nodes[i]
+            if (node.type == "stat") {
+                // A run of stat items is one group, arranged by the theme.
+                val run = nodes.drop(i).takeWhile { it.type == "stat" }
+                val built = StatTiles.build(context, run.map { it.text("label") ?: "" })
+                run.forEachIndexed { k, n -> handle.stats[n.id!!] = StatHandle(built.values[k]) }
+                parent.addView(built.view)
+                i += run.size
+                continue
+            }
+            i++
             val view = when (node.type) {
                 "section" -> section(node)
                 "divider" -> divider()
@@ -151,6 +164,7 @@ class ScreenBuilder(
                 "value" -> value(node)
                 "note" -> note(node)
                 "custom" -> custom(node)
+                "panel" -> panel(node)
                 else -> error("no renderer for '${node.type}' — every catalog component needs one in ScreenBuilder")
             }
             node.id?.let { handle.views[it] = view }
@@ -328,7 +342,7 @@ class ScreenBuilder(
         val gap = context.resources.getDimensionPixelSize(R.dimen.app_card_gap)
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(color(R.color.screenBackground))
+            setBackgroundColor(if (look.p.page != 0) look.p.bar else color(R.color.screenBackground))
             elevation = 4f * context.resources.displayMetrics.density
             setPadding(gap * 2, gap, gap * 2, gap)
             nodes.forEachIndexed { i, node ->
@@ -345,6 +359,27 @@ class ScreenBuilder(
     private fun value(node: Node): View {
         val card = renderValueCard(context, ValueCardEntity(label = node.text("label") ?: "", value = node.text("value") ?: "", description = node.text("note")))
         node.id?.let { handle.values[it] = ValueHandle(card) }
+        return card
+    }
+
+    private fun panel(node: Node): View {
+        val card = renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help")))
+        val container = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val empty = TextView(context).apply {
+            gravity = android.view.Gravity.CENTER
+            textSize = 13f
+            setTextColor(look.chart.hint)
+            visibility = View.GONE
+            val pad = context.resources.getDimensionPixelSize(R.dimen.app_card_padding_sm)
+            setPadding(pad, pad, pad, pad)
+        }
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(container, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(empty, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        card.host(content)
+        handle.panels[node.id!!] = PanelHandle(card, container, empty)
         return card
     }
 

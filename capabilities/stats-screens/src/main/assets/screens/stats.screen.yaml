@@ -1,0 +1,101 @@
+# Task statistics: an overview of figures and rows (tab "Overview"), charts (tab "Charts") and a month calendar (tab "Calendar").
+# Every card is a card of the saved theme. What goes inside the panels (rows, charts, the calendar grid) is drawn by the tab's code
+# in StatsOverviewTab, StatsChartsTab and StatsCalendarTab; this file only says what is on the screen. Explanations are behind the
+# card's info icon.
+screen: stats
+title: Task Statistics
+tabs:
+  - label: Overview
+    items:
+      - menu:
+          id: window
+          label: Analysis window
+          entry: Range (e.g. 7d, 24h, 30m)
+      - stat:
+          id: total-runtime
+          label: Total runtime
+      - stat:
+          id: total-runs
+          label: Total runs
+      - stat:
+          id: active-tasks
+          label: Active tasks
+      - stat:
+          id: avg-run
+          label: Avg run/task
+      - panel:
+          id: distribution
+          label: Time distribution
+      - panel:
+          id: most-frequent
+          label: Most frequent
+      - panel:
+          id: least-frequent
+          label: Least frequent
+      - panel:
+          id: untouched
+          label: Longest untouched
+      - panel:
+          id: quota-violations
+          label: Quota violations
+      - panel:
+          id: switching
+          label: Task switching overhead
+      - panel:
+          id: window-activity
+          label: Runtime in window
+      - panel:
+          id: peak-day
+          label: Peak usage day (all time)
+      - panel:
+          id: weekday
+          label: Day-of-week pattern
+      - panel:
+          id: streaks
+          label: Current streaks
+  - label: Charts
+    items:
+      - menu:
+          id: charts-window
+          label: Analysis window
+          entry: Range (e.g. 7d, 24h, 30m)
+      - panel:
+          id: load-average
+          label: Load average
+          help: Total load tracked per day.
+      - panel:
+          id: load-profile
+          label: Load factor profile
+          help: Relative bias across load dimensions (cognitive, physical, emotional).
+      - panel:
+          id: daily-activity
+          label: Daily activity
+          help: Total hours tracked per day.
+      - panel:
+          id: task-trends
+          label: Task trends
+          help: Daily runtime trend for top tasks (hours).
+      - panel:
+          id: run-frequency
+          label: Run frequency
+          help: Sessions per day by category.
+      - panel:
+          id: weekday-pattern
+          label: Weekday pattern
+          help: Total runtime by day of week.
+      - panel:
+          id: session-duration
+          label: Session duration distribution
+          help: Each dot is one session (x = day offset, y = duration in minutes).
+  - label: Calendar
+    items:
+      - menu:
+          id: month
+          label: Month
+      - panel:
+          id: calendar
+          label: Calendar
+          help: Tap a day for a task overview. Hold a day to see the run times.
+      - panel:
+          id: day-detail
+          label: Day

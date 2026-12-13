@@ -1,91 +1,65 @@
 package com.eevdf.capabilities.statsscreens
 
-import com.eevdf.capabilities.designsystem.output.PageTheme
+import android.content.Context
 import android.graphics.Color
-import android.graphics.Typeface
-import android.os.Bundle
-import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import android.widget.*
-import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
-import com.eevdf.capabilities.statsscreens.R
-import com.eevdf.capabilities.runhistory.RunLogDao
-import com.eevdf.capabilities.taskstorage.TaskDao
-import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
+import com.eevdf.capabilities.designsystem.entities.Tone
+import com.eevdf.capabilities.designsystem.output.StatRows
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.runhistory.RunDailySummary
+import com.eevdf.capabilities.runhistory.RunLogDao
 import com.eevdf.capabilities.runhistory.RunLogEntry
 import com.eevdf.capabilities.taskstorage.Task
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.textfield.TextInputEditText
+import com.eevdf.capabilities.taskstorage.TaskDao
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 
-@AndroidEntryPoint
-class StatsOverviewFragment : Fragment() {
+/**
+ * The Overview tab of the statistics screen (stats.screen.yaml): the analysis window, four figures and ten cards of rows. The
+ * screen file decides what is on the page and the theme how it looks; this class loads the numbers and fills the panels.
+ */
+class StatsOverviewTab(
+    private val ctx: Context,
+    private val scope: CoroutineScope,
+    screen: ScreenHandle,
+    private val taskDao: TaskDao,
+    private val runLogDao: RunLogDao,
+    private val clock: com.eevdf.kernel.clock.Clock,
+) {
+    private val colors = StatRows.colors(ctx)
+    private val window         = screen.menu("window")
+    private val totalRuntime   = screen.stat("total-runtime")
+    private val totalRuns      = screen.stat("total-runs")
+    private val activeTasks    = screen.stat("active-tasks")
+    private val avgRun         = screen.stat("avg-run")
 
-    @Inject lateinit var taskDao: TaskDao
-    @Inject lateinit var runLogDao: RunLogDao
-    @Inject lateinit var clock: com.eevdf.kernel.clock.Clock
-
-    private lateinit var etWindowRange:   TextInputEditText
-    private lateinit var btnApplyWindow:  MaterialButton
-    private lateinit var tvWindowLabel:   TextView
-    private lateinit var tvTotalRuntime:  TextView
-    private lateinit var tvTotalRuns:     TextView
-    private lateinit var tvActiveTasks:   TextView
-    private lateinit var tvAvgRun:        TextView
-
-    private lateinit var llDistribution:   LinearLayout
-    private lateinit var llMostFrequent:   LinearLayout
-    private lateinit var llLeastFrequent:  LinearLayout
-    private lateinit var llUntouched:      LinearLayout
-    private lateinit var llQuotaViolators: LinearLayout
-    private lateinit var llSwitching:      LinearLayout
-    private lateinit var llWindowActivity: LinearLayout
-    private lateinit var llPeakDay:        LinearLayout
-    private lateinit var llWeekday:        LinearLayout
-    private lateinit var llStreak:         LinearLayout
+    private val llDistribution   = screen.panel("distribution").container
+    private val llMostFrequent   = screen.panel("most-frequent").container
+    private val llLeastFrequent  = screen.panel("least-frequent").container
+    private val llUntouched      = screen.panel("untouched").container
+    private val llQuotaViolators = screen.panel("quota-violations").container
+    private val llSwitching      = screen.panel("switching").container
+    private val llWindowActivity = screen.panel("window-activity").container
+    private val llPeakDay        = screen.panel("peak-day").container
+    private val llWeekday        = screen.panel("weekday").container
+    private val llStreak         = screen.panel("streaks").container
 
     private var windowSeconds: Long = 7L * 86_400L
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
-    ): View = inflater.inflate(R.layout.fragment_stats_overview, container, false)
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        PageTheme.content(view)
-
-        etWindowRange  = view.findViewById(R.id.etWindowRange)
-        btnApplyWindow = view.findViewById(R.id.btnApplyWindow)
-        tvWindowLabel  = view.findViewById(R.id.tvWindowLabel)
-        tvTotalRuntime = view.findViewById(R.id.tvTotalRuntime)
-        tvTotalRuns    = view.findViewById(R.id.tvTotalRuns)
-        tvActiveTasks  = view.findViewById(R.id.tvActiveTasks)
-        tvAvgRun       = view.findViewById(R.id.tvAvgRun)
-
-        llDistribution   = view.findViewById(R.id.llDistribution)
-        llMostFrequent   = view.findViewById(R.id.llMostFrequent)
-        llLeastFrequent  = view.findViewById(R.id.llLeastFrequent)
-        llUntouched      = view.findViewById(R.id.llUntouched)
-        llQuotaViolators = view.findViewById(R.id.llQuotaViolators)
-        llSwitching      = view.findViewById(R.id.llSwitching)
-        llWindowActivity = view.findViewById(R.id.llWindowActivity)
-        llPeakDay        = view.findViewById(R.id.llPeakDay)
-        llWeekday        = view.findViewById(R.id.llWeekday)
-        llStreak         = view.findViewById(R.id.llStreak)
-
-        btnApplyWindow.setOnClickListener {
-            val p = parseRangeInput(etWindowRange.text.toString())
+    init {
+        window.entry.set("7d")
+        window.metric = "Showing last ${formatDur(windowSeconds)}"
+        window.icon(SkeletonIcon.CHECK) {
+            val p = parseRangeInput(window.entry.text)
             if (p > 0) { windowSeconds = p; loadStats() }
-            else etWindowRange.error = "Invalid range"
+            else window.entry.error = "Invalid range"
         }
         loadStats()
     }
@@ -95,7 +69,7 @@ class StatsOverviewFragment : Fragment() {
     private fun loadStats() {
         val dao = taskDao
         val rld = runLogDao
-        viewLifecycleOwner.lifecycleScope.launch {
+        scope.launch {
             val nowMs  = clock.nowEpochMillis()
             val fromMs = nowMs - windowSeconds * 1_000L
             val tasks         = withContext(Dispatchers.IO) { dao.getAllTasksForStats() }
@@ -116,7 +90,7 @@ class StatsOverviewFragment : Fragment() {
         fromMs: Long,
         nowMs: Long
     ) {
-        tvWindowLabel.text = "Showing last ${formatDur(windowSeconds)}"
+        window.metric = "Showing last ${formatDur(windowSeconds)}"
 
         val leafTasks       = tasks.filter { !it.isGroup }
         val taskById        = tasks.associateBy { it.id }
@@ -137,10 +111,10 @@ class StatsOverviewFragment : Fragment() {
                               leafWindowDaily.map { it.taskId }).distinct()
         val avgPerTask     = if (windowTaskIds.isNotEmpty()) windowRunSecs / windowTaskIds.size else 0L
 
-        tvTotalRuntime.text = formatDur(windowRunSecs)
-        tvTotalRuns.text    = "$windowRunCount"
-        tvActiveTasks.text  = "${windowTaskIds.size}"
-        tvAvgRun.text       = formatDur(avgPerTask)
+        totalRuntime.value = formatDur(windowRunSecs)
+        totalRuns.value    = "$windowRunCount"
+        activeTasks.value  = "${windowTaskIds.size}"
+        avgRun.value       = formatDur(avgPerTask)
 
         // Window-scoped weekday totals
         val windowWeekdayTots    = buildEffectiveWeekdayTots(leafLogEntries, windowDailyRows)
@@ -203,13 +177,13 @@ class StatsOverviewFragment : Fragment() {
             val avg = if (stat.runs > 0) stat.secs / stat.runs else 0L
             llMostFrequent.addView(makeStatRow(
                 taskById[id]?.name ?: "[deleted]", "${stat.runs} runs",
-                "avg ${formatDur(avg)}/run", "#1B5E20"))
+                "avg ${formatDur(avg)}/run", Tone.GOOD))
         }
         sorted.reversed().take(5).forEach { (id, stat) ->
             llLeastFrequent.addView(makeStatRow(
                 taskById[id]?.name ?: "[deleted]",
                 "${stat.runs} run${if (stat.runs == 1) "" else "s"}",
-                "${formatDur(stat.secs)} total", "#B71C1C"))
+                "${formatDur(stat.secs)} total", Tone.BAD))
         }
     }
 
@@ -247,7 +221,7 @@ class StatsOverviewFragment : Fragment() {
             val meta     = if (lastRunEndMs > 0L)
                 "${lastRunFmt.format(Date(lastRunEndMs))}  last run"
             else "never run"
-            llUntouched.addView(makeStatRow(t.name, rightVal, meta, "#5D4037"))
+            llUntouched.addView(makeStatRow(t.name, rightVal, meta, Tone.IDLE))
         }
         if (llUntouched.childCount == 0)
             llUntouched.addView(makeEmpty("No qualifying tasks in selected window"))
@@ -263,14 +237,14 @@ class StatsOverviewFragment : Fragment() {
                     (t.quotaOverflowSeconds(nowMs) * 100L / t.quotaSeconds).toInt() else 0
                 llQuotaViolators.addView(makeStatRow(t.name,
                     "-${formatDur(t.quotaOverflowSeconds(nowMs))} over",
-                    "+$over% over limit  (${formatDur(t.quotaSeconds)})", "#E65100"))
+                    "+$over% over limit  (${formatDur(t.quotaSeconds)})", Tone.OVER))
             }
         tasks.filter { it.isQuotaEnabled && it.isQuotaWarning(nowMs) }
             .sortedByDescending { it.quotaProgressPercent(nowMs) }
             .forEach { t ->
                 llQuotaViolators.addView(makeStatRow(t.name,
                     "${t.quotaProgressPercent(nowMs)}% used",
-                    "${formatDur(t.quotaRemainingSeconds(nowMs))} left  (${formatDur(t.quotaSeconds)})", "#F57C00"))
+                    "${formatDur(t.quotaRemainingSeconds(nowMs))} left  (${formatDur(t.quotaSeconds)})", Tone.WARN))
             }
         if (llQuotaViolators.childCount == 0)
             llQuotaViolators.addView(makeEmpty("No quota violations"))
@@ -301,14 +275,14 @@ class StatsOverviewFragment : Fragment() {
             val from = taskById[p.from]?.name ?: "[deleted]"
             val to   = taskById[p.to]?.name   ?: "[deleted]"
             llSwitching.addView(makeStatRow("$from  →  $to", "${n}x",
-                "switched $n time${if (n == 1) "" else "s"}", "#1565C0"))
+                "switched $n time${if (n == 1) "" else "s"}", Tone.INFO))
         }
         switchIns.entries.sortedByDescending { it.value }.take(3).let { list ->
             if (list.isNotEmpty()) {
                 llSwitching.addView(makeLabel("Most interrupted:"))
                 list.forEach { (id, n) ->
                     llSwitching.addView(makeStatRow(
-                        taskById[id]?.name ?: "[deleted]", "$n switch-ins", "in window", "#B71C1C"))
+                        taskById[id]?.name ?: "[deleted]", "$n switch-ins", "in window", Tone.BAD))
                 }
             }
         }
@@ -321,7 +295,7 @@ class StatsOverviewFragment : Fragment() {
                     list.forEach { (id, avg) ->
                         llSwitching.addView(makeStatRow(
                             taskById[id]?.name ?: "[deleted]",
-                            "${formatDur(avg)}/run", "deep focus", "#1B5E20"))
+                            "${formatDur(avg)}/run", "deep focus", Tone.GOOD))
                     }
                 }
             }
@@ -347,7 +321,7 @@ class StatsOverviewFragment : Fragment() {
             llWindowActivity.addView(makeBarRow(
                 taskById[id]?.name ?: "[deleted]",
                 "${formatDur(s)}  (${s * 100L / total}%)",
-                (s * 100L / maxS).toInt(), "#1565C0", i < minOf(9, sorted.size - 1)))
+                (s * 100L / maxS).toInt(), colors.cognitive, i < minOf(9, sorted.size - 1)))
         }
     }
 
@@ -363,7 +337,7 @@ class StatsOverviewFragment : Fragment() {
                     formatDur(row.totalSecs),
                     "${dayFmt.format(Date(row.dayEpoch))}" +
                     "  |  ${row.runCount} run${if (row.runCount == 1) "" else "s"}",
-                    "#4A148C"))
+                    Tone.PEAK))
             }
         if (dailyAll.isEmpty()) llPeakDay.addView(makeEmpty("No daily history in selected window"))
     }
@@ -382,8 +356,7 @@ class StatsOverviewFragment : Fragment() {
                 dn.getOrElse(d) { "?" },
                 if (secs > 0) "${formatDur(secs)}  (${row?.runCount ?: 0} runs)" else "no data",
                 pct,
-                when { pct >= 80 -> "#1B5E20"; pct >= 50 -> "#388E3C"
-                       pct >= 20 -> "#66BB6A"; pct > 0   -> "#A5D6A7"; else -> "#E0E0E0" },
+                colors.heat(pct),
                 d < 7))
         }
     }
@@ -414,8 +387,8 @@ class StatsOverviewFragment : Fragment() {
                     taskById[id]?.name ?: "[deleted]",
                     "$streak day${if (streak == 1) "" else "s"}",
                     "current streak  |  $total total active days",
-                    when { streak >= 30 -> "#1B5E20"; streak >= 7 -> "#388E3C"
-                           streak >= 3  -> "#F57C00"; else -> "#757575" }))
+                    when { streak >= 30 -> Tone.GOOD; streak >= 7 -> Tone.GOOD_MID
+                           streak >= 3  -> Tone.WARN; else -> Tone.GREY }))
             }
         if (llStreak.childCount == 0) llStreak.addView(makeEmpty("No active streaks"))
     }
@@ -485,113 +458,17 @@ class StatsOverviewFragment : Fragment() {
         return merged.values.sortedBy { it.weekDay }
     }
 
-    // ── View helpers ──────────────────────────────────────────────────────────
+    // ── View helpers (drawn by the design system in the saved theme) ──────────
 
-    private fun makeBarRow(
-        label: String, sublabel: String,
-        percent: Int, barColor: String, showDivider: Boolean
-    ): View {
-        val dp   = resources.displayMetrics.density
-        val ctx  = requireContext()
-        val root = LinearLayout(ctx).apply {
-            orientation  = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).also { it.bottomMargin = (10 * dp).toInt() }
-        }
-        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(TextView(ctx).apply {
-            text = label; textSize = 13f; setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#212121"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        row.addView(TextView(ctx).apply {
-            text = sublabel; textSize = 11f; setTextColor(Color.parseColor("#757575"))
-        })
-        root.addView(row)
-        val track = FrameLayout(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, (6 * dp).toInt()
-            ).also { it.topMargin = (4 * dp).toInt() }
-            setBackgroundColor(Color.parseColor("#E0E0E0"))
-        }
-        track.addView(View(ctx).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                (percent.coerceIn(0, 100) / 100f *
-                    resources.displayMetrics.widthPixels).toInt().coerceAtLeast((2 * dp).toInt()),
-                FrameLayout.LayoutParams.MATCH_PARENT)
-            setBackgroundColor(Color.parseColor(barColor))
-        })
-        root.addView(track)
-        if (showDivider) root.addView(divider())
-        return root
-    }
+    private fun makeBarRow(label: String, sublabel: String, percent: Int, barColor: Int, showDivider: Boolean): View =
+        StatRows.bar(ctx, label, sublabel, percent, barColor, showDivider)
 
-    private fun makeStatRow(
-        primary: String, valueText: String, meta: String, accent: String
-    ): View {
-        val dp   = resources.displayMetrics.density
-        val ctx  = requireContext()
-        val root = LinearLayout(ctx).apply {
-            orientation  = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).also { it.bottomMargin = (10 * dp).toInt() }
-        }
-        val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        top.addView(TextView(ctx).apply {
-            text = primary; textSize = 13f; setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#212121"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        top.addView(TextView(ctx).apply {
-            text = valueText; textSize = 13f; setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor(accent))
-        })
-        root.addView(top)
-        root.addView(TextView(ctx).apply {
-            text = meta; textSize = 11f; setTextColor(Color.parseColor("#9E9E9E"))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).also { it.topMargin = (1 * dp).toInt() }
-        })
-        root.addView(divider())
-        return root
-    }
+    private fun makeStatRow(primary: String, valueText: String, meta: String, tone: Tone): View =
+        StatRows.stat(ctx, primary, valueText, meta, tone)
 
-    private fun makeLabel(text: String): TextView {
-        val dp = resources.displayMetrics.density
-        return TextView(requireContext()).apply {
-            this.text = text; textSize = 12f; setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#616161"))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).also { it.topMargin = (6 * dp).toInt(); it.bottomMargin = (4 * dp).toInt() }
-        }
-    }
+    private fun makeLabel(text: String): TextView = StatRows.heading(ctx, text)
 
-    private fun makeEmpty(msg: String) = TextView(requireContext()).apply {
-        text = msg; textSize = 12f; setTextColor(Color.parseColor("#BDBDBD"))
-        gravity = Gravity.CENTER
-        val dp = resources.displayMetrics.density
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).also { it.topMargin = (4 * dp).toInt(); it.bottomMargin = (4 * dp).toInt() }
-    }
-
-    private fun divider(): View {
-        val dp = resources.displayMetrics.density
-        return View(requireContext()).apply {
-            setBackgroundColor(Color.parseColor("#EEEEEE"))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, (1 * dp).toInt()
-            ).also { it.topMargin = (6 * dp).toInt() }
-        }
-    }
+    private fun makeEmpty(msg: String): TextView = StatRows.empty(ctx, msg)
 
     // ── Formatting helpers ────────────────────────────────────────────────────
 
@@ -618,9 +495,10 @@ class StatsOverviewFragment : Fragment() {
         return (bare ?: tot).coerceIn(1L, 365L * 86_400L)
     }
 
-    private fun priorityColor(p: Int) = when (p) {
+    /** A task's priority color: data, the same in every theme (one hue per priority). */
+    private fun priorityColor(p: Int): Int = Color.parseColor(when (p) {
         1 -> "#9C27B0"; 2 -> "#3F51B5"; 3 -> "#2196F3"
         4 -> "#4CAF50"; 5 -> "#FF9800"; 6 -> "#F57F17"
         7 -> "#F44336"; else -> "#1565C0"
-    }
+    })
 }

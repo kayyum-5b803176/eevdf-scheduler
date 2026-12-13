@@ -183,6 +183,17 @@ Code: `screen.value(id).value = "…"`.
 ### note
 A short explanatory paragraph. Fields: `text` (required, the shorthand).
 
+### panel
+A card with a title and an area that code fills with its own content: rows of figures, a chart, a calendar. Fields: `id`, `label` (both
+required), `help` (what the card shows, behind the info icon; a chart's subtitle goes here, not on the card). Code:
+`screen.panel(id).container` (add views to it; `StatRows` draws themed rows), `.showEmpty("No data")` (a centered note) and `.visible`.
+The card, its title, its strip or hairline and its corners follow the theme; what code draws inside should take its colors from
+`StatRows.colors(context)` (series, tones, heat levels, text) so it follows the theme too.
+
+### stat
+One figure with its caption. Fields: `id`, `label` (both required). Consecutive `stat` items form one group that the theme arranges:
+cards two a row, one list of rows (iOS grouped), or square tiles (Carbon). Code: `screen.stat(id).value = "12h 40m"`.
+
 ### custom
 An empty place the activity fills with its own view. Field: `id` (required, the shorthand). Use only when no component fits;
 code: `screen.slot(id).container`. A custom item is a sign that the catalog is missing a component.
@@ -209,11 +220,11 @@ them are `output/themed-inputs.kt` (fields and switches) and `output/themed-chro
   Material is selected, and row 2 reads "Material · version 2". The version is saved as `material_version` next to `card_theme`.
   `CardThemes.spec(theme, version)` and `CardPalettes.of(theme, night, version)` take it; other themes ignore it.
   Not restyled in any version: the drop-down boxes, the day chips and the tab strip colors.
-- **Screens that are still layouts** (the statistics tabs) get the theme from `output/page-theme.kt`: `PageTheme.activity(root, toolbar, tabs)`
-  once for the toolbar, tab strip and page (Material 1 and 3 only; the other looks keep the app's bar), and `PageTheme.content(view)` once on
-  each inflated page. It restyles every card (shape, and the all-caps title: sentence case for Material 3, Bootstrap and Carbon; a tinted
-  strip for Bootstrap; a hairline for Argon), text fields and the Apply button. Material 2 changes nothing. Chart colors and the colored
-  values stay fixed. Not yet arranged per theme on these pages: iOS grouped rows and Carbon's edge-to-edge tiles.
+- **The statistics screen is a screen file** (`stats.screen.yaml`, three tabs). Cards are `panel`s and the four figures are `stat`s, so the
+  theme draws them like any settings screen: Material 3, Bootstrap, Argon and Carbon give each its own card, iOS one inset list of rows,
+  Carbon joined square tiles. The tab classes (`StatsOverviewTab`, `StatsChartsTab`, `StatsCalendarTab`) only load numbers and fill the panels;
+  rows come from `StatRows` and chart, bar and calendar colors from `StatRows.colors(context)` (`ChartPalettes`), never fixed hex values.
+  The page, bar and bar text colors of every look except Material 2 come from `CardPalettes`, on all screen files.
 - To add a theme: one `CardTheme` value, one `CardThemes` spec, one palette (light and dark). Add a new arrangement only when no
   existing one fits, as one enum value and one branch in `ThemedInputs`.
 

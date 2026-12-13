@@ -124,6 +124,16 @@ class SkeletonCardView @JvmOverloads constructor(
             refreshRows()
         }
 
+    private var hosted: View? = null
+
+    /** Puts a view of the screen's own in the card's input slot (a list of rows, a chart). The card keeps its title and its theme. */
+    fun host(view: View) {
+        hosted = view
+        fullInputContainer.removeAllViews()
+        fullInputContainer.addView(view)
+        refreshRows()
+    }
+
     /** Adds one more field under the ones the card already has (a card that holds several fields). */
     fun addField(input: SkeletonFullInput) {
         fullInput = when (val now = fullInput) {
@@ -160,7 +170,7 @@ class SkeletonCardView @JvmOverloads constructor(
     private fun refreshRows() {
         smallInputRow.visibility = if (smallInputRow.childCount > 0) View.VISIBLE else View.GONE
         toggleHolder.visibility = if (toggleHolder.childCount > 0) View.VISIBLE else View.GONE
-        fullInputContainer.visibility = if (fullInput != null && toggleOn != false) View.VISIBLE else View.GONE
+        fullInputContainer.visibility = if ((fullInput != null || hosted != null) && toggleOn != false) View.VISIBLE else View.GONE
     }
 
     init {
@@ -438,6 +448,9 @@ class SkeletonCardView @JvmOverloads constructor(
                     SkeletonIcon.LAYERS -> R.drawable.outline_layers_24
                     SkeletonIcon.SETTINGS -> R.drawable.outline_settings_24
                     SkeletonIcon.PALETTE -> R.drawable.outline_palette_24
+                    SkeletonIcon.CHEVRON_LEFT -> R.drawable.outline_chevron_left_24
+                    SkeletonIcon.CHEVRON_RIGHT -> R.drawable.outline_chevron_right_24
+                    SkeletonIcon.CHECK -> R.drawable.outline_check_24
                 })
                 if (input.positive) {
                     imageTintList = android.content.res.ColorStateList.valueOf(

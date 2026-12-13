@@ -14,11 +14,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.eevdf.capabilities.designsystem.entities.ButtonLayout
 import com.eevdf.capabilities.designsystem.entities.Chrome
+import com.eevdf.capabilities.designsystem.entities.MaterialVersion
 import com.eevdf.capabilities.designsystem.entities.MetricLayout
 import com.eevdf.capabilities.designsystem.entities.SliderLayout
 import androidx.appcompat.widget.Toolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.slider.Slider
+import com.google.android.material.tabs.TabLayout
 import com.google.android.material.card.MaterialCardView
 import kotlin.math.roundToInt
 
@@ -95,13 +97,19 @@ internal object ThemedChrome {
      * The page behind the cards and the toolbar, for the looks that have their own (Material 1: a grey page and a colored bar;
      * Material 3: a tinted page). Every other look has none and the app's own page stays.
      */
-    fun page(column: View, scroll: View, toolbar: Toolbar, look: Look) {
+    fun page(column: View, scroll: View, toolbar: Toolbar, look: Look, tabs: TabLayout? = null) {
         val p = look.p
         if (p.page == 0) return
         column.setBackgroundColor(p.page)
         scroll.setBackgroundColor(p.page)
         toolbar.setBackgroundColor(p.bar)
         toolbar.setTitleTextColor(p.onBar)
+        tabs?.apply {
+            // The tab strip is part of the bar: same color, the bar's text (dimmed when not picked), an accent line under the pick.
+            setBackgroundColor(p.bar)
+            setTabTextColors((p.onBar and 0x00FFFFFF) or 0x99000000.toInt(), p.onBar)
+            setSelectedTabIndicatorColor(if (look.spec.version == MaterialVersion.M1) p.onBar else p.accent)
+        }
     }
 
     /** The toolbar's back arrow takes the bar's text color. Call after the action bar has set the arrow up. */

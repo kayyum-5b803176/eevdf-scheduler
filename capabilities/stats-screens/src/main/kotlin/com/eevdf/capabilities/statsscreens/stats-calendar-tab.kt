@@ -1,50 +1,49 @@
 package com.eevdf.capabilities.statsscreens
 
-import com.eevdf.capabilities.designsystem.output.PageTheme
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.os.Bundle
 import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import android.widget.*
-import androidx.cardview.widget.CardView
-import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
-import com.eevdf.capabilities.statsscreens.R
-import com.eevdf.capabilities.taskstorage.TaskDao
-import com.eevdf.capabilities.runhistory.RunLogDao
-import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
+import com.eevdf.capabilities.designsystem.output.StatRows
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.runhistory.RunDailySummary
+import com.eevdf.capabilities.runhistory.RunLogDao
 import com.eevdf.capabilities.runhistory.RunLogEntry
 import com.eevdf.capabilities.taskstorage.Task
-import com.google.android.material.button.MaterialButton
+import com.eevdf.capabilities.taskstorage.TaskDao
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 
-@AndroidEntryPoint
-class StatsCalendarFragment : Fragment() {
-
-    @Inject lateinit var taskDao: TaskDao
-    @Inject lateinit var runLogDao: RunLogDao
-    @Inject lateinit var clock: com.eevdf.kernel.clock.Clock
+/**
+ * The Calendar tab of the statistics screen (stats.screen.yaml): a month card with previous and next icons, the month grid in a
+ * panel, and a panel for the day you tap. This class draws the grid and fills the day panel in the saved theme's colors.
+ */
+class StatsCalendarTab(
+    private val ctx: Context,
+    private val scope: CoroutineScope,
+    private val screen: ScreenHandle,
+    private val taskDao: TaskDao,
+    private val runLogDao: RunLogDao,
+    private val clock: com.eevdf.kernel.clock.Clock,
+) {
+    private val colors = StatRows.colors(ctx)
+    private val density = ctx.resources.displayMetrics.density
+    private val month   = screen.menu("month")
+    private val detail  = screen.panel("day-detail")
 
     // ── Views ─────────────────────────────────────────────────────────────────
-    private lateinit var btnPrevMonth:     MaterialButton
-    private lateinit var btnNextMonth:     MaterialButton
-    private lateinit var tvMonthTitle:     TextView
-    private lateinit var llCalHeader:      LinearLayout
-    private lateinit var llCalGrid:        LinearLayout
-    private lateinit var cardDayDetail:    CardView
-    private lateinit var tvDetailDate:     TextView
-    private lateinit var tvDetailMode:     TextView
-    private lateinit var llDetailSessions: LinearLayout
-    private lateinit var tvDetailEmpty:    TextView
+    private val llCalHeader      = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+    private val llCalGrid        = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    private val llDetailSessions = detail.container
+    private val tvDetailEmpty: TextView = detail.empty.also { it.text = "No sessions on this day" }
 
     // ── Timezone — LOCAL throughout (user sees local time) ────────────────────
     private val localTz: TimeZone = TimeZone.getDefault()
@@ -84,23 +83,19 @@ class StatsCalendarFragment : Fragment() {
         timeZone = TimeZone.getDefault()
     }
 
-    // ── Lifecycle ─────────────────────────────────────────────────────────────
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
-    ): View = inflater.inflate(R.layout.fragment_stats_calendar, container, false)
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        PageTheme.content(view)
-        bindViews(view)
+    init {
+        val grid = screen.panel("calendar").container
+        grid.addView(llCalHeader, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (18 * density).toInt()))
+        grid.addView(llCalGrid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        detail.visible = false
         buildDayOfWeekHeader()
 
-        btnPrevMonth.setOnClickListener {
+        month.icon(SkeletonIcon.CHEVRON_LEFT) {
             displayCal.add(Calendar.MONTH, -1)
             renderCalendar()
         }
-        btnNextMonth.setOnClickListener {
+        month.icon(SkeletonIcon.CHEVRON_RIGHT) {
             val now = Calendar.getInstance(localTz)
             if (displayCal.get(Calendar.YEAR) < now.get(Calendar.YEAR) ||
                 (displayCal.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
@@ -109,26 +104,14 @@ class StatsCalendarFragment : Fragment() {
                 renderCalendar()
             }
         }
+        month.metric = monthFmt.format(displayCal.time)
         loadData()
-    }
-
-    private fun bindViews(v: View) {
-        btnPrevMonth     = v.findViewById(R.id.btnPrevMonth)
-        btnNextMonth     = v.findViewById(R.id.btnNextMonth)
-        tvMonthTitle     = v.findViewById(R.id.tvMonthTitle)
-        llCalHeader      = v.findViewById(R.id.llCalHeader)
-        llCalGrid        = v.findViewById(R.id.llCalGrid)
-        cardDayDetail    = v.findViewById(R.id.cardDayDetail)
-        tvDetailDate     = v.findViewById(R.id.tvDetailDate)
-        tvDetailMode     = v.findViewById(R.id.tvDetailMode)
-        llDetailSessions = v.findViewById(R.id.llDetailSessions)
-        tvDetailEmpty    = v.findViewById(R.id.tvDetailEmpty)
     }
 
     // ── Data Loading ──────────────────────────────────────────────────────────
 
     private fun loadData() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        scope.launch {
             val nowMs      = clock.nowEpochMillis()
             val tasks      = withContext(Dispatchers.IO) { taskDao.getAllTasksForStats() }
             val logEntries = withContext(Dispatchers.IO) { runLogDao.getEntriesInRange(0L, nowMs) }
@@ -218,21 +201,21 @@ class StatsCalendarFragment : Fragment() {
 
     private fun buildDayOfWeekHeader() {
         llCalHeader.removeAllViews()
-        val dp = resources.displayMetrics.density
+        val dp = density
         listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa").forEach { d ->
-            llCalHeader.addView(TextView(requireContext()).apply {
+            llCalHeader.addView(TextView(ctx).apply {
                 text = d; textSize = 9f; gravity = Gravity.CENTER
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor("#9E9E9E"))
+                setTextColor(colors.hint)
                 layoutParams = LinearLayout.LayoutParams(0, (18 * dp).toInt(), 1f)
             })
         }
     }
 
     private fun renderCalendar() {
-        tvMonthTitle.text = monthFmt.format(displayCal.time)
+        month.metric = monthFmt.format(displayCal.time)
         llCalGrid.removeAllViews()
-        cardDayDetail.visibility = View.GONE
+        detail.visible = false
 
         val nowCal     = Calendar.getInstance(localTz)
         val todayYear  = nowCal.get(Calendar.YEAR)
@@ -251,7 +234,7 @@ class StatsCalendarFragment : Fragment() {
         var row: LinearLayout? = null
         for (cellIdx in 0 until numRows * 7) {
             if (cellIdx % 7 == 0) {
-                row = LinearLayout(requireContext()).apply {
+                row = LinearLayout(ctx).apply {
                     orientation  = LinearLayout.HORIZONTAL
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -296,8 +279,7 @@ class StatsCalendarFragment : Fragment() {
         dayNumber: Int, sessions: List<SessionSummary>,
         isToday: Boolean, isEmpty: Boolean, isFuture: Boolean
     ): View {
-        val dp  = resources.displayMetrics.density
-        val ctx = requireContext()
+        val dp  = density
 
         val outer = LinearLayout(ctx).apply {
             orientation  = LinearLayout.VERTICAL
@@ -305,16 +287,16 @@ class StatsCalendarFragment : Fragment() {
             layoutParams = LinearLayout.LayoutParams(0, (36 * dp).toInt(), 1f).also {
                 it.setMargins((1 * dp).toInt(), (1 * dp).toInt(), (1 * dp).toInt(), (1 * dp).toInt())
             }
-            if (isToday) setBackgroundColor(Color.parseColor("#E3F2FD"))
+            if (isToday) setBackgroundColor(colors.today)
         }
         if (isEmpty) return outer
 
         outer.addView(TextView(ctx).apply {
             text = "$dayNumber"; textSize = 10f; gravity = Gravity.CENTER
             setTextColor(when {
-                isToday  -> Color.parseColor("#1565C0")
-                isFuture -> Color.parseColor("#BDBDBD")
-                else     -> Color.parseColor("#212121")
+                isToday  -> colors.cognitive
+                isFuture -> (colors.hint and 0x00FFFFFF) or 0x80000000.toInt()
+                else     -> colors.text
             })
             if (isToday) setTypeface(null, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (20 * dp).toInt())
@@ -343,7 +325,7 @@ class StatsCalendarFragment : Fragment() {
             }
             if (uniqueTasks.size > 3) dotRow.addView(TextView(ctx).apply {
                 text = "+"; textSize = 6f
-                setTextColor(Color.parseColor("#9E9E9E")); gravity = Gravity.CENTER
+                setTextColor(colors.hint); gravity = Gravity.CENTER
             })
             outer.addView(dotRow)
         }
@@ -357,9 +339,8 @@ class StatsCalendarFragment : Fragment() {
      * [showRunLog] = true  (long-press) → above + indented "• HH:mm  (dur)" for each segment
      */
     private fun showDayDetail(dayEpoch: Long, sessions: List<SessionSummary>, showRunLog: Boolean) {
-        cardDayDetail.visibility = View.VISIBLE
-        tvDetailDate.text = detailFmt.format(Date(dayEpoch))
-        tvDetailMode.text = if (showRunLog) "run times" else "overview"
+        detail.visible = true
+        detail.title = detailFmt.format(Date(dayEpoch)) + "  ·  " + (if (showRunLog) "run times" else "overview")
 
         llDetailSessions.removeAllViews()
 
@@ -394,8 +375,7 @@ class StatsCalendarFragment : Fragment() {
 
     /** [●] Task Name ─────────── 2h 30m */
     private fun makeSummaryRow(name: String, totalSecs: Long, colorHex: String): View {
-        val dp  = resources.displayMetrics.density
-        val ctx = requireContext()
+        val dp  = density
         val row = LinearLayout(ctx).apply {
             orientation  = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -412,7 +392,7 @@ class StatsCalendarFragment : Fragment() {
         })
         row.addView(TextView(ctx).apply {
             text = name; textSize = 13f; setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#212121"))
+            setTextColor(colors.text)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         row.addView(TextView(ctx).apply {
@@ -428,8 +408,7 @@ class StatsCalendarFragment : Fragment() {
      *   •  12:09  (45m)
      */
     private fun makeRunLogBullets(segments: List<SessionSummary>): View {
-        val dp  = resources.displayMetrics.density
-        val ctx = requireContext()
+        val dp  = density
         val col = LinearLayout(ctx).apply {
             orientation  = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -442,7 +421,7 @@ class StatsCalendarFragment : Fragment() {
             col.addView(TextView(ctx).apply {
                 text = "• $startStr  (${formatDur(seg.durationSecs)})"
                 textSize = 11f
-                setTextColor(Color.parseColor("#616161"))
+                setTextColor(colors.muted)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
                 ).also { it.bottomMargin = (2 * dp).toInt() }
@@ -451,13 +430,7 @@ class StatsCalendarFragment : Fragment() {
         return col
     }
 
-    private fun scrollToDetail() {
-        cardDayDetail.post {
-            var v: View? = cardDayDetail.parent as? View
-            while (v != null && v !is androidx.core.widget.NestedScrollView) v = v.parent as? View
-            (v as? androidx.core.widget.NestedScrollView)?.smoothScrollTo(0, cardDayDetail.bottom)
-        }
-    }
+    private fun scrollToDetail() { screen.reveal("day-detail") }
 
     // ── Format ────────────────────────────────────────────────────────────────
 

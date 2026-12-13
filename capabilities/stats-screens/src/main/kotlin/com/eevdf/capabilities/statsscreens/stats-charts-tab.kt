@@ -1,72 +1,66 @@
 package com.eevdf.capabilities.statsscreens
 
-import com.eevdf.capabilities.designsystem.output.PageTheme
+import android.content.Context
 import android.graphics.Color
-import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
-import com.eevdf.capabilities.statsscreens.R
-import com.eevdf.capabilities.runhistory.RunLogDao
-import com.eevdf.capabilities.taskstorage.TaskDao
-import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
+import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
+import com.eevdf.capabilities.designsystem.output.StatRows
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.runhistory.RunDailySummary
+import com.eevdf.capabilities.runhistory.RunLogDao
 import com.eevdf.capabilities.runhistory.RunLogEntry
+import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
 import com.eevdf.capabilities.taskstorage.Task
+import com.eevdf.capabilities.taskstorage.TaskDao
+import com.eevdf.capabilities.taskstorage.scheduling.LoadAverage
+import com.eevdf.capabilities.taskstorage.scheduling.LoadEwmaReconstructor
 import com.github.mikephil.charting.charts.*
 import com.github.mikephil.charting.components.Legend
+import com.github.mikephil.charting.components.LimitLine
 import com.github.mikephil.charting.components.XAxis
 import com.github.mikephil.charting.data.*
 import com.github.mikephil.charting.formatter.IndexAxisValueFormatter
 import com.github.mikephil.charting.formatter.ValueFormatter
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.textfield.TextInputEditText
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
-import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
-import com.eevdf.capabilities.taskstorage.scheduling.LoadAverage
-import com.eevdf.capabilities.taskstorage.scheduling.LoadEwmaReconstructor
-import com.github.mikephil.charting.components.LimitLine
 
-@AndroidEntryPoint
-class StatsChartsFragment : Fragment() {
+/**
+ * The Charts tab of the statistics screen (stats.screen.yaml). The screen file has a card for each chart; this class puts a chart
+ * in each card, loads the numbers and colors the lines, bars and text from the saved theme (StatRows.colors).
+ */
+class StatsChartsTab(
+    private val ctx: Context,
+    private val scope: CoroutineScope,
+    screen: ScreenHandle,
+    private val taskDao: TaskDao,
+    private val runLogDao: RunLogDao,
+    private val clock: com.eevdf.kernel.clock.Clock,
+) {
+    private val pal = StatRows.colors(ctx)
+    private val window = screen.menu("charts-window")
 
-    @Inject lateinit var taskDao: TaskDao
-    @Inject lateinit var runLogDao: RunLogDao
-    @Inject lateinit var clock: com.eevdf.kernel.clock.Clock
-
-    // ── Views ─────────────────────────────────────────────────────────────────
-    private lateinit var etWindowRange:      TextInputEditText
-    private lateinit var btnApplyWindow:     MaterialButton
-    private lateinit var tvPeriodLabel:      TextView
-
-    private lateinit var lineChartLoadAvg:      LineChart          // ← load average chart
-    private lateinit var tvLoadAvgEmpty:        TextView
-
-    private lateinit var radarChartLoadFactor:  RadarChart         // ← load factor spider
-    private lateinit var tvRadarLoadFactorEmpty: TextView
-
-    private lateinit var barChartDaily:      BarChart
-    private lateinit var tvBarDailyEmpty:    TextView
-
-    private lateinit var lineChartTrend:     LineChart
-    private lateinit var tvLineEmpty:        TextView
-
-    private lateinit var barChartRunCount:   BarChart
-    private lateinit var tvBarCountEmpty:    TextView
-
-    private lateinit var radarChartWeekday:  RadarChart
-    private lateinit var tvRadarEmpty:       TextView
-
-    private lateinit var scatterChart:       ScatterChart
-    private lateinit var tvScatterEmpty:     TextView
+    // ── Charts, one in each card ──────────────────────────────────────────────
+    private val lineChartLoadAvg     = mount(screen, "load-average", LineChart(ctx), 280)
+    private val tvLoadAvgEmpty:        TextView = screen.panel("load-average").empty
+    private val radarChartLoadFactor = mount(screen, "load-profile", RadarChart(ctx), 240)
+    private val tvRadarLoadFactorEmpty: TextView = screen.panel("load-profile").empty
+    private val barChartDaily        = mount(screen, "daily-activity", BarChart(ctx), 240)
+    private val tvBarDailyEmpty:       TextView = screen.panel("daily-activity").empty
+    private val lineChartTrend       = mount(screen, "task-trends", LineChart(ctx), 240)
+    private val tvLineEmpty:           TextView = screen.panel("task-trends").empty
+    private val barChartRunCount     = mount(screen, "run-frequency", BarChart(ctx), 240)
+    private val tvBarCountEmpty:       TextView = screen.panel("run-frequency").empty
+    private val radarChartWeekday    = mount(screen, "weekday-pattern", RadarChart(ctx), 280)
+    private val tvRadarEmpty:          TextView = screen.panel("weekday-pattern").empty
+    private val scatterChart         = mount(screen, "session-duration", ScatterChart(ctx), 240)
+    private val tvScatterEmpty:        TextView = screen.panel("session-duration").empty
 
     // ── State ─────────────────────────────────────────────────────────────────
     private var windowSeconds: Long = 7L * 86_400L
@@ -77,72 +71,49 @@ class StatsChartsFragment : Fragment() {
         const val CAT_INT_B = "INT-B"
         const val CAT_CALL  = "Call"
         val CATEGORIES      = listOf(CAT_INT_A, CAT_INT_B, CAT_CALL)
-
-        val COLOR_INT_A = Color.parseColor("#E65100")   // deep orange
-        val COLOR_INT_B = Color.parseColor("#1565C0")   // deep blue
-        val COLOR_CALL  = Color.parseColor("#2E7D32")   // dark green
-        val COLORS      = intArrayOf(COLOR_INT_A, COLOR_INT_B, COLOR_CALL)
-
-        // ── Load average chart colours ────────────────────────────────────────
-        val COLOR_COGNITIVE = Color.parseColor("#1565C0")   // deep blue  — mental focus
-        val COLOR_PHYSICAL  = Color.parseColor("#F57F17")   // amber      — physical energy
-        val COLOR_EMOTIONAL = Color.parseColor("#B71C1C")   // deep red   — stress / stakes
-        val COLOR_COMBINED  = Color.parseColor("#37474F")   // blue-grey  — composite (bold)
     }
 
-    // ── Fragment lifecycle ────────────────────────────────────────────────────
+    private fun <T : View> mount(screen: ScreenHandle, panelId: String, chart: T, heightDp: Int): T {
+        val h = (heightDp * ctx.resources.displayMetrics.density).toInt()
+        screen.panel(panelId).container.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+        return chart
+    }
 
-    override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
-    ): View = inflater.inflate(R.layout.fragment_stats_charts, container, false)
+    /** The text of every chart (axes, legend) in the theme's text color; the render functions set the rest. */
+    private fun colorText() {
+        val text = pal.text
+        for (c in listOf<BarLineChartBase<*>>(lineChartLoadAvg, barChartDaily, lineChartTrend, barChartRunCount, scatterChart)) {
+            c.xAxis.textColor = text; c.axisLeft.textColor = text; c.axisRight.textColor = text; c.legend.textColor = text
+            c.xAxis.axisLineColor = pal.muted; c.axisLeft.axisLineColor = pal.muted
+        }
+        for (c in listOf(radarChartLoadFactor, radarChartWeekday)) { c.xAxis.textColor = text; c.legend.textColor = text }
+    }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        PageTheme.content(view)
-        bindViews(view)
-        btnApplyWindow.setOnClickListener {
-            val p = parseRangeInput(etWindowRange.text.toString())
+    init {
+        colorText()
+        window.entry.set("7d")
+        window.metric = "Showing last ${formatDur(windowSeconds)}"
+        window.icon(SkeletonIcon.CHECK) {
+            val p = parseRangeInput(window.entry.text)
             if (p > 0) {
                 windowSeconds = p
-                tvPeriodLabel.text = "Showing last ${formatDur(windowSeconds)}"
+                window.metric = "Showing last ${formatDur(windowSeconds)}"
                 loadAndRender()
             } else {
-                etWindowRange.error = "Invalid range"
+                window.entry.error = "Invalid range"
             }
         }
-        tvPeriodLabel.text = "Showing last ${formatDur(windowSeconds)}"
         loadAndRender()
-    }
-
-    private fun bindViews(v: View) {
-        etWindowRange     = v.findViewById(R.id.etChartsWindowRange)
-        btnApplyWindow    = v.findViewById(R.id.btnChartsApplyWindow)
-        tvPeriodLabel     = v.findViewById(R.id.tvChartsPeriodLabel)
-        lineChartLoadAvg       = v.findViewById(R.id.lineChartLoadAvg)
-        tvLoadAvgEmpty         = v.findViewById(R.id.tvLoadAvgEmpty)
-        radarChartLoadFactor   = v.findViewById(R.id.radarChartLoadFactor)
-        tvRadarLoadFactorEmpty = v.findViewById(R.id.tvRadarLoadFactorEmpty)
-        barChartDaily     = v.findViewById(R.id.barChartDaily)
-        tvBarDailyEmpty   = v.findViewById(R.id.tvBarDailyEmpty)
-        lineChartTrend    = v.findViewById(R.id.lineChartTrend)
-        tvLineEmpty       = v.findViewById(R.id.tvLineEmpty)
-        barChartRunCount  = v.findViewById(R.id.barChartRunCount)
-        tvBarCountEmpty   = v.findViewById(R.id.tvBarCountEmpty)
-        radarChartWeekday = v.findViewById(R.id.radarChartWeekday)
-        tvRadarEmpty      = v.findViewById(R.id.tvRadarEmpty)
-        scatterChart      = v.findViewById(R.id.scatterChart)
-        tvScatterEmpty    = v.findViewById(R.id.tvScatterEmpty)
     }
 
     // ── Data loading ──────────────────────────────────────────────────────────
 
     private fun loadAndRender() {
-        val ctx = requireContext()
 
         // Call-assign task ID from SharedPrefs — on main thread is fine (cached)
         val callTaskId = AutoSwitchPrefs.getCallTaskId(ctx)
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        scope.launch {
             val nowMs  = clock.nowEpochMillis()
             val fromMs = nowMs - windowSeconds * 1_000L
 
@@ -572,25 +543,25 @@ class StatsChartsFragment : Fragment() {
         }
 
         val dataSet = RadarDataSet(entries, "Activity").apply {
-            color     = COLOR_INT_A; fillColor = COLOR_INT_A
+            color     = pal.intA; fillColor = pal.intA
             setDrawFilled(true); fillAlpha = 80; lineWidth = 2f
             setDrawValues(false)
             isDrawHighlightCircleEnabled = true
-            highlightCircleFillColor = COLOR_INT_A
+            highlightCircleFillColor = pal.intA
         }
 
         radarChartWeekday.apply {
             data = RadarData(dataSet)
             xAxis.apply {
                 valueFormatter = IndexAxisValueFormatter(dayNames)
-                textSize = 11f; textColor = Color.parseColor("#424242")
+                textSize = 11f; textColor = pal.text
             }
             yAxis.apply {
                 axisMinimum = 0f; axisMaximum = 100f
                 setLabelCount(4, true); setDrawLabels(false)
             }
-            webLineWidth = 1f;         webColor      = Color.parseColor("#E0E0E0")
-            webLineWidthInner = 0.75f; webColorInner = Color.parseColor("#E0E0E0")
+            webLineWidth = 1f;         webColor      = pal.track
+            webLineWidthInner = 0.75f; webColorInner = pal.track
             webAlpha              = 100
             description.isEnabled = false
             legend.isEnabled      = false
@@ -705,7 +676,7 @@ class StatsChartsFragment : Fragment() {
         )
 
         val dataSet = RadarDataSet(entries, "Load Profile").apply {
-            color     = COLOR_COMBINED; fillColor = COLOR_COMBINED
+            color     = pal.combined; fillColor = pal.combined
             setDrawFilled(true); fillAlpha = 55; lineWidth = 2.5f
             setDrawValues(false)
             isDrawHighlightCircleEnabled = false
@@ -716,7 +687,7 @@ class StatsChartsFragment : Fragment() {
             xAxis.apply {
                 valueFormatter = IndexAxisValueFormatter(axisLabels)
                 textSize       = 13f
-                textColor      = Color.parseColor("#424242")
+                textColor      = pal.text
             }
             yAxis.apply {
                 axisMinimum = 0f
@@ -724,8 +695,8 @@ class StatsChartsFragment : Fragment() {
                 setLabelCount(5, true)
                 setDrawLabels(false)   // concentric ring values hidden; vertex labels suffice
             }
-            webLineWidth      = 1.5f; webColor      = Color.parseColor("#E0E0E0")
-            webLineWidthInner = 1f;   webColorInner = Color.parseColor("#E0E0E0")
+            webLineWidth      = 1.5f; webColor      = pal.track
+            webLineWidthInner = 1f;   webColorInner = pal.track
             webAlpha          = 120
             description.isEnabled = false
             legend.isEnabled      = false
@@ -764,10 +735,10 @@ class StatsChartsFragment : Fragment() {
                 else setDrawFilled(false)
             }
 
-        val dsCognitive = makeSet("Cognitive", COLOR_COGNITIVE, 1.5f, false) { it.cognitive }
-        val dsPhysical  = makeSet("Physical",  COLOR_PHYSICAL,  1.5f, false) { it.physical  }
-        val dsEmotional = makeSet("Emotional", COLOR_EMOTIONAL, 1.5f, false) { it.emotional }
-        val dsCombined  = makeSet("Combined",  COLOR_COMBINED,  3.0f, true ) { it.combined  }
+        val dsCognitive = makeSet("Cognitive", pal.cognitive, 1.5f, false) { it.cognitive }
+        val dsPhysical  = makeSet("Physical",  pal.physical,  1.5f, false) { it.physical  }
+        val dsEmotional = makeSet("Emotional", pal.emotional, 1.5f, false) { it.emotional }
+        val dsCombined  = makeSet("Combined",  pal.combined,  3.0f, true ) { it.combined  }
 
         val windowHours = (nowMs - windowStartMs) / 3_600_000f
         val dateFmt = if (windowHours <= 72f)
@@ -776,7 +747,7 @@ class StatsChartsFragment : Fragment() {
             java.text.SimpleDateFormat("d/M",       java.util.Locale.getDefault())
 
         val midLine = LimitLine(50f, "").apply {
-            lineColor = android.graphics.Color.parseColor("#BDBDBD")
+            lineColor = pal.hint
             lineWidth = 0.75f
             enableDashedLine(10f, 6f, 0f)
         }
@@ -786,7 +757,7 @@ class StatsChartsFragment : Fragment() {
             xAxis.apply {
                 position           = XAxis.XAxisPosition.BOTTOM
                 setDrawGridLines(true)
-                gridColor          = android.graphics.Color.parseColor("#F5F5F5")
+                gridColor          = pal.rule
                 textSize           = 8f
                 labelRotationAngle = -45f
                 granularity        = 1f
@@ -868,10 +839,10 @@ class StatsChartsFragment : Fragment() {
     // ── Data helpers ──────────────────────────────────────────────────────────
 
     private fun colorFor(cat: String): Int = when (cat) {
-        CAT_INT_A -> COLOR_INT_A
-        CAT_INT_B -> COLOR_INT_B
-        CAT_CALL  -> COLOR_CALL
-        else      -> Color.GRAY
+        CAT_INT_A -> pal.intA
+        CAT_INT_B -> pal.intB
+        CAT_CALL  -> pal.call
+        else      -> pal.muted
     }
 
     /**
