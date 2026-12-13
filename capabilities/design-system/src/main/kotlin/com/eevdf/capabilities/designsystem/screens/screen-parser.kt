@@ -136,6 +136,7 @@ object Screens {
                                     else if (!ids.add(s)) problems += "$where.$name: the id '$s' is used twice in this screen"
                                     else if (type == "toggle") { toggles += s; hosts += s } else if (type == "menu") hosts += s
                                 }
+                                Kind.CHOICE -> if (s !in field.options) problems += "$where.$name: '$s' is not one of ${field.options.joinToString(", ")}"
                                 Kind.SHOW_IF -> showIfs += where to s.removePrefix("!")
                                 Kind.HOST_REF -> if (s !in hosts) problems += "$where.$name: '$s' is not a toggle or menu written earlier in this screen"
                                 else -> {}

@@ -1,0 +1,15 @@
+2 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/info-icon-view.kt
+17 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/model-diagram-view.kt
+2 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/option-dialog.kt
+2 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/option-sheet.kt
+9 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/themed-chrome.kt
+51 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/themed-inputs.kt
+3 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/screens/screen-builder.kt
+6 capabilities/file-manager/src/main/kotlin/com/eevdf/capabilities/filemanager/file-adapter.kt
+1 capabilities/file-manager/src/main/kotlin/com/eevdf/capabilities/filemanager/file-dialogs.kt
+21 capabilities/file-manager/src/main/kotlin/com/eevdf/capabilities/filemanager/file-manager-activity.kt
+2 capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/main-activity.kt
+2 capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/output/notice-segments.kt
+2 capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/output/task-adapter.kt
+4 capabilities/task-wake/src/main/kotlin/com/eevdf/capabilities/taskwake/wake-alert-activity.kt
+1 capabilities/timer-card/src/main/kotlin/com/eevdf/capabilities/timercard/phase-strip.kt

@@ -2,12 +2,11 @@ package com.eevdf.capabilities.statsscreens
 
 import android.content.Context
 import android.graphics.Color
-import android.graphics.Typeface
-import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
+import com.eevdf.capabilities.designsystem.output.CalendarDay
 import com.eevdf.capabilities.designsystem.output.StatRows
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.runhistory.RunDailySummary
@@ -34,14 +33,13 @@ class StatsCalendarTab(
     private val runLogDao: RunLogDao,
     private val clock: com.eevdf.kernel.clock.Clock,
 ) {
-    private val colors = StatRows.colors(ctx)
-    private val density = ctx.resources.displayMetrics.density
     private val month   = screen.menu("month")
     private val detail  = screen.panel("day-detail")
 
+    private companion object { const val FALLBACK_TASK_COLOR = "#9E9E9E" }
+
     // ── Views ─────────────────────────────────────────────────────────────────
-    private val llCalHeader      = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-    private val llCalGrid        = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    private val calendar         = screen.calendar("calendar").grid
     private val llDetailSessions = detail.container
     private val tvDetailEmpty: TextView = detail.empty.also { it.text = "No sessions on this day" }
 
@@ -85,11 +83,7 @@ class StatsCalendarTab(
 
 
     init {
-        val grid = screen.panel("calendar").container
-        grid.addView(llCalHeader, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (18 * density).toInt()))
-        grid.addView(llCalGrid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         detail.visible = false
-        buildDayOfWeekHeader()
 
         month.icon(SkeletonIcon.CHEVRON_LEFT) {
             displayCal.add(Calendar.MONTH, -1)
@@ -199,138 +193,46 @@ class StatsCalendarTab(
 
     // ── Calendar Rendering ────────────────────────────────────────────────────
 
-    private fun buildDayOfWeekHeader() {
-        llCalHeader.removeAllViews()
-        val dp = density
-        listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa").forEach { d ->
-            llCalHeader.addView(TextView(ctx).apply {
-                text = d; textSize = 9f; gravity = Gravity.CENTER
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(colors.hint)
-                layoutParams = LinearLayout.LayoutParams(0, (18 * dp).toInt(), 1f)
-            })
-        }
-    }
-
+    /** Works out the month's days (today, ahead, the task dots) and hands them to the grid, which draws them. */
     private fun renderCalendar() {
         month.metric = monthFmt.format(displayCal.time)
-        llCalGrid.removeAllViews()
         detail.visible = false
 
         val nowCal     = Calendar.getInstance(localTz)
-        val todayYear  = nowCal.get(Calendar.YEAR)
-        val todayMonth = nowCal.get(Calendar.MONTH)
-        val todayDay   = nowCal.get(Calendar.DAY_OF_MONTH)
         val dispYear   = displayCal.get(Calendar.YEAR)
         val dispMonth  = displayCal.get(Calendar.MONTH)
-
         val cal = Calendar.getInstance(localTz).also {
             it.set(dispYear, dispMonth, 1, 0, 0, 0); it.set(Calendar.MILLISECOND, 0)
         }
         val firstDow    = cal.get(Calendar.DAY_OF_WEEK) - 1
         val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-        val numRows     = (firstDow + daysInMonth + 6) / 7
 
-        var row: LinearLayout? = null
-        for (cellIdx in 0 until numRows * 7) {
-            if (cellIdx % 7 == 0) {
-                row = LinearLayout(ctx).apply {
-                    orientation  = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                }
-                llCalGrid.addView(row)
-            }
-
-            val dayNum  = cellIdx - firstDow + 1
-            val isValid = dayNum in 1..daysInMonth
-            val isToday = isValid && dispYear == todayYear && dispMonth == todayMonth && dayNum == todayDay
-            val isFuture = isValid && Calendar.getInstance(localTz).let {
-                it.set(dispYear, dispMonth, dayNum, 0, 0, 0); it.set(Calendar.MILLISECOND, 0)
-                it.after(nowCal)
-            }
-
-            val dayEpoch: Long = if (isValid) Calendar.getInstance(localTz).let {
-                it.set(dispYear, dispMonth, dayNum, 0, 0, 0); it.set(Calendar.MILLISECOND, 0)
-                it.timeInMillis
-            } else 0L
-
-            val sessions = if (isValid && !isFuture) daySessionMap[dayEpoch] ?: emptyList()
-                           else emptyList()
-
-            val cell = makeDayCell(
-                dayNumber = if (isValid) dayNum else 0,
-                sessions  = sessions,
-                isToday   = isToday,
-                isEmpty   = !isValid,
-                isFuture  = isFuture
-            )
-
-            if (isValid && !isFuture) {
-                cell.setOnClickListener         { showDayDetail(dayEpoch, sessions, showRunLog = false) }
-                cell.setOnLongClickListener     { showDayDetail(dayEpoch, sessions, showRunLog = true); true }
-            }
-            row?.addView(cell)
+        fun dayStart(day: Int): Calendar = Calendar.getInstance(localTz).also {
+            it.set(dispYear, dispMonth, day, 0, 0, 0); it.set(Calendar.MILLISECOND, 0)
         }
+        val epochs = HashMap<Int, Long>()
+        val sessionsOf = HashMap<Int, List<SessionSummary>>()
+        val days = (1..daysInMonth).map { n ->
+            val start = dayStart(n)
+            val isToday = dispYear == nowCal.get(Calendar.YEAR) && dispMonth == nowCal.get(Calendar.MONTH) &&
+                n == nowCal.get(Calendar.DAY_OF_MONTH)
+            val isFuture = start.after(nowCal)
+            epochs[n] = start.timeInMillis
+            val sessions = if (isFuture) emptyList() else daySessionMap[start.timeInMillis] ?: emptyList()
+            sessionsOf[n] = sessions
+            val tasks = sessions.groupBy { it.taskId }.entries
+                .sortedByDescending { (_, s) -> s.sumOf { it.durationSecs } }.map { it.key }
+            CalendarDay(n, isToday, isFuture, tasks.take(3).map { taskColor(it) }, more = tasks.size > 3)
+        }
+        calendar.show(
+            firstDow, days,
+            onTap  = { n -> showDayDetail(epochs.getValue(n), sessionsOf.getValue(n), showRunLog = false) },
+            onHold = { n -> showDayDetail(epochs.getValue(n), sessionsOf.getValue(n), showRunLog = true) },
+        )
     }
 
-    /** Compact 36 dp cell: day number + up to 3 colour dots. */
-    private fun makeDayCell(
-        dayNumber: Int, sessions: List<SessionSummary>,
-        isToday: Boolean, isEmpty: Boolean, isFuture: Boolean
-    ): View {
-        val dp  = density
-
-        val outer = LinearLayout(ctx).apply {
-            orientation  = LinearLayout.VERTICAL
-            gravity      = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(0, (36 * dp).toInt(), 1f).also {
-                it.setMargins((1 * dp).toInt(), (1 * dp).toInt(), (1 * dp).toInt(), (1 * dp).toInt())
-            }
-            if (isToday) setBackgroundColor(colors.today)
-        }
-        if (isEmpty) return outer
-
-        outer.addView(TextView(ctx).apply {
-            text = "$dayNumber"; textSize = 10f; gravity = Gravity.CENTER
-            setTextColor(when {
-                isToday  -> colors.cognitive
-                isFuture -> (colors.hint and 0x00FFFFFF) or 0x80000000.toInt()
-                else     -> colors.text
-            })
-            if (isToday) setTypeface(null, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (20 * dp).toInt())
-        })
-
-        if (sessions.isNotEmpty() && !isFuture) {
-            val dotRow = LinearLayout(ctx).apply {
-                orientation  = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, (8 * dp).toInt()
-                ).also { it.topMargin = (2 * dp).toInt() }
-            }
-            val dotPx = (5 * dp).toInt(); val gapPx = (2 * dp).toInt()
-            val uniqueTasks = sessions
-                .groupBy { it.taskId }
-                .entries.sortedByDescending { (_, s) -> s.sumOf { it.durationSecs } }
-                .map { it.key }
-            uniqueTasks.take(3).forEach { taskId ->
-                val shape = android.graphics.drawable.ShapeDrawable(
-                    android.graphics.drawable.shapes.OvalShape()
-                ).also { s -> s.paint.color = Color.parseColor(taskColorMap[taskId] ?: "#9E9E9E") }
-                dotRow.addView(View(ctx).apply {
-                    background   = shape
-                    layoutParams = LinearLayout.LayoutParams(dotPx, dotPx).also { it.marginEnd = gapPx }
-                })
-            }
-            if (uniqueTasks.size > 3) dotRow.addView(TextView(ctx).apply {
-                text = "+"; textSize = 6f
-                setTextColor(colors.hint); gravity = Gravity.CENTER
-            })
-            outer.addView(dotRow)
-        }
-        return outer
-    }
+    /** A task's dot color: data (one hue for each task), the same in every theme; a gray for a task with no color yet. */
+    private fun taskColor(taskId: String): Int = Color.parseColor(taskColorMap[taskId] ?: FALLBACK_TASK_COLOR)
 
     // ── Day Detail Panel ──────────────────────────────────────────────────────
 
@@ -357,77 +259,22 @@ class StatsCalendarTab(
             .entries.sortedByDescending { (_, s) -> s.sumOf { it.durationSecs } }
             .forEach { (taskId, taskSessions) ->
                 val name      = taskById[taskId]?.name ?: "[deleted]"
-                val color     = taskColorMap[taskId] ?: "#9E9E9E"
                 val totalSecs = taskSessions.sumOf { it.durationSecs }
 
                 // Summary line — always shown
-                llDetailSessions.addView(makeSummaryRow(name, totalSecs, color))
+                llDetailSessions.addView(StatRows.session(ctx, name, formatDur(totalSecs), taskColor(taskId)))
 
                 // Run-log bullet lines — only in long-press mode, only for raw entries
                 if (showRunLog) {
                     val segs = taskSessions.filter { it.isFromRunLog }.sortedBy { it.startMs }
-                    if (segs.isNotEmpty()) llDetailSessions.addView(makeRunLogBullets(segs))
+                    if (segs.isNotEmpty()) llDetailSessions.addView(StatRows.runLines(ctx, segs.map { seg ->
+                        val startStr = if (seg.startMs > 86_400_000L * 2) timeFmt.format(Date(seg.startMs)) else "--:--"
+                        "• $startStr  (${formatDur(seg.durationSecs)})"
+                    }))
                 }
             }
 
         scrollToDetail()
-    }
-
-    /** [●] Task Name ─────────── 2h 30m */
-    private fun makeSummaryRow(name: String, totalSecs: Long, colorHex: String): View {
-        val dp  = density
-        val row = LinearLayout(ctx).apply {
-            orientation  = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).also { it.bottomMargin = (4 * dp).toInt() }
-        }
-        val dotPx = (10 * dp).toInt()
-        val shape = android.graphics.drawable.ShapeDrawable(
-            android.graphics.drawable.shapes.OvalShape()
-        ).also { s -> s.paint.color = Color.parseColor(colorHex) }
-        row.addView(View(ctx).apply {
-            background   = shape
-            layoutParams = LinearLayout.LayoutParams(dotPx, dotPx).also { it.marginEnd = (8 * dp).toInt() }
-        })
-        row.addView(TextView(ctx).apply {
-            text = name; textSize = 13f; setTypeface(null, Typeface.BOLD)
-            setTextColor(colors.text)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        row.addView(TextView(ctx).apply {
-            text = formatDur(totalSecs); textSize = 13f; setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor(colorHex))
-        })
-        return row
-    }
-
-    /**
-     * Indented bullet list of run-log session starts:
-     *   •  10:54  (1h 30m)
-     *   •  12:09  (45m)
-     */
-    private fun makeRunLogBullets(segments: List<SessionSummary>): View {
-        val dp  = density
-        val col = LinearLayout(ctx).apply {
-            orientation  = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).also { it.marginStart = (18 * dp).toInt(); it.bottomMargin = (6 * dp).toInt() }
-        }
-        segments.forEach { seg ->
-            val startStr = if (seg.startMs > 86_400_000L * 2)
-                timeFmt.format(Date(seg.startMs)) else "--:--"
-            col.addView(TextView(ctx).apply {
-                text = "• $startStr  (${formatDur(seg.durationSecs)})"
-                textSize = 11f
-                setTextColor(colors.muted)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).also { it.bottomMargin = (2 * dp).toInt() }
-            })
-        }
-        return col
     }
 
     private fun scrollToDetail() { screen.reveal("day-detail") }

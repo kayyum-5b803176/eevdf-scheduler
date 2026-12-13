@@ -14,9 +14,11 @@ enum class Kind {
     SHOW_IF,
     /** "id" of a toggle or a menu written EARLIER in the same screen: the item lives inside that card. */
     HOST_REF,
+    /** One word from a fixed list (the field's `options`). */
+    CHOICE,
 }
 
-class Field(val name: String, val kind: Kind, val required: Boolean = false, val about: String = "")
+class Field(val name: String, val kind: Kind, val required: Boolean = false, val about: String = "", val options: List<String> = emptyList())
 
 /**
  * One component of the catalog: the only things a screen file may name. What each one looks like is decided by its
@@ -222,6 +224,16 @@ object Catalog {
                 Field("id", Kind.ID, required = true),
                 Field("label", Kind.TEXT, required = true),
                 Field("help", Kind.TEXT, about = "the explanation behind the info icon (what the chart shows); \\n\\n separates paragraphs"),
+                Field("chart", Kind.CHOICE, about = "when the card holds a chart: how tall it is. The design system owns the heights", options = listOf("standard", "tall")),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
+            "calendar", "A card holding a month grid (weekday header, day cells with task dots). The grid's sizes and colors follow the theme; code gives it the days and what a tap or a long press does.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
                 SHOW_IF,
             ),
         ),

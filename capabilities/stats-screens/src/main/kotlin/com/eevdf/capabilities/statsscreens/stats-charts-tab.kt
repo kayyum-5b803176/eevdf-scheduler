@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
+import com.eevdf.capabilities.designsystem.output.ChartText
 import com.eevdf.capabilities.designsystem.output.StatRows
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.runhistory.RunDailySummary
@@ -47,19 +48,19 @@ class StatsChartsTab(
     private val window = screen.menu("charts-window")
 
     // ── Charts, one in each card ──────────────────────────────────────────────
-    private val lineChartLoadAvg     = mount(screen, "load-average", LineChart(ctx), 280)
+    private val lineChartLoadAvg = screen.panel("load-average").addChart(LineChart(ctx))
     private val tvLoadAvgEmpty:        TextView = screen.panel("load-average").empty
-    private val radarChartLoadFactor = mount(screen, "load-profile", RadarChart(ctx), 240)
+    private val radarChartLoadFactor = screen.panel("load-profile").addChart(RadarChart(ctx))
     private val tvRadarLoadFactorEmpty: TextView = screen.panel("load-profile").empty
-    private val barChartDaily        = mount(screen, "daily-activity", BarChart(ctx), 240)
+    private val barChartDaily = screen.panel("daily-activity").addChart(BarChart(ctx))
     private val tvBarDailyEmpty:       TextView = screen.panel("daily-activity").empty
-    private val lineChartTrend       = mount(screen, "task-trends", LineChart(ctx), 240)
+    private val lineChartTrend = screen.panel("task-trends").addChart(LineChart(ctx))
     private val tvLineEmpty:           TextView = screen.panel("task-trends").empty
-    private val barChartRunCount     = mount(screen, "run-frequency", BarChart(ctx), 240)
+    private val barChartRunCount = screen.panel("run-frequency").addChart(BarChart(ctx))
     private val tvBarCountEmpty:       TextView = screen.panel("run-frequency").empty
-    private val radarChartWeekday    = mount(screen, "weekday-pattern", RadarChart(ctx), 280)
+    private val radarChartWeekday = screen.panel("weekday-pattern").addChart(RadarChart(ctx))
     private val tvRadarEmpty:          TextView = screen.panel("weekday-pattern").empty
-    private val scatterChart         = mount(screen, "session-duration", ScatterChart(ctx), 240)
+    private val scatterChart = screen.panel("session-duration").addChart(ScatterChart(ctx))
     private val tvScatterEmpty:        TextView = screen.panel("session-duration").empty
 
     // ── State ─────────────────────────────────────────────────────────────────
@@ -71,12 +72,6 @@ class StatsChartsTab(
         const val CAT_INT_B = "INT-B"
         const val CAT_CALL  = "Call"
         val CATEGORIES      = listOf(CAT_INT_A, CAT_INT_B, CAT_CALL)
-    }
-
-    private fun <T : View> mount(screen: ScreenHandle, panelId: String, chart: T, heightDp: Int): T {
-        val h = (heightDp * ctx.resources.displayMetrics.density).toInt()
-        screen.panel(panelId).container.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
-        return chart
     }
 
     /** The text of every chart (axes, legend) in the theme's text color; the render functions set the rest. */
@@ -289,7 +284,7 @@ class StatsChartsTab(
                 position           = XAxis.XAxisPosition.BOTTOM
                 granularity        = 1f
                 setDrawGridLines(false)
-                textSize           = 8f
+                textSize           = StatRows.chartText(ctx, ChartText.TICK)
                 labelRotationAngle = -45f
                 axisMinimum        = 0f
                 axisMaximum        = displayDays.toFloat()
@@ -304,7 +299,7 @@ class StatsChartsTab(
             description.isEnabled = false
             legend.apply {
                 isEnabled           = true
-                textSize            = 10f
+                textSize            = StatRows.chartText(ctx, ChartText.AXIS)
                 orientation         = Legend.LegendOrientation.HORIZONTAL
                 verticalAlignment   = Legend.LegendVerticalAlignment.BOTTOM
                 horizontalAlignment = Legend.LegendHorizontalAlignment.CENTER
@@ -390,7 +385,7 @@ class StatsChartsTab(
                 position           = XAxis.XAxisPosition.BOTTOM
                 granularity        = 1f
                 setDrawGridLines(false)
-                textSize           = 8f
+                textSize           = StatRows.chartText(ctx, ChartText.TICK)
                 labelRotationAngle = -45f
                 setLabelCount(minOf(numDays, 7), true)
             }
@@ -403,7 +398,7 @@ class StatsChartsTab(
             description.isEnabled = false
             legend.apply {
                 isEnabled           = true
-                textSize            = 9f
+                textSize            = StatRows.chartText(ctx, ChartText.SMALL)
                 orientation         = Legend.LegendOrientation.HORIZONTAL
                 verticalAlignment   = Legend.LegendVerticalAlignment.BOTTOM
                 horizontalAlignment = Legend.LegendHorizontalAlignment.LEFT
@@ -494,7 +489,7 @@ class StatsChartsTab(
                 position           = XAxis.XAxisPosition.BOTTOM
                 granularity        = 1f
                 setDrawGridLines(false)
-                textSize           = 8f
+                textSize           = StatRows.chartText(ctx, ChartText.TICK)
                 labelRotationAngle = -45f
                 axisMinimum        = 0f
                 axisMaximum        = displayDays.toFloat()
@@ -512,7 +507,7 @@ class StatsChartsTab(
             description.isEnabled = false
             legend.apply {
                 isEnabled           = true
-                textSize            = 10f
+                textSize            = StatRows.chartText(ctx, ChartText.AXIS)
                 orientation         = Legend.LegendOrientation.HORIZONTAL
                 verticalAlignment   = Legend.LegendVerticalAlignment.BOTTOM
                 horizontalAlignment = Legend.LegendHorizontalAlignment.CENTER
@@ -554,7 +549,7 @@ class StatsChartsTab(
             data = RadarData(dataSet)
             xAxis.apply {
                 valueFormatter = IndexAxisValueFormatter(dayNames)
-                textSize = 11f; textColor = pal.text
+                textSize = StatRows.chartText(ctx, ChartText.LABEL); textColor = pal.text
             }
             yAxis.apply {
                 axisMinimum = 0f; axisMaximum = 100f
@@ -612,7 +607,7 @@ class StatsChartsTab(
             data = ScatterData(dataSets)
             xAxis.apply {
                 position = XAxis.XAxisPosition.BOTTOM; granularity = 1f
-                setDrawGridLines(false); textSize = 9f
+                setDrawGridLines(false); textSize = StatRows.chartText(ctx, ChartText.SMALL)
                 valueFormatter = object : ValueFormatter() {
                     override fun getFormattedValue(v: Float) = "${v.toInt()}d"
                 }
@@ -625,7 +620,7 @@ class StatsChartsTab(
             description.isEnabled = false
             legend.apply {
                 isEnabled           = true
-                textSize            = 9f
+                textSize            = StatRows.chartText(ctx, ChartText.SMALL)
                 orientation         = Legend.LegendOrientation.HORIZONTAL
                 verticalAlignment   = Legend.LegendVerticalAlignment.BOTTOM
                 horizontalAlignment = Legend.LegendHorizontalAlignment.LEFT
@@ -686,7 +681,7 @@ class StatsChartsTab(
             data = RadarData(dataSet)
             xAxis.apply {
                 valueFormatter = IndexAxisValueFormatter(axisLabels)
-                textSize       = 13f
+                textSize       = StatRows.chartText(ctx, ChartText.VALUE)
                 textColor      = pal.text
             }
             yAxis.apply {
@@ -758,7 +753,7 @@ class StatsChartsTab(
                 position           = XAxis.XAxisPosition.BOTTOM
                 setDrawGridLines(true)
                 gridColor          = pal.rule
-                textSize           = 8f
+                textSize           = StatRows.chartText(ctx, ChartText.TICK)
                 labelRotationAngle = -45f
                 granularity        = 1f
                 setLabelCount(7, true)
@@ -780,7 +775,7 @@ class StatsChartsTab(
             axisRight.isEnabled   = false
             description.isEnabled = false
             legend.apply {
-                isEnabled           = true; textSize = 10f
+                isEnabled           = true; textSize = StatRows.chartText(ctx, ChartText.AXIS)
                 orientation         = Legend.LegendOrientation.HORIZONTAL
                 verticalAlignment   = Legend.LegendVerticalAlignment.BOTTOM
                 horizontalAlignment = Legend.LegendHorizontalAlignment.CENTER

@@ -183,6 +183,27 @@ else
   pass "$LAYOUTS layout files outside design-system (ceiling $CEILING; lower scripts/layout-ceiling.txt as screens convert)"
 fi
 
+echo "== 11. no typed-in sizes in code (v7.6.0) =="
+# Every size the code draws comes from dimens.xml: Look.px(R.dimen.x) and Look.size(view, R.dimen.x) (docs/manual/SCREENS.md, "Sizes").
+# A number written as dp(12), 12 * dp, 12f * density or textSize = 12f is a literal. Files written before this rule are listed with
+# their count in scripts/literal-size-baseline.txt; a file may never go above its count, and a file not listed has none.
+LITERAL_RE='(^|[^A-Za-z_])dp\([0-9]|[0-9.]+f? *\* *[A-Za-z.]*(dp|density)\b|textSize *= *[0-9]'
+LITERAL_BAD=0
+while IFS= read -r f; do
+  n=$(grep -cE "$LITERAL_RE" "$f")
+  [ "$n" -eq 0 ] && continue
+  allowed=$(awk -v f="$f" '$2 == f { print $1 }' scripts/literal-size-baseline.txt 2>/dev/null)
+  if [ "$n" -gt "${allowed:-0}" ]; then
+    echo "  $f: $n typed-in size(s), allowed ${allowed:-0}"
+    LITERAL_BAD=$((LITERAL_BAD + 1))
+  fi
+done < <(find capabilities -path '*/src/main/*' -name '*.kt' | sort)
+if [ "$LITERAL_BAD" -gt 0 ]; then
+  fail "$LITERAL_BAD file(s) type a size into code. Add a dimen to dimens.xml (or use an app_spacing_* / app_card_gap one) and read it through Look.px / Look.size."
+else
+  pass "no new typed-in sizes (baseline: scripts/literal-size-baseline.txt, lower it as files are cleaned)"
+fi
+
 echo
 if [ "$FAIL" -eq 0 ]; then
   echo "Architecture guard: PASS"

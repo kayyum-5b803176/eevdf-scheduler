@@ -277,4 +277,32 @@
     <dimen name="app_bar_notice">6dp</dimen>
     <dimen name="app_bar_track">4dp</dimen>
 
+    <!-- ── Statistics: rows, tiles, calendar, charts. Code draws these through Look.px / Look.textPx and names no number. ── -->
+    <dimen name="app_hairline">1dp</dimen>
+    <dimen name="app_stat_bar_height">6dp</dimen>
+    <dimen name="app_stat_tile_gap_hair">2dp</dimen>            <!-- Carbon joined tiles -->
+    <dimen name="app_stat_value_gap">18dp</dimen>               <!-- Carbon tile: caption to figure -->
+    <dimen name="app_text_stat_title">13sp</dimen>              <!-- row name, figure, session name -->
+    <dimen name="app_text_stat_meta">11sp</dimen>               <!-- row detail, tile caption, run time lines -->
+    <dimen name="app_text_stat_heading">12sp</dimen>
+    <dimen name="app_text_stat_row">15sp</dimen>                <!-- iOS list row -->
+    <dimen name="app_text_stat_figure">20sp</dimen>             <!-- tile figure -->
+    <dimen name="app_text_stat_figure_lg">26sp</dimen>          <!-- Carbon tile figure -->
+    <dimen name="app_calendar_cell">36dp</dimen>
+    <dimen name="app_calendar_day_label">20dp</dimen>
+    <dimen name="app_calendar_header">18dp</dimen>
+    <dimen name="app_calendar_dot_row">8dp</dimen>
+    <dimen name="app_calendar_dot">5dp</dimen>
+    <dimen name="app_calendar_dot_summary">10dp</dimen>
+    <dimen name="app_calendar_indent">16dp</dimen>
+    <dimen name="app_text_calendar_day">10sp</dimen>
+    <dimen name="app_text_calendar_weekday">9sp</dimen>
+    <dimen name="app_text_calendar_more">6sp</dimen>
+    <dimen name="app_chart_height_standard">240dp</dimen>
+    <dimen name="app_chart_height_tall">280dp</dimen>
+    <dimen name="app_chart_text_tick">8sp</dimen>
+    <dimen name="app_chart_text_small">9sp</dimen>
+    <dimen name="app_chart_text_axis">10sp</dimen>
+    <dimen name="app_chart_text_label">11sp</dimen>
+    <dimen name="app_chart_text_value">13sp</dimen>
 </resources>

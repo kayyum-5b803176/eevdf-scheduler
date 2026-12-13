@@ -51,6 +51,7 @@ class ScreenHandle internal constructor() {
     val tabs = TabControl()
     internal val slots = HashMap<String, SlotHandle>()
     internal val panels = HashMap<String, PanelHandle>()
+    internal val calendars = HashMap<String, CalendarHandle>()
     internal val stats = HashMap<String, StatHandle>()
     internal val conditional = ArrayList<Triple<View, String, Boolean>>()   // view, toggle id, shown while ON
 
@@ -68,6 +69,7 @@ class ScreenHandle internal constructor() {
     fun duration(id: String): DurationHandle = durations[id] ?: missing("duration", id)
     fun slot(id: String): SlotHandle = slots[id] ?: missing("custom", id)
     fun panel(id: String): PanelHandle = panels[id] ?: missing("panel", id)
+    fun calendar(id: String): CalendarHandle = calendars[id] ?: missing("calendar", id)
     fun stat(id: String): StatHandle = stats[id] ?: missing("stat", id)
     fun text(id: String): TextHandle = texts[id] ?: missing("text", id)
     fun pick(id: String): PickHandle = picks[id] ?: missing("pick", id)
@@ -410,7 +412,18 @@ class StatusHandle internal constructor(private val card: SkeletonCardView) {
  * A `panel` card: its [container] is where code puts rows, a chart or a calendar, and [empty] is a centered note shown instead
  * when there is nothing to draw (hidden until [showEmpty] is called with a message).
  */
-class PanelHandle internal constructor(private val card: com.eevdf.capabilities.designsystem.output.SkeletonCardView, val container: android.widget.LinearLayout, val empty: android.widget.TextView) {
+class PanelHandle internal constructor(
+    private val card: com.eevdf.capabilities.designsystem.output.SkeletonCardView,
+    val container: android.widget.LinearLayout,
+    val empty: android.widget.TextView,
+    private val chartHeight: Int,
+) {
+    /** Puts a chart in the card at the height the screen file chose (`chart: standard|tall`); the design system owns the size. */
+    fun <T : View> addChart(chart: T): T {
+        container.addView(chart, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, chartHeight))
+        return chart
+    }
+
     /** Shows [message] under the container, or hides the note when it is null. */
     fun showEmpty(message: String?) {
         empty.text = message ?: ""
@@ -426,6 +439,13 @@ class PanelHandle internal constructor(private val card: com.eevdf.capabilities.
     var title: String
         get() = card.title
         set(v) { card.title = v }
+}
+
+/** A `calendar` card: [grid] draws the month ([com.eevdf.capabilities.designsystem.output.CalendarGrid.show]); the title and visibility follow the card. */
+class CalendarHandle internal constructor(private val card: com.eevdf.capabilities.designsystem.output.SkeletonCardView, val grid: com.eevdf.capabilities.designsystem.output.CalendarGrid) {
+    var visible: Boolean
+        get() = card.visibility == View.VISIBLE
+        set(v) { card.visibility = if (v) View.VISIBLE else View.GONE }
 }
 
 /** One figure of a `stat` group. */

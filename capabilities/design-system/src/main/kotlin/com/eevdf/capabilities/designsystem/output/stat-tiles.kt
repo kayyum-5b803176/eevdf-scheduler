@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.DimenRes
 import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.entities.Chrome
 import com.eevdf.capabilities.designsystem.R
@@ -60,22 +61,22 @@ internal object StatTiles {
         return when (i % 3) { 0 -> look.chart.cognitive; 1 -> look.chart.physical; else -> look.chart.emotional }
     }
 
-    private fun label(look: Look, text: String, color: Int = look.p.muted) = TextView(look.context).apply {
+    private fun label(look: Look, text: String, @DimenRes size: Int = R.dimen.app_text_stat_meta, color: Int = look.p.muted) = TextView(look.context).apply {
         this.text = text
-        textSize = 11f
+        look.size(this, size)
         setTextColor(color)
     }
 
-    private fun figure(look: Look, i: Int, size: Float, light: Boolean = false) = TextView(look.context).apply {
+    private fun figure(look: Look, i: Int, @DimenRes size: Int, light: Boolean = false) = TextView(look.context).apply {
         text = "--"
-        textSize = size
+        look.size(this, size)
         setTextColor(figureColor(look, i))
         typeface = if (light) Typeface.create("sans-serif-light", Typeface.NORMAL) else Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     /** Two cards a row. */
     private fun cards(context: Context, look: Look, labels: List<String>): Built {
-        val gap = look.dp(10)
+        val gap = look.px(R.dimen.app_card_gap)
         val values = ArrayList<TextView>()
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         labels.chunked(2).forEachIndexed { r, pair ->
@@ -84,17 +85,17 @@ internal object StatTiles {
                 val i = r * 2 + k
                 val card = newCard(context, look)
                 val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-                val value = figure(look, i, 20f).apply { setPadding(0, look.dp(2), 0, 0) }
+                val value = figure(look, i, R.dimen.app_text_stat_figure).apply { setPadding(0, look.px(R.dimen.app_spacing_cs), 0, 0) }
                 val cap = label(look, text)
                 if (look.spec.chrome == Chrome.HEADER_STRIP || look.spec.chrome == Chrome.DIVIDED_HEADER) {
                     // The caption is the card's header: a tinted strip (Bootstrap) or a line under it (Argon).
-                    cap.setPadding(look.dp(12), look.dp(8), look.dp(12), look.dp(8))
+                    cap.setPadding(look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_md), look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_md))
                     if (look.spec.chrome == Chrome.HEADER_STRIP) { cap.setBackgroundColor(look.p.header); cap.setTextColor(look.p.text) }
                     body.addView(cap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                    body.addView(View(context).apply { setBackgroundColor(look.p.divider) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, look.dp(1)))
-                    value.setPadding(look.dp(12), look.dp(8), look.dp(12), look.dp(10))
+                    body.addView(View(context).apply { setBackgroundColor(look.p.divider) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, look.px(R.dimen.app_hairline)))
+                    value.setPadding(look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_md), look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_card_gap))
                 } else {
-                    body.setPadding(look.dp(12), look.dp(10), look.dp(12), look.dp(10))
+                    body.setPadding(look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_card_gap), look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_card_gap))
                     body.addView(cap)
                 }
                 body.addView(value)
@@ -112,7 +113,7 @@ internal object StatTiles {
 
     /** One group of rows: the label on the left, the figure on the right, a hairline between. */
     private fun rows(context: Context, look: Look, labels: List<String>): Built {
-        val gap = look.dp(10)
+        val gap = look.px(R.dimen.app_card_gap)
         val values = ArrayList<TextView>()
         val card = newCard(context, look)
         val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -120,13 +121,13 @@ internal object StatTiles {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(look.dp(14), look.dp(11), look.dp(14), look.dp(11))
+                setPadding(look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_lg))
             }
             if (i > 0) body.addView(View(context).apply { setBackgroundColor(look.p.divider) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, look.dp(1)).apply { marginStart = look.dp(14) })
-            row.addView(TextView(context).apply { this.text = text; textSize = 15f; setTextColor(look.p.text) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, look.px(R.dimen.app_hairline)).apply { marginStart = look.px(R.dimen.app_spacing_lg) })
+            row.addView(TextView(context).apply { this.text = text; look.size(this, R.dimen.app_text_stat_row); setTextColor(look.p.text) },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            val value = figure(look, i, 15f)
+            val value = figure(look, i, R.dimen.app_text_stat_row)
             row.addView(value)
             values += value
             body.addView(row)
@@ -138,8 +139,8 @@ internal object StatTiles {
 
     /** Square tiles two a row, a hairline between them. */
     private fun tiles(context: Context, look: Look, labels: List<String>): Built {
-        val gap = look.dp(10)
-        val hair = look.dp(2)
+        val gap = look.px(R.dimen.app_card_gap)
+        val hair = look.px(R.dimen.app_stat_tile_gap_hair)
         val values = ArrayList<TextView>()
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(gap, gap, gap, gap) }
         labels.chunked(2).forEachIndexed { r, pair ->
@@ -149,10 +150,10 @@ internal object StatTiles {
                 val tile = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     setBackgroundColor(look.p.fieldFill)
-                    setPadding(look.dp(12), look.dp(12), look.dp(12), look.dp(14))
+                    setPadding(look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_lg))
                 }
-                tile.addView(label(look, text).apply { textSize = 12f })
-                val value = figure(look, i, 26f, light = true).apply { setPadding(0, look.dp(18), 0, 0) }
+                tile.addView(label(look, text, R.dimen.app_text_stat_heading))
+                val value = figure(look, i, R.dimen.app_text_stat_figure_lg, light = true).apply { setPadding(0, look.px(R.dimen.app_stat_value_gap), 0, 0) }
                 tile.addView(value)
                 values += value
                 row.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (k == 1) marginStart = hair })

@@ -39,6 +39,14 @@ class ScreensTest {
         assertEquals("b", s.tabs[1].items[0].text("text"))
     }
 
+    @Test fun `a panel takes a chart height from a short list and a calendar is a component`() {
+        val s = ok("screen: t", "title: T", "body:", "  - panel: { id: a, label: A, chart: tall }", "  - calendar: { id: c, label: C }")
+        assertEquals("tall", s.body[0].text("chart"))
+        assertEquals("c", s.body[1].id)
+        val bad = problems("screen: t", "title: T", "body:", "  - panel: { id: a, label: A, chart: 280 }")
+        assertTrue(bad.toString(), bad.any { it.contains("chart") && it.contains("standard") })
+    }
+
     @Test fun `shorthand fills the named field`() {
         val s = ok("screen: t", "title: T", "body:", "  - nav: Plain row", "  - custom: slot-one")
         assertTrue(problems("screen: t", "title: T", "body:", "  - section: Heading").any { it.contains("items") })

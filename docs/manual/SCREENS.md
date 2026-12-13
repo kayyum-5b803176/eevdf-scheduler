@@ -186,9 +186,16 @@ A short explanatory paragraph. Fields: `text` (required, the shorthand).
 ### panel
 A card with a title and an area that code fills with its own content: rows of figures, a chart, a calendar. Fields: `id`, `label` (both
 required), `help` (what the card shows, behind the info icon; a chart's subtitle goes here, not on the card). Code:
-`screen.panel(id).container` (add views to it; `StatRows` draws themed rows), `.showEmpty("No data")` (a centered note) and `.visible`.
+`screen.panel(id).container` (add views to it; `StatRows` draws themed rows), `.addChart(chart)` (puts a chart in at the height
+`chart:` chose), `.showEmpty("No data")` (a centered note) and `.visible`. Field `chart`: `standard` (default) or `tall`, the height of a
+chart in the card; the design system owns the two heights (`app_chart_height_*`), so code never sets one.
 The card, its title, its strip or hairline and its corners follow the theme; what code draws inside should take its colors from
 `StatRows.colors(context)` (series, tones, heat levels, text) so it follows the theme too.
+
+### calendar
+A card holding a month grid: a weekday header and day cells with up to three task dots. Fields: `id`, `label` (both required), `help`.
+Code: `screen.calendar(id).grid.show(firstWeekday, days, onTap, onHold)` with a `CalendarDay` for each day (its number, today, ahead,
+dot colors, "more"); `.visible`. Cell, dot and text sizes come from dimens.xml and colors from the theme, so code draws nothing itself.
 
 ### stat
 One figure with its caption. Fields: `id`, `label` (both required). Consecutive `stat` items form one group that the theme arranges:
@@ -227,6 +234,16 @@ them are `output/themed-inputs.kt` (fields and switches) and `output/themed-chro
   The page, bar and bar text colors of every look except Material 2 come from `CardPalettes`, on all screen files.
 - To add a theme: one `CardTheme` value, one `CardThemes` spec, one palette (light and dark). Add a new arrangement only when no
   existing one fits, as one enum value and one branch in `ThemedInputs`.
+
+## Sizes: no numbers in code
+
+Every size, margin, padding and text size is a name in `dimens.xml`. The scale is `app_spacing_*` (0/2/4/8/12/16/24dp) and
+`app_card_gap` (10dp, the gap between cards); a size that is a thing of its own (a hairline, a calendar cell, a chart height, a text
+size) has its own `app_*` dimen. Code reads them with `Look.px(R.dimen.x)` and `Look.size(textView, R.dimen.x)`, and a chart library's
+text size with `StatRows.chartText(context, ChartText.AXIS)`. A screen file never holds a size: it says what (`chart: tall`) and the
+design system maps the word to a dimen. Architecture rule 11 fails on `dp(12)`, `12 * dp`, `12f * density` and `textSize = 12f` in
+any Kotlin file; the files that had them before the rule are listed with their count in `scripts/literal-size-baseline.txt`, and a
+file may not go above its count. Clean a file, then lower its number.
 
 ## Sheets from code: FormSheet
 

@@ -17,6 +17,7 @@ import com.eevdf.capabilities.designsystem.entities.DurationControl
 import com.eevdf.capabilities.designsystem.entities.EntryControl
 import com.eevdf.capabilities.designsystem.entities.ChipsControl
 import com.eevdf.capabilities.designsystem.output.Look
+import com.eevdf.capabilities.designsystem.output.CalendarGrid
 import com.eevdf.capabilities.designsystem.output.StatTiles
 import com.eevdf.capabilities.designsystem.output.ThemedChrome
 import com.eevdf.capabilities.designsystem.entities.NumberControl
@@ -165,6 +166,7 @@ class ScreenBuilder(
                 "note" -> note(node)
                 "custom" -> custom(node)
                 "panel" -> panel(node)
+                "calendar" -> calendar(node)
                 else -> error("no renderer for '${node.type}' — every catalog component needs one in ScreenBuilder")
             }
             node.id?.let { handle.views[it] = view }
@@ -367,7 +369,7 @@ class ScreenBuilder(
         val container = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val empty = TextView(context).apply {
             gravity = android.view.Gravity.CENTER
-            textSize = 13f
+            look.size(this, R.dimen.app_text_stat_title)
             setTextColor(look.chart.hint)
             visibility = View.GONE
             val pad = context.resources.getDimensionPixelSize(R.dimen.app_card_padding_sm)
@@ -379,7 +381,18 @@ class ScreenBuilder(
             addView(empty, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         card.host(content)
-        handle.panels[node.id!!] = PanelHandle(card, container, empty)
+        val height = context.resources.getDimensionPixelSize(
+            if (node.text("chart") == "tall") R.dimen.app_chart_height_tall else R.dimen.app_chart_height_standard)
+        handle.panels[node.id!!] = PanelHandle(card, container, empty, height)
+        return card
+    }
+
+    /** A `calendar` card: the month grid in a themed card. */
+    private fun calendar(node: Node): View {
+        val card = renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help")))
+        val grid = CalendarGrid(context)
+        card.host(grid)
+        handle.calendars[node.id!!] = CalendarHandle(card, grid)
         return card
     }
 

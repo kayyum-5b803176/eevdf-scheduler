@@ -38,6 +38,7 @@ import com.eevdf.capabilities.designsystem.entities.TextFieldLayout
 import com.eevdf.capabilities.designsystem.entities.ToggleLayout
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.android.material.textfield.TextInputLayout
+import androidx.annotation.DimenRes
 import kotlin.math.roundToInt
 
 /** The saved theme's arrangement table and palette, plus the unit conversions the themed views share. */
@@ -48,6 +49,10 @@ internal class Look(val context: Context) {
     /** The colors the statistics draw with: series, tones, heat, row text. */
     val chart: ChartColors = ChartPalettes.of(spec.theme, ThemedInputs.isNight(context), version)
     fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).roundToInt()
+    /** A size from dimens.xml, in pixels. New code asks for a named dimen here and never types a number. */
+    fun px(@DimenRes id: Int): Int = context.resources.getDimensionPixelSize(id)
+    /** Sets a text view's size from a dimen in sp (it follows the user's font scale). */
+    fun size(view: TextView, @DimenRes id: Int) { view.setTextSize(TypedValue.COMPLEX_UNIT_PX, context.resources.getDimension(id)) }
 }
 
 /**

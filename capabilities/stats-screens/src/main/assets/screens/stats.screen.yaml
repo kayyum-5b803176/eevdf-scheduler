@@ -63,36 +63,43 @@ tabs:
           id: load-average
           label: Load average
           help: Total load tracked per day.
+          chart: tall
       - panel:
           id: load-profile
           label: Load factor profile
           help: Relative bias across load dimensions (cognitive, physical, emotional).
+          chart: standard
       - panel:
           id: daily-activity
           label: Daily activity
           help: Total hours tracked per day.
+          chart: standard
       - panel:
           id: task-trends
           label: Task trends
           help: Daily runtime trend for top tasks (hours).
+          chart: standard
       - panel:
           id: run-frequency
           label: Run frequency
           help: Sessions per day by category.
+          chart: standard
       - panel:
           id: weekday-pattern
           label: Weekday pattern
           help: Total runtime by day of week.
+          chart: tall
       - panel:
           id: session-duration
           label: Session duration distribution
           help: Each dot is one session (x = day offset, y = duration in minutes).
+          chart: standard
   - label: Calendar
     items:
       - menu:
           id: month
           label: Month
-      - panel:
+      - calendar:
           id: calendar
           label: Calendar
           help: Tap a day for a task overview. Hold a day to see the run times.

@@ -5,6 +5,17 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.6.0 — No typed-in sizes: statistics read every size from dimens.xml
+
+`versionName` 7.5.4 → 7.6.0, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- Every size in the statistics rows, tiles, calendar and charts is now a named dimen. New: `app_hairline`, `app_stat_*`, `app_text_stat_*`, `app_calendar_*`, `app_text_calendar_*`, `app_chart_height_*`, `app_chart_text_*`. The gap between tiles and the page edge is `app_card_gap`, the same token the sibling cards use.
+- `Look.px(@DimenRes)` and `Look.size(view, @DimenRes)` read them. `StatRows.chartText(context, ChartText)` does the same for chart text. `Look.dp(Int)` stays for older code and is covered by the guard below.
+- `panel` has a `chart: standard|tall` field; the tab no longer sets chart heights. New `calendar` component and `CalendarGrid`: the month grid is drawn by the design system and `StatsCalendarTab` only supplies the days. `StatRows.session` and `runLines` draw the day detail.
+- New field kind `CHOICE` (a word from a list), validated by the screen parser.
+- New architecture rule 11 fails on a typed-in size in any Kotlin file; files that had them before are listed in `scripts/literal-size-baseline.txt` (15 files, 125 lines) and may not go above their count. The statistics files have none.
+- Visible changes, all 1 to 2dp: iOS list rows (side padding 14 → 12dp, vertical 11 → 12dp), Carbon tile bottom padding 14 → 12dp, small gaps in rows 6 → 4dp (rule under a row, heading margins), the calendar run-time indent 18 → 16dp. Text sizes are unchanged.
+
 ## 7.5.4 — Statistics tiles: no doubled padding
 
 `versionName` 7.5.3 → 7.5.4, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
