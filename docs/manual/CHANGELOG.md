@@ -5,6 +5,17 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.10.2 — Task card: same gap, corner and side padding as the other cards
+
+`versionName` 7.10.1 → 7.10.2, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- **Gap between cards** is now half the outer margin on each side (`TaskCardStyler.gapPx`), so two cards sit one margin apart, as on the Display page. It was the full margin on top and bottom, twice the gap.
+- **Corners** of the plain (Material 2) look follow the corner setting (square at the lowest level) instead of a fixed 12dp. The other looks keep their own corners.
+- **Right edge:** the content's end padding is the density padding but never less than the running bar's width (`endPaddingPx`), so text no longer touches the right edge when padding is 0. Bootstrap strips follow it (`alignEdges` now takes start and end).
+- **Nesting indent** is a named dimen (`app_depth_indent`, 10dp) instead of numbers typed into the adapter; the start margin is the gap plus one indent per level.
+
+---
+
 ## 7.10.1 — Task card: margins, Bootstrap alignment, Carbon back to the usual button places
 
 `versionName` 7.10.0 → 7.10.1, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

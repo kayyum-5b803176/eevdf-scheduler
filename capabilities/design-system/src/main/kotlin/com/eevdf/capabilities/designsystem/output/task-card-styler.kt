@@ -22,11 +22,15 @@ internal class CardPaint(val themed: Boolean, val surface: Int, val elevation: F
  */
 object TaskCardStyler {
 
+    private const val HALF = 2f
+
     /** [stateColor] is the color of the card's state (running, deadline, ...), or null when the task has none. */
     fun paint(card: CardView, elevation: Float, @ColorRes stateColor: Int?) {
         val context = card.context
         val look = card.getTag(R.id.task_card_paint) as? CardPaint
         if (look == null || !look.themed) {
+            // The plain look takes the corner from the density settings, as the other cards do (square at the lowest level).
+            card.radius = context.resources.displayMetrics.density * LayoutTokenPrefs.current(context).cornerRadiusDp
             card.cardElevation = elevation
             card.setCardBackgroundColor(ContextCompat.getColor(context, stateColor ?: R.color.cardBackground))
         } else {
@@ -40,10 +44,21 @@ object TaskCardStyler {
      * content's padding, which the density settings change, and the start side also the running bar's width. Called on every
      * bind with the content padding the list just applied; it does nothing for a look without strips.
      */
-    fun alignEdges(card: View, contentPadding: Int) {
+    fun alignEdges(card: View, startPadding: Int, endPadding: Int) {
         val paint = card.getTag(R.id.task_card_paint) as? CardPaint ?: return
-        for (v in paint.edges) v.setPadding(contentPadding + paint.inset, v.paddingTop, contentPadding, v.paddingBottom)
+        for (v in paint.edges) v.setPadding(startPadding + paint.inset, v.paddingTop, endPadding, v.paddingBottom)
     }
+
+    /** The space round a card: half the outer margin on each side, so two cards sit one margin apart, as the other cards do. */
+    fun gapPx(context: Context): Int =
+        Math.round(context.resources.displayMetrics.density * LayoutTokenPrefs.current(context).outerMarginDp / HALF)
+
+    /** What one nesting level adds to a card's start margin. */
+    fun indentPx(context: Context, depth: Int): Int = depth * context.resources.getDimensionPixelSize(R.dimen.app_depth_indent)
+
+    /** The content's end padding: the density padding, but never less than the running bar's width, so both sides match. */
+    fun endPaddingPx(context: Context, contentPadding: Int): Int =
+        maxOf(contentPadding, context.resources.getDimensionPixelSize(R.dimen.app_running_bar))
 
     /** Changes when the person picks another look, so the list knows its cards must be built again. */
     fun signature(context: Context): String {

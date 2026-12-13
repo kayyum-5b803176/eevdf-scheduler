@@ -51,13 +51,18 @@ internal fun applyCardScale(holder: TaskViewHolder, density: Float) {
     // Inner content padding
     val p = px(contentPaddingDp)
     holder.layoutCardContent.setPadding(p, p, p, p)
-    TaskCardStyler.alignEdges(holder.card, p)   // a look's full-width strips take the same side padding
+    val ctx = holder.itemView.context
+    val endP = TaskCardStyler.endPaddingPx(ctx, p)
+    holder.layoutCardContent.setPadding(p, p, endP, p)
+    TaskCardStyler.alignEdges(holder.card, p, endP)   // a look's full-width strips take the same side padding
 
     // Card outer margin — symmetric on all sides (preserve depth marginStart set just before)
     val cardLp = holder.itemView.layoutParams as? RecyclerView.LayoutParams
     cardLp?.let {
-        it.topMargin    = px(cardMarginDp)
-        it.bottomMargin = px(cardMarginDp)
+        val gap = TaskCardStyler.gapPx(ctx)
+        it.topMargin    = gap
+        it.bottomMargin = gap
+        it.marginEnd    = gap
         holder.itemView.layoutParams = it
     }
 

@@ -343,7 +343,7 @@ class TaskAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TaskViewHolder {
         // The card is built from assets/cards/task.card.yaml (it was item_task.xml); the gap round it is the list's.
         val builder = TaskCardHost.builder(parent.context)
-        val gap = builder.gapPx(parent.context)
+        val gap = TaskCardStyler.gapPx(parent.context)
         val card = builder.build(parent.context)
         card.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply {
@@ -366,8 +366,8 @@ class TaskAdapter(
         // ── Depth indentation ─────────────────────────────────────────────────
         val density = holder.itemView.context.resources.displayMetrics.density
         val params  = holder.itemView.layoutParams as RecyclerView.LayoutParams
-        val basePx  = (10 * density).toInt()
-        params.marginStart = basePx + (item.depth * 10 * density).toInt()
+        val ctx     = holder.itemView.context
+        params.marginStart = TaskCardStyler.gapPx(ctx) + TaskCardStyler.indentPx(ctx, item.depth)
         holder.itemView.layoutParams = params
 
         // ── UI Customization: card height scale ───────────────────────────────
