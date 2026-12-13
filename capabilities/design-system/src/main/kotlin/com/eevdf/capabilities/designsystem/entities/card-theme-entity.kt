@@ -13,7 +13,6 @@ enum class CardTheme(val id: String, val label: String) {
     MATERIAL("material", "Material"),
     BOOTSTRAP("bootstrap", "Bootstrap"),
     ARGON("argon", "Argon"),
-    IOS("ios", "iOS grouped"),
     CARBON("carbon", "Carbon");
 
     companion object {
@@ -66,8 +65,6 @@ enum class Chrome {
     DIVIDED_HEADER,
     /** A square, flat tile. */
     FLAT_TILE,
-    /** No card feel: one group of rows with hairlines between them. */
-    ROWS,
     /** A white card with a soft shadow and square corners, no border (Material 1). */
     SHADOW_CARD,
     /** A tinted card with no border and no shadow (Material 3). */
@@ -75,16 +72,16 @@ enum class Chrome {
 }
 
 /** How a one-line text field is arranged. */
-enum class TextFieldLayout { FLOATING_OUTLINE, LABEL_LEFT, LABEL_ABOVE_FILLED, LABEL_ABOVE_ICON, LABEL_LEFT_VALUE_RIGHT, UNDERLINE_ACCENT, TONAL_BOX }
+enum class TextFieldLayout { FLOATING_OUTLINE, LABEL_LEFT, LABEL_ABOVE_FILLED, LABEL_ABOVE_ICON, UNDERLINE_ACCENT, TONAL_BOX }
 
 /** How a single number is arranged. */
-enum class NumberLayout { FLOATING_OUTLINE, SUFFIX_GROUP, STEPPER, ICON_PREFIX, VALUE_STEPPER, UNDERLINE_ACCENT, TONAL_BOX }
+enum class NumberLayout { FLOATING_OUTLINE, SUFFIX_GROUP, STEPPER, ICON_PREFIX, UNDERLINE_ACCENT, TONAL_BOX }
 
 /** How a time (hours, minutes, seconds) is arranged. */
-enum class DurationLayout { THREE_FIELDS, SUFFIX_GROUP, STEPPERS, LABELED_FIELDS, WHEELS, UNDERLINE_FIELDS, TONAL_FIELDS }
+enum class DurationLayout { THREE_FIELDS, SUFFIX_GROUP, STEPPERS, LABELED_FIELDS, UNDERLINE_FIELDS, TONAL_FIELDS }
 
 /** How an on/off control is drawn. */
-enum class ToggleLayout { MATERIAL, FORM_SWITCH, STATE_TEXT, PILL_TEXT, IOS_SWITCH, RAISED_SWITCH, LARGE_SWITCH }
+enum class ToggleLayout { MATERIAL, FORM_SWITCH, STATE_TEXT, PILL_TEXT, RAISED_SWITCH, LARGE_SWITCH }
 
 /** How the buttons of a screen (the bar and body buttons) are drawn. */
 enum class ButtonLayout {
@@ -118,7 +115,6 @@ data class CardThemeSpec(
     val cornerDp: Int?,
     val strokeDp: Int,
     val elevationDp: Int,
-    val rowPadDp: Int,
     val buttons: ButtonLayout = ButtonLayout.OUTLINED,
     val slider: SliderLayout = SliderLayout.MATERIAL,
     /** For the Material theme: which generation this spec draws. Null for every other theme. */
@@ -129,36 +125,32 @@ object CardThemes {
     private val specs: Map<CardTheme, CardThemeSpec> = listOf(
         CardThemeSpec(
             CardTheme.MATERIAL, Chrome.PLAIN, TextFieldLayout.FLOATING_OUTLINE, NumberLayout.FLOATING_OUTLINE, DurationLayout.THREE_FIELDS,
-            ToggleLayout.MATERIAL, MetricLayout.PLAIN, toggleInHeader = false, cornerDp = null, strokeDp = 1, elevationDp = 0, rowPadDp = 0,
+            ToggleLayout.MATERIAL, MetricLayout.PLAIN, toggleInHeader = false, cornerDp = null, strokeDp = 1, elevationDp = 0,
             version = MaterialVersion.M2,
         ),
         CardThemeSpec(
             CardTheme.BOOTSTRAP, Chrome.HEADER_STRIP, TextFieldLayout.LABEL_LEFT, NumberLayout.SUFFIX_GROUP, DurationLayout.SUFFIX_GROUP,
-            ToggleLayout.FORM_SWITCH, MetricLayout.MUTED, toggleInHeader = true, cornerDp = 6, strokeDp = 1, elevationDp = 0, rowPadDp = 0,
+            ToggleLayout.FORM_SWITCH, MetricLayout.MUTED, toggleInHeader = true, cornerDp = 6, strokeDp = 1, elevationDp = 0,
         ),
         CardThemeSpec(
             CardTheme.ARGON, Chrome.DIVIDED_HEADER, TextFieldLayout.LABEL_ABOVE_ICON, NumberLayout.ICON_PREFIX, DurationLayout.LABELED_FIELDS,
-            ToggleLayout.PILL_TEXT, MetricLayout.DOT_BADGE, toggleInHeader = true, cornerDp = 6, strokeDp = 0, elevationDp = 6, rowPadDp = 0,
-        ),
-        CardThemeSpec(
-            CardTheme.IOS, Chrome.ROWS, TextFieldLayout.LABEL_LEFT_VALUE_RIGHT, NumberLayout.VALUE_STEPPER, DurationLayout.WHEELS,
-            ToggleLayout.IOS_SWITCH, MetricLayout.MUTED, toggleInHeader = true, cornerDp = 10, strokeDp = 0, elevationDp = 0, rowPadDp = 9,
+            ToggleLayout.PILL_TEXT, MetricLayout.DOT_BADGE, toggleInHeader = true, cornerDp = 6, strokeDp = 0, elevationDp = 6,
         ),
         CardThemeSpec(
             CardTheme.CARBON, Chrome.FLAT_TILE, TextFieldLayout.LABEL_ABOVE_FILLED, NumberLayout.STEPPER, DurationLayout.STEPPERS,
-            ToggleLayout.STATE_TEXT, MetricLayout.MUTED, toggleInHeader = true, cornerDp = 0, strokeDp = 0, elevationDp = 0, rowPadDp = 0,
+            ToggleLayout.STATE_TEXT, MetricLayout.MUTED, toggleInHeader = true, cornerDp = 0, strokeDp = 0, elevationDp = 0,
         ),
     ).associateBy { it.theme }
 
     private val material1 = CardThemeSpec(
         CardTheme.MATERIAL, Chrome.SHADOW_CARD, TextFieldLayout.UNDERLINE_ACCENT, NumberLayout.UNDERLINE_ACCENT, DurationLayout.UNDERLINE_FIELDS,
-        ToggleLayout.RAISED_SWITCH, MetricLayout.MUTED, toggleInHeader = true, cornerDp = 2, strokeDp = 0, elevationDp = 2, rowPadDp = 0,
+        ToggleLayout.RAISED_SWITCH, MetricLayout.MUTED, toggleInHeader = true, cornerDp = 2, strokeDp = 0, elevationDp = 2,
         buttons = ButtonLayout.RAISED_FLAT, slider = SliderLayout.THIN, version = MaterialVersion.M1,
     )
 
     private val material3 = CardThemeSpec(
         CardTheme.MATERIAL, Chrome.TONAL_CARD, TextFieldLayout.TONAL_BOX, NumberLayout.TONAL_BOX, DurationLayout.TONAL_FIELDS,
-        ToggleLayout.LARGE_SWITCH, MetricLayout.MUTED, toggleInHeader = true, cornerDp = 12, strokeDp = 0, elevationDp = 0, rowPadDp = 0,
+        ToggleLayout.LARGE_SWITCH, MetricLayout.MUTED, toggleInHeader = true, cornerDp = 12, strokeDp = 0, elevationDp = 0,
         buttons = ButtonLayout.PILL, slider = SliderLayout.THICK, version = MaterialVersion.M3,
     )
 
@@ -211,7 +203,6 @@ object CardPalettes {
         }
         CardTheme.BOOTSTRAP -> bootstrap(night)
         CardTheme.ARGON -> argon(night)
-        CardTheme.IOS -> ios(night)
         CardTheme.CARBON -> carbon(night)
     }
 
@@ -259,15 +250,6 @@ object CardPalettes {
             c(0xFF1E2A47), c(0xFF1E2A47), c(0xFF32415F), c(0xFFE9ECEF), c(0xFF8898AA), c(0xFF7E8DF0),
             c(0xFF16213A), c(0xFF3A4A6B), c(0xFF2A3856), c(0xFF5E72E4), c(0xFF3A4A6B), c(0xFFFFFFFF),
             page = c(0xFF16213A), bar = c(0xFF1E2A47), onBar = c(0xFFE9ECEF),
-        )
-    private fun ios(night: Boolean) = if (!night) CardPalette(
-            c(0xFFFFFFFF), c(0xFFFFFFFF), c(0xFFC6C6C8), c(0xFF000000), c(0xFF8E8E93), c(0xFF007AFF),
-            c(0xFFEEEEF0), c(0xFFC6C6C8), c(0xFFEEEEF0), c(0xFF34C759), c(0xFFE9E9EA), c(0xFFFFFFFF),
-            page = c(0xFFF2F2F7), bar = c(0xFFF2F2F7), onBar = c(0xFF000000),
-        ) else CardPalette(
-            c(0xFF1C1C1E), c(0xFF1C1C1E), c(0xFF38383A), c(0xFFFFFFFF), c(0xFF8E8E93), c(0xFF0A84FF),
-            c(0xFF2C2C2E), c(0xFF38383A), c(0xFF2C2C2E), c(0xFF30D158), c(0xFF39393D), c(0xFFFFFFFF),
-            page = c(0xFF000000), bar = c(0xFF000000), onBar = c(0xFFFFFFFF),
         )
     private fun carbon(night: Boolean) = if (!night) CardPalette(
             c(0xFFFFFFFF), c(0xFFFFFFFF), c(0xFFE0E0E0), c(0xFF161616), c(0xFF525252), c(0xFF0F62FE),
@@ -358,7 +340,6 @@ object ChartPalettes {
         }
         CardTheme.BOOTSTRAP -> if (night) listOf(c(0xFF6EA8FE), c(0xFF75B798), c(0xFFFFA94D)) else listOf(c(0xFF0D6EFD), c(0xFF198754), c(0xFFD9480F))
         CardTheme.ARGON -> if (night) listOf(c(0xFF7E8DF0), c(0xFF2DCE89), c(0xFFFB6340)) else listOf(c(0xFF5E72E4), c(0xFF138A5B), c(0xFFE5502E))
-        CardTheme.IOS -> if (night) listOf(c(0xFF0A84FF), c(0xFF30D158), c(0xFFFF9F0A)) else listOf(c(0xFF007AFF), c(0xFF248A3D), c(0xFFC85A00))
         CardTheme.CARBON -> if (night) listOf(c(0xFF78A9FF), c(0xFF42BE65), c(0xFFFF832B)) else listOf(c(0xFF0F62FE), c(0xFF198038), c(0xFFBA4E00))
     }
 

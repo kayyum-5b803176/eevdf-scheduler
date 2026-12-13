@@ -34,7 +34,7 @@ tabs:
       - choice:
           id: theme
           label: Theme
-          options: [Material, Bootstrap, Argon, iOS grouped, Carbon]
+          options: [Material, Bootstrap, Argon, Carbon]
           help: |-
             How cards and their fields are arranged, not only their colors: where a label sits, whether a number has a stepper or a suffix, whether time is fields or a wheel, how a switch looks.
 

@@ -15,7 +15,7 @@ import com.google.android.material.card.MaterialCardView
 
 /**
  * A group of figures (a `stat` run in a screen file), arranged the way the saved theme arranges them: two cards a row, one group of
- * rows (iOS grouped), or square tiles with a hairline gap (Carbon). [values] are the figure views, in order, for code to fill.
+ * square tiles with a hairline gap (Carbon). [values] are the figure views, in order, for code to fill.
  */
 internal object StatTiles {
 
@@ -24,7 +24,6 @@ internal object StatTiles {
     fun build(context: Context, labels: List<String>): Built {
         val look = Look(context)
         return when (look.spec.chrome) {
-            Chrome.ROWS -> rows(context, look, labels)
             Chrome.FLAT_TILE -> tiles(context, look, labels)
             else -> cards(context, look, labels)
         }
@@ -109,32 +108,6 @@ internal object StatTiles {
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap })
         }
         return Built(col.also { it.setPadding(gap, gap, gap, 0) }, values)
-    }
-
-    /** One group of rows: the label on the left, the figure on the right, a hairline between. */
-    private fun rows(context: Context, look: Look, labels: List<String>): Built {
-        val gap = look.px(R.dimen.app_card_gap)
-        val values = ArrayList<TextView>()
-        val card = newCard(context, look)
-        val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        labels.forEachIndexed { i, text ->
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_lg))
-            }
-            if (i > 0) body.addView(View(context).apply { setBackgroundColor(look.p.divider) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, look.px(R.dimen.app_hairline)).apply { marginStart = look.px(R.dimen.app_spacing_lg) })
-            row.addView(TextView(context).apply { this.text = text; look.size(this, R.dimen.app_text_stat_row); setTextColor(look.p.text) },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            val value = figure(look, i, R.dimen.app_text_stat_row)
-            row.addView(value)
-            values += value
-            body.addView(row)
-        }
-        card.addView(body)
-        val holder = LinearLayout(context).apply { setPadding(gap, gap, gap, gap); addView(card, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
-        return Built(holder, values)
     }
 
     /** Square tiles two a row, a hairline between them. */

@@ -285,7 +285,6 @@
     <dimen name="app_text_stat_title">13sp</dimen>              <!-- row name, figure, session name -->
     <dimen name="app_text_stat_meta">11sp</dimen>               <!-- row detail, tile caption, run time lines -->
     <dimen name="app_text_stat_heading">12sp</dimen>
-    <dimen name="app_text_stat_row">15sp</dimen>                <!-- iOS list row -->
     <dimen name="app_text_stat_figure">20sp</dimen>             <!-- tile figure -->
     <dimen name="app_text_stat_figure_lg">26sp</dimen>          <!-- Carbon tile figure -->
     <dimen name="app_calendar_cell">36dp</dimen>
@@ -306,8 +305,6 @@
     <dimen name="app_chart_text_label">11sp</dimen>
     <dimen name="app_chart_text_value">13sp</dimen>
     <!-- ── Shared inputs, switches, sliders, sheets and the model diagram (7.6.0: code reads these, it types no number) ── -->
-    <dimen name="app_hairline_thin">0.5dp</dimen>
-    <dimen name="app_radius_chip">6dp</dimen>
     <dimen name="app_input_icon">20dp</dimen>
     <dimen name="app_input_min_height">36dp</dimen>
     <dimen name="app_touch_min">48dp</dimen>

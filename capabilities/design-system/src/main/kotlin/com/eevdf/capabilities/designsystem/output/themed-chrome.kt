@@ -3,9 +3,6 @@ package com.eevdf.capabilities.designsystem.output
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -39,7 +36,7 @@ internal class CardParts(
 
 /**
  * Restyles a card for the chosen theme: its shape (corner, border, shadow, surface) and, for the skeleton card, how its rows are
- * built (a tinted header strip, a hairline under the title, or one group of rows). The Material theme changes nothing.
+ * built (a tinted header strip, a hairline under the title,). The Material theme changes nothing.
  */
 internal object ThemedChrome {
 
@@ -78,17 +75,6 @@ internal object ThemedChrome {
                 for (v in slots) v.setPadding(padH, v.paddingTop, padH, v.paddingBottom)
                 val rule = View(parts.body.context).apply { setBackgroundColor(p.divider) }
                 parts.body.addView(rule, 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, look.px(R.dimen.app_hairline)))
-            }
-            Chrome.ROWS -> {
-                // One group: every row has the same inset and a hairline above it (a hidden row draws no line).
-                val rowPad = look.dp(s.rowPadDp)
-                parts.body.setPadding(padH, 0, padH, 0)
-                parts.titleRow.setPadding(0, rowPad, 0, rowPad)
-                for (v in slots) {
-                    (v.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin = 0
-                    v.setPadding(0, rowPad, 0, rowPad)
-                    v.background = hairlineAbove(look)
-                }
             }
             else -> Unit
         }
@@ -182,12 +168,4 @@ internal object ThemedChrome {
     }
 
     /** A half-dp line along the top edge of a row. */
-    private fun hairlineAbove(look: Look): Drawable {
-        val line = GradientDrawable().apply { setColor(look.p.divider) }
-        val thin = look.px(R.dimen.app_hairline_thin)
-        return LayerDrawable(arrayOf<Drawable>(line)).apply {
-            setLayerGravity(0, Gravity.TOP or Gravity.FILL_HORIZONTAL)
-            setLayerHeight(0, thin)
-        }
-    }
 }

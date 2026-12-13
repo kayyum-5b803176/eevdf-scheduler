@@ -18,7 +18,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.NumberPicker
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.R
@@ -76,7 +75,7 @@ internal object ThemedInputs {
 
     // ── Small parts ───────────────────────────────────────────────────────────
 
-    private enum class Box { OUTLINE, OUTLINE_LEFT, OUTLINE_MIDDLE, ADDON_MIDDLE, ADDON_RIGHT, UNDERLINE, SHADOW, CHIP, TONAL, NONE }
+    private enum class Box { OUTLINE, OUTLINE_LEFT, OUTLINE_MIDDLE, ADDON_MIDDLE, ADDON_RIGHT, UNDERLINE, SHADOW, TONAL, NONE }
 
     /** Keeps what a field shows and what code writes apart: [write] never reports an edit. */
     private class Typed(val edit: EditText) {
@@ -124,7 +123,6 @@ internal object ThemedInputs {
                 }
             }
             Box.SHADOW -> GradientDrawable().apply { setColor(p.fieldFill); setStroke(look.px(R.dimen.app_hairline), p.fieldLine); cornerRadius = r }
-            Box.CHIP -> GradientDrawable().apply { setColor(p.fieldFill); cornerRadius = look.px(R.dimen.app_radius_chip).toFloat() }
             Box.TONAL -> {
                 // Material 3's filled field: a tinted block with rounded top corners and a line along the bottom.
                 val t = look.px(R.dimen.app_spacing_sm).toFloat()
@@ -203,7 +201,7 @@ internal object ThemedInputs {
 
     // ── Text, number: one arrangement function for both ───────────────────────
 
-    private enum class Arrange { LEFT_GROUP, ABOVE_UNDERLINE, ABOVE_SHADOW, VALUE_RIGHT, UNDERLINE_ACCENT, TONAL_BOX }
+    private enum class Arrange { LEFT_GROUP, ABOVE_UNDERLINE, ABOVE_SHADOW, UNDERLINE_ACCENT, TONAL_BOX }
 
     private class Built(val view: View, val edit: EditText)
 
@@ -298,39 +296,13 @@ internal object ThemedInputs {
                 }
                 Built(shell, edit)
             }
-            Arrange.VALUE_RIGHT -> {
-                val edit = editText(look, numeric, Box.NONE, Gravity.END)
-                val row = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(label(look, hint).apply { look.size(this, R.dimen.app_text_size_md) }, lp(0, WRAP, if (onStep != null) 1f else 0.4f))
-                    if (onStep != null) {
-                        addView(edit.apply { minWidth = look.px(R.dimen.app_touch_min) }, lp(WRAP, WRAP))
-                        if (unit != null) addView(label(look, unit, muted = true).apply { setPadding(0, 0, look.px(R.dimen.app_spacing_md), 0) })
-                        addView(segmented(look, onStep))
-                    } else {
-                        addView(edit, lp(0, WRAP, 0.6f))
-                    }
-                }
-                Built(row, edit)
-            }
         }
-    }
-
-    /** The iOS-style "− | +" pair in one rounded chip. */
-    private fun segmented(look: Look, onStep: (Int) -> Unit): View = LinearLayout(look.context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        background = box(look, Box.CHIP)
-        addView(stepButton(look, "−", R.dimen.app_step_width_lg) { onStep(-1) })
-        addView(View(look.context).apply { setBackgroundColor(look.p.divider); layoutParams = lp(look.px(R.dimen.app_hairline), look.px(R.dimen.app_input_icon)).apply { gravity = Gravity.CENTER_VERTICAL } })
-        addView(stepButton(look, "+", R.dimen.app_step_width_lg) { onStep(1) })
     }
 
     private fun arrangeFor(layout: TextFieldLayout): Arrange = when (layout) {
         TextFieldLayout.LABEL_LEFT -> Arrange.LEFT_GROUP
         TextFieldLayout.LABEL_ABOVE_FILLED -> Arrange.ABOVE_UNDERLINE
         TextFieldLayout.LABEL_ABOVE_ICON -> Arrange.ABOVE_SHADOW
-        TextFieldLayout.LABEL_LEFT_VALUE_RIGHT -> Arrange.VALUE_RIGHT
         TextFieldLayout.UNDERLINE_ACCENT -> Arrange.UNDERLINE_ACCENT
         TextFieldLayout.TONAL_BOX -> Arrange.TONAL_BOX
         TextFieldLayout.FLOATING_OUTLINE -> Arrange.LEFT_GROUP   // not used: the outlined form is built from XML
@@ -340,7 +312,6 @@ internal object ThemedInputs {
         NumberLayout.SUFFIX_GROUP -> Arrange.LEFT_GROUP
         NumberLayout.STEPPER -> Arrange.ABOVE_UNDERLINE
         NumberLayout.ICON_PREFIX -> Arrange.ABOVE_SHADOW
-        NumberLayout.VALUE_STEPPER -> Arrange.VALUE_RIGHT
         NumberLayout.UNDERLINE_ACCENT -> Arrange.UNDERLINE_ACCENT
         NumberLayout.TONAL_BOX -> Arrange.TONAL_BOX
         NumberLayout.FLOATING_OUTLINE -> Arrange.LEFT_GROUP   // not used
@@ -392,7 +363,7 @@ internal object ThemedInputs {
             control.showError = { message -> layout.error = message }
             return view
         }
-        val stepper = look.spec.number == NumberLayout.STEPPER || look.spec.number == NumberLayout.VALUE_STEPPER
+        val stepper = look.spec.number == NumberLayout.STEPPER
         lateinit var typed: Typed
         val step: (Int) -> Unit = { delta ->
             val next = ((control.value ?: control.min) + delta).coerceIn(control.min, control.max)
@@ -533,24 +504,6 @@ internal object ThemedInputs {
                     addView(cell, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = look.px(if (tonal) R.dimen.app_spacing_md else R.dimen.app_spacing_lg) })
                 }
             }
-            DurationLayout.WHEELS -> LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                for (i in 0..2) {
-                    val picker = NumberPicker(ctx).apply {
-                        minValue = 0
-                        maxValue = PART_MAX[i]
-                        wrapSelectorWheel = i != 0
-                        setFormatter { v -> String.format("%02d %s", v, PART_UNIT[i]) }
-                        setTextColor(look.p.text)
-                        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                        setOnValueChangedListener { _, _, _ -> changed() }
-                    }
-                    get[i] = { picker.value }
-                    put[i] = { picker.value = it.coerceIn(0, PART_MAX[i]) }
-                    addView(picker, lp(0, WRAP, 1f))
-                }
-            }
         }
 
         control.write = { total ->
@@ -574,7 +527,7 @@ internal object ThemedInputs {
             setOnCheckedChangeListener { _, now -> onChange?.invoke(now) }
             layoutParams = LinearLayout.LayoutParams(WRAP, WRAP)
         }
-        ToggleLayout.FORM_SWITCH, ToggleLayout.IOS_SWITCH, ToggleLayout.RAISED_SWITCH -> tintedSwitch(look, checked, onChange)
+        ToggleLayout.FORM_SWITCH, ToggleLayout.RAISED_SWITCH -> tintedSwitch(look, checked, onChange)
         ToggleLayout.LARGE_SWITCH -> largeSwitch(look, checked, onChange)
         ToggleLayout.STATE_TEXT -> LinearLayout(look.context).apply {
             orientation = LinearLayout.HORIZONTAL

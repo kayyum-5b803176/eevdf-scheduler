@@ -199,7 +199,7 @@ dot colors, "more"); `.visible`. Cell, dot and text sizes come from dimens.xml a
 
 ### stat
 One figure with its caption. Fields: `id`, `label` (both required). Consecutive `stat` items form one group that the theme arranges:
-cards two a row, one list of rows (iOS grouped), or square tiles (Carbon). Code: `screen.stat(id).value = "12h 40m"`.
+cards two a row, or square tiles (Carbon). Code: `screen.stat(id).value = "12h 40m"`.
 
 ### custom
 An empty place the activity fills with its own view. Field: `id` (required, the shorthand). Use only when no component fits;
@@ -207,11 +207,10 @@ code: `screen.slot(id).container`. A custom item is a sign that the catalog is m
 
 ## Themes
 
-Settings > Platform > Display > Theme picks one of five themes: Material, Bootstrap, Argon, iOS grouped, Carbon (Material also has three versions, below). A theme is not only
-colors and corners. It decides how each component is ARRANGED: where a label sits (inside the outline, beside the field, above it, or
-left of a right-aligned value), whether a number has a suffix, a stepper or an icon, whether time is three fields, a suffix group,
-steppers, labelled fields or a wheel, how a switch is drawn (Material, form switch, switch with On/Off text, ON/OFF pill, iOS green),
-and whether the card has a header strip, a hairline under the title, a flat tile or one group of rows.
+Settings > Platform > Display > Theme picks one of four themes: Material, Bootstrap, Argon, Carbon (Material also has three versions, below). A theme is not only
+colors and corners. It decides how each component is ARRANGED: where a label sits (inside the outline, beside the field or above it), whether a number has a suffix, a stepper or an icon, whether time is three fields, a suffix group,
+steppers or labelled fields, how a switch is drawn (Material, form switch, switch with On/Off text, ON/OFF pill),
+and whether the card has a header strip, a hairline under the title or a flat tile.
 
 A screen file never names a theme; every screen follows the saved one. The table of arrangements and the palettes are in
 `designsystem/entities/card-theme-entity.kt` (`CardThemes.spec`, `CardPalettes.of`, covered by `CardThemeTest`); the views that draw
@@ -228,7 +227,7 @@ them are `output/themed-inputs.kt` (fields and switches) and `output/themed-chro
   `CardThemes.spec(theme, version)` and `CardPalettes.of(theme, night, version)` take it; other themes ignore it.
   Not restyled in any version: the drop-down boxes, the day chips and the tab strip colors.
 - **The statistics screen is a screen file** (`stats.screen.yaml`, three tabs). Cards are `panel`s and the four figures are `stat`s, so the
-  theme draws them like any settings screen: Material 3, Bootstrap, Argon and Carbon give each its own card, iOS one inset list of rows,
+  theme draws them like any settings screen: Material 3, Bootstrap and Argon give each its own card,
   Carbon joined square tiles. The tab classes (`StatsOverviewTab`, `StatsChartsTab`, `StatsCalendarTab`) only load numbers and fill the panels;
   rows come from `StatRows` and chart, bar and calendar colors from `StatRows.colors(context)` (`ChartPalettes`), never fixed hex values.
   The page, bar and bar text colors of every look except Material 2 come from `CardPalettes`, on all screen files.

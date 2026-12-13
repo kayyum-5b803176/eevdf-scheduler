@@ -5,6 +5,15 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.8.0 — The iOS look is removed
+
+`versionName` 7.7.1 → 7.8.0, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- The iOS grouped theme is gone: the Theme picker on Display offers Material, Bootstrap, Argon and Carbon. A phone that had iOS saved starts on Material (an unknown saved theme already falls back to Material); nothing else is lost.
+- Removed with it, because only iOS used them: the "rows" card chrome, the value-right text and number arrangement with its "− | +" chip, the three-wheel time picker, the iOS green switch, the iOS palette (light and dark), its chart colors and the `rowPadDp` field of the theme table. The dimens `app_text_stat_row`, `app_radius_chip` and `app_hairline_thin` went with them.
+- The stat figures now have two arrangements: cards two a row (Material, Bootstrap, Argon) and joined square tiles (Carbon).
+- Older changelog entries still mention iOS; they describe what those releases did.
+
 ## 7.7.1 — Changelog correction
 
 `versionName` 7.7.0 → 7.7.1, `versionCode` untouched. **No file is deleted in this release.** Documentation only; no code changed.
