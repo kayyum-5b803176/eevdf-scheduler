@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The names of the views on the task card. The card is built from assets/cards/task.card.yaml, so no layout
+  declares them any more; the card builder gives each view the id below (task-card-host.kt) and the view holder
+  finds it by it (task-view-holder.kt). CardSpecTest checks that this list and the card file agree.
+-->
+<resources>
+    <item name="cardTask" type="id" />
+    <item name="viewRunningIndicator" type="id" />
+    <item name="layoutCardContent" type="id" />
+    <item name="tvRank" type="id" />
+    <item name="tvTaskName" type="id" />
+    <item name="tvCategory" type="id" />
+    <item name="tvLinkBadge" type="id" />
+    <item name="tvPriority" type="id" />
+    <item name="tvDlStatus" type="id" />
+    <item name="tvRtStatus" type="id" />
+    <item name="tvQuotaRemaining" type="id" />
+    <item name="progressTask" type="id" />
+    <item name="progressNotice" type="id" />
+    <item name="progressQuota" type="id" />
+    <item name="rowTimeInfo" type="id" />
+    <item name="tvTimeSlice" type="id" />
+    <item name="tvRemaining" type="id" />
+    <item name="rowEevdfMetrics" type="id" />
+    <item name="tvVruntime" type="id" />
+    <item name="tvVdeadline" type="id" />
+    <item name="tvCpuShare" type="id" />
+    <item name="tvRunCount" type="id" />
+    <item name="rowActionButtons" type="id" />
+    <item name="btnSleep" type="id" />
+    <item name="btnWake" type="id" />
+    <item name="btnRevert" type="id" />
+    <item name="btnResetSlice" type="id" />
+    <item name="btnGroupToggle" type="id" />
+    <item name="btnRun" type="id" />
+    <item name="btnComplete" type="id" />
+    <item name="btnDelete" type="id" />
+</resources>

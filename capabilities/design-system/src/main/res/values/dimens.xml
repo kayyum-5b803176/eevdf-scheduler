@@ -276,6 +276,7 @@
     <dimen name="app_divider">1dp</dimen>
     <dimen name="app_bar_notice">6dp</dimen>
     <dimen name="app_bar_track">4dp</dimen>
+    <dimen name="app_running_bar">5dp</dimen>  <!-- the bar on the left edge of the running task's card -->
 
     <!-- ── Statistics: rows, tiles, calendar, charts. Code draws these through Look.px / Look.textPx and names no number. ── -->
     <dimen name="app_hairline">1dp</dimen>

@@ -93,7 +93,7 @@ internal fun applyCardScale(holder: TaskViewHolder, density: Float) {
  * VISIBLE (Revert/ResetSlice/GroupToggle/Run/Complete/Delete — which of
  * these are visible varies by task state). A genuinely new capability, not
  * a fix: these buttons previously had no spacing mechanism between them at
- * all in `item_task.xml`.
+ * all in the task card file (`assets/cards/task.card.yaml`; it was `item_task.xml`).
  *
  * Called SEPARATELY from [applyCardScale], and specifically AFTER button
  * visibility is finalized for this bind — `applyCardScale` runs earlier in

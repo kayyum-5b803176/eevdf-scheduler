@@ -205,6 +205,35 @@ cards two a row, or square tiles (Carbon). Code: `screen.stat(id).value = "12h 4
 An empty place the activity fills with its own view. Field: `id` (required, the shorthand). Use only when no component fits;
 code: `screen.slot(id).container`. A custom item is a sign that the catalog is missing a component.
 
+## Cards
+
+A list row that is not a settings screen is a card file: `assets/cards/<name>.card.yaml`. The first is the task card on the main list
+(`task.card.yaml`). A card file says WHICH parts the card has and in what order, as a screen file does; the size, colour and spacing of
+every kind of part is `TaskCardBuilder`'s (`designsystem/output/task-card-builder.kt`), from `dimens.xml` and `colors.xml`. Like a screen
+file, a card never says how something looks (a `size`, `margin`, `color` or `padding` is refused). `CardSpecTest` checks the file, and
+that its names agree with the view holder and `ids.xml`.
+
+The file: `card` (name), `id` (the card's own view name) and `parts`. A part is `{ type, id, role, start, fill, ... }`:
+- `id`: the name the code finds the view by. Each is declared in the module's `ids.xml` and mapped in `task-card-host.kt`.
+- `start`: `shown` (default), `gone` or `invisible`; the adapter shows a hidden part when the task needs it.
+- `fill: true`: the part takes the room left in its row.
+
+The kinds of part:
+- `running`: the bar on the card's left edge that marks the running task.
+- `content`: the column that holds the rows.
+- `row`: parts side by side. Its `role` says which row it is: `head`, `status`, `stats` or `actions`.
+- `stack`: parts one above the other (`role`: `names` or `figures`).
+- `text`: a line of text. `role`: `rank`, `title`, `category`, `priority`, `pill-dl`, `pill-rt`, `pill-link`, `quota`, `slice`, `remaining`, `metric`.
+- `bar`: a progress bar (`role`: `task` or `quota`).
+- `notice`: the segmented bar for a notification; the adapter fills it.
+- `action`: an icon button. Needs `icon` (sleep, wake, revert, reset, toggle, run, complete, delete), `tone` (blue, violet, orange, green,
+  primary, error) and `label` (what a screen reader says), and sits in the `actions` row.
+- `spacer`: the flexible gap in a row.
+
+To add a part to the card: a line in the file, its name in `ids.xml` and `task-card-host.kt`, a field in `TaskViewHolder`, and the
+adapter binding. A new kind of text needs a role in the builder's table; a new icon needs a drawable in the host.
+The card density settings (padding, gaps, corner) still apply on top of it, per bind, in `card-scale.kt`.
+
 ## Themes
 
 Settings > Platform > Display > Theme picks one of four themes: Material, Bootstrap, Argon, Carbon (Material also has three versions, below). A theme is not only

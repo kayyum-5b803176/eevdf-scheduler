@@ -1,0 +1,115 @@
+package com.eevdf.capabilities.designsystem.screens
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** The task card file keeps every view the old layout had, and a card file that breaks the vocabulary is refused. */
+class CardSpecTest {
+
+    private fun root(): File {
+        var dir: File? = File("").absoluteFile
+        while (dir != null && !File(dir, "settings.gradle.kts").exists()) dir = dir.parentFile
+        return dir ?: error("no repository root")
+    }
+
+    private fun repoFile(path: String): File = File(root(), path).also { assertTrue("missing $path", it.isFile) }
+
+    private val cardPath = "capabilities/task-list-screen/src/main/assets/cards/task.card.yaml"
+
+    private fun task(): CardDef = Cards.parse(repoFile(cardPath).readText())
+
+    /** What item_task.xml declared, in its order. */
+    private val ids = listOf(
+        "cardTask", "viewRunningIndicator", "layoutCardContent", "tvRank", "tvTaskName", "tvCategory", "tvLinkBadge", "tvPriority",
+        "tvDlStatus", "tvRtStatus", "tvQuotaRemaining", "progressTask", "progressNotice", "progressQuota", "rowTimeInfo", "tvTimeSlice",
+        "tvRemaining", "rowEevdfMetrics", "tvVruntime", "tvVdeadline", "tvCpuShare", "tvRunCount", "rowActionButtons", "btnSleep",
+        "btnWake", "btnRevert", "btnResetSlice", "btnGroupToggle", "btnRun", "btnComplete", "btnDelete",
+    )
+
+    @Test fun `the task card has every view the old layout had, in its order`() {
+        assertEquals(ids, task().ids())
+    }
+
+    @Test fun `the view holder finds exactly the views the card file names`() {
+        val holder = repoFile("capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/output/task-view-holder.kt").readText()
+        val used = Regex("R\\.id\\.([A-Za-z0-9]+)").findAll(holder).map { it.groupValues[1] }.toSet()
+        assertEquals(task().ids().toSet(), used)
+    }
+
+    @Test fun `every view name is declared as an id for the app`() {
+        val xml = repoFile("capabilities/task-list-screen/src/main/res/values/ids.xml").readText()
+        val declared = Regex("<item name=\"([A-Za-z0-9]+)\" type=\"id\"").findAll(xml).map { it.groupValues[1] }.toSet()
+        assertEquals(emptySet<String>(), task().ids().toSet() - declared)
+    }
+
+    @Test fun `the parts that start hidden are the ones the old layout hid`() {
+        val by = task().all().filter { it.id != null }.associateBy { it.id }
+        val gone = listOf("tvRank", "tvLinkBadge", "tvDlStatus", "tvRtStatus", "tvQuotaRemaining", "progressNotice", "progressQuota",
+            "btnSleep", "btnWake", "btnRevert", "btnResetSlice", "btnGroupToggle")
+        assertEquals(gone.toSet(), by.filterValues { it.start == "gone" }.keys)
+        assertEquals(setOf("viewRunningIndicator"), by.filterValues { it.start == "invisible" }.keys)
+    }
+
+    @Test fun `the action row has the same eight buttons around one gap`() {
+        val actions = task().all().first { it.id == "rowActionButtons" }
+        assertEquals(listOf("btnSleep", "btnWake", null, "btnRevert", "btnResetSlice", "btnGroupToggle", "btnRun", "btnComplete", "btnDelete"), actions.items.map { it.id })
+        assertEquals("spacer", actions.items[2].type)
+        assertEquals(Cards.ICONS.toSet(), actions.items.mapNotNull { it.icon }.toSet())
+    }
+
+    @Test fun `the host knows every icon and every pill the card file can ask for`() {
+        val host = repoFile("capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/output/task-card-host.kt").readText()
+        for (icon in Cards.ICONS) assertTrue("host has no icon '$icon'", "\"$icon\"" in host)
+        for (role in listOf("pill-dl", "pill-rt", "pill-link")) assertTrue("host has no shape '$role'", "\"$role\"" in host)
+        for (id in task().ids()) assertTrue("host has no id '$id'", "\"$id\"" in host)
+    }
+
+    @Test fun `the screens guide says what each part is`() {
+        val guide = repoFile("docs/manual/SCREENS.md").readText()
+        val from = guide.indexOf("## Cards")
+        assertTrue("SCREENS.md has no '## Cards' section", from >= 0)
+        val section = guide.substring(from)
+        for (type in Cards.TYPES) assertTrue("SCREENS.md does not describe the '$type' part", "`$type`" in section)
+    }
+
+    private fun card(body: String) = "card: task\nid: cardTask\nparts:\n$body"
+
+    @Test fun `a card file that breaks the vocabulary says everything wrong at once`() {
+        val bad = card("""
+            |  - { type: text, id: tvA, role: shout }
+            |  - { type: text, id: tvA, role: title }
+            |  - { type: banner, id: x }
+            |  - { type: text, role: title }
+            |  - { type: text, id: tvB, role: title, size: 12 }
+            |  - { type: action, id: btnX, icon: fly, tone: blue, label: X }
+            |  - type: row
+            |    role: stats
+            |    items:
+            |      - { type: action, id: btnY, icon: run, tone: blue, label: Y }
+        """.trimMargin())
+        val p = Cards.problems(bad)
+        assertTrue(p.toString(), p.any { "role: 'shout'" in it })
+        assertTrue(p.toString(), p.any { "'tvA' is used twice" in it })
+        assertTrue(p.toString(), p.any { "'banner' is not a part" in it })
+        assertTrue(p.toString(), p.any { "a text needs an id" in it })
+        assertTrue(p.toString(), p.any { "not how it looks" in it })
+        assertTrue(p.toString(), p.any { "icon: required" in it })
+        assertTrue(p.toString(), p.count { "belongs in the row whose role is 'actions'" in it } == 2)
+    }
+
+    @Test fun `a card file needs its name, its id and at least one part`() {
+        assertTrue(Cards.problems("parts: []").isNotEmpty())
+        assertTrue(Cards.problems("card: task\nid: cardTask\nparts: []").any { "at least one part" in it })
+        assertTrue(Cards.problems("card: Task\nid: card task\nparts:\n  - { type: spacer }").size >= 2)
+    }
+
+    @Test fun `a small valid card reads back`() {
+        val d = Cards.parse(card("  - { type: text, id: tvA, role: title, start: gone, fill: true }\n  - { type: spacer }"))
+        assertEquals(listOf("cardTask", "tvA"), d.ids())
+        assertNotNull(d.parts[0].role)
+        assertTrue(d.parts[0].fill)
+    }
+}

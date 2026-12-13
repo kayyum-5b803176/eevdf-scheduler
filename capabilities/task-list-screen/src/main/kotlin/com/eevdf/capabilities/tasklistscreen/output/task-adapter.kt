@@ -1,7 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen.output
 
 import android.graphics.Color
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.ListAdapter
@@ -341,9 +340,13 @@ class TaskAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TaskViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_task, parent, false)
-        return TaskViewHolder(view)
+        // The card is built from assets/cards/task.card.yaml (it was item_task.xml); the gap round it is the list's.
+        val builder = TaskCardHost.builder(parent.context)
+        val gap = builder.gapPx(parent.context)
+        val card = builder.build(parent.context)
+        card.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { setMargins(gap, gap, gap, gap) }
+        return TaskViewHolder(card)
     }
 
     override fun onBindViewHolder(holder: TaskViewHolder, position: Int) {

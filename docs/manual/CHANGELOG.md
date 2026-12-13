@@ -5,6 +5,19 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.9.0 — The task card is built from a card file
+
+`versionName` 7.8.0 → 7.9.0, `versionCode` untouched. **One file is deleted: `item_task.xml`** (run `scripts/apply-7.9.0-deletions.sh`). Not compiled here.
+
+- The task card on the main list is no longer a layout. `assets/cards/task.card.yaml` says which parts it has and in what order (rank, name, category, link badge, priority, the DL / RT / quota pills, the three bars, the time and scheduler rows, the eight action buttons); `TaskCardBuilder` in the design system draws each kind of part from `dimens.xml` and `colors.xml`. Same views, same ids and the same Material 2 look as the layout drew, so nothing should look or behave differently. This release changes only how the card is made.
+- New: `card-spec.kt` (the card vocabulary and its checker), `task-card-builder.kt`, `task-card-host.kt` (the module's ids, pill shapes and icons), `ids.xml` (the 31 view names the layout used to declare), and the dimen `app_running_bar` (5 dp, the running task's edge bar, which the layout typed in).
+- `TaskAdapter.onCreateViewHolder` builds the card instead of inflating the layout and gives it the list's gap. The density settings (padding, gaps, corner) still apply on top of it for every row, as before.
+- `CardSpecTest` checks the file: the 31 names are the layout's, in its order; they are exactly what the view holder looks up and what `ids.xml` declares; the same parts start hidden; the same eight buttons; the host has every icon and pill; and SCREENS.md describes every kind of part. A card file that says a size, margin or colour is refused.
+- The layout ceiling goes 31 → 30. The docs gain a "Cards" section.
+- Not in this release: the other looks (Material 1 and 3, Bootstrap, Argon, Carbon) still draw this card as Material 2. They come next, on top of the card file.
+
+---
+
 ## 7.8.0 — The iOS look is removed
 
 `versionName` 7.7.1 → 7.8.0, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

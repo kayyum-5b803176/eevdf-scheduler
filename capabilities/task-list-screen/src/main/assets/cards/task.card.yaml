@@ -1,0 +1,67 @@
+# The task card on the main list: which parts it has and in what order.
+# How big, what colour and how far apart is the design system's (TaskCardBuilder); this file never says it.
+# Every id is a view the code binds by name (task-view-holder.kt). A part that starts `gone` or `invisible` is
+# shown by the adapter when the task needs it.
+card: task
+id: cardTask
+parts:
+  - { type: running, id: viewRunningIndicator, start: invisible }
+  - type: content
+    id: layoutCardContent
+    items:
+      # Row 1: rank, name and category, link badge, priority with the scheduler pills under it
+      - type: row
+        role: head
+        items:
+          - { type: text, id: tvRank, role: rank, start: gone }
+          - type: stack
+            role: names
+            fill: true
+            items:
+              - { type: text, id: tvTaskName, role: title }
+              - { type: text, id: tvCategory, role: category }
+          - { type: text, id: tvLinkBadge, role: pill-link, start: gone }
+          - type: stack
+            role: figures
+            items:
+              - { type: text, id: tvPriority, role: priority }
+              - type: row
+                role: status
+                items:
+                  - { type: text, id: tvDlStatus, role: pill-dl, start: gone }
+                  - { type: text, id: tvRtStatus, role: pill-rt, start: gone }
+                  - { type: text, id: tvQuotaRemaining, role: quota, start: gone }
+      # The task's progress bar, the segmented bar for a notification, and the quota bar
+      - { type: bar, id: progressTask, role: task }
+      - { type: notice, id: progressNotice, start: gone }
+      - { type: bar, id: progressQuota, role: quota, start: gone }
+      # Row 2: time slice and what is left
+      - type: row
+        id: rowTimeInfo
+        role: stats
+        items:
+          - { type: text, id: tvTimeSlice, role: slice, fill: true }
+          - { type: text, id: tvRemaining, role: remaining }
+      # Row 3: the scheduler's numbers
+      - type: row
+        id: rowEevdfMetrics
+        role: stats
+        items:
+          - { type: text, id: tvVruntime, role: metric, fill: true }
+          - { type: text, id: tvVdeadline, role: metric, fill: true }
+          - { type: text, id: tvCpuShare, role: metric, fill: true }
+          - { type: text, id: tvRunCount, role: metric }
+      # Row 4: sleep and wake at the left edge, the rest at the right
+      - type: row
+        id: rowActionButtons
+        role: actions
+        items:
+          - { type: action, id: btnSleep, icon: sleep, tone: blue, label: Sleep, start: gone }
+          - { type: action, id: btnWake, icon: wake, tone: blue, label: Set wake, start: gone }
+          - { type: spacer }
+          - { type: action, id: btnRevert, icon: revert, tone: violet, label: Revert to Queue, start: gone }
+          - { type: action, id: btnResetSlice, icon: reset, tone: orange, label: Reset Timer Slice, start: gone }
+          - { type: action, id: btnGroupToggle, icon: toggle, tone: primary, label: Toggle Group, start: gone }
+          - { type: action, id: btnRun, icon: run, tone: primary, label: Run Task }
+          - { type: action, id: btnComplete, icon: complete, tone: green, label: Mark Complete }
+          - { type: action, id: btnDelete, icon: delete, tone: error, label: Delete }
