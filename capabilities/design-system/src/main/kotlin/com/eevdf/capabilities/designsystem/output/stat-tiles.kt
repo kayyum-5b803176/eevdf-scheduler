@@ -29,6 +29,26 @@ internal object StatTiles {
         }
     }
 
+    /**
+     * A card in the saved look. Material 2 has no theme chrome, so it takes the app's own card style (App.Card: corner, stroke,
+     * elevation, color, read from the same dimens and colors) and room for its shadow; every other look calls ThemedChrome.shape.
+     */
+    private fun newCard(context: Context, look: Look): MaterialCardView {
+        val card = MaterialCardView(context)
+        if (look.spec.chrome == Chrome.PLAIN) {
+            val r = context.resources
+            card.radius = r.getDimension(R.dimen.app_card_corner_radius)
+            card.cardElevation = r.getDimension(R.dimen.app_card_elevation)
+            card.strokeWidth = r.getDimensionPixelSize(R.dimen.app_card_stroke_width)
+            card.strokeColor = ContextCompat.getColor(context, R.color.app_card_stroke)
+            card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.cardBackground))
+            card.useCompatPadding = true   // room for the shadow, so the neighbouring tile or the scroller does not clip it
+        } else {
+            ThemedChrome.shape(card, look)
+        }
+        return card
+    }
+
     private fun figureColor(look: Look, i: Int): Int {
         if (look.spec.chrome == Chrome.PLAIN) {
             // Material 2 keeps the four colors the page always had.
@@ -55,13 +75,12 @@ internal object StatTiles {
     private fun cards(context: Context, look: Look, labels: List<String>): Built {
         val gap = look.dp(10)
         val values = ArrayList<TextView>()
-        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         labels.chunked(2).forEachIndexed { r, pair ->
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
             pair.forEachIndexed { k, text ->
                 val i = r * 2 + k
-                val card = MaterialCardView(context)
-                ThemedChrome.shape(card, look)
+                val card = newCard(context, look)
                 val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 val value = figure(look, i, 20f).apply { setPadding(0, look.dp(2), 0, 0) }
                 val cap = label(look, text)
@@ -93,8 +112,7 @@ internal object StatTiles {
     private fun rows(context: Context, look: Look, labels: List<String>): Built {
         val gap = look.dp(10)
         val values = ArrayList<TextView>()
-        val card = MaterialCardView(context)
-        ThemedChrome.shape(card, look)
+        val card = newCard(context, look)
         val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         labels.forEachIndexed { i, text ->
             val row = LinearLayout(context).apply {

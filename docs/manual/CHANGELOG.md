@@ -5,6 +5,12 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.5.3 — Material 2 statistics tiles use the app's card style
+
+`versionName` 7.5.2 → 7.5.3, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- The stat tiles and the iOS list card in `stat-tiles.kt` took library-default corners and shadow in Material 2, and the shadow was clipped by the grid. They now read the same corner, elevation, stroke and color as `App.Card`, add room for the shadow, and the grid no longer clips it. Other looks are unchanged.
+
 ## 7.5.2 — Build fix for 7.5.1
 
 `versionName` 7.5.1 → 7.5.2, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
