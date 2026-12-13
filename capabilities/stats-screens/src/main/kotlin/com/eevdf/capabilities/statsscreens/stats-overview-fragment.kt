@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.statsscreens
 
+import com.eevdf.capabilities.designsystem.output.PageTheme
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -60,6 +61,7 @@ class StatsOverviewFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        PageTheme.content(view)
 
         etWindowRange  = view.findViewById(R.id.etWindowRange)
         btnApplyWindow = view.findViewById(R.id.btnApplyWindow)

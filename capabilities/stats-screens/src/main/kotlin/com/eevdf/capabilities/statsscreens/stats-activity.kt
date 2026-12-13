@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.viewpager2.widget.ViewPager2
+import com.eevdf.capabilities.designsystem.output.PageTheme
 import com.eevdf.capabilities.statsscreens.R
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
@@ -23,6 +24,7 @@ class StatsActivity : AppCompatActivity() {
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         toolbar.setNavigationOnClickListener { finish() }
+        PageTheme.activity(findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0), toolbar, tabLayout)
 
         viewPager.adapter = StatsPagerAdapter(this)
         viewPager.offscreenPageLimit = 2      // keep all 3 fragments alive

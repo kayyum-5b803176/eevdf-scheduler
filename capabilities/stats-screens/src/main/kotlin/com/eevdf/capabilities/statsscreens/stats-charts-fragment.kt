@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.statsscreens
 
+import com.eevdf.capabilities.designsystem.output.PageTheme
 import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -97,6 +98,7 @@ class StatsChartsFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        PageTheme.content(view)
         bindViews(view)
         btnApplyWindow.setOnClickListener {
             val p = parseRangeInput(etWindowRange.text.toString())

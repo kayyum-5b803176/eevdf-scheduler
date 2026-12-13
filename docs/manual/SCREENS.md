@@ -209,6 +209,11 @@ them are `output/themed-inputs.kt` (fields and switches) and `output/themed-chro
   Material is selected, and row 2 reads "Material · version 2". The version is saved as `material_version` next to `card_theme`.
   `CardThemes.spec(theme, version)` and `CardPalettes.of(theme, night, version)` take it; other themes ignore it.
   Not restyled in any version: the drop-down boxes, the day chips and the tab strip colors.
+- **Screens that are still layouts** (the statistics tabs) get the theme from `output/page-theme.kt`: `PageTheme.activity(root, toolbar, tabs)`
+  once for the toolbar, tab strip and page (Material 1 and 3 only; the other looks keep the app's bar), and `PageTheme.content(view)` once on
+  each inflated page. It restyles every card (shape, and the all-caps title: sentence case for Material 3, Bootstrap and Carbon; a tinted
+  strip for Bootstrap; a hairline for Argon), text fields and the Apply button. Material 2 changes nothing. Chart colors and the colored
+  values stay fixed. Not yet arranged per theme on these pages: iOS grouped rows and Carbon's edge-to-edge tiles.
 - To add a theme: one `CardTheme` value, one `CardThemes` spec, one palette (light and dark). Add a new arrangement only when no
   existing one fits, as one enum value and one branch in `ThemedInputs`.
 

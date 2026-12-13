@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.4.0 — Statistics screen follows the theme (phase 1)
+
+`versionName` 7.3.2 → 7.4.0, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- New `PageTheme` (design-system) gives a hand-written layout the saved theme. The three Statistics tabs call it; **Material 2 is unchanged**.
+- Cards take each theme's shape. Card titles: sentence case in Material 3, Bootstrap and Carbon; a tinted strip in Bootstrap; a hairline in Argon.
+- Material 1 and 3 also restyle the page, toolbar, back arrow and tab strip. Text fields and the Apply button follow the theme.
+- Left as they were: chart lines and bars, the colored stat values, the bar rows drawn in code, the calendar grid.
+- Next phases: main-screen task card, then timer card, expiry alarm and preempt.
+
 ## 7.3.2 — Material 3 switch without the check mark
 
 `versionName` 7.3.1 → 7.3.2, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
