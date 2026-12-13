@@ -72,6 +72,7 @@ private fun AddTaskActivity.showIdentityId(id: Int) {
 
 private fun AddTaskActivity.redrawAfterIdentity() {
     showTaskLine()
+    form?.sync?.invoke()
     openSheet?.refresh()
 }
 

@@ -15,7 +15,11 @@ import com.eevdf.capabilities.designsystem.R
 import com.eevdf.capabilities.designsystem.entities.DropdownCardEntity
 import com.eevdf.capabilities.designsystem.entities.DurationControl
 import com.eevdf.capabilities.designsystem.entities.EntryControl
+import com.eevdf.capabilities.designsystem.entities.ChipsControl
 import com.eevdf.capabilities.designsystem.entities.NumberControl
+import com.eevdf.capabilities.designsystem.entities.PickControl
+import com.eevdf.capabilities.designsystem.entities.ScaleControl
+import com.eevdf.capabilities.designsystem.entities.SelectControl
 import com.eevdf.capabilities.designsystem.entities.SkeletonFullInput
 import com.eevdf.capabilities.designsystem.entities.NavCardEntity
 import com.eevdf.capabilities.designsystem.entities.SkeletonCardEntity
@@ -131,6 +135,11 @@ class ScreenBuilder(
                 "slider" -> slider(node)
                 "number" -> number(node)
                 "duration" -> duration(node)
+                "text" -> text(node)
+                "pick" -> pick(node)
+                "select" -> select(node)
+                "scale" -> scale(node)
+                "chips" -> chips(node)
                 "multichoice" -> multichoice(node)
                 "status" -> status(node)
                 "menu" -> menu(node)
@@ -140,6 +149,7 @@ class ScreenBuilder(
                 "custom" -> custom(node)
                 else -> error("no renderer for '${node.type}' — every catalog component needs one in ScreenBuilder")
             }
+            node.id?.let { handle.views[it] = view }
             node.text("showIf")?.let { ref ->
                 handle.conditional += Triple(view, ref.removePrefix("!"), !ref.startsWith("!"))
             }
@@ -226,14 +236,46 @@ class ScreenBuilder(
         return fieldCard(node, SkeletonFullInput.Duration(node.text("label") ?: "", control))
     }
 
+    private fun text(node: Node): View {
+        val control = EntryControl()
+        handle.texts[node.id!!] = TextHandle(control)
+        return fieldCard(node, SkeletonFullInput.Entry(node.text("label") ?: "", control, numeric = node.text("keys") == "number"))
+    }
+
+    private fun pick(node: Node): View {
+        val control = PickControl()
+        handle.picks[node.id!!] = PickHandle(control)
+        return fieldCard(node, SkeletonFullInput.Pick(node.text("label") ?: "", control))
+    }
+
+    private fun select(node: Node): View {
+        val control = SelectControl(node.list("options"))
+        handle.selects[node.id!!] = SelectHandle(control)
+        return fieldCard(node, SkeletonFullInput.Select(node.text("label") ?: "", control))
+    }
+
+    private fun scale(node: Node): View {
+        val control = ScaleControl(node.text("min")!!.toFloat(), node.text("max")!!.toFloat(), node.text("step")!!.toFloat())
+        handle.scales[node.id!!] = ScaleHandle(control)
+        return fieldCard(node, SkeletonFullInput.Scale(node.text("label") ?: "", control))
+    }
+
+    private fun chips(node: Node): View {
+        val control = ChipsControl(node.list("options"))
+        handle.chipsets[node.id!!] = ChipsHandle(control)
+        return fieldCard(node, SkeletonFullInput.Chips(control))
+    }
+
     /**
-     * A card for one field, or, with `of`, the field goes into that toggle's card (the card closes it while the switch is
-     * off) and nothing of its own is drawn here.
+     * A card for one field, or, with `of`, the field goes into that toggle's or menu's card (a toggle's card closes it
+     * while the switch is off) and nothing of its own is drawn here.
      */
     private fun fieldCard(node: Node, input: SkeletonFullInput): View {
         val owner = node.text("of")
         if (owner != null) {
-            handle.toggles[owner]!!.hold(input)   // the parser checked that this toggle is written earlier
+            // The parser checked that this toggle or menu is written earlier.
+            val toggle = handle.toggles[owner]
+            if (toggle != null) toggle.hold(input) else handle.menus[owner]!!.hold(input)
             return View(context).apply { visibility = View.GONE }
         }
         return renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help"), fullInput = input))

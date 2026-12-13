@@ -38,7 +38,7 @@ private fun AddTaskActivity.setScales(cognitive: Int, physical: Int, emotional: 
     draft.cognitive = cognitive
     draft.physical = physical
     draft.emotional = emotional
-    showLoadLine()
+    refreshCards()          // the merged card's line, or the isolated page's scales
     openSheet?.refresh()
 }
 

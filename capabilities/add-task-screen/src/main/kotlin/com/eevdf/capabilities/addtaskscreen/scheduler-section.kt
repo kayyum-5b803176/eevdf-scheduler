@@ -122,7 +122,7 @@ private fun FormSheet.Form.realtimeRows(activity: AddTaskActivity) {
  * RT Sync captures the device time as the start of the Deadline period. If a period start is already set, asks first:
  * syncing overwrites it and resets the SCHED_DEADLINE period clock.
  */
-private fun AddTaskActivity.confirmRtSync() {
+internal fun AddTaskActivity.confirmRtSync() {
     if (pendingDlPeriodStartEpoch == 0L) { applyRtSync(); return }
     MaterialAlertDialogBuilder(this)
         .setTitle("Reset period start?")
@@ -140,13 +140,14 @@ private fun AddTaskActivity.confirmRtSync() {
 private fun AddTaskActivity.applyRtSync() {
     pendingDlPeriodStartEpoch = clock.nowEpochMillis()
     openSheet?.refresh()
+    form?.sync?.invoke()
 }
 
 internal fun AddTaskActivity.populateSchedulerSection(task: Task) {
     if (!task.isSchedulerClassOverridden) return
     draft.schedulerOn = true
     draft.schedulerClass = task.schedulerClass
-    schedulerCard.checked = true
+    if (form == null) schedulerCard.checked = true   // the isolated page shows it from the draft
     if (task.schedulerClass == "dl_sched_class") {
         if (task.dlRuntimeSeconds  > 0L) draft.dlRuntime  = formatQuotaDuration(task.dlRuntimeSeconds)
         if (task.dlDeadlineSeconds > 0L) draft.dlDeadline = formatQuotaDuration(task.dlDeadlineSeconds)

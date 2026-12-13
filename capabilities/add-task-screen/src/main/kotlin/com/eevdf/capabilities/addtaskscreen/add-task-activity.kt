@@ -3,7 +3,8 @@ package com.eevdf.capabilities.addtaskscreen
 import android.view.MenuItem
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
-import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
+import com.eevdf.capabilities.designsystem.entities.EditVariant
+import com.eevdf.capabilities.designsystem.output.CardThemePrefs
 import com.eevdf.capabilities.designsystem.output.FormSheet
 import com.eevdf.capabilities.designsystem.screens.MenuHandle
 import com.eevdf.capabilities.designsystem.screens.MenuIcon
@@ -21,7 +22,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Add / Edit task. The screen is `assets/screens/task-edit.screen.yaml` (seven cards, a bar with Cancel and Save, and an ACL
+ * Add / Edit task. Two pages, chosen in Settings > Platform > Display > Theme > Variant: Isolated (the default,
+ * `task-edit-isolated.screen.yaml`, filled in by isolated-section.kt) and Merged, described below. The merged screen is
+ * `assets/screens/task-edit.screen.yaml` (seven cards, a bar with Cancel and Save, and an ACL
  * tab for hardlink placements); this class only fills the cards in and keeps what the person enters in [draft].
  *
  * Every card shows a short line of state; its icons open sheets (built with FormSheet) that edit [draft]. When a sheet
@@ -41,11 +44,15 @@ import javax.inject.Inject
  *   • save-handler.kt          — the checks and the write
  *   • acl-section.kt           — the ACL tab
  *   • task-input.kt            — parsing and checking typed text (plain Kotlin, unit-tested)
+ *   • isolated-section.kt      — the Isolated page: draft <-> inline fields (the same draft, checks and Save)
  */
 @AndroidEntryPoint
 class AddTaskActivity : ScreenActivity() {
 
-    override val screenName = "task-edit"
+    /** Which page opens: the one picked in Settings > Platform > Display > Theme > Variant (Isolated until Merged is picked). */
+    private val variant by lazy { CardThemePrefs.variant(this) }
+
+    override val screenName: String get() = if (variant == EditVariant.MERGED) "task-edit" else "task-edit-isolated"
 
     internal val viewModel: TaskViewModel by viewModels()
 
@@ -58,6 +65,9 @@ class AddTaskActivity : ScreenActivity() {
 
     internal val draft = TaskDraft()
     internal lateinit var screen: ScreenHandle
+
+    /** Set on the isolated page (see isolated-section.kt); null on the merged page, which uses the card handles below. */
+    internal var form: IsolatedForm? = null
 
     // Card handles
     internal lateinit var taskCard: MenuHandle
@@ -99,13 +109,17 @@ class AddTaskActivity : ScreenActivity() {
         existingTaskId = intent.getStringExtra("task_id")
         supportActionBar?.title = if (existingTaskId != null) "Edit Task" else "Add New Task"
 
-        bindTaskCard()
-        bindTimingCard()
-        bindPriority()
-        bindLoadCard()
-        bindLimitsCard()
-        bindSchedulerCard()
-        bindWake()
+        if (variant == EditVariant.MERGED) {
+            bindTaskCard()
+            bindTimingCard()
+            bindPriority()
+            bindLoadCard()
+            bindLimitsCard()
+            bindSchedulerCard()
+            bindWake()
+        } else {
+            bindIsolated()
+        }
         screen.button("cancel").onClick { finish() }
         screen.button("save").onClick { saveTask() }
         setupAclSection()   // hides the tab bar unless the membership_id extra is there
@@ -114,8 +128,8 @@ class AddTaskActivity : ScreenActivity() {
         // pinned share can be checked; it also re-checks if the task list changes while the form is open.
         viewModel.activeTasks.observe(this) { recalcWeightFromPinned() }
         observeGroups()
-        viewModel.interruptTask.observe(this)  { openSheet?.refresh() }
-        viewModel.interruptTaskB.observe(this) { openSheet?.refresh() }
+        viewModel.interruptTask.observe(this)  { openSheet?.refresh(); form?.sync?.invoke() }
+        viewModel.interruptTaskB.observe(this) { openSheet?.refresh(); form?.sync?.invoke() }
 
         if (existingTaskId != null) loadExistingTask() else refreshIdentityId()
         refreshCards()
@@ -128,6 +142,14 @@ class AddTaskActivity : ScreenActivity() {
 
     /** Redraws every card's line from [draft]. */
     internal fun refreshCards() {
+        val isolated = form
+        if (isolated != null) {
+            showTaskLine()
+            showPriorityLine()
+            showWake()
+            isolated.sync()
+            return
+        }
         showTaskLine()
         showTimingLine()
         showPriorityLine()

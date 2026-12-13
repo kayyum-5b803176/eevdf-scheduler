@@ -56,7 +56,24 @@ sealed class SkeletonFullInput {
     data class Entry(
         val hint: String,
         val control: EntryControl,
+        /** True opens the number keyboard (digits and a decimal point). */
+        val numeric: Boolean = false,
     ) : SkeletonFullInput()
+
+    /** Several fields one under the other in the one full-width row (a card that holds more than one field). */
+    data class Stack(val parts: List<SkeletonFullInput>) : SkeletonFullInput()
+
+    /** A read-only field with the look of a text field; a tap runs the control's tap action (a picker, a dialog). */
+    data class Pick(val hint: String, val control: PickControl) : SkeletonFullInput()
+
+    /** A pick-one box of options. */
+    data class Select(val hint: String, val control: SelectControl) : SkeletonFullInput()
+
+    /** A slider with its label and value on a line above it. */
+    data class Scale(val label: String, val control: ScaleControl) : SkeletonFullInput()
+
+    /** A row of tick chips, any number of them on. */
+    data class Chips(val control: ChipsControl) : SkeletonFullInput()
 
     /** A whole number in a field (a stepper, a suffix or an icon too, as the theme draws it). Its value is read and set through [control]. */
     data class Number(
@@ -118,7 +135,15 @@ enum class SkeletonIcon { NAV_ARROW, HAMBURGER, PREVIEW, EXPORT, SYNC, ACCESSIBI
  * an error under the field with [error] and moves the cursor into it with [focus]. The view fills in the three hooks when
  * it is built; no Android type crosses this boundary.
  */
-class EntryControl {
+open class FieldControl {
+    /** False hides the field (the card keeps its other fields). */
+    var visible: Boolean = true
+        set(v) { field = v; applyVisible(v) }
+
+    internal var applyVisible: (Boolean) -> Unit = {}
+}
+
+class EntryControl : FieldControl() {
     /** What the field holds now. */
     var text: String = ""
         private set
@@ -151,7 +176,7 @@ class EntryControl {
  * not call [onChange]) and shows an error with [error]. [min] and [max] are what a stepper stays between; typing is not clamped,
  * so code decides what an out-of-range number means.
  */
-class NumberControl(val min: Int = 0, val max: Int = 9999) {
+class NumberControl(val min: Int = 0, val max: Int = 9999) : FieldControl() {
     var value: Int? = null
         private set
 
@@ -174,7 +199,7 @@ class NumberControl(val min: Int = 0, val max: Int = 9999) {
 }
 
 /** The handle on a [SkeletonFullInput.Duration]: the length of time in whole seconds. */
-class DurationControl {
+class DurationControl : FieldControl() {
     var seconds: Int = 0
         private set
 
@@ -194,4 +219,83 @@ class DurationControl {
 
     /** The view reports each edit here. */
     internal fun edited(total: Int) { seconds = total.coerceAtLeast(0); listener?.invoke(seconds) }
+}
+
+/** The handle on a [SkeletonFullInput.Pick]: code sets the [text] shown and what a tap does. */
+class PickControl : FieldControl() {
+    var text: String = ""
+        private set
+
+    /** The read-only field the view draws is a text field; this is its handle. */
+    internal val entry = EntryControl()
+
+    internal var write: (String) -> Unit = {}
+    private var tap: (() -> Unit)? = null
+
+    /** Shows [value] in the field. */
+    fun set(value: String) { text = value; write(value) }
+
+    /** What a tap on the field does. */
+    fun onTap(action: () -> Unit) { tap = action }
+
+    internal fun tapped() { tap?.invoke() }
+}
+
+/** The handle on a [SkeletonFullInput.Select]: the options and the chosen one. */
+class SelectControl(val options: List<String>) : FieldControl() {
+    var selected: String? = options.firstOrNull()
+        private set
+
+    private var listener: ((String) -> Unit)? = null
+    internal var write: (String?) -> Unit = {}
+
+    /** Shows [value] as chosen without reporting it as a pick. */
+    fun set(value: String?) { selected = value; write(value) }
+
+    /** Called with the option each time the person picks one (not when code calls [set]). */
+    fun onChange(l: (String) -> Unit) { listener = l }
+
+    internal fun picked(value: String) { selected = value; listener?.invoke(value) }
+}
+
+/** The handle on a [SkeletonFullInput.Scale]: a whole number between [min] and [max]. */
+class ScaleControl(val min: Float, val max: Float, val step: Float) : FieldControl() {
+    var value: Int = min.toInt()
+        private set
+
+    /** How the number reads next to the label ("3", "50%"). */
+    var format: (Int) -> String = { it.toString() }
+
+    private var listener: ((Int) -> Unit)? = null
+    internal var write: (Int) -> Unit = {}
+    internal var writeEnabled: (Boolean) -> Unit = {}
+
+    /** False dims the slider and ignores touches. */
+    var enabled: Boolean = true
+        set(v) { field = v; writeEnabled(v) }
+
+    /** Moves the slider without reporting it as an edit. */
+    fun set(v: Int) { value = v.coerceIn(min.toInt(), max.toInt()); write(value) }
+
+    /** Called with the number each time the person moves the slider (not when code calls [set]). */
+    fun onChange(l: (Int) -> Unit) { listener = l }
+
+    internal fun edited(v: Int) { value = v; listener?.invoke(v) }
+}
+
+/** The handle on a [SkeletonFullInput.Chips]: which of the [options] are on. */
+class ChipsControl(val options: List<String>) : FieldControl() {
+    var selected: Set<String> = emptySet()
+        private set
+
+    private var listener: ((Set<String>) -> Unit)? = null
+    internal var write: (Set<String>) -> Unit = {}
+
+    /** Sets which chips are on without reporting it as an edit. */
+    fun set(on: Set<String>) { selected = on; write(on) }
+
+    /** Called with the whole set each time the person ticks or unticks a chip (not when code calls [set]). */
+    fun onChange(l: (Set<String>) -> Unit) { listener = l }
+
+    internal fun edited(on: Set<String>) { selected = on; listener?.invoke(on) }
 }

@@ -2,6 +2,7 @@ package com.eevdf.capabilities.settingsscreens
 
 import android.content.res.Configuration
 import com.eevdf.capabilities.designsystem.entities.CardTheme
+import com.eevdf.capabilities.designsystem.entities.EditVariant
 import com.eevdf.capabilities.designsystem.output.CardThemePrefs
 import com.eevdf.capabilities.designsystem.output.OptionSheet
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
@@ -46,6 +47,10 @@ class DisplaySettingsActivity : ScreenActivity() {
                 intent.putExtra(EXTRA_TAB, THEME_TAB)
                 window.decorView.post { recreate() }
             },
+        )
+        screen.choice("variant").bind(
+            get = { CardThemePrefs.variant(this).label },
+            set = { label -> CardThemePrefs.setVariant(this, EditVariant.fromLabel(label)) },   // read when the editor opens
         )
         showPreview(screen)
         val tab = intent.getIntExtra(EXTRA_TAB, 0)

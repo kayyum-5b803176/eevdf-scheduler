@@ -31,7 +31,7 @@ internal class CardParts(
 
 /**
  * Restyles a card for the chosen theme: its shape (corner, border, shadow, surface) and, for the skeleton card, how its rows are
- * built (a tinted header strip, a hairline under the title, or one group of rows). The Default theme changes nothing.
+ * built (a tinted header strip, a hairline under the title, or one group of rows). The Material theme changes nothing.
  */
 internal object ThemedChrome {
 
@@ -40,7 +40,7 @@ internal object ThemedChrome {
 
     fun shape(card: MaterialCardView, look: Look) {
         val s = look.spec
-        if (s.theme == CardTheme.DEFAULT) return
+        if (s.theme == CardTheme.MATERIAL) return
         card.radius = look.dp(s.cornerDp ?: 12).toFloat()
         card.strokeWidth = look.dp(s.strokeDp)
         card.strokeColor = look.p.divider

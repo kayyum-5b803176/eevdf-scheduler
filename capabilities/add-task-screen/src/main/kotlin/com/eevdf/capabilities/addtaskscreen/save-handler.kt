@@ -40,11 +40,11 @@ internal fun AddTaskActivity.saveTask() {
 
     // The chosen identity kind has no free number left (a 4,194,204-number pool, so this is practically unreachable):
     // there is nothing valid to save under.
-    if (identityPoolFull) { fail("No free ID left for this kind") { openIdentitySheet() }; return }
+    if (identityPoolFull) { fail("No free ID left for this kind") { reveal(Part.IDENTITY) }; return }
 
     val totalSeconds       = parseQuotaInput(draft.slice)
     val timeSliceInherited = draft.sliceInherited
-    if (totalSeconds <= 0L) { fail("Please set a time slice > 0") { openTimeSliceSheet() }; return }
+    if (totalSeconds <= 0L) { fail("Please set a time slice > 0") { reveal(Part.SLICE) }; return }
 
     val priority    = draft.priority
     val description = draft.description.trim()
@@ -85,7 +85,7 @@ internal fun AddTaskActivity.saveTask() {
     if (notice) {
         val problem = TaskChecks.delay(draft.delay) ?: TaskChecks.delay(draft.rest)
             ?: draft.repeat.takeIf { it.isNotBlank() }?.let { TaskChecks.whole(it, 0, 12) }
-        if (problem != null) { fail(problem) { openRunCycleSheet() }; return }
+        if (problem != null) { fail(problem) { reveal(Part.RUN_CYCLE) }; return }
     }
     val notifDelaySecs = if (notice) parseDelayInput(draft.delay) else 0L
     val notifRestSecs  = if (notice) parseDelayInput(draft.rest) else 0L
@@ -101,10 +101,10 @@ internal fun AddTaskActivity.saveTask() {
     val pinnedShareRaw = draft.share.trim().toDoubleOrNull()
     val pinnedShare: Double? = if (pinnedShareRaw != null) {
         val problem = TaskChecks.share(draft.share, otherPinned())
-        if (problem != null) { fail(problem) { openShareSheet() }; return }
+        if (problem != null) { fail(problem) { reveal(Part.SHARE) }; return }
         "%.2f".format(pinnedShareRaw.coerceIn(0.01, 99.99)).toDouble()
     } else if (draft.share.isNotBlank()) {
-        fail("Pinned share must be a number like 12.5") { openShareSheet() }
+        fail("Pinned share must be a number like 12.5") { reveal(Part.SHARE) }
         return
     } else null
 
@@ -113,17 +113,17 @@ internal fun AddTaskActivity.saveTask() {
     // ── Quota limit ───────────────────────────────────────────────────────────
     val (quotaSeconds, quotaPeriodSeconds) = readQuota()
         ?: run {
-            fail(TaskChecks.quota(draft.quota, draft.period) ?: "Quota is not valid") { openQuotaSheet() }
+            fail(TaskChecks.quota(draft.quota, draft.period) ?: "Quota is not valid") { reveal(Part.QUOTA) }
             return
         }
 
     // ── Sleep duration (moon icon) ────────────────────────────────────────────
     val sleepSeconds = readSleepSeconds()
-        ?: run { fail("Enter a sleep time — try 30m, 2h, 1d4h (1s–365d)") { openSleepSheet() }; return }
+        ?: run { fail("Enter a sleep time — try 30m, 2h, 1d4h (1s–365d)") { reveal(Part.SLEEP) }; return }
 
     // ── Semaphore (group admission control) ───────────────────────────────────
     val semaphore = readSemaphore()
-        ?: run { fail("Slots: enter a whole number from ${semaphoreRange()}") { openSemaphoreSheet() }; return }
+        ?: run { fail("Slots: enter a whole number from ${semaphoreRange()}") { reveal(Part.SEMAPHORE) }; return }
 
     // ── Scheduler class ───────────────────────────────────────────────────────
     val schedulerClass: String = if (draft.schedulerOn) draft.schedulerClass else "fair_sched_class"
@@ -134,7 +134,7 @@ internal fun AddTaskActivity.saveTask() {
 
     if (schedulerClass == "dl_sched_class") {
         val problem = TaskChecks.deadline(draft.dlRuntime, draft.dlDeadline, draft.dlPeriod)
-        if (problem != null) { fail(problem) { openClassSettingsSheet() }; return }
+        if (problem != null) { fail(problem) { reveal(Part.CLASS) }; return }
         val rawPeriod = parseQuotaInput(draft.dlPeriod)
         dlRuntimeSeconds  = parseQuotaInput(draft.dlRuntime)
         dlDeadlineSeconds = parseQuotaInput(draft.dlDeadline)
@@ -159,7 +159,7 @@ internal fun AddTaskActivity.saveTask() {
         rtActiveDays = draft.rtDays
         val problem = TaskChecks.realtime(Integer.bitCount(rtActiveDays)) ?: TaskChecks.activation(draft.rtActivation)
             ?: TaskChecks.duration(draft.rtTimeout, required = false)
-        if (problem != null) { fail(problem) { openClassSettingsSheet() }; return }
+        if (problem != null) { fail(problem) { reveal(Part.CLASS) }; return }
         val (hh, mm, ss) = parseActivation(draft.rtActivation) ?: Triple(0, 0, 0)
         rtActivationHour = hh; rtActivationMinute = mm; rtActivationSecond = ss
         // Empty reads as the smallest timeout (1 s), as before.

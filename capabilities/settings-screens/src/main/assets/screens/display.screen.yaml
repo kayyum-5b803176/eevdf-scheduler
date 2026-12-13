@@ -34,11 +34,19 @@ tabs:
       - choice:
           id: theme
           label: Theme
-          options: [Default, Bootstrap, Argon, iOS grouped, Carbon]
+          options: [Material, Bootstrap, Argon, iOS grouped, Carbon]
           help: |-
             How cards and their fields are arranged, not only their colors: where a label sits, whether a number has a stepper or a suffix, whether time is fields or a wheel, how a switch looks.
 
-            Default is the app's own look. The preview below shows the chosen theme. Screens that are not drawn from a screen file keep the Default look.
+            Material is the app's own look. The preview below shows the chosen theme. Screens that are not drawn from a screen file keep the Material look.
+      - choice:
+          id: variant
+          label: Variant
+          options: [Isolated, Merged]
+          help: |-
+            How the task editor is laid out. Both are drawn in the chosen theme.
+
+            Isolated shows every setting inline, one card per group of settings, the way the editor was before 7.0. Merged shows a few summary cards; their icons open sheets for the details.
       - section:
           title: Preview
           items:

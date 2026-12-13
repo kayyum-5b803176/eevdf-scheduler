@@ -4,17 +4,24 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
+import android.text.InputType
+import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.EditText
 import android.widget.AutoCompleteTextView
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.eevdf.capabilities.designsystem.R
+import com.eevdf.capabilities.designsystem.entities.FieldControl
 import com.eevdf.capabilities.designsystem.entities.SkeletonFullInput
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.entities.SkeletonSmallInput
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.textfield.TextInputLayout
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
 
@@ -117,6 +124,15 @@ class SkeletonCardView @JvmOverloads constructor(
             refreshRows()
         }
 
+    /** Adds one more field under the ones the card already has (a card that holds several fields). */
+    fun addField(input: SkeletonFullInput) {
+        fullInput = when (val now = fullInput) {
+            null -> input
+            is SkeletonFullInput.Stack -> SkeletonFullInput.Stack(now.parts + input)
+            else -> SkeletonFullInput.Stack(listOf(now, input))
+        }
+    }
+
     var smallInputs: List<SkeletonSmallInput> = emptyList()
         set(value) {
             field = value
@@ -209,8 +225,102 @@ class SkeletonCardView @JvmOverloads constructor(
         probe.measuredHeight
     }
 
+    /** One full-width control, or a column of them; a field's own `visible` is applied to the view that is built for it. */
     private fun buildFullInputView(input: SkeletonFullInput): View {
+        val view = buildOne(input)
+        controlOf(input)?.let { c ->
+            view.visibility = if (c.visible) View.VISIBLE else View.GONE
+            c.applyVisible = { on -> view.visibility = if (on) View.VISIBLE else View.GONE }
+        }
+        return view
+    }
+
+    private fun controlOf(input: SkeletonFullInput): FieldControl? = when (input) {
+        is SkeletonFullInput.Entry -> input.control
+        is SkeletonFullInput.Number -> input.control
+        is SkeletonFullInput.Duration -> input.control
+        is SkeletonFullInput.Pick -> input.control
+        is SkeletonFullInput.Select -> input.control
+        is SkeletonFullInput.Scale -> input.control
+        is SkeletonFullInput.Chips -> input.control
+        else -> null
+    }
+
+    private fun buildOne(input: SkeletonFullInput): View {
         return when (input) {
+            is SkeletonFullInput.Stack -> LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                val gap = resources.getDimensionPixelSize(R.dimen.app_spacing_sm)
+                input.parts.forEachIndexed { i, part ->
+                    addView(buildFullInputView(part), LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { if (i > 0) topMargin = gap })
+                }
+            }
+            is SkeletonFullInput.Pick -> ThemedInputs.entry(look, input.hint, input.control.entry).also { field ->
+                field.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+                input.control.write = { input.control.entry.set(it) }
+                input.control.entry.set(input.control.text)
+                forEachEditText(field) { edit ->
+                    edit.isFocusable = false
+                    edit.isFocusableInTouchMode = false
+                    edit.isCursorVisible = false
+                    edit.keyListener = null
+                    edit.setOnClickListener { input.control.tapped() }
+                }
+                field.setOnClickListener { input.control.tapped() }
+            }
+            is SkeletonFullInput.Select -> {
+                val c = input.control
+                val fragment = LayoutInflater.from(context).inflate(R.layout.view_skeleton_dropdown_internal, fullInputContainer, false)
+                val actv = fragment.findViewById<AutoCompleteTextView>(R.id.skeletonDropdownField)
+                actv.setAdapter(ArrayAdapter(context, android.R.layout.simple_dropdown_item_1line, c.options))
+                actv.setText(c.selected ?: "", false)
+                actv.setOnItemClickListener { _, _, pos, _ -> c.picked(c.options[pos]) }
+                c.write = { actv.setText(it ?: "", false) }
+                findLayout(fragment)?.hint = input.hint
+                fragment.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+                fragment
+            }
+            is SkeletonFullInput.Scale -> {
+                val c = input.control
+                val label = TextView(context, null, 0, R.style.App_Text_Label)
+                val slider = Slider(context).apply {
+                    valueFrom = c.min; valueTo = c.max; stepSize = c.step
+                    value = c.value.toFloat().coerceIn(c.min, c.max)
+                }
+                fun show() { label.text = input.label + " · " + c.format(c.value) }
+                slider.addOnChangeListener { _, v, fromUser -> if (fromUser) { c.edited(v.toInt()); show() } }
+                c.write = { v -> slider.value = v.toFloat().coerceIn(c.min, c.max); show() }
+                c.writeEnabled = { on -> slider.isEnabled = on; slider.alpha = if (on) 1f else 0.38f }
+                show()
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(label)
+                    addView(slider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+            }
+            is SkeletonFullInput.Chips -> {
+                val c = input.control
+                val group = ChipGroup(context)
+                var quiet = false
+                val chips = c.options.map { name ->
+                    Chip(context).apply {
+                        text = name
+                        isCheckable = true
+                        isChecked = name in c.selected
+                        setOnCheckedChangeListener { _, _ ->
+                            if (!quiet) c.edited(c.options.filterIndexed { i, _ -> (group.getChildAt(i) as Chip).isChecked }.toSet())
+                        }
+                    }.also { group.addView(it) }
+                }
+                c.write = { on ->
+                    quiet = true
+                    chips.forEach { it.isChecked = it.text.toString() in on }
+                    quiet = false
+                }
+                group
+            }
             is SkeletonFullInput.Slider -> {
                 // The Slider widget itself is completely untouched — its
                 // own track/thumb/touch-target geometry stays exactly as
@@ -242,6 +352,9 @@ class SkeletonCardView @JvmOverloads constructor(
             // floating-label fields; the others arrange them their own way.
             is SkeletonFullInput.Entry -> ThemedInputs.entry(look, input.hint, input.control).also {
                 it.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+                if (input.numeric) forEachEditText(it) { edit ->
+                    edit.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                }
             }
             is SkeletonFullInput.Number -> ThemedInputs.number(look, input.hint, input.unit, input.control).also {
                 it.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
@@ -333,6 +446,17 @@ class SkeletonCardView @JvmOverloads constructor(
                 setOnClickListener { input.onClick() }
             }
         }
+    }
+
+    private fun forEachEditText(v: View, action: (EditText) -> Unit) {
+        if (v is EditText) action(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) forEachEditText(v.getChildAt(i), action)
+    }
+
+    private fun findLayout(v: View): TextInputLayout? {
+        if (v is TextInputLayout) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) findLayout(v.getChildAt(i))?.let { return it }
+        return null
     }
 
     companion object {

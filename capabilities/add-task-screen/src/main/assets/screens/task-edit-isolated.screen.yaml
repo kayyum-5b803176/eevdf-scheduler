@@ -1,0 +1,262 @@
+# Add / edit a task, the ISOLATED variant (Settings > Platform > Display > Theme > Variant): every setting is inline in its own
+# card, as the editor was before 7.0. Tab "config": the cards, in the order of the original page. Tab "acl": same as the merged
+# page. The Cancel and Save bar is the same too. Behaviour (inheriting from the parent group, the checks, saving) is the same
+# code as the merged page: AddTaskActivity and its sibling files; isolated-section.kt only fills these cards from the draft.
+# A card with a switch is closed while the switch is off. Every explanation is behind the card's info icon.
+screen: task-edit-isolated
+title: Task
+tabs:
+  - label: config
+    items:
+      - menu:
+          id: task
+          label: Task detail
+          entry: Task Name *
+          help: |-
+            The name, a note for yourself, and where the task sits.
+
+            The line under the name says the task's identity (kind:number), where it sits and whether it is a group or an interrupt task.
+
+            Parent group (only when groups are enabled): tap the field to choose the group the task sits in. While Auto is on, the task takes its group's time slice and load factor.
+      - text:
+          id: description
+          label: Description
+          of: task
+      - pick:
+          id: parent
+          label: Parent group
+          of: task
+      - menu:
+          id: slice
+          label: Time slice
+          help: |-
+            How long one turn of the task lasts. Required.
+
+            Under a parent group the slice follows the group ("auto") until you type your own.
+      - duration:
+          id: slice-time
+          label: Time slice
+          of: slice
+      - slider:
+          id: priority
+          label: Priority
+          min: 1
+          max: 7
+          step: 1
+          help: |-
+            How much of the processor the task gets compared with its siblings. 7 Critical runs first, 4 is Medium, 1 only runs when nothing else is pending.
+
+            While a pinned share is set (Realtime share) the weight is worked out from the share and this slider is locked; the number shown is the weight and "(auto)".
+      - toggle:
+          id: load-manual
+          label: Load factor
+          help: |-
+            How demanding the task is for you, from three scales: thinking, physical effort and emotional strain (each 1 to 7). The three become one number from 0 to 100.
+
+            Off (auto): the task takes the load of its parent group, or the default when it has none. On: set the three scales yourself.
+      - scale:
+          id: load-cognitive
+          label: Thinking
+          min: 1
+          max: 7
+          step: 1
+          of: load-manual
+      - scale:
+          id: load-physical
+          label: Physical
+          min: 1
+          max: 7
+          step: 1
+          of: load-manual
+      - scale:
+          id: load-emotional
+          label: Emotional
+          min: 1
+          max: 7
+          step: 1
+          of: load-manual
+      - toggle:
+          id: group
+          label: Group
+          help: |-
+            A group holds other tasks. A group has no wake profile.
+      - toggle:
+          id: interrupt
+          label: Interrupt task
+          help: |-
+            An interrupt task takes over when its slot (INT-A or INT-B) is called. One task holds a slot at a time; if another task has the slot you choose, saving takes it over.
+      - select:
+          id: interrupt-slot
+          label: Interrupt slot
+          options: [INT-A, INT-B]
+          of: interrupt
+      - menu:
+          id: config
+          label: Task config
+          help: |-
+            The task profile (Default, Notice, Alert, Custom) and how the task rests and repeats.
+
+            Notice: wait the start delay, ring, then repeat after each wait. Start delay and wait are minutes and seconds (up to 5 minutes); the repeat count is 0 to 12. The other profiles ignore them.
+
+            Resume type: Middle continues where the timer stopped. Initial starts the slice again. It applies to every profile.
+      - select:
+          id: profile
+          label: Task profile
+          options: [Default, Notice, Alert, Custom]
+          of: config
+      - duration:
+          id: delay
+          label: Start delay
+          of: config
+      - duration:
+          id: rest
+          label: Wait between repeats
+          of: config
+      - number:
+          id: repeat
+          label: Repeat count
+          min: 0
+          max: 12
+          of: config
+      - select:
+          id: resume
+          label: Resume type
+          options: [Middle, Initial]
+          of: config
+      - toggle:
+          id: share-on
+          label: Realtime share
+          help: |-
+            Keeps the task at a fixed percentage of its siblings' time (0.01 to 99.99). The siblings' pinned total may not pass 100.
+
+            Off: the share follows priority. On: the priority slider is locked and shows the weight worked out from the share.
+      - text:
+          id: share
+          label: Share (%)
+          keys: number
+          of: share-on
+      - toggle:
+          id: quota-on
+          label: Quota limit
+          help: |-
+            At most this much run time in each period (for example 2h in 1d). Off means no quota. The quota may not exceed the period.
+      - duration:
+          id: quota
+          label: Quota
+          of: quota-on
+      - duration:
+          id: period
+          label: Period
+          of: quota-on
+      - toggle:
+          id: sleep-on
+          label: Sleep
+          help: |-
+            After its turn the task sleeps for this long before it can run again. Off means no sleep. From 1 second to 365 days.
+      - duration:
+          id: sleep-time
+          label: Sleep for
+          of: sleep-on
+      - toggle:
+          id: semaphore-on
+          label: Semaphore
+          help: |-
+            Groups only. At most this many tasks inside the group run at once; the others wait for a slot (1 to 64).
+      - number:
+          id: slots
+          label: Slots
+          min: 1
+          max: 64
+          of: semaphore-on
+      - choice:
+          id: wake
+          label: Wake profile
+          options:
+            - Default
+            - Notice
+            - Alert
+            - Custom
+          help: |-
+            What the task does when it wakes from sleep: the same profiles as the task profile. Alert is the default.
+
+            Groups have no wake profile.
+      - toggle:
+          id: scheduler
+          label: Scheduler class
+          help: |-
+            Off: the normal EEVDF scheduler, which is right for nearly every task.
+
+            On: choose the class (Stop, Deadline, Realtime, Normal, Idle). Deadline asks for a runtime, a deadline and a period, and Period start syncs the period to the device time. Realtime asks for a priority, a policy, the active days, the activation time and the slice timeout.
+      - select:
+          id: sched-class
+          label: Class
+          options:
+            - Stop — CPU migration / kernel
+            - Deadline EDF (SCHED_DEADLINE)
+            - Realtime — FIFO / RR
+            - Normal EEVDF — default
+            - Idle — lowest priority
+          of: scheduler
+      - duration:
+          id: dl-runtime
+          label: Runtime
+          of: scheduler
+      - duration:
+          id: dl-deadline
+          label: Deadline
+          of: scheduler
+      - duration:
+          id: dl-period
+          label: Period (empty = deadline)
+          of: scheduler
+      - pick:
+          id: dl-sync
+          label: Period start (tap to sync now)
+          of: scheduler
+      - scale:
+          id: rt-priority
+          label: Realtime priority
+          min: 1
+          max: 99
+          step: 1
+          of: scheduler
+      - select:
+          id: rt-policy
+          label: Policy
+          options: [RR — Round Robin, FIFO — First In First Out]
+          of: scheduler
+      - chips:
+          id: rt-days
+          options: [Sun, Mon, Tue, Wed, Thu, Fri, Sat]
+          of: scheduler
+      - text:
+          id: rt-activation
+          label: Activation time (HH:MM:SS)
+          of: scheduler
+      - duration:
+          id: rt-timeout
+          label: Slice timeout
+          of: scheduler
+      - menu:
+          id: identity
+          label: Identity
+          help: |-
+            The kind of task. The number is made for you and is only reserved when you save; the line shows kind:number.
+
+            Choosing a kind also decides which groups the task may sit in.
+      - select:
+          id: kind
+          label: Kind
+          options: [Undefined, User, Group, Process, Thread, Process Group, Session]
+          of: identity
+  - label: acl
+    items:
+      - custom:
+          id: acl
+bar:
+  - button:
+      id: cancel
+      label: Cancel
+  - button:
+      id: save
+      label: Save Task

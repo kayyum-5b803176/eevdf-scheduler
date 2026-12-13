@@ -22,14 +22,26 @@ class CardThemeTest {
             assertEquals(t, CardTheme.fromId(t.id))
             assertEquals(t, CardTheme.fromLabel(t.label))
         }
-        assertEquals(CardTheme.DEFAULT, CardTheme.fromId(null))
-        assertEquals(CardTheme.DEFAULT, CardTheme.fromId("nope"))
-        assertEquals(CardTheme.DEFAULT, CardTheme.fromLabel("nope"))
-        assertEquals("Default", CardTheme.labels.first())
+        assertEquals(CardTheme.MATERIAL, CardTheme.fromId(null))
+        assertEquals(CardTheme.MATERIAL, CardTheme.fromId("nope"))
+        assertEquals(CardTheme.MATERIAL, CardTheme.fromLabel("nope"))
+        assertEquals("Material", CardTheme.labels.first())
+        assertEquals(CardTheme.MATERIAL, CardTheme.fromId("default"))   // saved by 7.1.0
     }
 
-    @Test fun `the default theme changes nothing`() {
-        val d = CardThemes.spec(CardTheme.DEFAULT)
+    @Test fun `the edit variant defaults to isolated and reads back`() {
+        assertEquals(EditVariant.ISOLATED, EditVariant.fromId(null))
+        assertEquals(EditVariant.ISOLATED, EditVariant.fromId("nope"))
+        assertEquals(EditVariant.ISOLATED, EditVariant.fromLabel("nope"))
+        assertEquals(listOf("Isolated", "Merged"), EditVariant.labels)
+        for (v in EditVariant.values()) {
+            assertEquals(v, EditVariant.fromId(v.id))
+            assertEquals(v, EditVariant.fromLabel(v.label))
+        }
+    }
+
+    @Test fun `the material theme changes nothing`() {
+        val d = CardThemes.spec(CardTheme.MATERIAL)
         assertEquals(Chrome.PLAIN, d.chrome)
         assertEquals(null, d.cornerDp)
         assertEquals(false, d.toggleInHeader)
@@ -48,7 +60,7 @@ class CardThemeTest {
     }
 
     @Test fun `every non-default theme sets its own corner and keeps the toggle in the header`() {
-        for (t in CardTheme.values().filter { it != CardTheme.DEFAULT }) {
+        for (t in CardTheme.values().filter { it != CardTheme.MATERIAL }) {
             val s = CardThemes.spec(t)
             assertTrue("${t.id} needs a corner", s.cornerDp != null)
             assertTrue("${t.id} keeps the toggle in the header", s.toggleInHeader)

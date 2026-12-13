@@ -63,6 +63,7 @@ object Screens {
         if (root !is Map<*, *>) { problems += "the file must be a mapping with 'screen', 'title' and 'body' or 'tabs'"; return null }
         val ids = HashSet<String>()
         val toggles = HashSet<String>()
+        val hosts = HashSet<String>()   // toggles and menus: the cards a field can live in
         val showIfs = ArrayList<Pair<String, String>>()   // path to the reference
 
         for (key in root.keys) {
@@ -133,10 +134,10 @@ object Screens {
                                 Kind.ID -> {
                                     if (!ID.matches(s)) problems += "$where.$name: '$s' is not a valid id (lower-case letters, digits and '-')"
                                     else if (!ids.add(s)) problems += "$where.$name: the id '$s' is used twice in this screen"
-                                    else if (type == "toggle") toggles += s
+                                    else if (type == "toggle") { toggles += s; hosts += s } else if (type == "menu") hosts += s
                                 }
                                 Kind.SHOW_IF -> showIfs += where to s.removePrefix("!")
-                                Kind.TOGGLE_REF -> if (s !in toggles) problems += "$where.$name: '$s' is not a toggle written earlier in this screen"
+                                Kind.HOST_REF -> if (s !in hosts) problems += "$where.$name: '$s' is not a toggle or menu written earlier in this screen"
                                 else -> {}
                             }
                         }
@@ -146,7 +147,7 @@ object Screens {
                     if (f.required && f.kind != Kind.TEXT_LIST && props[f.name].isNullOrBlank()) problems += "$where.${f.name}: required"
                     if (f.required && f.kind == Kind.TEXT_LIST && lists[f.name].isNullOrEmpty()) problems += "$where.${f.name}: required (a list with at least one entry)"
                 }
-                if (type == "slider") {
+                if (type == "slider" || type == "scale") {
                     val lo = props["min"]?.toFloatOrNull()
                     val hi = props["max"]?.toFloatOrNull()
                     val st = props["step"]?.toFloatOrNull()
@@ -162,8 +163,11 @@ object Screens {
                     if (props["max"] != null && hi == null) problems += "$where.max: must be a whole number"
                     if (lo != null && hi != null && lo >= hi) problems += "$where.max: must be above min"
                 }
-                if ((type == "number" || type == "duration") && props["of"] != null && props["help"] != null) {
-                    problems += "$where.help: the field sits in the toggle's card; put the explanation on the toggle"
+                if (props["of"] != null && props["help"] != null) {
+                    problems += "$where.help: the field sits in another card; put the explanation on that card"
+                }
+                if (type == "text" && props["keys"] != null && props["keys"] !in setOf("text", "number")) {
+                    problems += "$where.keys: must be text or number"
                 }
                 if (spec.container && items.isEmpty() && !raws.containsKey("items")) problems += "$where.items: required"
                 out += Node(type, props, lists, items)

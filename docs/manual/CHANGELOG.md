@@ -5,6 +5,53 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.2.0 — Isolated task editor, variant setting, theme "Default" renamed "Material"
+
+`versionName` 7.1.0 → 7.2.0, `versionCode` untouched. **No file is deleted in this release.**
+**Not compiled here** (no Android SDK): the JVM tests (59 screen and theme tests, 2 task-input tests) pass and every changed file parses;
+type errors, if any, show up in the Android Studio build.
+
+### Changed
+- The theme **Default** is now called **Material** (it is Material Design: outlined cards, floating-label fields). A value saved as
+  "default" by 7.1.0 still reads as Material.
+- **The task editor opens as Isolated by default**, for everyone, including those who had the 7.0.19 sheet-based page. Pick Merged to get
+  that page back.
+
+### Added
+- **Variant** card on Settings > Platform > Display > Theme (below the theme picker): **Isolated** (default) or **Merged**. It is read
+  when the editor opens, so no restart is needed.
+  - **Isolated** (`task-edit-isolated.screen.yaml`): the editor as it was before 7.0, inline, one card per group of settings, in the
+    original order: Task detail (name, description, parent group), Time slice, Priority, Load factor (switch, three sliders), Group,
+    Interrupt task (switch, slot), Task config (profile, start delay, wait, repeat, resume), Realtime share, Quota limit, Sleep,
+    Semaphore (groups only), Wake profile, Scheduler class (class, then Deadline or Realtime fields), Identity (kind). Cancel and Save
+    in the bar; the ACL tab as before. A card with a switch is closed while the switch is off.
+  - **Merged**: the 7.0.19 page, unchanged.
+  - Both are screen files, so **every theme applies to both**. Both fill the same draft and run the same checks and the same Save; only
+    how a value is entered differs. A Save that finds a problem scrolls to the card (Isolated) or opens the sheet (Merged).
+- Five screen components that live inside a card, each with `of: <toggle or menu id>`: **`text`** (`keys: number` for decimals),
+  **`pick`** (a read-only field whose tap runs code), **`select`**, **`scale`** (labelled slider) and **`chips`**. `number` and `duration`
+  may now also use `of` with a menu. A card can hold any number of fields. `screen.visible(id, on)` hides a whole card; every field
+  handle has `.visible`; `screen.reveal(id)` scrolls to a card. Documented in `docs/manual/SCREENS.md` (new sections and "Variants of a
+  screen").
+
+### Files
+- Design system: `entities/card-theme-entity.kt` (`MATERIAL`, `EditVariant`), `entities/skeleton-card-entity.kt` (`Stack`, `Pick`, `Select`,
+  `Scale`, `Chips`, their controls, `FieldControl`), `output/skeleton-card-view.kt`, `output/card-theme-prefs.kt` (`variant`),
+  `output/themed-chrome.kt` and `output/themed-inputs.kt` (comments), `screens/screen-{catalog,parser,builder,handles}.kt`.
+- Add-task: `task-edit-isolated.screen.yaml` and `isolated-section.kt` (new), `add-task-activity.kt` (picks the page),
+  `save-handler.kt`, `identity-section.kt`, `load-factor-section.kt`, `scheduler-section.kt`.
+- Settings: `display.screen.yaml`, `display-settings-activity.kt`. Tests: `card-theme-test.kt`, `screens-test.kt`, `pilot-screens-test.kt`.
+
+### Check on a device
+- Display > Theme > Variant: Isolated shows the long page; flip to Merged and reopen a task: the sheet page.
+- Isolated: parent group field opens the group picker; switching a card's switch off closes it; Quota/Realtime share/Sleep switches follow
+  their values when editing an existing task; Deadline and Realtime fields swap when the class changes; the Period start field asks
+  before overwriting; a Save with a missing time slice scrolls to that card.
+- Try each theme on the Isolated page (the new fields use the theme for text, number and time; the drop-downs, sliders and day chips
+  keep one look in every theme for now).
+
+---
+
 ## 7.1.0 — Themes (Settings > Platform > Display > Theme)
 
 `versionName` 7.0.19 → 7.1.0, `versionCode` untouched. **No file is deleted in this release.**

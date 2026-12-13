@@ -111,8 +111,8 @@ Code: `screen.slider(id).bind(get, set) { value -> text }`, `.move(value)`.
 
 ### number
 A whole number typed in a field. A card with the title and the field; the theme decides whether the field has a suffix (`%`), a stepper
-or an icon. With `of: <toggle id>` the field sits inside that earlier toggle's card instead of having a card of its own, and the card
-closes it while the switch is off (the explanation then goes on the toggle, so `help` is refused). Fields: `id` (required), `label`
+or an icon. With `of: <toggle or menu id>` the field sits inside that earlier card instead of having a card of its own, and a toggle's card
+closes it while the switch is off (the explanation then goes on the card that holds it, so `help` is refused). Fields: `id` (required), `label`
 (required), `unit` (a suffix), `min` and `max` (what a stepper stays between; whole numbers, default 0 and 9999), `of`, `help`.
 Code: `screen.number(id).value` (null while empty), `.bind({ get }, { set })`, `.onChange { v -> }`, `.error = "…"`.
 
@@ -120,6 +120,28 @@ Code: `screen.number(id).value` (null while empty), `.bind({ get }, { set })`, `
 A length of time as hours, minutes and seconds; the theme decides whether they are three fields, a field group with `h m s` suffixes,
 steppers, labelled fields or a wheel. Fields: `id` (required), `label` (required), `of` (as for `number`), `help`.
 Code: `screen.duration(id).seconds` (whole seconds), `.bind({ get }, { set })`, `.onChange { total -> }`, `.error = "…"`.
+
+### text
+A line of text typed in a field. It always lives inside a card (`of`, required): the field of a toggle's or a menu's card, under the
+card's own field if it has one. `keys: number` opens the number keyboard (digits and a decimal point; use it for a value that is not a
+whole number, such as a percentage with decimals). Fields: `id`, `label`, `keys` (`text` or `number`), `of`, `showIf`.
+Code: `screen.text(id).bind({ get }, { set })`, `.text`, `.onChange { }`, `.error = "…"`, `.visible = false`, `.focus()`.
+
+### pick
+A read-only field that shows a value and does something when it is tapped (opens a picker or a dialog). Inside a card (`of`, required).
+Fields: `id`, `label`, `of`, `showIf`. Code: `screen.pick(id).text = "…"`, `.onTap { }`, `.visible = false`.
+
+### select
+Pick one of a short list in a drop-down box, inside a card (`of`, required). Fields: `id`, `label`, `options` (required), `of`, `showIf`.
+Code: `screen.select(id).bind({ get }, { set })`, `.selected`, `.options` (as written in the file), `.onChange { }`, `.visible`.
+
+### scale
+A slider with its label and its number on the line above it, inside a card (`of`, required). Fields: `id`, `label`, `min`, `max`,
+`step` (as for `slider`), `of`, `showIf`. Code: `screen.scale(id).bind({ get }, { set })`, `.value`, `.format { "$it%" }`, `.enabled`, `.visible`.
+
+### chips
+A row of tick chips, any number on, inside a card (`of`, required). Fields: `id`, `options` (required), `of`, `showIf`.
+Code: `screen.chips(id).selected` (a set of option names), `.onChange { set -> }`, `.visible`.
 
 ### multichoice
 Pick any number of options from a list that code supplies at the moment it opens (for example the installed apps). A card in
@@ -146,6 +168,10 @@ Code: `screen.menu(id).metric = "…"`, `.icon(SkeletonIcon.CLOCK) { open the sh
 `.entry.text`, `.entry.set(text)`, `.entry.onChange { text -> }`, `.entry.error = "…"`, `.entry.focus()`. Sheets are built with `FormSheet`
 (`design-system/output/form-sheet.kt`): notes, switches, radio rows, text fields that check as you type, sliders, chips and buttons.
 
+### Hiding things from code
+`screen.visible(id, on)` shows or hides a whole item (a card) by its id; a field inside a card has its own `.visible`. Use it for what only
+sometimes applies (a card for groups only). `screen.reveal(id)` scrolls an item into view.
+
 ### button
 A button. In `bar` it sits in the fixed bar at the bottom and the last one is the main action; in a body or tab it is a full-width
 row. Fields: `id` (required), `label` (required). Code: `screen.button(id).onClick { }`, `.enabled`.
@@ -163,7 +189,7 @@ code: `screen.slot(id).container`. A custom item is a sign that the catalog is m
 
 ## Themes
 
-Settings > Platform > Display > Theme picks one of five themes: Default, Bootstrap, Argon, iOS grouped, Carbon. A theme is not only
+Settings > Platform > Display > Theme picks one of five themes: Material, Bootstrap, Argon, iOS grouped, Carbon. A theme is not only
 colors and corners. It decides how each component is ARRANGED: where a label sits (inside the outline, beside the field, above it, or
 left of a right-aligned value), whether a number has a suffix, a stepper or an icon, whether time is three fields, a suffix group,
 steppers, labelled fields or a wheel, how a switch is drawn (Material, form switch, switch with On/Off text, ON/OFF pill, iOS green),
@@ -172,10 +198,10 @@ and whether the card has a header strip, a hairline under the title, a flat tile
 A screen file never names a theme; every screen follows the saved one. The table of arrangements and the palettes are in
 `designsystem/entities/card-theme-entity.kt` (`CardThemes.spec`, `CardPalettes.of`, covered by `CardThemeTest`); the views that draw
 them are `output/themed-inputs.kt` (fields and switches) and `output/themed-chrome.kt` (the card). Rules:
-- Default draws exactly what the app drew before; its on/off control stays in the card's last row. The other four put it at the end of the title row.
+- Material draws exactly what the app drew before; its on/off control stays in the card's last row. The other four put it at the end of the title row.
 - A card whose on/off control is off is closed: its `number` or `duration` (written with `of`) is hidden, the title and the line stay.
 - Every card view calls `ThemedChrome.shape` for its corner, border, shadow and surface. Screens that are not drawn from a screen file
-  keep the Default look until they are converted.
+  keep the Material look until they are converted.
 - To add a theme: one `CardTheme` value, one `CardThemes` spec, one palette (light and dark). Add a new arrangement only when no
   existing one fits, as one enum value and one branch in `ThemedInputs`.
 
@@ -206,3 +232,11 @@ good or not, so the caller keeps what was typed and decides at Save. The handle 
   `screen-handles.kt` if code binds to it, a section above. Screens can use it at once.
 - **Convert an existing screen**: write its `.screen.yaml`, make its activity extend `ScreenActivity`, delete its layout
   and lower `scripts/layout-ceiling.txt`.
+
+## Variants of a screen
+
+Some screens come in more than one layout, each its own screen file, chosen in code. The task editor has two (Settings > Platform >
+Display > Theme > Variant): **Isolated** (`task-edit-isolated.screen.yaml`, the default) shows every setting inline in its own card, as
+before 7.0; **Merged** (`task-edit.screen.yaml`) shows a few summary cards whose icons open sheets. Both are plain screen files, so every
+theme applies to both, and both fill the same draft and run the same checks and Save. A new variant is one more screen file and one more
+binder; the theme code is not touched. `EditVariant` and `CardThemePrefs.variant()` are in the design system.

@@ -46,7 +46,7 @@ internal class Look(val context: Context) {
 
 /**
  * Draws the input components (a text field, a number, a time, an on/off control) the way the chosen theme arranges them. The
- * Default theme keeps the app's own outlined, floating-label fields and Material switch; the others build their own: a label
+ * Material theme keeps the app's own outlined, floating-label fields and Material switch; the others build their own: a label
  * beside the field or above it, a suffix group, steppers, an icon prefix, a wheel, an ON/OFF pill.
  *
  * Every function returns a view and wires the control it was given; none of them knows about cards.
@@ -554,6 +554,6 @@ internal object ThemedInputs {
         setSize(look.dp(8), look.dp(8))
     }
 
-    /** Resolves a theme color resource the Default look already uses. */
+    /** Resolves a theme color resource the Material look already uses. */
     fun appColor(ctx: Context, res: Int): Int = ContextCompat.getColor(ctx, res)
 }

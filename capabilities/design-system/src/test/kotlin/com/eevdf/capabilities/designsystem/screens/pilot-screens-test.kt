@@ -28,6 +28,33 @@ class PilotScreensTest {
         assertEquals(true, s.tabs[0].items.all { !it.text("help").isNullOrBlank() })
     }
 
+    @Test fun `the isolated task edit page keeps the original cards, the shared ids and the same bar`() {
+        val iso = load("task-edit-isolated") ?: return
+        val merged = load("task-edit") ?: return
+        assertEquals(listOf("config", "acl"), iso.tabs.map { it.label })
+        // The cards, in the order of the original page; a field with `of` lives in the card before it.
+        val cards = iso.tabs[0].items.filter { it.text("of") == null }.map { it.id }
+        assertEquals(listOf("task", "slice", "priority", "load-manual", "group", "interrupt", "config", "share-on", "quota-on",
+            "sleep-on", "semaphore-on", "wake", "scheduler", "identity"), cards)
+        // What both pages bind in the same way: the bar, the ACL slot, the priority slider and the wake choice.
+        assertEquals(merged.bar.map { it.id }, iso.bar.map { it.id })
+        assertEquals(listOf("acl"), iso.tabs[1].items.map { it.id })
+        for (id in listOf("priority", "wake")) {
+            assertEquals(merged.tabs[0].items.first { it.id == id }.type, iso.tabs[0].items.first { it.id == id }.type)
+        }
+        // Options that code maps by name: these must match the app's own labels.
+        val by = iso.allNodes().associateBy { it.id }
+        assertEquals(listOf("Undefined", "User", "Group", "Process", "Thread", "Process Group", "Session"), by["kind"]!!.list("options"))
+        assertEquals(listOf("Default", "Notice", "Alert", "Custom"), by["profile"]!!.list("options"))
+        assertEquals(listOf("Middle", "Initial"), by["resume"]!!.list("options"))
+        assertEquals(listOf("INT-A", "INT-B"), by["interrupt-slot"]!!.list("options"))
+        assertEquals(5, by["sched-class"]!!.list("options").size)
+        assertEquals(2, by["rt-policy"]!!.list("options").size)
+        assertEquals(listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"), by["rt-days"]!!.list("options"))
+        // Every card explains itself behind the info icon.
+        assertEquals(true, iso.tabs[0].items.filter { it.text("of") == null }.all { !it.text("help").isNullOrBlank() })
+    }
+
     @Test fun `settings has four tabs with the rows it always had`() {
         val s = load("settings") ?: return
         assertEquals(listOf("platform", "app", "core", "data"), s.tabs.map { it.label })
@@ -131,9 +158,12 @@ class PilotScreensTest {
         assertEquals(listOf("Light", "Dark", "System"), s.tabs[0].items[0].list("options"))
         assertEquals(true, s.tabs[0].items.all { !it.text("help").isNullOrBlank() })
         // The theme tab: the picker lists every theme, then a preview section with each kind of field, two of them inside a toggle's card.
-        assertEquals(listOf("choice", "section"), s.tabs[1].items.map { it.type })
+        assertEquals(listOf("choice", "choice", "section"), s.tabs[1].items.map { it.type })
         assertEquals(com.eevdf.capabilities.designsystem.entities.CardTheme.labels, s.tabs[1].items[0].list("options"))
-        val preview = s.tabs[1].items[1].items
+        // Then the variant of the task editor, Isolated first (the default).
+        assertEquals("variant", s.tabs[1].items[1].id)
+        assertEquals(com.eevdf.capabilities.designsystem.entities.EditVariant.labels, s.tabs[1].items[1].list("options"))
+        val preview = s.tabs[1].items[2].items
         assertEquals(listOf("menu", "duration", "toggle", "duration", "toggle", "number"), preview.map { it.type })
         assertEquals(listOf("preview-quota", "preview-realtime"), preview.filter { it.text("of") != null }.map { it.text("of") })
         assertEquals(listOf("LayoutDemoActivity", "ColorMatrixActivity"), s.tabs[2].items.map { it.text("to") })

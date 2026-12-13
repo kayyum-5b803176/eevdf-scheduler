@@ -12,8 +12,8 @@ enum class Kind {
     ROUTE,
     /** "id" or "!id" of a toggle in the same screen: the item shows only while that toggle is on (or off, with "!"). */
     SHOW_IF,
-    /** "id" of a toggle written EARLIER in the same screen: the item lives inside that toggle's card. */
-    TOGGLE_REF,
+    /** "id" of a toggle or a menu written EARLIER in the same screen: the item lives inside that card. */
+    HOST_REF,
 }
 
 class Field(val name: String, val kind: Kind, val required: Boolean = false, val about: String = "")
@@ -41,6 +41,8 @@ class ComponentSpec(
  */
 object Catalog {
     private val SHOW_IF = Field("showIf", Kind.SHOW_IF, about = "show only while this toggle is on (\"!id\": off)")
+    private val OF = Field("of", Kind.HOST_REF, about = "the toggle or menu whose card holds this field; give the explanation on that card")
+    private val OF_REQUIRED = Field("of", Kind.HOST_REF, required = true, about = "the toggle or menu whose card holds this field (written earlier); give the explanation on that card")
 
     val components: List<ComponentSpec> = listOf(
         ComponentSpec(
@@ -118,7 +120,7 @@ object Catalog {
                 Field("unit", Kind.TEXT, about = "a suffix such as %"),
                 Field("min", Kind.TEXT, about = "the lowest a stepper goes, a whole number (default 0)"),
                 Field("max", Kind.TEXT, about = "the highest a stepper goes, a whole number above min (default 9999)"),
-                Field("of", Kind.TOGGLE_REF, about = "the toggle whose card holds this field; give the explanation on that toggle"),
+                OF,
                 Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
                 SHOW_IF,
             ),
@@ -128,8 +130,53 @@ object Catalog {
             listOf(
                 Field("id", Kind.ID, required = true),
                 Field("label", Kind.TEXT, required = true),
-                Field("of", Kind.TOGGLE_REF, about = "the toggle whose card holds this field; give the explanation on that toggle"),
+                OF,
                 Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
+            "text", "A line of text typed in a field inside a toggle's or menu's card (the theme decides how the field is arranged).",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("keys", Kind.TEXT, about = "text (default) or number (digits and a decimal point)"),
+                OF_REQUIRED,
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
+            "pick", "A read-only field inside a card that shows a value; tapping it runs code (a picker, a dialog).",
+            listOf(Field("id", Kind.ID, required = true), Field("label", Kind.TEXT, required = true), OF_REQUIRED, SHOW_IF),
+        ),
+        ComponentSpec(
+            "select", "Pick one of a short list in a drop-down box inside a card.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("options", Kind.TEXT_LIST, required = true),
+                OF_REQUIRED,
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
+            "scale", "A slider with its label and value above it, inside a card.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("min", Kind.TEXT, required = true, about = "the lowest value, a number"),
+                Field("max", Kind.TEXT, required = true, about = "the highest value, a number above min"),
+                Field("step", Kind.TEXT, required = true, about = "how far one notch moves it, a number above 0"),
+                OF_REQUIRED,
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
+            "chips", "A row of tick chips, any number of them on, inside a card. Code supplies nothing: the options are listed here.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("options", Kind.TEXT_LIST, required = true),
+                OF_REQUIRED,
                 SHOW_IF,
             ),
         ),

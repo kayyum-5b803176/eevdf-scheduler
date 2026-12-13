@@ -4,9 +4,13 @@ import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
+import com.eevdf.capabilities.designsystem.entities.ChipsControl
 import com.eevdf.capabilities.designsystem.entities.DurationControl
 import com.eevdf.capabilities.designsystem.entities.EntryControl
 import com.eevdf.capabilities.designsystem.entities.NumberControl
+import com.eevdf.capabilities.designsystem.entities.PickControl
+import com.eevdf.capabilities.designsystem.entities.ScaleControl
+import com.eevdf.capabilities.designsystem.entities.SelectControl
 import com.eevdf.capabilities.designsystem.entities.SkeletonFullInput
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.entities.SkeletonSmallInput
@@ -35,6 +39,13 @@ class ScreenHandle internal constructor() {
     internal val buttons = HashMap<String, ButtonHandle>()
     internal val numbers = HashMap<String, NumberHandle>()
     internal val durations = HashMap<String, DurationHandle>()
+    internal val texts = HashMap<String, TextHandle>()
+    internal val picks = HashMap<String, PickHandle>()
+    internal val selects = HashMap<String, SelectHandle>()
+    internal val scales = HashMap<String, ScaleHandle>()
+    internal val chipsets = HashMap<String, ChipsHandle>()
+    /** The view each item with an `id` drew (for a field with `of`, an empty placeholder: use the field's own handle). */
+    internal val views = HashMap<String, View>()
 
     /** The tab bar: hide it, or hear which tab was picked. Present on every screen (blank when the screen has no tabs). */
     val tabs = TabControl()
@@ -54,6 +65,22 @@ class ScreenHandle internal constructor() {
     fun number(id: String): NumberHandle = numbers[id] ?: missing("number", id)
     fun duration(id: String): DurationHandle = durations[id] ?: missing("duration", id)
     fun slot(id: String): SlotHandle = slots[id] ?: missing("custom", id)
+    fun text(id: String): TextHandle = texts[id] ?: missing("text", id)
+    fun pick(id: String): PickHandle = picks[id] ?: missing("pick", id)
+    fun select(id: String): SelectHandle = selects[id] ?: missing("select", id)
+    fun scale(id: String): ScaleHandle = scales[id] ?: missing("scale", id)
+    fun chips(id: String): ChipsHandle = chipsets[id] ?: missing("chips", id)
+
+    /** Shows or hides a whole item (a card) by its id, from code (for example a card that only applies to groups). */
+    fun visible(id: String, on: Boolean) {
+        (views[id] ?: missing("item", id)).visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    /** Scrolls the page so the item with [id] is on screen (used to show where a problem is). */
+    fun reveal(id: String) {
+        val v = views[id] ?: return
+        v.post { v.requestRectangleOnScreen(android.graphics.Rect(0, 0, v.width, v.height), false) }
+    }
 
     private fun missing(kind: String, id: String): Nothing =
         throw IllegalArgumentException("this screen has no $kind with id '$id' (check the screen file)")
@@ -126,8 +153,8 @@ class ToggleHandle internal constructor(private val card: SkeletonCardView, priv
         card.smallInputs = inputs
     }
 
-    /** Puts a field inside this toggle's card (a `number` or `duration` with `of`). The card closes it while the switch is off. */
-    internal fun hold(field: SkeletonFullInput) { card.fullInput = field }
+    /** Puts a field inside this toggle's card (a field with `of`). The card closes it while the switch is off. */
+    internal fun hold(field: SkeletonFullInput) { card.addField(field) }
 
     internal fun initialise() = show()
 }
@@ -373,6 +400,9 @@ class SlotHandle internal constructor(val container: FrameLayout)
 class MenuHandle internal constructor(private val card: SkeletonCardView, private val control: EntryControl?) {
     private val icons = ArrayList<MenuIcon>()
 
+    /** Puts a field inside this menu's card (a field with `of`), under the entry if there is one. */
+    internal fun hold(field: SkeletonFullInput) { card.addField(field) }
+
     /** The line under the title (or under the field). One short line. Null hides it. */
     var metric: String?
         get() = card.metric
@@ -445,6 +475,11 @@ class TabControl internal constructor() {
  *     screen.number("share").bind({ prefs.share }, { prefs.share = it })
  */
 class NumberHandle internal constructor(private val control: NumberControl) {
+    /** False hides the field (its card keeps the others). */
+    var visible: Boolean
+        get() = control.visible
+        set(v) { control.visible = v }
+
     /** What the field holds; null while it is empty. Setting it does not call the listener. */
     var value: Int?
         get() = control.value
@@ -467,6 +502,11 @@ class NumberHandle internal constructor(private val control: NumberControl) {
 
 /** A length of time in whole seconds (a `duration` item), drawn as the theme arranges hours, minutes and seconds. */
 class DurationHandle internal constructor(private val control: DurationControl) {
+    /** False hides the field (its card keeps the others). */
+    var visible: Boolean
+        get() = control.visible
+        set(v) { control.visible = v }
+
     /** The whole length in seconds. Setting it does not call the listener. */
     var seconds: Int
         get() = control.seconds
@@ -485,4 +525,109 @@ class DurationHandle internal constructor(private val control: DurationControl) 
         control.set(get())
         control.onChange(set)
     }
+}
+
+/** A line of text typed in a field (a `text` item). Same shape as a menu's `entry`. */
+class TextHandle internal constructor(private val control: EntryControl) {
+    /** What the field holds. Setting it does not call the listener. */
+    var text: String
+        get() = control.text
+        set(v) = control.set(v)
+
+    var error: String?
+        get() = control.error
+        set(v) { control.error = v }
+
+    var visible: Boolean
+        get() = control.visible
+        set(v) { control.visible = v }
+
+    /** Called with the new text each time the person edits the field (not when code sets [text]). */
+    fun onChange(l: (String) -> Unit) = control.onChange(l)
+
+    fun focus() = control.focus()
+
+    /** Shows [get]'s value now and calls [set] on each edit. */
+    fun bind(get: () -> String, set: (String) -> Unit) {
+        control.set(get())
+        control.onChange(set)
+    }
+}
+
+/** A read-only field whose tap runs code (a `pick` item): code sets what it shows and what a tap does. */
+class PickHandle internal constructor(private val control: PickControl) {
+    var text: String
+        get() = control.text
+        set(v) = control.set(v)
+
+    var visible: Boolean
+        get() = control.visible
+        set(v) { control.visible = v }
+
+    /** What a tap on the field does. */
+    fun onTap(action: () -> Unit) = control.onTap(action)
+}
+
+/** A pick-one drop-down box inside a card (a `select` item). */
+class SelectHandle internal constructor(private val control: SelectControl) {
+    /** The options, in the order the screen file lists them. */
+    val options: List<String> get() = control.options
+
+    /** The chosen option. Setting it does not call the listener. */
+    var selected: String?
+        get() = control.selected
+        set(v) = control.set(v)
+
+    var visible: Boolean
+        get() = control.visible
+        set(v) { control.visible = v }
+
+    fun onChange(l: (String) -> Unit) = control.onChange(l)
+
+    /** Shows [get]'s value now and calls [set] each time the person picks. */
+    fun bind(get: () -> String?, set: (String) -> Unit) {
+        control.set(get())
+        control.onChange(set)
+    }
+}
+
+/** A labelled slider inside a card (a `scale` item): a whole number in a range. */
+class ScaleHandle internal constructor(private val control: ScaleControl) {
+    /** The number. Setting it does not call the listener. */
+    var value: Int
+        get() = control.value
+        set(v) = control.set(v)
+
+    var enabled: Boolean
+        get() = control.enabled
+        set(v) { control.enabled = v }
+
+    var visible: Boolean
+        get() = control.visible
+        set(v) { control.visible = v }
+
+    /** How the number reads next to the label ("3", "50%"). */
+    fun format(f: (Int) -> String) { control.format = f }
+
+    fun onChange(l: (Int) -> Unit) = control.onChange(l)
+
+    /** Shows [get]'s value now and calls [set] on every move. */
+    fun bind(get: () -> Int, set: (Int) -> Unit) {
+        control.set(get())
+        control.onChange(set)
+    }
+}
+
+/** A row of tick chips inside a card (a `chips` item). */
+class ChipsHandle internal constructor(private val control: ChipsControl) {
+    /** The options that are on. Setting it does not call the listener. */
+    var selected: Set<String>
+        get() = control.selected
+        set(v) = control.set(v)
+
+    var visible: Boolean
+        get() = control.visible
+        set(v) { control.visible = v }
+
+    fun onChange(l: (Set<String>) -> Unit) = control.onChange(l)
 }

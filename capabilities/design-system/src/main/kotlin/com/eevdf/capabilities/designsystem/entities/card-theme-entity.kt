@@ -9,19 +9,21 @@ package com.eevdf.capabilities.designsystem.entities
  * Pure Kotlin, no Android types, so the table below is covered by a unit test.
  */
 enum class CardTheme(val id: String, val label: String) {
-    /** The app's own look: outlined cards, floating-label fields. The only theme that draws nothing differently from before. */
-    DEFAULT("default", "Default"),
+    /** Material Design: the app's own look — outlined cards, floating-label fields. The only theme that draws nothing differently from before. */
+    MATERIAL("material", "Material"),
     BOOTSTRAP("bootstrap", "Bootstrap"),
     ARGON("argon", "Argon"),
     IOS("ios", "iOS grouped"),
     CARBON("carbon", "Carbon");
 
     companion object {
-        /** The theme saved under [id]; anything unknown is [DEFAULT]. */
-        fun fromId(id: String?): CardTheme = values().firstOrNull { it.id == id } ?: DEFAULT
+        /** The theme saved under [id]; anything unknown is [MATERIAL]. */
+        fun fromId(id: String?): CardTheme =
+            // "default" is what 7.1.0 saved for the app's own look, which is now called Material.
+            if (id == "default") MATERIAL else values().firstOrNull { it.id == id } ?: MATERIAL
 
-        /** The theme with this [label] (what the picker shows); anything unknown is [DEFAULT]. */
-        fun fromLabel(label: String?): CardTheme = values().firstOrNull { it.label == label } ?: DEFAULT
+        /** The theme with this [label] (what the picker shows); anything unknown is [MATERIAL]. */
+        fun fromLabel(label: String?): CardTheme = values().firstOrNull { it.label == label } ?: MATERIAL
 
         /** The picker's options, in order. */
         val labels: List<String> get() = values().map { it.label }
@@ -59,7 +61,7 @@ enum class MetricLayout { PLAIN, MUTED, DOT_BADGE }
 
 /**
  * Everything a theme decides about arrangement. [cornerDp] null keeps the app's own corner token. [toggleInHeader] puts an
- * on/off control at the end of the title row; the Default theme keeps it in the card's last row, as before.
+ * on/off control at the end of the title row; the Material theme keeps it in the card's last row, as before.
  */
 data class CardThemeSpec(
     val theme: CardTheme,
@@ -79,7 +81,7 @@ data class CardThemeSpec(
 object CardThemes {
     private val specs: Map<CardTheme, CardThemeSpec> = listOf(
         CardThemeSpec(
-            CardTheme.DEFAULT, Chrome.PLAIN, TextFieldLayout.FLOATING_OUTLINE, NumberLayout.FLOATING_OUTLINE, DurationLayout.THREE_FIELDS,
+            CardTheme.MATERIAL, Chrome.PLAIN, TextFieldLayout.FLOATING_OUTLINE, NumberLayout.FLOATING_OUTLINE, DurationLayout.THREE_FIELDS,
             ToggleLayout.MATERIAL, MetricLayout.PLAIN, toggleInHeader = false, cornerDp = null, strokeDp = 1, elevationDp = 0, rowPadDp = 0,
         ),
         CardThemeSpec(
@@ -126,7 +128,7 @@ object CardPalettes {
     private fun c(argb: Long): Int = argb.toInt()
 
     fun of(theme: CardTheme, night: Boolean): CardPalette = when (theme) {
-        CardTheme.DEFAULT -> if (!night) CardPalette(
+        CardTheme.MATERIAL -> if (!night) CardPalette(
             c(0xFFFFFFFF), c(0xFFFFFFFF), c(0xFFD5DAE1), c(0xFF1B1F24), c(0xFF5F6B7A), c(0xFF2F6FEB),
             c(0xFFFFFFFF), c(0xFF8A94A0), c(0xFFEEF1F5), c(0xFF2F6FEB), c(0xFFB8BEC7), c(0xFFFFFFFF),
         ) else CardPalette(
@@ -173,5 +175,24 @@ data class Hms(val hours: Int, val minutes: Int, val seconds: Int) {
             val t = totalSeconds.coerceAtLeast(0)
             return Hms(t / 3600, (t % 3600) / 60, t % 60)
         }
+    }
+}
+
+/**
+ * Which page the task editor opens: [ISOLATED] shows every setting inline, one card per setting group, as 6.x did;
+ * [MERGED] shows a few summary cards whose icons open sheets (7.0.19). Both are built from screen files, so every theme applies.
+ */
+enum class EditVariant(val id: String, val label: String) {
+    ISOLATED("isolated", "Isolated"),
+    MERGED("merged", "Merged");
+
+    companion object {
+        /** The variant saved under [id]; anything unknown is [ISOLATED]. */
+        fun fromId(id: String?): EditVariant = values().firstOrNull { it.id == id } ?: ISOLATED
+
+        /** The variant with this [label] (what the picker shows); anything unknown is [ISOLATED]. */
+        fun fromLabel(label: String?): EditVariant = values().firstOrNull { it.label == label } ?: ISOLATED
+
+        val labels: List<String> get() = values().map { it.label }
     }
 }
