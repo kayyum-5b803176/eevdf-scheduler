@@ -15,6 +15,19 @@ class PilotScreensTest {
         return if (file != null) Screens.parse(file.readText()) else null
     }
 
+    @Test fun `task edit has seven cards, an acl tab and a Cancel and Save bar`() {
+        val s = load("task-edit") ?: return
+        assertEquals(listOf("config", "acl"), s.tabs.map { it.label })
+        assertEquals(listOf("task", "timing", "priority", "load", "limits", "scheduler", "wake"), s.tabs[0].items.map { it.id })
+        assertEquals(listOf("menu", "menu", "slider", "menu", "menu", "toggle", "choice"), s.tabs[0].items.map { it.type })
+        assertEquals("Task Name *", s.tabs[0].items[0].text("entry"))
+        assertEquals(listOf("acl"), s.tabs[1].items.map { it.id })
+        assertEquals(listOf("cancel", "save"), s.bar.map { it.id })
+        assertEquals(listOf("Default", "Notice", "Alert", "Custom"), s.tabs[0].items[6].list("options"))
+        // Every card explains itself behind the info icon, and nothing else sits under a title.
+        assertEquals(true, s.tabs[0].items.all { !it.text("help").isNullOrBlank() })
+    }
+
     @Test fun `settings has four tabs with the rows it always had`() {
         val s = load("settings") ?: return
         assertEquals(listOf("platform", "app", "core", "data"), s.tabs.map { it.label })

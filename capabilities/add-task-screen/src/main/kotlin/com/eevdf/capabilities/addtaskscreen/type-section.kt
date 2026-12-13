@@ -1,15 +1,10 @@
 package com.eevdf.capabilities.addtaskscreen
 
+import com.eevdf.capabilities.designsystem.output.FormSheet
+
 /**
- * Task type constants and pure utility functions shared across sections.
- *
- * Setup, populate, and notice-field wiring moved to [ConfigSection].
- *
- * Domain:
- *   • [taskTypeLabels] / [taskTypeValues]      — task profile dropdown entries
- *   • [resumeTypeLabels] / [resumeTypeValues]  — resume type dropdown entries
- *   • [parseDelayInput]                        — mm-ss → seconds (pure)
- *   • [formatDelaySecs]                        — seconds → readable string (pure)
+ * The Type icon of the Task card: the Group switch (only while groups are enabled) and the interrupt task rows.
+ * Also the shared names of the task profiles (Default, Notice, Alert, Custom) used by the run cycle sheet and the wake card.
  */
 
 internal val taskTypeLabels = listOf("Default", "Notice", "Alert", "Custom")
@@ -18,25 +13,15 @@ internal val taskTypeValues = listOf("DEFAULT", "NOTIFICATION", "ALARM", "CUSTOM
 internal val resumeTypeLabels = listOf("Middle", "Initial")
 internal val resumeTypeValues  = listOf("MIDDLE", "INITIAL")
 
-/**
- * Parses mm-ss format (e.g. "01-30") into total seconds.
- * Also accepts plain seconds. Result is clamped to [0, 300].
- */
-internal fun parseDelayInput(raw: String): Long {
-    val trimmed = raw.trim()
-    return if (trimmed.contains('-')) {
-        val parts = trimmed.split('-')
-        val mm = parts.getOrNull(0)?.toLongOrNull() ?: 0L
-        val ss = parts.getOrNull(1)?.toLongOrNull() ?: 0L
-        (mm * 60 + ss).coerceIn(0, 300)
-    } else {
-        trimmed.toLongOrNull()?.coerceIn(0, 300) ?: 0L
-    }
-}
+internal fun taskTypeLabel(value: String): String = taskTypeLabels[taskTypeValues.indexOf(value).coerceAtLeast(0)]
+internal fun taskTypeValue(label: String): String = taskTypeValues.getOrElse(taskTypeLabels.indexOf(label)) { "DEFAULT" }
 
-internal fun formatDelaySecs(secs: Long): String = when {
-    secs == 0L      -> "0s (no delay)"
-    secs < 60       -> "${secs}s"
-    secs % 60 == 0L -> "${secs / 60} min"
-    else            -> "${secs / 60}m ${secs % 60}s"
+internal fun AddTaskActivity.openTypeSheet() = sheet {
+    title("Type")
+    if (groupsEnabled) {
+        switch("Group", draft.isGroup) { draft.isGroup = it }
+        note("A group holds other tasks. A group has no wake profile.")
+        hairline()
+    }
+    interruptRows(this@openTypeSheet)
 }

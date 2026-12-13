@@ -1,56 +1,51 @@
 package com.eevdf.capabilities.addtaskscreen
 
-import android.os.Bundle
-import android.view.View
-import android.widget.*
+import android.view.MenuItem
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
-import com.eevdf.capabilities.addtaskscreen.R
-import com.eevdf.capabilities.taskstorage.IdentityKind
+import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
+import com.eevdf.capabilities.designsystem.output.FormSheet
+import com.eevdf.capabilities.designsystem.screens.MenuHandle
+import com.eevdf.capabilities.designsystem.screens.MenuIcon
+import com.eevdf.capabilities.designsystem.screens.ScreenActivity
+import com.eevdf.capabilities.designsystem.screens.ChoiceHandle
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
+import com.eevdf.capabilities.designsystem.screens.SliderHandle
+import com.eevdf.capabilities.designsystem.screens.ToggleHandle
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.tasklistscreen.TaskViewModel
 import com.eevdf.kernel.clock.Clock
-import com.google.android.material.button.MaterialButton
-import android.widget.AutoCompleteTextView
-import com.google.android.material.slider.Slider
-import com.google.android.material.checkbox.MaterialCheckBox
-import com.google.android.material.switchmaterial.SwitchMaterial
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
-import kotlinx.coroutines.launch
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Add / Edit task form activity.
+ * Add / Edit task. The screen is `assets/screens/task-edit.screen.yaml` (seven cards, a bar with Cancel and Save, and an ACL
+ * tab for hardlink placements); this class only fills the cards in and keeps what the person enters in [draft].
  *
- * This file owns:
- *   • All view field declarations and activity-scoped state
- *   • [onCreate] orchestration
- *   • [setupViews] — binds all views to their lateinit fields
- *   • [loadExistingTask] / [populateFields] — delegates to per-section populate helpers
- *   • [onSupportNavigateUp]
- *
- * Section-specific setup, populate, parse, and format logic lives in sibling files:
- *   • IdentitySection.kt          — identity kind dropdown + generated ID (replaces Category)
- *   • PrioritySection.kt          — priority slider
- *   • GroupSection.kt             — parent group spinner
- *   • InterruptSection.kt         — interrupt A/B switches
- *   • PinnedShareSection.kt       — realtime / pinned share + weight calc
- *   • TypeSection.kt              — task type spinner + notice delay fields
- *   • QuotaSection.kt             — quota limit switch + duration fields
- *   • SleepSection.kt             — sleep switch + duration field (moon button length)
- *   • SemaphoreSection.kt         — group semaphore switch + N slots (card shown for containers)
- *   • WakeSection.kt              — wake profile dropdown (card shown for leaf tasks; talks over the bus)
- *   • SchedulerSection.kt         — scheduler class, DL, and RT sub-sections
- *   • SaveHandler.kt              — full saveTask() validation + persistence
- *   • AclSection.kt               — Config/ACL tabs for hardlink placements (intent extra membership_id)
+ * Every card shows a short line of state; its icons open sheets (built with FormSheet) that edit [draft]. When a sheet
+ * closes the cards redraw their lines. The sheets live in sibling files:
+ *   • task-section.kt          — the name card's line, the description sheet
+ *   • identity-section.kt      — kind sheet + the generated ID preview
+ *   • group-section.kt         — parent group (PickerDialog) + what is inherited from it
+ *   • type-section.kt          — group switch and the interrupt switch/slot (interrupt-section.kt holds the slot rows)
+ *   • time-slice-section.kt    — time slice sheet
+ *   • sleep-section.kt         — sleep sheet
+ *   • config-section.kt        — run cycle sheet (task profile, notice delay/wait/repeat, resume type)
+ *   • priority-section.kt      — priority slider line and pinned-share lock
+ *   • load-factor-section.kt   — load factor sheet, inheriting
+ *   • quota-section.kt / pinned-share-section.kt / semaphore-section.kt — the three sheets of the Limits card
+ *   • scheduler-section.kt     — class choice and class settings sheets
+ *   • wake-section.kt          — wake profile (talks over the bus)
+ *   • save-handler.kt          — the checks and the write
+ *   • acl-section.kt           — the ACL tab
+ *   • task-input.kt            — parsing and checking typed text (plain Kotlin, unit-tested)
  */
 @AndroidEntryPoint
-class AddTaskActivity : AppCompatActivity() {
+class AddTaskActivity : ScreenActivity() {
+
+    override val screenName = "task-edit"
 
     internal val viewModel: TaskViewModel by viewModels()
 
@@ -58,372 +53,122 @@ class AddTaskActivity : AppCompatActivity() {
     @Inject lateinit var clock: Clock
     /** Kernel event bus — the wake profile is asked for and set through it, never through task-wake directly. */
     @Inject lateinit var bus: com.eevdf.kernel.eventbus.EventBus
-
     /** Direct repository access for the ACL tab (same approach as LinksActivity). */
     @Inject lateinit var repository: TaskRepository
 
-    /** Non-null only when opened from a hardlink row (intent extra `membership_id`) — see AclSection.kt. */
+    internal val draft = TaskDraft()
+    internal lateinit var screen: ScreenHandle
+
+    // Card handles
+    internal lateinit var taskCard: MenuHandle
+    internal lateinit var timingCard: MenuHandle
+    internal lateinit var priorityCard: SliderHandle
+    internal lateinit var wakeCard: ChoiceHandle
+    internal lateinit var loadCard: MenuHandle
+    internal lateinit var limitsCard: MenuHandle
+    internal lateinit var schedulerCard: ToggleHandle
+    internal lateinit var slotsIcon: MenuIcon
+
+    /** Non-null only when opened from a hardlink row (intent extra `membership_id`) — see acl-section.kt. */
     internal var aclTab: AclTab? = null
 
-    // ── Basic task fields ─────────────────────────────────────────────────────
-    internal lateinit var etName:           TextInputEditText
-    internal lateinit var etDescription:    TextInputEditText
-    internal lateinit var tvLoadFactorTitle:       TextView
-    internal lateinit var tvLoadFactorAutoLabel:   TextView
-    internal lateinit var switchLoadFactorEnabled: com.google.android.material.switchmaterial.SwitchMaterial
-    internal lateinit var layoutLoadFactorSliders: LinearLayout
-    internal lateinit var sliderCognitive:         Slider
-    internal lateinit var sliderPhysical:          Slider
-    internal lateinit var sliderEmotional:         Slider
-    internal lateinit var tvCognitiveValue:        TextView
-    internal lateinit var tvPhysicalValue:         TextView
-    internal lateinit var tvEmotionalValue:        TextView
-    internal lateinit var tvLoadFactorCombined:    TextView
-    /** true = load factor is auto-inherited from parent; false = manually configured. */
-    internal var isLoadFactorInherited: Boolean = false
-    internal lateinit var sliderPriority:   Slider
-    internal lateinit var tvPriorityLabel:  TextView
-    internal lateinit var etHours:               TextInputEditText
-    internal lateinit var etMinutes:             TextInputEditText
-    internal lateinit var etSeconds:             TextInputEditText
-    internal lateinit var tvTimeSliceAutoLabel:  TextView
-    /** true = fields are auto-inherited from parent; false = manually set. */
-    internal var isTimeSliceInherited:    Boolean = false
-    /** Blocks watchers from clearing [isTimeSliceInherited] during programmatic setText calls. */
-    internal var suppressTimeSliceWatcher: Boolean = false
-    // ── Identity section (kind dropdown + generated, read-only ID) ───────────
-    internal lateinit var actvIdentityKind: AutoCompleteTextView
-    internal lateinit var tilIdentityId:    TextInputLayout
-    internal lateinit var etIdentityId:     TextInputEditText
-    internal lateinit var btnSave:          MaterialButton
-    internal lateinit var btnCancel:        MaterialButton
-    internal lateinit var tvPriorityInfo:   TextView
+    internal var existingTaskId: String? = null
+    internal var existingTask: Task? = null
+    /** Groups a task may sit in (not the task itself), sorted by name. */
+    internal var groups: List<Task> = emptyList()
 
-    // ── Interrupt section ─────────────────────────────────────────────────────
-    internal lateinit var switchIsInterrupt:  SwitchMaterial
-    internal lateinit var tvInterruptOwner:   TextView
-    internal lateinit var layoutInterruptSlotPicker: LinearLayout
-    internal lateinit var actvInterruptSlot:          AutoCompleteTextView
-
-    // ── Groups section ────────────────────────────────────────────────────────
-    internal lateinit var groupSection:        LinearLayout
-    internal lateinit var groupTypeSection:    LinearLayout
-    internal lateinit var switchIsGroup:       SwitchMaterial
-    // Parent group picker — replaces the plain Spinner
-    internal lateinit var actvParentGroup:      AutoCompleteTextView
-    /** Currently selected parent group id; null = root level ("None"). */
-    internal var selectedParentId: String? = null
-
-    // ── Realtime / pinned share section ──────────────────────────────────────
-    internal lateinit var switchRealtimeShare:       SwitchMaterial
-    internal lateinit var layoutRealtimeShareFields: LinearLayout
-    internal lateinit var etPinnedShare:             TextInputEditText
-    internal lateinit var tvPinnedShareWarning:      TextView
-
-    // ── Task type / notice section ────────────────────────────────────────────
-    internal lateinit var actvTaskType: AutoCompleteTextView
-    internal lateinit var layoutNoticeSection:   LinearLayout
-    internal lateinit var etNotifDelay:          TextInputEditText
-    internal lateinit var tvNotifDelayPreview:   TextView
-    internal lateinit var etNoticeRest:          TextInputEditText
-    internal lateinit var tvNoticeRestPreview:   TextView
-    internal lateinit var etNoticeRepeat:        TextInputEditText
-    internal lateinit var actvResumeType: AutoCompleteTextView
-
-    // ── Quota limit section ───────────────────────────────────────────────────
-    internal lateinit var switchQuotaEnabled: SwitchMaterial
-    internal lateinit var layoutQuotaFields:  LinearLayout
-    internal lateinit var etQuota:            TextInputEditText
-    internal lateinit var tvQuotaPreview:     TextView
-    internal lateinit var etPeriod:           TextInputEditText
-    internal lateinit var tvPeriodPreview:    TextView
-    internal lateinit var tvQuotaError:       TextView
-
-    // ── Sleep section ─────────────────────────────────────────────────────────
-    internal lateinit var switchSleepEnabled: SwitchMaterial
-    internal lateinit var layoutSleepFields:  LinearLayout
-    internal lateinit var etSleep:            TextInputEditText
-    internal lateinit var tvSleepPreview:     TextView
-    internal lateinit var tvSleepError:       TextView
-
-    // ── Semaphore section ─────────────────────────────────────────────────────
-    internal lateinit var cardSemaphore:           View
-    internal lateinit var switchSemaphoreEnabled:  SwitchMaterial
-    internal lateinit var layoutSemaphoreFields:   LinearLayout
-    internal lateinit var etSemaphoreLimit:        TextInputEditText
-    internal lateinit var tvSemaphoreError:        TextView
-
-    // ── Wake section ──────────────────────────────────────────────────────────
-    internal lateinit var cardWake:        View
-    internal lateinit var actvWakeProfile: AutoCompleteTextView
-    /** The profile in the dropdown, and the one the task had when the screen opened (only a change is saved). */
-    internal var selectedWakeProfile = WAKE_PROFILE_DEFAULT
-    internal var loadedWakeProfile   = WAKE_PROFILE_DEFAULT
-
-    // ── Scheduler class section ───────────────────────────────────────────────
-    internal lateinit var switchSchedulerEnabled: SwitchMaterial
-    internal lateinit var layoutSchedulerFields:  LinearLayout
-    internal lateinit var actvSchedulerClass: AutoCompleteTextView
-    internal lateinit var tvSchedulerClassDesc:   TextView
-    internal lateinit var tvSchedulerWarning:     TextView
-    internal lateinit var layoutDlFields:         LinearLayout
-    internal lateinit var etDlRuntime:            TextInputEditText
-    internal lateinit var tvDlRuntimePreview:     TextView
-    internal lateinit var etDlDeadline:           TextInputEditText
-    internal lateinit var tvDlDeadlinePreview:    TextView
-    internal lateinit var etDlPeriod:             TextInputEditText
-    internal lateinit var tvDlPeriodPreview:      TextView
-    internal lateinit var tvDlError:              TextView
-    internal lateinit var tvDlRtSyncValue:        TextView
-    internal lateinit var btnDlRtSync:            com.google.android.material.button.MaterialButton
-
-    // ── RT Sync state — epoch ms captured by the RT Sync button in the DL section.
-    // 0L = not yet synced (field stays blank); non-zero = will be written to
-    // dlPeriodStartEpoch on save, overriding whatever was previously stored.
-    internal var pendingDlPeriodStartEpoch: Long = 0L
-
-    // ── RT (SCHED_FIFO / SCHED_RR) fields ────────────────────────────────────
-    internal lateinit var layoutRtFields:          LinearLayout
-    internal lateinit var sliderRtPriority:        Slider
-    internal lateinit var tvRtPriorityValue:       TextView
-    internal lateinit var actvRtPolicy: AutoCompleteTextView
-    internal lateinit var cbRtSun:                 MaterialCheckBox
-    internal lateinit var cbRtMon:                 MaterialCheckBox
-    internal lateinit var cbRtTue:                 MaterialCheckBox
-    internal lateinit var cbRtWed:                 MaterialCheckBox
-    internal lateinit var cbRtThu:                 MaterialCheckBox
-    internal lateinit var cbRtFri:                 MaterialCheckBox
-    internal lateinit var cbRtSat:                 MaterialCheckBox
-    internal lateinit var etRtHour:                TextInputEditText
-    internal lateinit var etRtMinute:              TextInputEditText
-    internal lateinit var etRtSecond:              TextInputEditText
-    internal lateinit var etRtSliceTimeout:        TextInputEditText
-    internal lateinit var tvRtSliceTimeoutPreview: TextView
-    internal lateinit var tvRtError:               TextView
-
-    // ── Activity-scoped mutable state ─────────────────────────────────────────
-    internal var selectedTaskType  = "DEFAULT"
-    internal var selectedIdentityKind: IdentityKind = IdentityKind.DEFAULT
-    /** The number on screen for [selectedIdentityKind]; a preview, reserved only on Save. Null while looking up or when the pool is full. */
+    /** The number on screen for [TaskDraft.kind]; a preview, reserved only on Save. Null while looking up or when the pool is full. */
     internal var identityPreviewId: Int? = null
     /** True when the chosen kind has no free number left — Save is blocked. */
-    internal var identityPoolFull: Boolean = false
-    internal var existingTaskId:   String? = null
-    internal var existingTask:     Task?   = null
-    /** Groups from the ViewModel for the parent spinner; first entry = "None (root)" */
-    internal val groupsList        = mutableListOf<Task?>()   // null = no parent
-    /**
-     * Holds the auto-calculated internal weight derived from [etPinnedShare].
-     * Non-null only while the pinned share field has a valid value; cleared when
-     * the field is emptied so normal slider-based priority resumes.
-     */
-    internal var autoCalcWeight:   Double? = null
+    internal var identityPoolFull = false
+
+    /** The profile the task had when the screen opened (only a change is saved). */
+    internal var loadedWakeProfile = WAKE_PROFILE_DEFAULT
+
+    /** Epoch ms captured by RT Sync; 0 = not synced. Written to dlPeriodStartEpoch on save. */
+    internal var pendingDlPeriodStartEpoch = 0L
+
+    /** The sheet that is open now, if any (asynchronous results refresh it). */
+    internal var openSheet: FormSheet.Handle? = null
 
     internal val prefs by lazy { getSharedPreferences("eevdf_prefs", MODE_PRIVATE) }
     internal val groupsEnabled get() = prefs.getBoolean("groups_enabled", false)
 
-    // ── Lifecycle ─────────────────────────────────────────────────────────────
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_add_task)
-
-        val toolbar = findViewById<Toolbar>(R.id.toolbar)
-        setSupportActionBar(toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-
+    override fun onScreen(screen: ScreenHandle) {
+        this.screen = screen
         existingTaskId = intent.getStringExtra("task_id")
+        supportActionBar?.title = if (existingTaskId != null) "Edit Task" else "Add New Task"
 
-        setupViews()
-        setupLoadFactorSection()
-        setupTimeSliceField()
-        setupIdentityInput()
-        setupPrioritySlider()
-        setupGroupSection()
-        setupInterruptSwitch()
-        setupTaskConfigSection()
-        setupPinnedShare()
-        setupRealtimeShare()
-        setupQuotaSection()
-        setupSleepSection()
-        setupSemaphoreSection()
-        setupWakeSection()
-        setupSchedulerClassSection()
-        setupAclSection()   // no-op without the membership_id extra
+        bindTaskCard()
+        bindTimingCard()
+        bindPriority()
+        bindLoadCard()
+        bindLimitsCard()
+        bindSchedulerCard()
+        bindWake()
+        screen.button("cancel").onClick { finish() }
+        screen.button("save").onClick { saveTask() }
+        setupAclSection()   // hides the tab bar unless the membership_id extra is there
 
-        // Observe activeTasks here (not just in validation) so .value is populated
-        // the moment the user opens this screen and types a pinned share value.
-        // Also re-triggers weight calc if the task list changes while the form is open.
+        // activeTasks is observed here (not only at validation) so .value is filled the moment the screen opens and the
+        // pinned share can be checked; it also re-checks if the task list changes while the form is open.
         viewModel.activeTasks.observe(this) { recalcWeightFromPinned() }
+        observeGroups()
+        viewModel.interruptTask.observe(this)  { openSheet?.refresh() }
+        viewModel.interruptTaskB.observe(this) { openSheet?.refresh() }
 
-        if (existingTaskId != null) {
-            supportActionBar?.title = "Edit Task"
-            loadExistingTask()
-        } else {
-            supportActionBar?.title = "Add New Task"
-        }
+        if (existingTaskId != null) loadExistingTask() else refreshIdentityId()
+        refreshCards()
     }
 
-    // ── View binding ──────────────────────────────────────────────────────────
-
-    private fun setupViews() {
-        etName            = findViewById(R.id.etTaskName)
-        etDescription     = findViewById(R.id.etDescription)
-        tvLoadFactorTitle       = findViewById(R.id.tvLoadFactorTitle)
-        tvLoadFactorAutoLabel   = findViewById(R.id.tvLoadFactorAutoLabel)
-        switchLoadFactorEnabled = findViewById(R.id.switchLoadFactorEnabled)
-        layoutLoadFactorSliders = findViewById(R.id.layoutLoadFactorSliders)
-        sliderCognitive         = findViewById(R.id.sliderCognitive)
-        sliderPhysical          = findViewById(R.id.sliderPhysical)
-        sliderEmotional         = findViewById(R.id.sliderEmotional)
-        tvCognitiveValue        = findViewById(R.id.tvCognitiveValue)
-        tvPhysicalValue         = findViewById(R.id.tvPhysicalValue)
-        tvEmotionalValue        = findViewById(R.id.tvEmotionalValue)
-        tvLoadFactorCombined    = findViewById(R.id.tvLoadFactorCombined)
-        sliderPriority    = findViewById(R.id.sliderPriority)
-        tvPriorityLabel   = findViewById(R.id.tvPriorityLabel)
-        etHours              = findViewById(R.id.etHours)
-        etMinutes            = findViewById(R.id.etMinutes)
-        etSeconds            = findViewById(R.id.etSeconds)
-        tvTimeSliceAutoLabel = findViewById(R.id.tvTimeSliceAutoLabel)
-        actvIdentityKind  = findViewById(R.id.actvIdentityKind)
-        tilIdentityId     = findViewById(R.id.tilIdentityId)
-        etIdentityId      = findViewById(R.id.etIdentityId)
-        btnSave           = findViewById(R.id.btnSave)
-        btnCancel         = findViewById(R.id.btnCancel)
-        tvPriorityInfo    = findViewById(R.id.tvPriorityInfo)
-
-        switchIsInterrupt  = findViewById(R.id.switchIsInterrupt)
-        tvInterruptOwner   = findViewById(R.id.tvInterruptOwner)
-        layoutInterruptSlotPicker = findViewById(R.id.layoutInterruptSlotPicker)
-        actvInterruptSlot         = findViewById(R.id.actvInterruptSlot)
-
-        groupSection        = findViewById(R.id.groupSection)
-        groupTypeSection    = findViewById(R.id.groupTypeSection)
-        switchIsGroup       = findViewById(R.id.switchIsGroup)
-        actvParentGroup     = findViewById(R.id.actvParentGroup)
-
-        actvTaskType       = findViewById(R.id.actvTaskType)
-        layoutNoticeSection   = findViewById(R.id.layoutNotifDelay)
-        etNotifDelay          = findViewById(R.id.etNotifDelay)
-        tvNotifDelayPreview   = findViewById(R.id.tvNotifDelayPreview)
-        etNoticeRest          = findViewById(R.id.etNoticeRest)
-        tvNoticeRestPreview   = findViewById(R.id.tvNoticeRestPreview)
-        etNoticeRepeat        = findViewById(R.id.etNoticeRepeat)
-        actvResumeType = findViewById(R.id.actvResumeType)
-
-        etPinnedShare         = findViewById(R.id.etPinnedShare)
-        tvPinnedShareWarning  = findViewById(R.id.tvPinnedShareWarning)
-        switchRealtimeShare       = findViewById(R.id.switchRealtimeShare)
-        layoutRealtimeShareFields = findViewById(R.id.layoutRealtimeShareFields)
-
-        switchQuotaEnabled = findViewById(R.id.switchQuotaEnabled)
-        layoutQuotaFields  = findViewById(R.id.layoutQuotaFields)
-        etQuota            = findViewById(R.id.etQuota)
-        tvQuotaPreview     = findViewById(R.id.tvQuotaPreview)
-        etPeriod           = findViewById(R.id.etPeriod)
-        tvPeriodPreview    = findViewById(R.id.tvPeriodPreview)
-        tvQuotaError       = findViewById(R.id.tvQuotaError)
-
-        switchSleepEnabled = findViewById(R.id.switchSleepEnabled)
-        layoutSleepFields  = findViewById(R.id.layoutSleepFields)
-        etSleep            = findViewById(R.id.etSleep)
-        tvSleepPreview     = findViewById(R.id.tvSleepPreview)
-        tvSleepError       = findViewById(R.id.tvSleepError)
-
-        cardSemaphore          = findViewById(R.id.cardSemaphore)
-        switchSemaphoreEnabled = findViewById(R.id.switchSemaphoreEnabled)
-        layoutSemaphoreFields  = findViewById(R.id.layoutSemaphoreFields)
-        etSemaphoreLimit       = findViewById(R.id.etSemaphoreLimit)
-        tvSemaphoreError       = findViewById(R.id.tvSemaphoreError)
-
-        cardWake               = findViewById(R.id.cardWake)
-        actvWakeProfile        = findViewById(R.id.actvWakeProfile)
-
-        switchSchedulerEnabled = findViewById(R.id.switchSchedulerEnabled)
-        layoutSchedulerFields  = findViewById(R.id.layoutSchedulerFields)
-        actvSchedulerClass  = findViewById(R.id.actvSchedulerClass)
-        tvSchedulerClassDesc   = findViewById(R.id.tvSchedulerClassDesc)
-        tvSchedulerWarning     = findViewById(R.id.tvSchedulerWarning)
-        layoutDlFields         = findViewById(R.id.layoutDlFields)
-        etDlRuntime            = findViewById(R.id.etDlRuntime)
-        tvDlRuntimePreview     = findViewById(R.id.tvDlRuntimePreview)
-        etDlDeadline           = findViewById(R.id.etDlDeadline)
-        tvDlDeadlinePreview    = findViewById(R.id.tvDlDeadlinePreview)
-        etDlPeriod             = findViewById(R.id.etDlPeriod)
-        tvDlPeriodPreview      = findViewById(R.id.tvDlPeriodPreview)
-        tvDlError              = findViewById(R.id.tvDlError)
-        tvDlRtSyncValue        = findViewById(R.id.tvDlRtSyncValue)
-        btnDlRtSync            = findViewById(R.id.btnDlRtSync)
-
-        layoutRtFields          = findViewById(R.id.layoutRtFields)
-        sliderRtPriority        = findViewById(R.id.sliderRtPriority)
-        tvRtPriorityValue       = findViewById(R.id.tvRtPriorityValue)
-        actvRtPolicy         = findViewById(R.id.actvRtPolicy)
-        cbRtSun                 = findViewById(R.id.cbRtSun)
-        cbRtMon                 = findViewById(R.id.cbRtMon)
-        cbRtTue                 = findViewById(R.id.cbRtTue)
-        cbRtWed                 = findViewById(R.id.cbRtWed)
-        cbRtThu                 = findViewById(R.id.cbRtThu)
-        cbRtFri                 = findViewById(R.id.cbRtFri)
-        cbRtSat                 = findViewById(R.id.cbRtSat)
-        etRtHour                = findViewById(R.id.etRtHour)
-        etRtMinute              = findViewById(R.id.etRtMinute)
-        etRtSecond              = findViewById(R.id.etRtSecond)
-        etRtSliceTimeout        = findViewById(R.id.etRtSliceTimeout)
-        tvRtSliceTimeoutPreview = findViewById(R.id.tvRtSliceTimeoutPreview)
-        tvRtError               = findViewById(R.id.tvRtError)
-
-        btnSave.setOnClickListener { saveTask() }
-        btnCancel.setOnClickListener { finish() }
+    /** Opens a sheet; when it closes the cards redraw their lines. */
+    internal fun sheet(content: FormSheet.Form.() -> Unit) {
+        openSheet = FormSheet.show(this, onDismiss = { openSheet = null; refreshCards() }, content = content)
     }
 
-    // ── Existing task load ────────────────────────────────────────────────────
+    /** Redraws every card's line from [draft]. */
+    internal fun refreshCards() {
+        showTaskLine()
+        showTimingLine()
+        showPriorityLine()
+        showLoadLine()
+        showLimitsLine()
+        showSchedulerLine()
+        showWake()
+    }
 
     private fun loadExistingTask() {
         lifecycleScope.launch {
-            // Use a direct DB query so we never rely on LiveData.value being
-            // non-null on the first frame (which causes the "creates new task" bug)
-            val task = existingTaskId?.let { viewModel.getTaskById(it) }
-            if (task != null) {
-                existingTask = task
-                runOnUiThread { populateFields(task) }
-            }
+            // A direct query, so the form never relies on LiveData.value being filled on the first frame
+            // (which used to make an edit save as a new task).
+            val task = existingTaskId?.let { viewModel.getTaskById(it) } ?: return@launch
+            existingTask = task
+            populate(task)
         }
     }
 
-    /**
-     * Populates all form sections from [task].
-     * Each call delegates to the section's own populate helper so that adding a
-     * new field only requires touching that section's file.
-     */
-    private fun populateFields(task: Task) {
-        populateBasicFields(task)
+    /** Copies [task] into [draft]; each section copies its own part. */
+    private fun populate(task: Task) {
+        populateTaskSection(task)
         populateIdentitySection(task)
-        populatePrioritySection(task)
         populateGroupSection(task)
-        populateTaskConfigSection(task)
-        populateInterruptSection(task)
-        populatePinnedShareSection(task)
-        populateQuotaSection(task)
-        populateSleepSection(task)
-        populateSemaphoreSection(task)
-        populateWakeSection(task)
-        populateSchedulerSection(task)
-    }
-
-    /** Fills the name, description, priority slider, and time-slice fields. */
-    private fun populateBasicFields(task: Task) {
-        etName.setText(task.name)
-        etDescription.setText(task.description)
-        populateLoadFactorSection(task)   // async-fetches TaskLoadFactor side table internally
-        sliderPriority.value = task.priority.coerceIn(1, 7).toFloat()
         populateTimeSliceSection(task)
+        populateSleepSection(task)
+        populateRunCycleSection(task)
+        populateInterruptSection(task)
+        populatePrioritySection(task)
+        populateLoadFactorSection(task)        // fetches the side table itself
+        populateQuotaSection(task)
+        populatePinnedShareSection(task)
+        populateSemaphoreSection(task)
+        populateWakeSection(task)              // asks over the bus
+        populateSchedulerSection(task)
+        refreshCards()
     }
 
     /** On the ACL tab the toolbar back arrow goes up one level first, then leaves the screen. */
-    override fun onSupportNavigateUp(): Boolean {
-        if (aclTab?.goUp() == true) return true
-        finish(); return true
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == android.R.id.home && aclTab?.goUp() == true) return true
+        return super.onOptionsItemSelected(item)
     }
 }

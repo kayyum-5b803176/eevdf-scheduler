@@ -192,6 +192,8 @@ class SkeletonCardView @JvmOverloads constructor(
                     valueTo   = input.valueTo
                     stepSize  = input.stepSize
                     value     = input.value.coerceIn(input.valueFrom, input.valueTo)
+                    isEnabled = input.enabled
+                    alpha     = if (input.enabled) 1f else 0.38f
                     addOnChangeListener { _, v, _ -> input.onValueChange?.invoke(v) }
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
@@ -201,6 +203,28 @@ class SkeletonCardView @JvmOverloads constructor(
                 }
                 band.addView(slider)
                 band
+            }
+            is SkeletonFullInput.Entry -> {
+                val fragment = LayoutInflater.from(context).inflate(R.layout.view_form_field, fullInputContainer, false)
+                val layout = fragment.findViewById<TextInputLayout>(R.id.formFieldLayout)
+                val edit = fragment.findViewById<android.widget.EditText>(R.id.formFieldEdit)
+                layout.hint = input.hint
+                var writing = false
+                edit.setText(input.control.text)
+                edit.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                    override fun afterTextChanged(s: android.text.Editable?) { if (!writing) input.control.edited(s?.toString().orEmpty()) }
+                })
+                input.control.write = { value ->
+                    writing = true
+                    if (edit.text?.toString() != value) edit.setText(value)
+                    writing = false
+                }
+                input.control.showError = { message -> layout.error = message }
+                input.control.takeFocus = { edit.requestFocus() }
+                fragment.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+                fragment
             }
             is SkeletonFullInput.Dropdown -> {
                 // RESOLVED: building this purely in Kotlin (constructor
@@ -268,6 +292,17 @@ class SkeletonCardView @JvmOverloads constructor(
                     SkeletonIcon.ACCESSIBILITY -> R.drawable.outline_accessibility_24
                     SkeletonIcon.MOVE      -> R.drawable.outline_open_with_24
                     SkeletonIcon.APPS      -> R.drawable.outline_apps_24
+                    SkeletonIcon.DESCRIPTION -> R.drawable.outline_notes_24
+                    SkeletonIcon.FOLDER -> R.drawable.outline_folder_24
+                    SkeletonIcon.PERSON -> R.drawable.outline_person_24
+                    SkeletonIcon.TUNE -> R.drawable.outline_tune_24
+                    SkeletonIcon.CLOCK -> R.drawable.outline_schedule_24
+                    SkeletonIcon.MOON -> R.drawable.outline_bedtime_24
+                    SkeletonIcon.REPEAT -> R.drawable.outline_repeat_24
+                    SkeletonIcon.HOURGLASS -> R.drawable.outline_hourglass_24
+                    SkeletonIcon.PERCENT -> R.drawable.outline_percent_24
+                    SkeletonIcon.LAYERS -> R.drawable.outline_layers_24
+                    SkeletonIcon.SETTINGS -> R.drawable.outline_settings_24
                 })
                 if (input.positive) {
                     imageTintList = android.content.res.ColorStateList.valueOf(

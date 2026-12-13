@@ -34,6 +34,16 @@ tabs:                    # ... or a page with tabs
       - nav: { label: display, subtitle: "appearance", to: DisplaySettingsActivity }
 ```
 
+A screen may also have a fixed bar of buttons under the scrolling page (Cancel / Save): `bar:` is a list of `button` items,
+the last one being the main action. Code binds them with `screen.button(id).onClick { }` and `.enabled`. The tab bar can be hidden
+from code (`screen.tabs.visible = false`) reports the picked tab (`screen.tabs.onSelect { position -> }`) and can pick one (`screen.tabs.select(position)`).
+
+```yaml
+bar:
+  - button: { id: cancel, label: Cancel }
+  - button: { id: save, label: Save Task }
+```
+
 YAML subset: `key: value`, `- list`, `{ inline: maps }`, `[inline, lists]`, quotes, `#` comments, and `|` / `>` block text.
 Quote text that contains `: ` or starts with a symbol. Tabs are not allowed.
 
@@ -116,6 +126,18 @@ Code: `screen.status(id).state`, `.onClick { }` or `.onClick(icon) { }` (another
 the button while the card's work is running).
 Code: `screen.status(id).state = "enabled"`, `screen.status(id).onClick { … }` (the arrow shows once this is set).
 
+### menu
+A card whose line code writes and whose icon buttons code adds, each opening its own sheet. With `entry` the card also holds a
+one-line text field (the text of `entry` says what to type). Use it for one feature with several settings: the card says
+the state, each icon opens one group of settings. Fields: `id` (required), `label` (required), `entry`, `help`.
+Code: `screen.menu(id).metric = "…"`, `.icon(SkeletonIcon.CLOCK) { open the sheet }` (returns a `MenuIcon` with `.enabled` and `.good`, green),
+`.entry.text`, `.entry.set(text)`, `.entry.onChange { text -> }`, `.entry.error = "…"`, `.entry.focus()`. Sheets are built with `FormSheet`
+(`design-system/output/form-sheet.kt`): notes, switches, radio rows, text fields that check as you type, sliders, chips and buttons.
+
+### button
+A button. In `bar` it sits in the fixed bar at the bottom and the last one is the main action; in a body or tab it is a full-width
+row. Fields: `id` (required), `label` (required). Code: `screen.button(id).onClick { }`, `.enabled`.
+
 ### value
 A label with a value beside it. Fields: `label` (required), `value`, `note`, `id`.
 Code: `screen.value(id).value = "…"`.
@@ -126,6 +148,16 @@ A short explanatory paragraph. Fields: `text` (required, the shorthand).
 ### custom
 An empty place the activity fills with its own view. Field: `id` (required, the shorthand). Use only when no component fits;
 code: `screen.slot(id).container`. A custom item is a sign that the catalog is missing a component.
+
+## Sheets from code: FormSheet
+
+`FormSheet.show(context, onDismiss) { … }` (design-system/output/form-sheet.kt) opens a bottom sheet in the same look as `OptionSheet`
+(drag handle, a scrolling body, a Close button that stays put) whose rows are described in code: `title`, `note`, `label`, `line(label, value)`,
+`hairline`, `switch(label, checked, enabled) { }`, `radios(options, selected, disabled) { }`, `chips(options, selected) { option, on -> }`,
+`slider(label, min, max, value, enabled) { }`, `field(label, value, hint, numeric, multiline, check, preview) { text -> }` and `button(label) { }`.
+`switch`, `radios` and `chips` redraw the sheet after reporting the change, so the block runs again and must read current values.
+A `field` never redraws while typing: it runs `check` (a problem, shown red) or `preview` (a quiet line) as you type and reports every edit,
+good or not, so the caller keeps what was typed and decides at Save. The handle returned by `show` has `refresh()` and `dismiss()`.
 
 ## Rules the build enforces
 

@@ -10,6 +10,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.eevdf.capabilities.designsystem.screens.TabControl
 import com.eevdf.capabilities.taskstorage.AclChoice
 import com.eevdf.capabilities.taskstorage.AclResolution
 import com.eevdf.capabilities.taskstorage.MembershipAcl
@@ -20,16 +21,16 @@ import com.eevdf.capabilities.taskstorage.TaskLink
 import com.eevdf.capabilities.taskstorage.TaskMembership
 import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.switchmaterial.SwitchMaterial
-import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.launch
 
 /**
  * ACL tab for [AddTaskActivity] — hardlink placements only.
  *
  * Shown only when the screen was opened from a hardlink row (intent extra
- * `membership_id`) AND that placement's task is a group. Two tabs, "Config"
- * (the existing form, untouched) and "ACL"; switching only toggles visibility
- * of the form's scroll view and the ACL container, never moves the form's views.
+ * `membership_id`) AND that placement's task is a group. The two tabs, "config"
+ * and "acl", come from task-edit.screen.yaml; the acl tab holds one empty slot
+ * (`custom: acl`) that this class fills with section_add_task_acl.xml. Without
+ * a hardlink the tab bar is hidden and the screen is the plain form.
  *
  * MULTI-LEVEL, ONE LEVEL AT A TIME. The page lists the items at one level of the
  * hardlinked group: real tasks/groups, plus hardlink placements and symlinks
@@ -47,22 +48,23 @@ import kotlinx.coroutines.launch
  *    rules (it is a door of its own), so nothing here would apply to it.
  */
 internal fun AddTaskActivity.setupAclSection() {
+    screen.tabs.visible = false                                            // shown only once the placement proves to be a group
     val membershipId = intent.getStringExtra("membership_id") ?: return   // no door: tab bar stays hidden, screen unchanged
-    aclTab = AclTab(this, membershipId).also { it.start() }
+    aclTab = AclTab(this, membershipId, screen.slot("acl").container, screen.tabs).also { it.start() }
 }
 
 internal class AclTab(
     private val activity: AddTaskActivity,
     private val membershipId: String,
+    slot: android.widget.FrameLayout,
+    private val tabs: TabControl,
 ) {
-    private val tabs: TabLayout        = activity.findViewById(R.id.tabAddTask)
-    private val configScroll: View     = activity.findViewById(R.id.configScroll)
-    private val aclContainer: View     = activity.findViewById(R.id.aclContainer)
-    private val switchHideNew: SwitchMaterial = activity.findViewById(R.id.switchAclHideNew)
-    private val breadcrumb: LinearLayout = activity.findViewById(R.id.aclBreadcrumb)
-    private val tvLocked: TextView     = activity.findViewById(R.id.tvAclLocked)
-    private val tvEmpty: TextView      = activity.findViewById(R.id.tvAclEmpty)
-    private val rv: RecyclerView       = activity.findViewById(R.id.rvAclChildren)
+    private val pane: View = LayoutInflater.from(activity).inflate(R.layout.section_add_task_acl, slot, false).also { slot.addView(it) }
+    private val switchHideNew: SwitchMaterial = pane.findViewById(R.id.switchAclHideNew)
+    private val breadcrumb: LinearLayout = pane.findViewById(R.id.aclBreadcrumb)
+    private val tvLocked: TextView     = pane.findViewById(R.id.tvAclLocked)
+    private val tvEmpty: TextView      = pane.findViewById(R.id.tvAclEmpty)
+    private val rv: RecyclerView       = pane.findViewById(R.id.rvAclChildren)
 
     private val repository = activity.repository
     private val adapter = Adapter(
@@ -95,13 +97,7 @@ internal class AclTab(
         rv.adapter = adapter
         activity.onBackPressedDispatcher.addCallback(activity, backCallback)
 
-        tabs.addTab(tabs.newTab().setText("Config"), true)
-        tabs.addTab(tabs.newTab().setText("ACL"))
-        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) = showAcl(tab.position == 1)
-            override fun onTabUnselected(tab: TabLayout.Tab) {}
-            override fun onTabReselected(tab: TabLayout.Tab) {}
-        })
+        tabs.onSelect { showAcl(it == 1) }
         switchHideNew.setOnCheckedChangeListener(onHideNewChanged)
 
         repository.activeTasks.observe(activity)        { tasks = it;       refresh() }
@@ -120,8 +116,6 @@ internal class AclTab(
 
     private fun showAcl(acl: Boolean) {
         aclShown = acl
-        configScroll.visibility = if (acl) View.GONE else View.VISIBLE
-        aclContainer.visibility = if (acl) View.VISIBLE else View.GONE
         backCallback.isEnabled = acl && stack.isNotEmpty()
     }
 
@@ -141,13 +135,14 @@ internal class AclTab(
         // Not a group (or the placement is gone): there is nothing to hide — keep
         // the screen exactly as it is without a tab bar.
         if (m == null || g == null || !g.isGroup) {
-            tabs.visibility = View.GONE
+            tabs.visible = false
             tabsShown = false
             stack.clear()
+            if (aclShown) tabs.select(0)    // the ACL tab is gone: back to the form
             showAcl(false)
             return
         }
-        if (!tabsShown) { tabs.visibility = View.VISIBLE; tabsShown = true }
+        if (!tabsShown) { tabs.visible = true; tabsShown = true }
 
         // A level that no longer exists (deleted / moved / asleep) cuts the path there.
         val byId = tasks.associateBy { it.id }

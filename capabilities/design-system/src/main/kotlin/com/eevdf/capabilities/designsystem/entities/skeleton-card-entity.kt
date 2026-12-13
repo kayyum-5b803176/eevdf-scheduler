@@ -47,7 +47,15 @@ sealed class SkeletonFullInput {
         val valueTo: Float,
         val stepSize: Float,
         val value: Float,
+        /** False draws the slider dimmed and ignores touches. */
+        val enabled: Boolean = true,
         val onValueChange: ((Float) -> Unit)? = null,
+    ) : SkeletonFullInput()
+
+    /** A one-line text field inside the card. Its text and error are read and set through [control]. */
+    data class Entry(
+        val hint: String,
+        val control: EntryControl,
     ) : SkeletonFullInput()
 
     /** Renders as the complete native dropdown box, not a compact form. */
@@ -89,4 +97,38 @@ sealed class SkeletonSmallInput {
  * HAMBURGER is for a card whose icon opens something IN PLACE (a dialog,
  * an expansion) without changing pages — see Exclude App.
  */
-enum class SkeletonIcon { NAV_ARROW, HAMBURGER, PREVIEW, EXPORT, SYNC, ACCESSIBILITY, MOVE, APPS }
+enum class SkeletonIcon { NAV_ARROW, HAMBURGER, PREVIEW, EXPORT, SYNC, ACCESSIBILITY, MOVE, APPS,
+    DESCRIPTION, FOLDER, PERSON, TUNE, CLOCK, MOON, REPEAT, HOURGLASS, PERCENT, LAYERS, SETTINGS }
+
+/**
+ * The handle on an [SkeletonFullInput.Entry]: code reads [text], sets it with [set] (which does not call [onChange]), shows
+ * an error under the field with [error] and moves the cursor into it with [focus]. The view fills in the three hooks when
+ * it is built; no Android type crosses this boundary.
+ */
+class EntryControl {
+    /** What the field holds now. */
+    var text: String = ""
+        private set
+
+    /** Called after the user edits the text (not after [set]). */
+    private var listener: ((String) -> Unit)? = null
+
+    /** Called with the new text each time the person edits the field (not when code calls [set]). */
+    fun onChange(l: (String) -> Unit) { listener = l }
+
+    internal var write: (String) -> Unit = {}
+    internal var showError: (String?) -> Unit = {}
+    internal var takeFocus: () -> Unit = {}
+
+    /** Puts [value] in the field without reporting it as an edit. */
+    fun set(value: String) { text = value; write(value) }
+
+    /** Shows [message] under the field; null clears it. */
+    var error: String? = null
+        set(value) { field = value; showError(value) }
+
+    fun focus() = takeFocus()
+
+    /** The view reports each edit here. */
+    internal fun edited(value: String) { text = value; listener?.invoke(value) }
+}

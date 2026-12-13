@@ -1,73 +1,56 @@
 package com.eevdf.capabilities.addtaskscreen
 
-import android.view.View
-import android.widget.ArrayAdapter
+import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.taskstorage.Task
-import com.google.android.material.textfield.TextInputEditText
-import android.widget.TextView
 
 /**
- * Task Config card setup and populate for [AddTaskActivity].
- *
- * Owns the task profile dropdown, the notice-only sub-fields that expand when
- * "Notice" is selected, and the global resume type dropdown.
- *
- * Moved here from TypeSection.kt so that each card in the form has its
- * own dedicated section file.
- *
- * Domain:
- *   • [AddTaskActivity.setupTaskConfigSection]    — wires dropdowns and notice field watchers
- *   • [AddTaskActivity.populateTaskConfigSection] — restores all fields from existing task
+ * Timing card of [AddTaskActivity] (clock, moon and repeat icons) and the run cycle sheet behind the repeat icon:
+ * the task profile, for Notice its start delay / wait / repeat count, and the resume type (global, for every profile).
  */
 
-internal fun AddTaskActivity.setupTaskConfigSection() {
-    // ── Task Profile dropdown ─────────────────────────────────────────────────
-    val typeAdapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, taskTypeLabels)
-    actvTaskType.setAdapter(typeAdapter)
-    actvTaskType.setText(taskTypeLabels[taskTypeValues.indexOf(selectedTaskType).coerceAtLeast(0)], false)
-
-    actvTaskType.setOnItemClickListener { _, _, pos, _ ->
-        selectedTaskType = taskTypeValues.getOrElse(pos) { "DEFAULT" }
-        layoutNoticeSection.visibility =
-            if (selectedTaskType == "NOTIFICATION") View.VISIBLE else View.GONE
-    }
-
-    // ── Notice-only field watchers ────────────────────────────────────────────
-    fun watchDelay(et: TextInputEditText, preview: TextView) {
-        et.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) {
-                preview.text = formatDelaySecs(parseDelayInput(s?.toString() ?: ""))
-            }
-        })
-    }
-    watchDelay(etNotifDelay, tvNotifDelayPreview)
-    watchDelay(etNoticeRest, tvNoticeRestPreview)
-
-    // ── Resume type dropdown (global — always visible) ────────────────────────
-    val resumeAdapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, resumeTypeLabels)
-    actvResumeType.setAdapter(resumeAdapter)
+internal fun AddTaskActivity.bindTimingCard() {
+    timingCard = screen.menu("timing")
+    timingCard.icon(SkeletonIcon.CLOCK) { openTimeSliceSheet() }
+    timingCard.icon(SkeletonIcon.MOON) { openSleepSheet() }
+    timingCard.icon(SkeletonIcon.REPEAT) { openRunCycleSheet() }
 }
 
-/** Restores task profile, notice fields, and resume type from [task]. */
-internal fun AddTaskActivity.populateTaskConfigSection(task: Task) {
-    // Task profile
-    val typeIdx = taskTypeValues.indexOf(task.taskType).coerceAtLeast(0)
-    actvTaskType.setText(taskTypeLabels[typeIdx], false)
-    selectedTaskType = task.taskType
+/** `slice 25m · sleep 30m · notice`. */
+internal fun AddTaskActivity.showTimingLine() {
+    val parts = ArrayList<String>()
+    parts += "slice " + sliceText(draft.slice) + if (draft.sliceInherited) " (auto)" else ""
+    val sleep = parseQuotaInput(draft.sleep)
+    parts += if (draft.sleepOn && sleep > 0L) "sleep ${formatQuotaDuration(sleep)}" else "no sleep"
+    if (draft.taskType != "DEFAULT") parts += taskTypeLabel(draft.taskType).lowercase()
+    timingCard.metric = parts.joinToString(" · ")
+}
 
-    // Resume type — global, always restored
-    val resumeIdx = resumeTypeValues.indexOf(task.resumeType).coerceAtLeast(0)
-    actvResumeType.setText(resumeTypeLabels[resumeIdx], false)
+internal fun AddTaskActivity.openRunCycleSheet() = sheet {
+    title("Run cycle")
+    label("Task profile")
+    radios(taskTypeLabels, taskTypeLabel(draft.taskType)) { draft.taskType = taskTypeValue(it) }
+    if (draft.taskType == "NOTIFICATION") {
+        note("Notice: wait the start delay, ring, then repeat after each wait.")
+        field("Start delay (mm-ss)", draft.delay, hint = "01-30", check = TaskChecks::delay,
+            preview = { formatDelaySecs(parseDelayInput(it)) }) { draft.delay = it }
+        field("Wait between repeats (mm-ss)", draft.rest, hint = "00-30", check = TaskChecks::delay,
+            preview = { formatDelaySecs(parseDelayInput(it)) }) { draft.rest = it }
+        field("Repeat count (0–12)", draft.repeat, hint = "0", numeric = true,
+            check = { if (it.isBlank()) null else TaskChecks.whole(it, 0, 12) }) { draft.repeat = it }
+    }
+    hairline()
+    label("Resume type")
+    note("Middle continues where the timer stopped. Initial starts the slice again.")
+    radios(resumeTypeLabels, resumeTypeLabels[resumeTypeValues.indexOf(draft.resume).coerceAtLeast(0)]) {
+        draft.resume = resumeTypeValues.getOrElse(resumeTypeLabels.indexOf(it)) { "MIDDLE" }
+    }
+}
 
-    // Notice-only fields — only shown and populated for NOTIFICATION tasks
+internal fun AddTaskActivity.populateRunCycleSection(task: Task) {
+    draft.taskType = task.taskType
+    draft.resume = task.resumeType
     if (task.taskType != "NOTIFICATION") return
-
-    layoutNoticeSection.visibility = View.VISIBLE
-    val dm = task.notificationDelaySeconds
-    etNotifDelay.setText(if (dm == 0L) "" else "%02d-%02d".format(dm / 60, dm % 60))
-    val rm = task.notificationRestSeconds
-    etNoticeRest.setText(if (rm == 0L) "" else "%02d-%02d".format(rm / 60, rm % 60))
-    etNoticeRepeat.setText(if (task.notificationRepeatCount == 0) "" else task.notificationRepeatCount.toString())
+    draft.delay = task.notificationDelaySeconds.takeIf { it != 0L }?.let { "%02d-%02d".format(it / 60, it % 60) }.orEmpty()
+    draft.rest = task.notificationRestSeconds.takeIf { it != 0L }?.let { "%02d-%02d".format(it / 60, it % 60) }.orEmpty()
+    draft.repeat = task.notificationRepeatCount.takeIf { it != 0 }?.toString().orEmpty()
 }

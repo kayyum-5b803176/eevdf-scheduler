@@ -5,6 +5,38 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.0.19 — Task edit screen converted to a screen file (phase 13)
+
+`versionName` 7.0.18 → 7.0.19, `versionCode` untouched.
+
+### Changed
+- **Add / Edit task** is `capabilities/add-task-screen/src/main/assets/screens/task-edit.screen.yaml`; `AddTaskActivity` extends
+  `ScreenActivity` (still Hilt). Tab `config` has seven cards, tab `acl` holds the hardlink ACL (the tab bar shows only when the screen
+  is opened from a hardlink row, as before). Cancel and Save Task sit in a fixed bar at the bottom.
+  - **Task**: name field; icons for description, parent group (the same group picker), identity (kind, number preview) and type
+    (group switch, interrupt switch and INT-A/INT-B slot).
+  - **Timing**: icons for time slice (Auto = the parent's), sleep, and run cycle (task profile, Notice delay / wait / repeat, resume type).
+  - **Priority** slider; locked and shown as "(auto)" while a pinned share is set.
+  - **Load Factor**: Auto (inherit) switch plus the three scales in one sheet.
+  - **Limits**: quota (empty = no quota, period starts at 1d), pinned share, slots (dimmed unless the task is a group).
+  - **Scheduler class**: switch, hamburger for the class, settings icon for Deadline / Realtime settings (RT Sync keeps its overwrite warning).
+  - **Wake profile** choice (greyed for groups).
+- Time slice, sleep, quota and the other durations are one field each ("1h30m"), checked as you type; every rule is shared by the sheets
+  and Save (`task-input.kt`, unit-tested). A problem at Save shows a message and opens the sheet that holds it.
+- `scripts/layout-ceiling.txt` 52 → 35. 17 add-task layouts are deleted (**delete them by hand**, list below). The ACL layout stays, now
+  inflated into the `acl` slot; its outer scroll view is gone (the page scrolls).
+
+### Added (design system)
+- `menu` (a card with a line, optional name field and icon buttons that code adds) and `button` components; a screen-level `bar:` for
+  fixed bottom buttons; `ScreenHandle.tabs` (`visible`, `onSelect`, `select`); `SliderHandle.enabled/refresh`; `FormSheet`;
+  11 icons (description, folder, person, tune, clock, moon, repeat, hourglass, percent, layers, settings).
+
+### Delete
+Run `scripts/apply-7.0.19-deletions.sh` after extracting the zip. It removes the 17 add-task layouts, the unused `bg_edit_text.xml`, and
+every layout retired by earlier screen conversions (safe to run twice).
+
+---
+
 ## 7.0.18 — Accessibility icon turns green
 
 `versionName` 7.0.17 → 7.0.18, `versionCode` untouched.

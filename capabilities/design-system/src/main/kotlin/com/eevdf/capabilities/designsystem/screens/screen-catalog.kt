@@ -126,6 +126,24 @@ object Catalog {
                 SHOW_IF,
             ),
         ),
+        ComponentSpec(
+            "menu", "A card with a line that code writes and icon buttons that code adds, each opening its own sheet. With 'entry' it also has a one-line text field.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("entry", Kind.TEXT, about = "puts a text field in the card; the text says what to type there"),
+                Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
+            "button", "A button. In the screen's 'bar' it sits in the fixed bar at the bottom (the last one is the main action); in a body or tab it is a full-width row.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                SHOW_IF,
+            ),
+        ),
         ComponentSpec("note", "A short explanatory paragraph.", listOf(Field("text", Kind.TEXT, required = true), SHOW_IF), shorthand = "text"),
         ComponentSpec(
             "custom", "An empty place that the screen's code fills with its own view. Counted by the guard; keep these rare.",

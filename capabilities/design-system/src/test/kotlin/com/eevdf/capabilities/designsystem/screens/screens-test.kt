@@ -46,6 +46,16 @@ class ScreensTest {
         assertEquals("slot-one", s.body[1].id)
     }
 
+    @Test fun `a bar holds buttons only and a menu may have an entry`() {
+        val s = ok("screen: t", "title: T", "body:", "  - menu: { id: m, label: M, entry: Name }",
+            "bar:", "  - button: { id: cancel, label: Cancel }", "  - button: { id: save, label: Save }")
+        assertEquals(listOf("cancel", "save"), s.bar.map { it.id })
+        assertEquals("Name", s.body[0].text("entry"))
+        assertTrue(problems("screen: t", "title: T", "body:", "  - note: hi", "bar:", "  - toggle: { id: a, label: A }").any { it.contains("bar") })
+        assertTrue(problems("screen: t", "title: T", "body:", "  - menu: { id: m }").any { it.contains("label") })
+        assertTrue(problems("screen: t", "title: T", "body:", "  - note: hi", "bar:", "  - button: { id: a, label: A }", "  - button: { id: a, label: B }").any { it.contains("duplicate") || it.contains("twice") || it.contains("already") })
+    }
+
     @Test fun `unknown components and fields are named with where`() {
         val p = problems("screen: t", "title: T", "body:", "  - knob: { id: x }", "  - toggle: { id: a, label: A, colour: red }")
         assertTrue(p.any { it.startsWith("body[0]") && it.contains("unknown component 'knob'") })

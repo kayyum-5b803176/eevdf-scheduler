@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
+import com.eevdf.capabilities.designsystem.entities.EntryControl
 import com.eevdf.capabilities.designsystem.entities.SkeletonFullInput
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.entities.SkeletonSmallInput
@@ -28,6 +29,11 @@ class ScreenHandle internal constructor() {
     internal val sliders = HashMap<String, SliderHandle>()
     internal val multichoices = HashMap<String, MultiChoiceHandle>()
     internal val statuses = HashMap<String, StatusHandle>()
+    internal val menus = HashMap<String, MenuHandle>()
+    internal val buttons = HashMap<String, ButtonHandle>()
+
+    /** The tab bar: hide it, or hear which tab was picked. Present on every screen (blank when the screen has no tabs). */
+    val tabs = TabControl()
     internal val slots = HashMap<String, SlotHandle>()
     internal val conditional = ArrayList<Triple<View, String, Boolean>>()   // view, toggle id, shown while ON
 
@@ -39,6 +45,8 @@ class ScreenHandle internal constructor() {
     fun slider(id: String): SliderHandle = sliders[id] ?: missing("slider", id)
     fun multichoice(id: String): MultiChoiceHandle = multichoices[id] ?: missing("multichoice", id)
     fun status(id: String): StatusHandle = statuses[id] ?: missing("status", id)
+    fun menu(id: String): MenuHandle = menus[id] ?: missing("menu", id)
+    fun button(id: String): ButtonHandle = buttons[id] ?: missing("button", id)
     fun slot(id: String): SlotHandle = slots[id] ?: missing("custom", id)
 
     private fun missing(kind: String, id: String): Nothing =
@@ -246,6 +254,10 @@ class SliderHandle internal constructor(
     private val step: Float,
 ) {
     private var current = min
+
+    /** False dims the slider and ignores touches (for example while another setting decides the value). */
+    var enabled: Boolean = true
+        set(v) { field = v; draw() }
     private var format: (Int) -> String = { it.toString() }
     private var listener: ((Int) -> Unit)? = null
 
@@ -259,10 +271,13 @@ class SliderHandle internal constructor(
         move(get())
     }
 
+    /** Rewrites the line with the current format (use when what [format] reads has changed). */
+    fun refresh() = draw()
+
     private fun draw() {
         card.metric = format(current.toInt())
         // Rebuilt for the new position; while the user drags, only the line changes (see below).
-        card.fullInput = SkeletonFullInput.Slider(min, max, step, current) { v ->
+        card.fullInput = SkeletonFullInput.Slider(min, max, step, current, enabled) { v ->
             current = v
             card.metric = format(v.toInt())
             listener?.invoke(v.toInt())
@@ -336,3 +351,81 @@ class StatusHandle internal constructor(private val card: SkeletonCardView) {
 
 /** An empty place for the activity's own view (a `custom` item). */
 class SlotHandle internal constructor(val container: FrameLayout)
+
+/**
+ * A card with a line that code writes and a row of icon buttons that code adds, each opening its own sheet. With `entry` in
+ * the screen file it also has a one-line text field under the title.
+ *
+ *     val task = screen.menu("task")
+ *     task.metric = "process:101 · root level"
+ *     task.icon(SkeletonIcon.FOLDER) { chooseParent() }
+ *     task.entry.onChange { name = it }
+ */
+class MenuHandle internal constructor(private val card: SkeletonCardView, private val control: EntryControl?) {
+    private val icons = ArrayList<MenuIcon>()
+
+    /** The line under the title (or under the field). One short line. Null hides it. */
+    var metric: String?
+        get() = card.metric
+        set(v) { card.metric = v }
+
+    /** The text field, for a card whose screen file has `entry`. Asking for it on a card without one is a mistake. */
+    val entry: EntryControl get() = control ?: error("this menu has no 'entry' in the screen file")
+
+    /** Adds an icon button at the end of the row and returns it, so code can dim it or draw it green later. */
+    fun icon(icon: SkeletonIcon, onClick: () -> Unit): MenuIcon {
+        val added = MenuIcon(icon, onClick) { draw() }
+        icons += added
+        draw()
+        return added
+    }
+
+    private fun draw() {
+        card.smallInputs = icons.map { SkeletonSmallInput.IconButton(it.icon, enabled = it.enabled, positive = it.good) { it.onClick() } }
+    }
+}
+
+/** One icon of a [MenuHandle]. */
+class MenuIcon internal constructor(
+    internal val icon: SkeletonIcon,
+    internal val onClick: () -> Unit,
+    private val redraw: () -> Unit,
+) {
+    /** False dims the icon and ignores taps. */
+    var enabled: Boolean = true
+        set(v) { if (field != v) { field = v; redraw() } }
+
+    /** True draws it green (a good state). */
+    var good: Boolean = false
+        set(v) { if (field != v) { field = v; redraw() } }
+}
+
+/** A button of the screen's bottom bar (or a row of the body): code sets what it does and whether it can be tapped. */
+class ButtonHandle internal constructor(private val view: android.widget.Button) {
+    fun onClick(action: () -> Unit) { view.setOnClickListener { action() } }
+
+    var enabled: Boolean
+        get() = view.isEnabled
+        set(v) { view.isEnabled = v }
+}
+
+/** The screen's tab bar. */
+class TabControl internal constructor() {
+    private var bar: android.view.View? = null
+    private var listener: ((Int) -> Unit)? = null
+    private var shown = true
+
+    /** False hides the tab bar (the first tab's items stay on screen). For a screen whose second tab only sometimes applies. */
+    var visible: Boolean
+        get() = shown
+        set(v) { shown = v; bar?.visibility = if (v) android.view.View.VISIBLE else android.view.View.GONE }
+
+    /** Called with the tab's position each time the user picks a tab. */
+    fun onSelect(l: (Int) -> Unit) { listener = l }
+
+    /** Picks the tab at [position], as if the user had tapped it. */
+    fun select(position: Int) { (bar as? com.google.android.material.tabs.TabLayout)?.getTabAt(position)?.select() }
+
+    internal fun attach(view: android.view.View) { bar = view; view.visibility = if (shown) android.view.View.VISIBLE else android.view.View.GONE }
+    internal fun picked(position: Int) { listener?.invoke(position) }
+}

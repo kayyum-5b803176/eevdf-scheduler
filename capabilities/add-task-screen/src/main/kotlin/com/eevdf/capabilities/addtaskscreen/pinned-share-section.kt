@@ -1,126 +1,53 @@
 package com.eevdf.capabilities.addtaskscreen
 
-import android.view.View
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 
 /**
- * Realtime share and pinned share section for [AddTaskActivity].
+ * Pinned share sheet (percent icon of the Limits card): a target percentage of the siblings' time. An empty field means no
+ * pin. A valid share locks the priority slider: the weight is worked out from the share ([TaskDraft.autoWeight]) and the
+ * Priority card shows it with "(auto)".
  *
- * Separated so changes to the weight-calculation formula, validation logic,
- * or the slider-lock behaviour don't touch the core activity file.
- *
- * Domain:
- *   • [AddTaskActivity.setupRealtimeShare]       — wires the realtime share toggle
- *   • [AddTaskActivity.setupPinnedShare]         — wires TextWatcher on etPinnedShare
- *   • [AddTaskActivity.recalcWeightFromPinned]   — re-derives autoCalcWeight on any change
- *   • [AddTaskActivity.applySliderLock]          — dims slider when a pin is active
- *   • [AddTaskActivity.calcInternalWeight]       — delegates to EEVDFScheduler
- *   • [AddTaskActivity.validatePinnedShare]      — shows/hides warning text
- *   • [AddTaskActivity.populatePinnedShareSection] — restores switch + field from existing task
+ * Rules: 0.01–99.99, and the siblings' pinned total plus this one may not pass 100 (Save refuses otherwise).
  */
 
-internal fun AddTaskActivity.setupRealtimeShare() {
-    switchRealtimeShare.setOnCheckedChangeListener { _, checked ->
-        layoutRealtimeShareFields.visibility = if (checked) View.VISIBLE else View.GONE
-        if (!checked) etPinnedShare.text?.clear()
+internal fun AddTaskActivity.openShareSheet() = sheet {
+    title("Pinned share")
+    note("Keeps the task at a fixed percentage of its siblings' time. Leave it empty to follow priority.")
+    field("Share (%)", draft.share, hint = "e.g. 12.5", numeric = true,
+        check = { TaskChecks.share(it, otherPinned()) },
+        preview = { TaskChecks.shareWarning(it, otherPinned()) ?: it.trim().toDoubleOrNull()?.let { v -> "${"%.2f".format(v)}% of its siblings" } }) {
+        draft.share = it
+        recalcWeightFromPinned()
     }
 }
 
-internal fun AddTaskActivity.setupPinnedShare() {
-    etPinnedShare.addTextChangedListener(object : android.text.TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-        override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-        override fun afterTextChanged(s: android.text.Editable?) {
-            validatePinnedShare(s?.toString()?.toDoubleOrNull())
-            recalcWeightFromPinned()
-        }
-    })
+/** What the task's siblings already pin. */
+internal fun AddTaskActivity.otherPinned(): Double {
+    val tasks = viewModel.activeTasks.value ?: emptyList()
+    val parentId: String? = if (groupsEnabled) draft.parentId else null
+    return EEVDFScheduler.otherPinnedTotal(tasks, existingTaskId, parentId)
 }
 
-/**
- * Re-runs the weight calculation from whatever is currently in [etPinnedShare].
- * Called both when the pinned share field changes AND when [viewModel.activeTasks]
- * emits (ensuring the calculation always uses a fresh sibling list, not a stale or
- * null snapshot).
- */
 internal fun AddTaskActivity.recalcWeightFromPinned() {
-    val value = etPinnedShare.text?.toString()?.toDoubleOrNull()
-    autoCalcWeight = if (value != null && value in 0.01..99.99) calcInternalWeight(value) else null
-    applySliderLock(value)
-    updatePriorityDisplay()
+    val value = draft.share.trim().toDoubleOrNull()
+    draft.autoWeight = if (value != null && value in 0.01..99.99) calcInternalWeight(value) else null
+    showPriorityLine()
 }
 
-/**
- * Locks or unlocks the priority slider based on whether a pinned share is set.
- * When locked the slider is visually dimmed so the user can see it is not interactive.
- */
-internal fun AddTaskActivity.applySliderLock(pinnedValue: Double?) {
-    val locked = pinnedValue != null
-    sliderPriority.isEnabled = !locked
-    sliderPriority.alpha     = if (locked) 0.38f else 1.0f
-}
-
-/**
- * Delegates to [EEVDFScheduler.calcPinnedWeight] using the task-editor's current
- * sibling context (parent spinner selection + live task list).
- *
- * Keeping this wrapper here lets the Activity pass the slider value as the
- * fallback weight (reasonable default for a task that has no float siblings yet).
- */
 internal fun AddTaskActivity.calcInternalWeight(targetShare: Double): Double {
     val tasks = viewModel.activeTasks.value ?: emptyList()
-    val parentId: String? = if (groupsEnabled) selectedParentId else null
+    val parentId: String? = if (groupsEnabled) draft.parentId else null
     return EEVDFScheduler.calcPinnedWeight(
         targetShare    = targetShare,
         parentId       = parentId,
         excludeId      = existingTaskId,
         allTasks       = tasks,
-        fallbackWeight = sliderPriority.value.toDouble()
+        fallbackWeight = draft.priority.toDouble(),
     )
 }
 
-internal fun AddTaskActivity.validatePinnedShare(newValue: Double?) {
-    if (newValue == null) {
-        tvPinnedShareWarning.visibility = View.GONE
-        return
-    }
-    val tasks = viewModel.activeTasks.value ?: emptyList()
-    val parentId: String? = if (groupsEnabled) selectedParentId else null
-    val otherPinned = EEVDFScheduler.otherPinnedTotal(tasks, existingTaskId, parentId)
-    val total = otherPinned + newValue
-    when {
-        newValue < 0.01 || newValue > 99.99 -> {
-            tvPinnedShareWarning.text = "Value must be between 0.01 and 99.99."
-            tvPinnedShareWarning.visibility = View.VISIBLE
-        }
-        total > 100.0 -> {
-            tvPinnedShareWarning.text =
-                "Total pinned share would be ${"%.2f".format(total)}% " +
-                "(siblings: ${"%.2f".format(otherPinned)}%). " +
-                "Reduce this or sibling pinned tasks so total ≤ 100%."
-            tvPinnedShareWarning.visibility = View.VISIBLE
-        }
-        total >= 99.99 -> {
-            tvPinnedShareWarning.text =
-                "Warning: all 100% is pinned. Floating tasks will receive 0% share."
-            tvPinnedShareWarning.visibility = View.VISIBLE
-        }
-        else -> tvPinnedShareWarning.visibility = View.GONE
-    }
-}
-
-/** Restores the realtime share toggle and pinned share field from [task]. */
 internal fun AddTaskActivity.populatePinnedShareSection(task: Task) {
-    // Restore auto-calc state: if the task already has an internalWeight it means
-    // pinnedShare was previously set and the weight was derived from it.
-    autoCalcWeight = if (task.pinnedShare != null) task.internalWeight else null
-    applySliderLock(task.pinnedShare)
-    // Note: updatePriorityDisplay() is called by populatePrioritySection after this
-
-    task.pinnedShare?.let {
-        switchRealtimeShare.isChecked        = true
-        layoutRealtimeShareFields.visibility = View.VISIBLE
-        etPinnedShare.setText("%.2f".format(it))
-    }
+    draft.autoWeight = if (task.pinnedShare != null) task.internalWeight else null
+    task.pinnedShare?.let { draft.share = "%.2f".format(it) }
 }

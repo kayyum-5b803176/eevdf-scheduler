@@ -1,0 +1,89 @@
+# Add / edit a task. Tab "config": seven cards (Task, Timing, Priority, Load Factor, Limits, Scheduler class, Wake profile).
+# Tab "acl": which children of a group a hardlink placement shows (the tab bar is shown only when the screen is opened from
+# a hardlink row). A fixed bar at the bottom holds Cancel and Save Task. Every setting beyond the name opens from an icon in
+# its card; behaviour (the sheets, inheriting from the parent group, the checks, saving) is in AddTaskActivity and its
+# sibling files, this file only says what is on the screen. Every explanation is behind the card's info icon.
+screen: task-edit
+title: Task
+tabs:
+  - label: config
+    items:
+      - menu:
+          id: task
+          label: Task
+          entry: Task Name *
+          help: |-
+            The name, and what the task is. The line under the name says its identity (kind:number), where it sits and whether it is a group or an interrupt task.
+
+            Icons, left to right: description (a note for yourself), parent group (where the task sits; only when groups are enabled), identity (the kind of task; the number is made for you and is only reserved when you save), and type (group and interrupt switches).
+
+            A group holds other tasks. An interrupt task takes over when its slot (INT-A or INT-B) is called; one task holds a slot at a time.
+      - menu:
+          id: timing
+          label: Timing
+          help: |-
+            How long the task runs, rests and repeats.
+
+            Clock: the time slice, how long one turn lasts. It is required. Under a parent group it can follow the group (Auto) until you type your own.
+
+            Moon: sleep. After its turn the task sleeps for this long before it can run again. Off means no sleep.
+
+            Repeat: the run cycle. The task profile (Default, Notice, Alert, Custom); for Notice a start delay, a wait between repeats and a repeat count (0 to 12); and the resume type: Middle continues where the timer stopped, Initial starts the slice again.
+      - slider:
+          id: priority
+          label: Priority
+          min: 1
+          max: 7
+          step: 1
+          help: |-
+            How much of the processor the task gets compared with its siblings. 7 Critical runs first, 4 is Medium, 1 only runs when nothing else is pending.
+
+            While a pinned share is set (Limits) the weight is worked out from the share and this slider is locked; the number shown is the weight and "(auto)". It is the weight to use if the pin is removed later.
+      - menu:
+          id: load
+          label: Load Factor
+          help: |-
+            How demanding the task is for you, from three scales: thinking, physical effort and emotional strain (each 1 to 7). The three become one number from 0 to 100.
+
+            Auto: the task takes the load of its parent group (or the default when it has none). Switch Auto off to set the three scales yourself.
+      - menu:
+          id: limits
+          label: Limits
+          help: |-
+            Caps for the task.
+
+            Hourglass: quota. At most this much run time in each period (for example 2h in 1d). Leave the quota empty for no quota. The period starts at 1d.
+
+            Percent: pinned share. Keeps the task at a fixed percentage of its siblings' time (0.01 to 99.99). The siblings' pinned total may not pass 100. Empty means the share follows priority.
+
+            Layers: slots (groups only). At most this many tasks inside the group run at once; the others wait for a slot.
+      - toggle:
+          id: scheduler
+          label: Scheduler class
+          help: |-
+            Off: the normal EEVDF scheduler, which is right for nearly every task.
+
+            On: the hamburger chooses the class (Stop, Deadline, Realtime, Normal, Idle) and the settings icon opens the settings of the chosen class (Deadline runtime and deadline, Realtime priority, policy, days and time).
+      - choice:
+          id: wake
+          label: Wake profile
+          options:
+            - Default
+            - Notice
+            - Alert
+            - Custom
+          help: |-
+            What the task does when it wakes from sleep: the same profiles as the task profile. Alert is the default.
+
+            Groups have no wake profile.
+  - label: acl
+    items:
+      - custom:
+          id: acl
+bar:
+  - button:
+      id: cancel
+      label: Cancel
+  - button:
+      id: save
+      label: Save Task

@@ -13,6 +13,8 @@ import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.R
 import com.eevdf.capabilities.designsystem.entities.DropdownCardEntity
+import com.eevdf.capabilities.designsystem.entities.EntryControl
+import com.eevdf.capabilities.designsystem.entities.SkeletonFullInput
 import com.eevdf.capabilities.designsystem.entities.NavCardEntity
 import com.eevdf.capabilities.designsystem.entities.SkeletonCardEntity
 import com.eevdf.capabilities.designsystem.entities.ValueCardEntity
@@ -20,6 +22,7 @@ import com.eevdf.capabilities.designsystem.renderers.renderDropdownCard
 import com.eevdf.capabilities.designsystem.renderers.renderNavCard
 import com.eevdf.capabilities.designsystem.renderers.renderSkeletonCard
 import com.eevdf.capabilities.designsystem.renderers.renderValueCard
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.tabs.TabLayout
 
 /** A built screen: the view to show, its toolbar, and the handles for code to bind to. */
@@ -63,6 +66,7 @@ class ScreenBuilder(
             setTabTextColors(color(R.color.app_text_body), color(R.color.app_text_label))
         }
         column.addView(tabLayout, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        handle.tabs.attach(tabLayout)
 
         if (def.tabs.isEmpty()) {
             addNodes(content, def.body)
@@ -79,6 +83,7 @@ class ScreenBuilder(
                 override fun onTabSelected(tab: TabLayout.Tab) {
                     panes.forEachIndexed { i, p -> p.visibility = if (i == tab.position) View.VISIBLE else View.GONE }
                     scroll.smoothScrollTo(0, 0)
+                    handle.tabs.picked(tab.position)
                 }
                 override fun onTabUnselected(tab: TabLayout.Tab) {}
                 override fun onTabReselected(tab: TabLayout.Tab) {}
@@ -88,6 +93,7 @@ class ScreenBuilder(
         // A style gives a programmatic view its text and orientation but not its layout size, so the scroll area's
         // share of the screen is set here (it was App.PageScroll's weight in the old layouts).
         column.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        if (def.bar.isNotEmpty()) column.addView(bar(def.bar), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return BuiltScreen(column, toolbar, handle)
     }
 
@@ -123,6 +129,8 @@ class ScreenBuilder(
                 "slider" -> slider(node)
                 "multichoice" -> multichoice(node)
                 "status" -> status(node)
+                "menu" -> menu(node)
+                "button" -> bodyButton(node)
                 "value" -> value(node)
                 "note" -> note(node)
                 "custom" -> custom(node)
@@ -214,6 +222,47 @@ class ScreenBuilder(
         val card = renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help")))
         handle.statuses[node.id!!] = StatusHandle(card)
         return card
+    }
+
+    private fun menu(node: Node): View {
+        val entry = node.text("entry")
+        val control = entry?.let { EntryControl() }
+        val card = renderSkeletonCard(context, SkeletonCardEntity(
+            title = node.text("label") ?: "",
+            info = node.text("help"),
+            fullInput = control?.let { SkeletonFullInput.Entry(entry, it) },
+        ))
+        handle.menus[node.id!!] = MenuHandle(card, control)
+        return card
+    }
+
+    /** A button in the body: a full-width row. */
+    private fun bodyButton(node: Node): View {
+        val gap = context.resources.getDimensionPixelSize(R.dimen.app_card_gap)
+        val button = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { text = node.text("label") }
+        handle.buttons[node.id!!] = ButtonHandle(button)
+        return FrameLayout(context).apply {
+            setPadding(gap * 2, gap, gap * 2, gap)
+            addView(button, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    /** The fixed bar under the scrolling content: the buttons share the width; the last one is the main action. */
+    private fun bar(nodes: List<Node>): View {
+        val gap = context.resources.getDimensionPixelSize(R.dimen.app_card_gap)
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(color(R.color.screenBackground))
+            elevation = 4f * context.resources.displayMetrics.density
+            setPadding(gap * 2, gap, gap * 2, gap)
+            nodes.forEachIndexed { i, node ->
+                val last = i == nodes.lastIndex
+                val button = if (last) MaterialButton(context) else MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+                button.text = node.text("label")
+                handle.buttons[node.id!!] = ButtonHandle(button)
+                addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = gap })
+            }
+        }
     }
 
     private fun value(node: Node): View {

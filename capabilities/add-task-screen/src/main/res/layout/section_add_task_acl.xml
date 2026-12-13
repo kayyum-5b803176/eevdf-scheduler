@@ -2,7 +2,7 @@
 <!--
   ACL tab — which DIRECT children of a hardlinked group this ONE placement shows.
 
-  aclContainer          — GONE unless AddTaskActivity was opened with "membership_id"
+  (root)                — inflated by AclTab into the `acl` slot of task-edit.screen.yaml; only reachable with "membership_id"
   switchAclHideNew      — default for the group's DIRECT children that have no rule
   aclBreadcrumb         — Group › sub › sub; tap a segment to go up to that level
   tvAclLocked           — shown when the level being viewed is itself hidden
@@ -14,17 +14,11 @@
   Multi-level: a rule can sit on any item at any depth and is inherited downward.
   Every change saves immediately through TaskRepository; there is no Save button.
 -->
-<androidx.core.widget.NestedScrollView
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/aclContainer"
-    style="@style/App.PageScroll"
-    android:layout_height="match_parent"
-    android:visibility="gone"
-    app:layout_behavior="@string/appbar_scrolling_view_behavior">
-
-    <LinearLayout
-        style="@style/App.PageContent">
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
 
         <com.google.android.material.card.MaterialCardView
             style="@style/App.Card"
@@ -177,5 +171,4 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-    </LinearLayout>
-</androidx.core.widget.NestedScrollView>
+</LinearLayout>

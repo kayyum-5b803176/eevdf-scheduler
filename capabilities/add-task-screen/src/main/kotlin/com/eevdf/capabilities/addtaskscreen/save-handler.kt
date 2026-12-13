@@ -1,74 +1,67 @@
 package com.eevdf.capabilities.addtaskscreen
 
-import android.view.View
 import android.widget.Toast
 import com.eevdf.capabilities.taskstorage.IdentityRules
 import com.eevdf.capabilities.taskstorage.SemaphoreRules
+import com.eevdf.capabilities.taskstorage.Task
+import com.eevdf.capabilities.taskstorage.TaskLoadFactor
+import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.eventbus.WakeProfileSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import com.eevdf.capabilities.taskstorage.Task
-import com.eevdf.capabilities.taskstorage.TaskLoadFactor
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 import java.util.UUID
 
 /**
- * Save handler for [AddTaskActivity].
+ * Save for [AddTaskActivity]: checks everything in [TaskDraft] with the same rules the sheets use as you type, and when
+ * something is wrong shows a short message and opens the sheet that holds it. Nothing is written until everything is fine.
  *
- * Changes from the previous version:
- *   • Load factor is now computed from the three NASA-TLX sliders rather than
- *     read from [etLoadFactor] (which has been removed).
- *   • A [TaskLoadFactor] side table entry is persisted via [TaskViewModel.saveLoadFactor]
- *     after the [Task] row is written.
- *   • The task ID is pre-generated for new tasks so both writes reference the
- *     same ID; existing tasks continue to use their stored ID.
+ *   • The load factor is computed from the three scales and a [TaskLoadFactor] side-table entry is persisted via
+ *     TaskViewModel.saveLoadFactor after the Task row is written.
+ *   • The task ID is pre-generated for new tasks so both writes reference the same ID; existing tasks keep theirs.
  */
+
+/** Tells the person what is wrong and opens the sheet that holds it (the caller then returns). */
+private fun AddTaskActivity.fail(message: String, open: (() -> Unit)? = null) {
+    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    open?.invoke()
+}
 
 internal fun AddTaskActivity.saveTask() {
 
     // ── Basic validation ──────────────────────────────────────────────────────
-    val name = etName.text.toString().trim()
-    if (name.isEmpty()) { etName.error = "Task name required"; return }
-
-    // The chosen identity kind has no free number left (a 4,194,204-number pool, so this is
-    // practically unreachable): there is nothing valid to save under.
-    if (identityPoolFull) {
-        Toast.makeText(this, "No free ID left for this kind", Toast.LENGTH_SHORT).show()
+    val name = draft.name.trim()
+    if (name.isEmpty()) {
+        taskCard.entry.error = "Task name required"
+        taskCard.entry.focus()
         return
     }
 
-    val h = etHours.text.toString().toLongOrNull() ?: 0L
-    val m = etMinutes.text.toString().toLongOrNull() ?: 0L
-    val s = etSeconds.text.toString().toLongOrNull() ?: 0L
-    val totalSeconds       = h * 3600 + m * 60 + s
-    val timeSliceInherited = isTimeSliceInherited
-    if (totalSeconds <= 0) {
-        Toast.makeText(this, "Please set a time slice > 0", Toast.LENGTH_SHORT).show()
-        return
-    }
+    // The chosen identity kind has no free number left (a 4,194,204-number pool, so this is practically unreachable):
+    // there is nothing valid to save under.
+    if (identityPoolFull) { fail("No free ID left for this kind") { openIdentitySheet() }; return }
 
-    val priority    = sliderPriority.value.toInt()
-    val description = etDescription.text.toString().trim()
+    val totalSeconds       = parseQuotaInput(draft.slice)
+    val timeSliceInherited = draft.sliceInherited
+    if (totalSeconds <= 0L) { fail("Please set a time slice > 0") { openTimeSliceSheet() }; return }
 
-    // ── Load Factor — 3-slider human effort model (0–100) ─────────────────────
+    val priority    = draft.priority
+    val description = draft.description.trim()
+
+    // ── Load Factor — 3-scale human effort model (0–100) ──────────────────────
     //
-    // Pre-generate the task ID here so the [TaskLoadFactor] side table entry
-    // can reference it before the Task row is inserted.  Existing tasks reuse
-    // their stored ID unchanged.
+    // Pre-generate the task ID here so the [TaskLoadFactor] side table entry can reference it before the Task row is
+    // inserted. Existing tasks reuse their stored ID unchanged.
     val taskId = existingTask?.id ?: UUID.randomUUID().toString()
 
-    val isLoadFactorEnabled = switchLoadFactorEnabled.isChecked
-    val lfCognitive         = sliderCognitive.value.toInt()
-    val lfPhysical          = sliderPhysical.value.toInt()
-    val lfEmotional         = sliderEmotional.value.toInt()
+    val isLoadFactorEnabled = draft.loadManual
+    val lfCognitive         = draft.cognitive
+    val lfPhysical          = draft.physical
+    val lfEmotional         = draft.emotional
 
-    // When enabled: compute fresh from sliders.
-    // When disabled (inherited): carry the propagated value that is already stored
-    // in Task.loadFactor (for new tasks that have never had a parent, fall back to
-    // the midpoint 50.0 so the EWMA starts at a neutral position).
+    // Manual: compute fresh from the scales. Auto (inherited): carry the propagated value that is already stored in
+    // Task.loadFactor (a new task that has never had a parent falls back to the midpoint so the EWMA starts neutral).
     val loadFactor: Double = if (isLoadFactorEnabled)
         TaskLoadFactor.compute(lfCognitive, lfPhysical, lfEmotional)
     else
@@ -76,131 +69,76 @@ internal fun AddTaskActivity.saveTask() {
 
     val loadFactorInherited = !isLoadFactorEnabled
 
-    val isGroup  = if (groupsEnabled) switchIsGroup.isChecked else false
-    val parentId: String? = if (groupsEnabled) selectedParentId else null
+    val isGroup  = if (groupsEnabled) draft.isGroup else false
+    val parentId: String? = if (groupsEnabled) draft.parentId else null
 
-    // A task saved into a FULL semaphore group is hidden at once (it waits for a
-    // slot), so say so instead of letting it silently vanish after the save.
+    // A task saved into a FULL semaphore group is hidden at once (it waits for a slot), so say so instead of letting it
+    // silently vanish after the save.
     val willQueue = parentId != null && parentId != existingTask?.parentId &&
         !SemaphoreRules.admitsImmediately(
             parentId, viewModel.activeTasksIncludingSleeping.value ?: emptyList(), excludeId = existingTask?.id,
         )
 
     // ── Task type / notice ────────────────────────────────────────────────────
-    val notifDelaySecs = if (selectedTaskType == "NOTIFICATION")
-        parseDelayInput(etNotifDelay.text.toString()) else 0L
-    val notifRestSecs  = if (selectedTaskType == "NOTIFICATION")
-        parseDelayInput(etNoticeRest.text.toString()) else 0L
-    val notifRepeat    = if (selectedTaskType == "NOTIFICATION")
-        (etNoticeRepeat.text.toString().toIntOrNull() ?: 0).coerceIn(0, 12) else 0
-    // resumeType is global — read unconditionally for every task type.
-    val resumeType = resumeTypeValues.getOrElse(
-        resumeTypeLabels.indexOf(actvResumeType.text.toString())
-    ) { "MIDDLE" }
+    val selectedTaskType = draft.taskType
+    val notice = selectedTaskType == "NOTIFICATION"
+    if (notice) {
+        val problem = TaskChecks.delay(draft.delay) ?: TaskChecks.delay(draft.rest)
+            ?: draft.repeat.takeIf { it.isNotBlank() }?.let { TaskChecks.whole(it, 0, 12) }
+        if (problem != null) { fail(problem) { openRunCycleSheet() }; return }
+    }
+    val notifDelaySecs = if (notice) parseDelayInput(draft.delay) else 0L
+    val notifRestSecs  = if (notice) parseDelayInput(draft.rest) else 0L
+    val notifRepeat    = if (notice) (draft.repeat.toIntOrNull() ?: 0).coerceIn(0, 12) else 0
+    // resumeType is global — read for every task type.
+    val resumeType = draft.resume
 
     // ── Interrupt slot ────────────────────────────────────────────────────────
-    val interruptEnabled = switchIsInterrupt.isChecked
-    val interruptSlotIsB = interruptEnabled && actvInterruptSlot.text.toString() == "INT-B"
+    val interruptEnabled = draft.interrupt
+    val interruptSlotIsB = interruptEnabled && draft.interruptSlotB
 
     // ── Pinned share ──────────────────────────────────────────────────────────
-    val pinnedShareRaw = etPinnedShare.text.toString().toDoubleOrNull()
+    val pinnedShareRaw = draft.share.trim().toDoubleOrNull()
     val pinnedShare: Double? = if (pinnedShareRaw != null) {
-        val clamped = pinnedShareRaw.coerceIn(0.01, 99.99)
-        val tasks   = viewModel.activeTasks.value ?: emptyList()
-        val selectedParentId: String? = if (groupsEnabled) selectedParentId else null
-        val otherPinned = EEVDFScheduler.otherPinnedTotal(tasks, existingTaskId, selectedParentId)
-        if (otherPinned + clamped > 100.0) {
-            tvPinnedShareWarning.text =
-                "Cannot save: total sibling pinned share would be " +
-                "${"%.2f".format(otherPinned + clamped)}%. " +
-                "Reduce this or sibling pinned tasks so total ≤ 100%."
-            tvPinnedShareWarning.visibility = View.VISIBLE
-            return
-        }
-        "%.2f".format(clamped).toDouble()
+        val problem = TaskChecks.share(draft.share, otherPinned())
+        if (problem != null) { fail(problem) { openShareSheet() }; return }
+        "%.2f".format(pinnedShareRaw.coerceIn(0.01, 99.99)).toDouble()
+    } else if (draft.share.isNotBlank()) {
+        fail("Pinned share must be a number like 12.5") { openShareSheet() }
+        return
     } else null
 
-    val internalWeight: Double? = if (pinnedShare != null) autoCalcWeight else null
+    val internalWeight: Double? = if (pinnedShare != null) draft.autoWeight else null
 
     // ── Quota limit ───────────────────────────────────────────────────────────
-    val quotaEnabled = switchQuotaEnabled.isChecked
-    val quotaSeconds: Long
-    val quotaPeriodSeconds: Long
-    if (quotaEnabled) {
-        val rawQuota  = parseQuotaInput(etQuota.text.toString())
-        val rawPeriod = parseQuotaInput(etPeriod.text.toString())
-        if (rawQuota <= 0L) {
-            tvQuotaError.text = "Quota must be at least 1 second (e.g. 30m, 2h, 1d)"
-            tvQuotaError.visibility = View.VISIBLE
-            layoutQuotaFields.visibility = View.VISIBLE
+    val (quotaSeconds, quotaPeriodSeconds) = readQuota()
+        ?: run {
+            fail(TaskChecks.quota(draft.quota, draft.period) ?: "Quota is not valid") { openQuotaSheet() }
             return
         }
-        if (rawPeriod <= 0L) {
-            tvQuotaError.text = "Period must be at least 1 second (e.g. 1d, 7d)"
-            tvQuotaError.visibility = View.VISIBLE
-            layoutQuotaFields.visibility = View.VISIBLE
-            return
-        }
-        if (rawQuota > rawPeriod) {
-            tvQuotaError.text =
-                "Quota (${formatQuotaDuration(rawQuota)}) cannot exceed period (${formatQuotaDuration(rawPeriod)})"
-            tvQuotaError.visibility = View.VISIBLE
-            layoutQuotaFields.visibility = View.VISIBLE
-            return
-        }
-        tvQuotaError.visibility = View.GONE
-        quotaSeconds       = rawQuota
-        quotaPeriodSeconds = rawPeriod
-    } else {
-        quotaSeconds       = 0L
-        quotaPeriodSeconds = 86400L
-    }
 
-    // ── Sleep duration (moon button) ──────────────────────────────────────────
-    // null = text present but not a valid duration → inline error already shown.
-    val sleepSeconds = readSleepSeconds() ?: return
+    // ── Sleep duration (moon icon) ────────────────────────────────────────────
+    val sleepSeconds = readSleepSeconds()
+        ?: run { fail("Enter a sleep time — try 30m, 2h, 1d4h (1s–365d)") { openSleepSheet() }; return }
 
     // ── Semaphore (group admission control) ───────────────────────────────────
-    // null = switch on with an invalid N; the inline error is already shown.
-    val semaphore = readSemaphore() ?: return
+    val semaphore = readSemaphore()
+        ?: run { fail("Slots: enter a whole number from ${semaphoreRange()}") { openSemaphoreSheet() }; return }
 
     // ── Scheduler class ───────────────────────────────────────────────────────
-    val schedulerEnabled = switchSchedulerEnabled.isChecked
-    val schedulerClass: String = if (schedulerEnabled)
-        schedulerClassValues.getOrElse(schedulerClassLabels.indexOf(actvSchedulerClass.text.toString())) { "fair_sched_class" }
-    else "fair_sched_class"
+    val schedulerClass: String = if (draft.schedulerOn) draft.schedulerClass else "fair_sched_class"
 
     var dlRuntimeSeconds  = 0L
     var dlDeadlineSeconds = 0L
     var dlPeriodSeconds   = 0L
 
     if (schedulerClass == "dl_sched_class") {
-        val rawRuntime  = parseQuotaInput(etDlRuntime.text.toString())
-        val rawDeadline = parseQuotaInput(etDlDeadline.text.toString())
-        val rawPeriod   = parseQuotaInput(etDlPeriod.text.toString())
-        if (rawRuntime <= 0L) {
-            tvDlError.text = "Runtime must be at least 1s for SCHED_DEADLINE (e.g. 10m)"
-            tvDlError.visibility = View.VISIBLE
-            layoutDlFields.visibility = View.VISIBLE
-            return
-        }
-        if (rawDeadline <= 0L) {
-            tvDlError.text = "Deadline must be at least 1s for SCHED_DEADLINE (e.g. 30m)"
-            tvDlError.visibility = View.VISIBLE
-            layoutDlFields.visibility = View.VISIBLE
-            return
-        }
-        if (rawRuntime > rawDeadline) {
-            tvDlError.text =
-                "Runtime (${formatQuotaDuration(rawRuntime)}) cannot exceed deadline (${formatQuotaDuration(rawDeadline)})"
-            tvDlError.visibility = View.VISIBLE
-            layoutDlFields.visibility = View.VISIBLE
-            return
-        }
-        tvDlError.visibility = View.GONE
-        dlRuntimeSeconds  = rawRuntime
-        dlDeadlineSeconds = rawDeadline
-        dlPeriodSeconds   = if (rawPeriod > 0L) rawPeriod else rawDeadline
+        val problem = TaskChecks.deadline(draft.dlRuntime, draft.dlDeadline, draft.dlPeriod)
+        if (problem != null) { fail(problem) { openClassSettingsSheet() }; return }
+        val rawPeriod = parseQuotaInput(draft.dlPeriod)
+        dlRuntimeSeconds  = parseQuotaInput(draft.dlRuntime)
+        dlDeadlineSeconds = parseQuotaInput(draft.dlDeadline)
+        dlPeriodSeconds   = if (rawPeriod > 0L) rawPeriod else dlDeadlineSeconds
     }
 
     val dlPeriodStartEpoch    = pendingDlPeriodStartEpoch
@@ -216,37 +154,16 @@ internal fun AddTaskActivity.saveTask() {
     var rtSliceTimeoutSeconds = 0L
 
     if (schedulerClass == "rt_sched_class") {
-        rtPriority = sliderRtPriority.value.toInt()
-        rtPolicy   = if (actvRtPolicy.text.toString().startsWith("FIFO")) "FIFO" else "RR"
-
-        if (cbRtSun.isChecked) rtActiveDays = rtActiveDays or RtScheduler.DAY_SUN
-        if (cbRtMon.isChecked) rtActiveDays = rtActiveDays or RtScheduler.DAY_MON
-        if (cbRtTue.isChecked) rtActiveDays = rtActiveDays or RtScheduler.DAY_TUE
-        if (cbRtWed.isChecked) rtActiveDays = rtActiveDays or RtScheduler.DAY_WED
-        if (cbRtThu.isChecked) rtActiveDays = rtActiveDays or RtScheduler.DAY_THU
-        if (cbRtFri.isChecked) rtActiveDays = rtActiveDays or RtScheduler.DAY_FRI
-        if (cbRtSat.isChecked) rtActiveDays = rtActiveDays or RtScheduler.DAY_SAT
-
-        if (rtActiveDays == 0) {
-            tvRtError.text = "Select at least one active day"
-            tvRtError.visibility = View.VISIBLE
-            layoutRtFields.visibility = View.VISIBLE
-            return
-        }
-
-        rtActivationHour   = (etRtHour.text.toString().toIntOrNull()   ?: 0).coerceIn(0, 23)
-        rtActivationMinute = (etRtMinute.text.toString().toIntOrNull() ?: 0).coerceIn(0, 59)
-        rtActivationSecond = (etRtSecond.text.toString().toIntOrNull() ?: 0).coerceIn(0, 59)
-
-        val rawTimeout = parseQuotaInput(etRtSliceTimeout.text.toString()).coerceIn(1L, 604_800L)
-        if (rawTimeout <= 0L) {
-            tvRtError.text = "Slice timeout required (e.g. 30m, 2h)"
-            tvRtError.visibility = View.VISIBLE
-            layoutRtFields.visibility = View.VISIBLE
-            return
-        }
-        tvRtError.visibility = View.GONE
-        rtSliceTimeoutSeconds = rawTimeout
+        rtPriority = draft.rtPriority
+        rtPolicy   = draft.rtPolicy
+        rtActiveDays = draft.rtDays
+        val problem = TaskChecks.realtime(Integer.bitCount(rtActiveDays)) ?: TaskChecks.activation(draft.rtActivation)
+            ?: TaskChecks.duration(draft.rtTimeout, required = false)
+        if (problem != null) { fail(problem) { openClassSettingsSheet() }; return }
+        val (hh, mm, ss) = parseActivation(draft.rtActivation) ?: Triple(0, 0, 0)
+        rtActivationHour = hh; rtActivationMinute = mm; rtActivationSecond = ss
+        // Empty reads as the smallest timeout (1 s), as before.
+        rtSliceTimeoutSeconds = parseQuotaInput(draft.rtTimeout).coerceIn(1L, 604_800L)
 
         RtScheduler.clearRrState(prefs)
     }
@@ -308,9 +225,9 @@ internal fun AddTaskActivity.saveTask() {
         // function clears this screen's view model, which used to cancel a kind change queued
         // behind it. The two can run in either order.
         val oldKind = IdentityRules.parse(existingTask!!.identity)?.kind
-        android.util.Log.i("EEVDF-Identity", "save ${existingTask!!.id}: stored=${existingTask!!.identity} selected=${selectedIdentityKind.key} -> " +
-            if (oldKind != selectedIdentityKind) "change kind" else "kind unchanged")
-        if (oldKind != selectedIdentityKind) viewModel.changeIdentityKind(existingTask!!.id, selectedIdentityKind)
+        android.util.Log.i("EEVDF-Identity", "save ${existingTask!!.id}: stored=${existingTask!!.identity} selected=${draft.kind.key} -> " +
+            if (oldKind != draft.kind) "change kind" else "kind unchanged")
+        if (oldKind != draft.kind) viewModel.changeIdentityKind(existingTask!!.id, draft.kind)
         viewModel.updateTask(updated)
     } else {
         val task = Task(
@@ -381,8 +298,8 @@ internal fun AddTaskActivity.saveTask() {
 
     // The wake profile goes to task-wake over the bus, and only when the person changed it. A scope
     // of its own: finish() below cancels lifecycleScope before the publish could complete.
-    if (cardWake.visibility == View.VISIBLE && selectedWakeProfile != loadedWakeProfile) {
-        val change = WakeProfileSet(taskId, selectedWakeProfile)
+    if (!isGroup && draft.wake != loadedWakeProfile) {
+        val change = WakeProfileSet(taskId, draft.wake)
         CoroutineScope(Dispatchers.Default).launch { bus.publish(Topics.WAKE_PROFILE_SET, change, "add-task-screen") }
     }
 

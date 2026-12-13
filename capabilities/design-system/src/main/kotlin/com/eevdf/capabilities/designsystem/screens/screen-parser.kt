@@ -10,13 +10,14 @@ class Node(val type: String, val props: Map<String, String>, val lists: Map<Stri
 class TabDef(val label: String, val items: List<Node>)
 
 /** A whole screen: a title and either tabs or a plain body. */
-class ScreenDef(val id: String, val title: String, val tabs: List<TabDef>, val body: List<Node>) {
+class ScreenDef(val id: String, val title: String, val tabs: List<TabDef>, val body: List<Node>, val bar: List<Node> = emptyList()) {
     /** Every node, in order, including those inside sections. */
     fun allNodes(): List<Node> {
         val out = ArrayList<Node>()
         fun walk(list: List<Node>) { for (n in list) { out += n; walk(n.items) } }
         walk(body)
         tabs.forEach { walk(it.items) }
+        walk(bar)
         return out
     }
 }
@@ -65,7 +66,7 @@ object Screens {
         val showIfs = ArrayList<Pair<String, String>>()   // path to the reference
 
         for (key in root.keys) {
-            if (key !in setOf("screen", "title", "tabs", "body")) problems += unknown("", key.toString(), listOf("screen", "title", "tabs", "body"))
+            if (key !in setOf("screen", "title", "tabs", "body", "bar")) problems += unknown("", key.toString(), listOf("screen", "title", "tabs", "body", "bar"))
         }
         val id = root["screen"] as? String
         if (id == null || !ID.matches(id)) problems += "screen: a name is required (lower-case letters, digits and '-')"
@@ -161,6 +162,11 @@ object Screens {
 
         var body: List<Node> = emptyList()
         var tabs: List<TabDef> = emptyList()
+        var bar: List<Node> = emptyList()
+        if (root.containsKey("bar")) {
+            bar = nodes(root["bar"], "bar", insideSection = false)
+            bar.forEachIndexed { i, n -> if (n.type != "button") problems += "bar[$i]: only buttons go in the bar, not '${n.type}'" }
+        }
         if (hasBody) body = nodes(root["body"], "body", insideSection = false)
         if (hasTabs) {
             val raw = root["tabs"] as? List<*>
@@ -179,7 +185,7 @@ object Screens {
         }
         for ((where, ref) in showIfs) if (ref !in toggles) problems += "$where.showIf: '$ref' is not a toggle in this screen"
 
-        return if (problems.isEmpty()) ScreenDef(id!!, title!!, tabs, body) else null
+        return if (problems.isEmpty()) ScreenDef(id!!, title!!, tabs, body, bar) else null
     }
 
     private fun unknown(where: String, name: String, known: List<String>): String {

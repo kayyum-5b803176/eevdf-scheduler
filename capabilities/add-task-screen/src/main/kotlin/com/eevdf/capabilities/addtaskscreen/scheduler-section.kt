@@ -1,36 +1,18 @@
 package com.eevdf.capabilities.addtaskscreen
 
-import android.view.View
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.TextView
+import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
+import com.eevdf.capabilities.designsystem.output.FormSheet
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
-import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
- * Scheduler class section for [AddTaskActivity].
- *
- * Covers the scheduler-class dropdown and the two conditional sub-sections:
- *   • DL (SCHED_DEADLINE) — runtime, deadline, period, RT Sync
- *   • RT (SCHED_FIFO / SCHED_RR) — priority slider, policy, day checkboxes, time fields
- *
- * Separated so adding a new scheduler class or changing DL/RT field semantics
- * (e.g. adding a SCHED_ISO option) only touches this file.
- *
- * Domain:
- *   • [schedulerClassValues] / [schedulerClassLabels] / [schedulerClassDescriptions]
- *   • [AddTaskActivity.setupSchedulerClassSection]
- *   • [AddTaskActivity.populateSchedulerSection]
- *
- * RT Sync (DL sub-section):
- *   • [AddTaskActivity.pendingDlPeriodStartEpoch] — epoch ms captured by the button;
- *     0L means "not synced, do not override the stored value"
- *   • [formatRtSyncTimestamp] — converts epoch ms → "yyyy-MM-dd HH:mm:ss"
+ * Scheduler class card: a switch (off = the normal EEVDF class), a hamburger that opens the class list, and a settings
+ * icon that opens the settings of the chosen class — Deadline (runtime, deadline, period, RT Sync), Realtime (priority,
+ * policy, active days, activation time, slice timeout). Both icons are dimmed while the switch is off.
  */
 
 // Ordered by Linux priority: highest → lowest
@@ -48,174 +30,135 @@ internal val schedulerClassLabels = listOf(
     "Normal EEVDF — default",
     "Idle — lowest priority"
 )
+internal val schedulerClassShort = listOf("Stop", "Deadline", "Realtime", "Normal", "Idle")
 internal val schedulerClassDescriptions = listOf(
     "Kernel-internal class for CPU stop and migration tasks. Not intended for user tasks.",
-    "Earliest Deadline First. Requires runtime and deadline parameters below.",
-    "Fixed-priority realtime scheduling (SCHED_FIFO or SCHED_RR). Priority set via slider.",
+    "Earliest Deadline First. Set the runtime and deadline with the settings icon.",
+    "Fixed-priority realtime scheduling (SCHED_FIFO or SCHED_RR). Set the priority and times with the settings icon.",
     "Normal CFS / EEVDF scheduling. Default for all user tasks.",
     "Runs only when no other work exists. Lowest possible CPU priority (SCHED_IDLE)."
 )
 
-/** Format for the RT Sync timestamp display field. */
+private val RT_POLICIES = listOf("RR — Round Robin", "FIFO — First In First Out")
+private val RT_DAY_NAMES = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+private val RT_DAY_FLAGS = listOf(
+    RtScheduler.DAY_SUN, RtScheduler.DAY_MON, RtScheduler.DAY_TUE, RtScheduler.DAY_WED,
+    RtScheduler.DAY_THU, RtScheduler.DAY_FRI, RtScheduler.DAY_SAT,
+)
+
 private val RT_SYNC_FMT = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
 
-/** Converts an epoch-ms value to the display string used by the RT Sync field. */
 internal fun formatRtSyncTimestamp(epochMs: Long): String = RT_SYNC_FMT.format(Date(epochMs))
 
-// ─────────────────────────────────────────────────────────────────────────────
+private fun classIndex(value: String) = schedulerClassValues.indexOf(value).let { if (it < 0) schedulerClassValues.indexOf("fair_sched_class") else it }
 
-internal fun AddTaskActivity.setupSchedulerClassSection() {
-    val adapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, schedulerClassLabels)
-    actvSchedulerClass.setAdapter(adapter)
-    // Default to fair_sched_class (index 3)
-    actvSchedulerClass.setText(schedulerClassLabels[schedulerClassValues.indexOf("fair_sched_class")], false)
-
-    switchSchedulerEnabled.setOnCheckedChangeListener { _, checked ->
-        layoutSchedulerFields.visibility = if (checked) View.VISIBLE else View.GONE
-        if (!checked) {
-            tvSchedulerWarning.visibility = View.GONE
-            layoutDlFields.visibility     = View.GONE
-            tvDlError.visibility          = View.GONE
-            layoutRtFields.visibility     = View.GONE
-            tvRtError.visibility          = View.GONE
-        }
-    }
-
-    actvSchedulerClass.setOnItemClickListener { _, _, pos, _ ->
-        val cls = schedulerClassValues.getOrElse(pos) { "fair_sched_class" }
-        tvSchedulerClassDesc.text     = schedulerClassDescriptions.getOrElse(pos) { "" }
-        layoutDlFields.visibility     = if (cls == "dl_sched_class")   View.VISIBLE else View.GONE
-        layoutRtFields.visibility     = if (cls == "rt_sched_class")   View.VISIBLE else View.GONE
-        tvSchedulerWarning.visibility = if (cls == "stop_sched_class") View.VISIBLE else View.GONE
-        if (cls != "dl_sched_class") tvDlError.visibility = View.GONE
-        if (cls != "rt_sched_class") tvRtError.visibility = View.GONE
-    }
-
-    // Live previews for DL fields — reuse the quota duration parser/formatter
-    fun watchDlField(et: TextInputEditText, preview: TextView) {
-        et.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) {
-                val secs = parseQuotaInput(s?.toString() ?: "")
-                preview.text = if (secs > 0L) formatQuotaDuration(secs) else ""
-            }
-        })
-    }
-    watchDlField(etDlRuntime,  tvDlRuntimePreview)
-    watchDlField(etDlDeadline, tvDlDeadlinePreview)
-    watchDlField(etDlPeriod,   tvDlPeriodPreview)
-
-    // ── RT Sync button (DL sub-section) ───────────────────────────────────────
-    //
-    // Tapping btnDlRtSync captures System.currentTimeMillis() into
-    // pendingDlPeriodStartEpoch and reflects it in tvDlRtSyncValue.
-    //
-    // If a non-zero epoch is already pending (either freshly set or restored from
-    // an existing task via populateSchedulerSection), an AlertDialog warns the user
-    // that the existing period start will be overwritten before proceeding.
-
-    btnDlRtSync.setOnClickListener {
-        if (pendingDlPeriodStartEpoch != 0L) {
-            // Warn: overwriting an already-set epoch resets the period clock
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Reset period start?")
-                .setMessage(
-                    "A period start is already set:\n" +
-                    "${formatRtSyncTimestamp(pendingDlPeriodStartEpoch)}\n\n" +
-                    "Syncing now will overwrite it with the current device time " +
-                    "and reset the SCHED_DEADLINE period clock. Continue?"
-                )
-                .setPositiveButton("Sync now") { _, _ ->
-                    applyRtSync()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        } else {
-            applyRtSync()
-        }
-    }
-
-    // ── RT section setup ──────────────────────────────────────────────────────
-
-    sliderRtPriority.valueFrom = 1f
-    sliderRtPriority.valueTo   = 99f
-    sliderRtPriority.stepSize  = 1f
-    sliderRtPriority.value     = 50f
-    tvRtPriorityValue.text     = "50"
-    sliderRtPriority.addOnChangeListener { _, value, _ ->
-        tvRtPriorityValue.text = value.toInt().toString()
-    }
-
-    val rtPolicyAdapter = ArrayAdapter(
-        this, android.R.layout.simple_dropdown_item_1line,
-        listOf("RR — Round Robin", "FIFO — First In First Out")
-    )
-    actvRtPolicy.setAdapter(rtPolicyAdapter)
-    actvRtPolicy.setText("RR — Round Robin", false)   // default RR
-
-    etRtSliceTimeout.addTextChangedListener(object : android.text.TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-        override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-        override fun afterTextChanged(s: android.text.Editable?) {
-            val secs = parseQuotaInput(s?.toString() ?: "")
-            tvRtSliceTimeoutPreview.text = if (secs > 0L) formatQuotaDuration(secs) else ""
-        }
-    })
+internal fun AddTaskActivity.bindSchedulerCard() {
+    schedulerCard = screen.toggle("scheduler")
+    schedulerCard.bind({ draft.schedulerOn }, { draft.schedulerOn = it; showSchedulerLine() })
+    schedulerCard.onMenu { openClassSheet() }
+    schedulerCard.onIcon(SkeletonIcon.SETTINGS) { openClassSettingsSheet() }
 }
 
-/** Stamps [pendingDlPeriodStartEpoch] with now and updates the display. */
+/** The card's line: `enabled · Realtime`. */
+internal fun AddTaskActivity.showSchedulerLine() {
+    schedulerCard.detail = if (draft.schedulerOn) schedulerClassShort[classIndex(draft.schedulerClass)] else null
+}
+
+internal fun AddTaskActivity.openClassSheet() = sheet {
+    title("Scheduler class")
+    radios(schedulerClassLabels, schedulerClassLabels[classIndex(draft.schedulerClass)]) {
+        draft.schedulerClass = schedulerClassValues[schedulerClassLabels.indexOf(it).coerceAtLeast(0)]
+    }
+    hairline()
+    note(schedulerClassDescriptions[classIndex(draft.schedulerClass)])
+    if (draft.schedulerClass == "stop_sched_class") {
+        note("Warning: the Stop class is for the kernel. A user task here can starve everything else.")
+    }
+}
+
+internal fun AddTaskActivity.openClassSettingsSheet() = sheet {
+    val activity = this@openClassSettingsSheet
+    val cls = draft.schedulerClass
+    title(schedulerClassShort[classIndex(cls)])
+    when (cls) {
+        "dl_sched_class"   -> deadlineRows(activity)
+        "rt_sched_class"   -> realtimeRows(activity)
+        "stop_sched_class" -> note("Warning: the Stop class is for the kernel. It has no settings.")
+        else               -> note("This class has no settings.")
+    }
+}
+
+private fun FormSheet.Form.deadlineRows(activity: AddTaskActivity) {
+    val draft = activity.draft
+    note("Earliest Deadline First: the task gets the runtime in every period, finished before the deadline.")
+    val preview: (String) -> String? = { parseQuotaInput(it).takeIf { s -> s > 0L }?.let(::formatQuotaDuration) }
+    field("Runtime", draft.dlRuntime, hint = "e.g. 10m", check = { TaskChecks.duration(it, required = true) }, preview = preview) { draft.dlRuntime = it }
+    field("Deadline", draft.dlDeadline, hint = "e.g. 30m", check = { TaskChecks.duration(it, required = true) }, preview = preview) { draft.dlDeadline = it }
+    field("Period (empty = deadline)", draft.dlPeriod, hint = "e.g. 1h", check = { TaskChecks.duration(it, required = false) }, preview = preview) { draft.dlPeriod = it }
+    hairline()
+    if (activity.pendingDlPeriodStartEpoch != 0L) line("Period start", formatRtSyncTimestamp(activity.pendingDlPeriodStartEpoch))
+    button("RT Sync — start the period now") { activity.confirmRtSync() }
+}
+
+private fun FormSheet.Form.realtimeRows(activity: AddTaskActivity) {
+    val draft = activity.draft
+    slider("Priority", 1, 99, draft.rtPriority) { draft.rtPriority = it }
+    label("Policy")
+    radios(RT_POLICIES, if (draft.rtPolicy == "FIFO") RT_POLICIES[1] else RT_POLICIES[0]) {
+        draft.rtPolicy = if (it.startsWith("FIFO")) "FIFO" else "RR"
+    }
+    label("Active days")
+    chips(RT_DAY_NAMES, RT_DAY_NAMES.filterIndexed { i, _ -> draft.rtDays and RT_DAY_FLAGS[i] != 0 }.toSet()) { day, on ->
+        val flag = RT_DAY_FLAGS[RT_DAY_NAMES.indexOf(day)]
+        draft.rtDays = if (on) draft.rtDays or flag else draft.rtDays and flag.inv()
+    }
+    field("Activation time", draft.rtActivation, hint = "HH:MM:SS, e.g. 07:30:00", check = TaskChecks::activation) { draft.rtActivation = it }
+    field("Slice timeout", draft.rtTimeout, hint = "e.g. 30m, 2h",
+        check = { TaskChecks.duration(it, required = false) },
+        preview = { parseQuotaInput(it).takeIf { s -> s > 0L }?.let(::formatQuotaDuration) }) { draft.rtTimeout = it }
+}
+
+/**
+ * RT Sync captures the device time as the start of the Deadline period. If a period start is already set, asks first:
+ * syncing overwrites it and resets the SCHED_DEADLINE period clock.
+ */
+private fun AddTaskActivity.confirmRtSync() {
+    if (pendingDlPeriodStartEpoch == 0L) { applyRtSync(); return }
+    MaterialAlertDialogBuilder(this)
+        .setTitle("Reset period start?")
+        .setMessage(
+            "A period start is already set:\n" +
+            "${formatRtSyncTimestamp(pendingDlPeriodStartEpoch)}\n\n" +
+            "Syncing now will overwrite it with the current device time " +
+            "and reset the SCHED_DEADLINE period clock. Continue?"
+        )
+        .setPositiveButton("Sync now") { _, _ -> applyRtSync() }
+        .setNegativeButton("Cancel", null)
+        .show()
+}
+
 private fun AddTaskActivity.applyRtSync() {
     pendingDlPeriodStartEpoch = clock.nowEpochMillis()
-    tvDlRtSyncValue.text = formatRtSyncTimestamp(pendingDlPeriodStartEpoch)
+    openSheet?.refresh()
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** Restores scheduler class, DL, and RT fields from [task]. */
 internal fun AddTaskActivity.populateSchedulerSection(task: Task) {
     if (!task.isSchedulerClassOverridden) return
-
-    switchSchedulerEnabled.isChecked    = true
-    layoutSchedulerFields.visibility    = View.VISIBLE
-
-    val schedIdx = schedulerClassValues.indexOf(task.schedulerClass).coerceAtLeast(0)
-    actvSchedulerClass.setText(schedulerClassLabels.getOrElse(schedIdx) { "" }, false)
-    tvSchedulerClassDesc.text   = schedulerClassDescriptions.getOrElse(schedIdx) { "" }
-    tvSchedulerWarning.visibility =
-        if (task.schedulerClass == "stop_sched_class") View.VISIBLE else View.GONE
-
+    draft.schedulerOn = true
+    draft.schedulerClass = task.schedulerClass
+    schedulerCard.checked = true
     if (task.schedulerClass == "dl_sched_class") {
-        layoutDlFields.visibility = View.VISIBLE
-        if (task.dlRuntimeSeconds  > 0L) etDlRuntime.setText(formatQuotaDuration(task.dlRuntimeSeconds))
-        if (task.dlDeadlineSeconds > 0L) etDlDeadline.setText(formatQuotaDuration(task.dlDeadlineSeconds))
-        if (task.dlPeriodSeconds   > 0L) etDlPeriod.setText(formatQuotaDuration(task.dlPeriodSeconds))
-
-        // Restore existing period start into the RT Sync field so the user can
-        // see the current anchor and the overwrite-warning fires correctly.
-        if (task.dlPeriodStartEpoch > 0L) {
-            pendingDlPeriodStartEpoch = task.dlPeriodStartEpoch
-            tvDlRtSyncValue.text = formatRtSyncTimestamp(task.dlPeriodStartEpoch)
-        }
+        if (task.dlRuntimeSeconds  > 0L) draft.dlRuntime  = formatQuotaDuration(task.dlRuntimeSeconds)
+        if (task.dlDeadlineSeconds > 0L) draft.dlDeadline = formatQuotaDuration(task.dlDeadlineSeconds)
+        if (task.dlPeriodSeconds   > 0L) draft.dlPeriod   = formatQuotaDuration(task.dlPeriodSeconds)
+        // Restore the existing period start so the person can see the anchor and the overwrite warning fires correctly.
+        if (task.dlPeriodStartEpoch > 0L) pendingDlPeriodStartEpoch = task.dlPeriodStartEpoch
     }
-
     if (task.schedulerClass == "rt_sched_class") {
-        layoutRtFields.visibility  = View.VISIBLE
-        sliderRtPriority.value     = task.rtPriority.toFloat()
-        tvRtPriorityValue.text     = task.rtPriority.toString()
-        val policyIdx = if (task.rtPolicy == "FIFO") 1 else 0   // 0=RR 1=FIFO
-        actvRtPolicy.setText(if (policyIdx == 1) "FIFO — First In First Out" else "RR — Round Robin", false)
-        cbRtSun.isChecked = (task.rtActiveDays and RtScheduler.DAY_SUN) != 0
-        cbRtMon.isChecked = (task.rtActiveDays and RtScheduler.DAY_MON) != 0
-        cbRtTue.isChecked = (task.rtActiveDays and RtScheduler.DAY_TUE) != 0
-        cbRtWed.isChecked = (task.rtActiveDays and RtScheduler.DAY_WED) != 0
-        cbRtThu.isChecked = (task.rtActiveDays and RtScheduler.DAY_THU) != 0
-        cbRtFri.isChecked = (task.rtActiveDays and RtScheduler.DAY_FRI) != 0
-        cbRtSat.isChecked = (task.rtActiveDays and RtScheduler.DAY_SAT) != 0
-        etRtHour.setText(task.rtActivationHour.toString())
-        etRtMinute.setText(String.format("%02d", task.rtActivationMinute))
-        etRtSecond.setText(String.format("%02d", task.rtActivationSecond))
-        if (task.rtSliceTimeoutSeconds > 0L)
-            etRtSliceTimeout.setText(formatQuotaDuration(task.rtSliceTimeoutSeconds))
+        draft.rtPriority = task.rtPriority
+        draft.rtPolicy = if (task.rtPolicy == "FIFO") "FIFO" else "RR"
+        draft.rtDays = task.rtActiveDays
+        draft.rtActivation = formatActivation(task.rtActivationHour, task.rtActivationMinute, task.rtActivationSecond)
+        if (task.rtSliceTimeoutSeconds > 0L) draft.rtTimeout = formatQuotaDuration(task.rtSliceTimeoutSeconds)
     }
 }

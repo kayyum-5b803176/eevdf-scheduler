@@ -1,85 +1,54 @@
 package com.eevdf.capabilities.addtaskscreen
 
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.View
 import com.eevdf.capabilities.taskstorage.Task
 
 /**
- * Time Slice inheritance section for [AddTaskActivity].
+ * Time slice sheet (clock icon of the Timing card).
  *
- * Mirrors the load-factor inheritance pattern exactly, extended to cover three
- * fields (hours, minutes, seconds) instead of one.
- *
- * Layout: | Time Slice         (auto) |
- *         | [HH] h  [MM] m  [SS] s   |
- *
- * Domain:
- *   • [setupTimeSliceField]      — attaches TextWatchers on all three fields;
- *                                  hides badge on any manual edit
- *   • [applyParentTimeSlice]     — fills all three fields + shows badge;
- *                                  called by [GroupSection] on parent change
- *   • [populateTimeSliceSection] — restores fields + badge from saved task
- *
- * Inheritance rules:
- *   • New task under a parent → fields pre-filled, badge shown.
- *   • Parent changes while badge is visible → all three fields sync to new parent.
- *   • Parent deselected while badge is visible → inherited flag cleared, badge
- *     hidden, existing values kept (no silent zeroing — user sees what was there).
- *   • User edits any field → badge hidden, [isTimeSliceInherited] cleared.
- *   • Existing task with timeSliceInherited == true → badge shown on open;
- *     any keystroke in any field turns it manual.
+ * Inheritance rules (unchanged):
+ *   • New task under a parent → the slice is the parent's, Auto on.
+ *   • Parent changes while Auto is on → the slice follows the new parent.
+ *   • Parent removed while Auto is on → Auto goes off, the value stays (no silent zeroing).
+ *   • Auto switched off → the person types their own; the slice is then theirs.
+ *   • Existing task with timeSliceInherited → opens with Auto on.
+ * The time slice has no default: Save asks for one.
  */
 
-/**
- * Attaches a [TextWatcher] to each of the three time-slice fields.
- * Any user keystroke in any field clears [AddTaskActivity.isTimeSliceInherited]
- * and hides [AddTaskActivity.tvTimeSliceAutoLabel].
- *
- * [AddTaskActivity.suppressTimeSliceWatcher] guards against programmatic
- * [android.widget.EditText.setText] calls triggering the same path.
- */
-internal fun AddTaskActivity.setupTimeSliceField() {
-    val watcher = object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-        override fun afterTextChanged(s: Editable?) {
-            if (!suppressTimeSliceWatcher && isTimeSliceInherited) {
-                isTimeSliceInherited = false
-                tvTimeSliceAutoLabel.visibility = View.GONE
+internal fun AddTaskActivity.openTimeSliceSheet() = sheet {
+    val parent = draft.parentId?.let { pid -> groups.firstOrNull { it.id == pid } }
+    title("Time slice")
+    note("How long one turn of the task lasts. Required.")
+    if (parent != null || draft.sliceInherited) {
+        switch("Auto (same as parent group)", draft.sliceInherited, enabled = parent != null) { on ->
+            if (on && parent != null) {
+                applyParentTimeSlice(parent.timeSliceSeconds)
+            } else {
+                draft.sliceInherited = false
             }
         }
     }
-    etHours.addTextChangedListener(watcher)
-    etMinutes.addTextChangedListener(watcher)
-    etSeconds.addTextChangedListener(watcher)
+    if (draft.sliceInherited) {
+        line("Time slice", sliceText(draft.slice))
+        note("Switch Auto off to set your own.")
+    } else {
+        field("Time slice", draft.slice, hint = "e.g. 25m, 1h30m",
+            check = { TaskChecks.duration(it, required = true) },
+            preview = { parseQuotaInput(it).takeIf { s -> s > 0L }?.let(::formatQuotaDuration) }) {
+            draft.slice = it
+        }
+    }
 }
 
-/**
- * Fills the three time-slice fields from [seconds] and marks the section as
- * inherited from the parent group.
- */
+/** The slice as the cards show it, "not set" while empty or unreadable. */
+internal fun sliceText(text: String): String =
+    parseQuotaInput(text).takeIf { it > 0L }?.let(::formatQuotaDuration) ?: "not set"
+
 internal fun AddTaskActivity.applyParentTimeSlice(seconds: Long) {
-    isTimeSliceInherited = true
-    suppressTimeSliceWatcher = true
-    etHours.setText((seconds / 3600).toString())
-    etMinutes.setText(((seconds % 3600) / 60).toString())
-    etSeconds.setText((seconds % 60).toString())
-    suppressTimeSliceWatcher = false
-    tvTimeSliceAutoLabel.visibility = View.VISIBLE
+    draft.sliceInherited = true
+    draft.slice = if (seconds > 0L) formatQuotaDuration(seconds) else ""
 }
 
-/**
- * Restores the time-slice fields and badge from [task] when editing an existing task.
- */
 internal fun AddTaskActivity.populateTimeSliceSection(task: Task) {
-    val s = task.timeSliceSeconds
-    suppressTimeSliceWatcher = true
-    etHours.setText((s / 3600).toString())
-    etMinutes.setText(((s % 3600) / 60).toString())
-    etSeconds.setText((s % 60).toString())
-    suppressTimeSliceWatcher = false
-    isTimeSliceInherited = task.timeSliceInherited
-    tvTimeSliceAutoLabel.visibility =
-        if (task.timeSliceInherited) View.VISIBLE else View.GONE
+    draft.slice = if (task.timeSliceSeconds > 0L) formatQuotaDuration(task.timeSliceSeconds) else ""
+    draft.sliceInherited = task.timeSliceInherited
 }
