@@ -5,6 +5,12 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.5.4 — Statistics tiles: no doubled padding
+
+`versionName` 7.5.3 → 7.5.4, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- The stat tiles inherited the theme's default card style, which adds 16dp of content padding, and 7.5.3 added compat padding on top; together they made the gap between tiles large. Content padding is now 0 and compat padding off, so the margins alone set the gap (10dp between tiles, 10dp to the page edge). All looks.
+
 ## 7.5.3 — Material 2 statistics tiles use the app's card style
 
 `versionName` 7.5.2 → 7.5.3, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

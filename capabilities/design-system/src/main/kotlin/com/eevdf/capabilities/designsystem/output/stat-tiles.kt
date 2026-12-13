@@ -31,7 +31,7 @@ internal object StatTiles {
 
     /**
      * A card in the saved look. Material 2 has no theme chrome, so it takes the app's own card style (App.Card: corner, stroke,
-     * elevation, color, read from the same dimens and colors) and room for its shadow; every other look calls ThemedChrome.shape.
+     * elevation, color, read from the same dimens and colors); every other look calls ThemedChrome.shape.
      */
     private fun newCard(context: Context, look: Look): MaterialCardView {
         val card = MaterialCardView(context)
@@ -42,10 +42,12 @@ internal object StatTiles {
             card.strokeWidth = r.getDimensionPixelSize(R.dimen.app_card_stroke_width)
             card.strokeColor = ContextCompat.getColor(context, R.color.app_card_stroke)
             card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.cardBackground))
-            card.useCompatPadding = true   // room for the shadow, so the neighbouring tile or the scroller does not clip it
-        } else {
-            ThemedChrome.shape(card, look)
         }
+        // The theme's default card style (App.Card.Md) adds 16dp of content padding; the tile's body has its own padding, and the
+        // sibling cards (App.Card) have none. Margins, not compat padding, set the gap, so nothing doubles up.
+        card.setContentPadding(0, 0, 0, 0)
+        card.useCompatPadding = false
+        if (look.spec.chrome != Chrome.PLAIN) ThemedChrome.shape(card, look)
         return card
     }
 
