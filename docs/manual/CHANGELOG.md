@@ -5,6 +5,14 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.10.3 — Bootstrap: thinner task bar
+
+`versionName` 7.10.2 → 7.10.3, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- The Bootstrap task progress bar is now `app_bar_notice` (6 dp), the same as Argon's, instead of `app_bar_thick` (10 dp). The `app_bar_thick` dimen stays in `dimens.xml`, unused.
+
+---
+
 ## 7.10.2 — Task card: same gap, corner and side padding as the other cards
 
 `versionName` 7.10.1 → 7.10.2, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

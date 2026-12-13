@@ -190,7 +190,7 @@ class TaskCardBuilder(private val def: CardDef, private val host: CardHost) {
 
         // Bars: thickness, rounded or square ends, and the look's accent and track.
         val bar = when (s.chrome) {
-            Chrome.HEADER_STRIP -> R.dimen.app_bar_thick
+            Chrome.HEADER_STRIP -> R.dimen.app_bar_notice   // Bootstrap: as thin as Argon's
             Chrome.FLAT_TILE, Chrome.SHADOW_CARD -> R.dimen.app_bar_track
             else -> R.dimen.app_bar_notice
         }
