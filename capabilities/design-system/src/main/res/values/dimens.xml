@@ -305,4 +305,37 @@
     <dimen name="app_chart_text_axis">10sp</dimen>
     <dimen name="app_chart_text_label">11sp</dimen>
     <dimen name="app_chart_text_value">13sp</dimen>
+    <!-- ── Shared inputs, switches, sliders, sheets and the model diagram (7.6.0: code reads these, it types no number) ── -->
+    <dimen name="app_hairline_thin">0.5dp</dimen>
+    <dimen name="app_radius_chip">6dp</dimen>
+    <dimen name="app_input_icon">20dp</dimen>
+    <dimen name="app_input_min_height">36dp</dimen>
+    <dimen name="app_touch_min">48dp</dimen>
+    <dimen name="app_step_width">36dp</dimen>
+    <dimen name="app_step_width_lg">40dp</dimen>
+    <dimen name="app_step_width_sm">22dp</dimen>
+    <dimen name="app_switch_track_width">52dp</dimen>
+    <dimen name="app_switch_track_height">32dp</dimen>
+    <dimen name="app_switch_track_radius">16dp</dimen>
+    <dimen name="app_switch_pill_width">54dp</dimen>
+    <dimen name="app_switch_pill_height">26dp</dimen>
+    <dimen name="app_switch_pill_radius">13dp</dimen>
+    <dimen name="app_switch_pill_knob">22dp</dimen>
+    <dimen name="app_text_size_caption">11sp</dimen>
+    <dimen name="app_slider_thumb_radius_sm">7dp</dimen>
+    <dimen name="app_slider_thumb_radius">10dp</dimen>
+    <dimen name="app_slider_track_height_lg">16dp</dimen>
+    <dimen name="app_button_pill_radius">20dp</dimen>
+    <dimen name="app_sheet_handle_width">32dp</dimen>
+    <dimen name="app_sheet_handle_height">4dp</dimen>
+    <dimen name="app_info_popup_max_width">280dp</dimen>
+    <dimen name="app_option_action_width">40dp</dimen>
+    <dimen name="app_option_action_height">36dp</dimen>
+    <dimen name="app_option_value_width">96dp</dimen>
+    <dimen name="app_actionbar_height">56dp</dimen>
+    <dimen name="app_diagram_section">30dp</dimen>
+    <dimen name="app_diagram_label_gap2">44dp</dimen>
+    <dimen name="app_diagram_card_top">40dp</dimen>
+    <dimen name="app_diagram_label_offset">6dp</dimen>
+    <dimen name="app_diagram_content_min">80dp</dimen>
 </resources>

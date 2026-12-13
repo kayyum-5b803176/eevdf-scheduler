@@ -59,18 +59,16 @@ class InfoIconView @JvmOverloads constructor(
 object InfoBubble {
 
     /** Wide enough to read, narrow enough to stay a bubble. */
-    private const val MAX_WIDTH_DP = 280f
 
     fun show(anchor: View, text: CharSequence) {
         val context = anchor.context
-        val density = context.resources.displayMetrics.density
         val padding = context.resources.getDimensionPixelSize(R.dimen.app_card_padding_md)
 
         val label = TextView(context).apply {
             this.text = text
             setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
             setTextSize(TypedValue.COMPLEX_UNIT_PX, context.resources.getDimension(R.dimen.app_text_size_md))
-            maxWidth = (MAX_WIDTH_DP * density).toInt()
+            maxWidth = context.resources.getDimensionPixelSize(R.dimen.app_info_popup_max_width)
             setPadding(padding, padding, padding, padding)
         }
 
@@ -79,14 +77,14 @@ object InfoBubble {
             GradientDrawable().apply {
                 setColor(ContextCompat.getColor(context, R.color.cardBackground))
                 cornerRadius = context.resources.getDimension(R.dimen.app_card_corner_radius)
-                setStroke(density.toInt().coerceAtLeast(1), ContextCompat.getColor(context, R.color.divider))
+                setStroke(context.resources.getDimensionPixelSize(R.dimen.app_hairline), ContextCompat.getColor(context, R.color.divider))
             }
         )
         popup.isOutsideTouchable = true
-        popup.elevation = 8f * density
+        popup.elevation = context.resources.getDimension(R.dimen.app_spacing_md)
         label.setOnClickListener { popup.dismiss() }
 
         // Right edges aligned, a hair below the icon.
-        popup.showAsDropDown(anchor, 0, (4f * density).toInt(), Gravity.END)
+        popup.showAsDropDown(anchor, 0, context.resources.getDimensionPixelSize(R.dimen.app_spacing_sm), Gravity.END)
     }
 }

@@ -113,7 +113,7 @@ class ScreenBuilder(
 
     private fun toolbar() = Toolbar(context).apply {
         setBackgroundColor(color(R.color.screenBackground))
-        elevation = 4f * context.resources.displayMetrics.density
+        elevation = context.resources.getDimension(R.dimen.app_spacing_sm)
         setTitleTextColor(color(R.color.app_text_title))
         title = def.title
     }
@@ -122,7 +122,7 @@ class ScreenBuilder(
         val tv = TypedValue()
         return if (context.theme.resolveAttribute(android.R.attr.actionBarSize, tv, true)) {
             TypedValue.complexToDimensionPixelSize(tv.data, context.resources.displayMetrics)
-        } else (56 * context.resources.displayMetrics.density).toInt()
+        } else context.resources.getDimensionPixelSize(R.dimen.app_actionbar_height)
     }
 
     private fun color(res: Int) = ContextCompat.getColor(context, res)
@@ -345,7 +345,7 @@ class ScreenBuilder(
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(if (look.p.page != 0) look.p.bar else color(R.color.screenBackground))
-            elevation = 4f * context.resources.displayMetrics.density
+            elevation = context.resources.getDimension(R.dimen.app_spacing_sm)
             setPadding(gap * 2, gap, gap * 2, gap)
             nodes.forEachIndexed { i, node ->
                 val last = i == nodes.lastIndex

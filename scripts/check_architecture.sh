@@ -185,9 +185,9 @@ fi
 
 echo "== 11. no typed-in sizes in code (v7.6.0) =="
 # Every size the code draws comes from dimens.xml: Look.px(R.dimen.x) and Look.size(view, R.dimen.x) (docs/manual/SCREENS.md, "Sizes").
-# A number written as dp(12), 12 * dp, 12f * density or textSize = 12f is a literal. Files written before this rule are listed with
+# A number written as dp(12), 12 * dp, 12f * density, textSize = 12f or setTextSize(COMPLEX_UNIT_SP, 12f) is a literal. Files written before this rule are listed with
 # their count in scripts/literal-size-baseline.txt; a file may never go above its count, and a file not listed has none.
-LITERAL_RE='(^|[^A-Za-z_])dp\([0-9]|[0-9.]+f? *\* *[A-Za-z.]*(dp|density)\b|textSize *= *[0-9]'
+LITERAL_RE='(^|[^A-Za-z_])dp\([0-9]|[0-9.]+f? *\* *[A-Za-z.]*(dp|density)\b|textSize *= *[0-9]|setTextSize\(TypedValue\.COMPLEX_UNIT_SP, *[0-9]'
 LITERAL_BAD=0
 while IFS= read -r f; do
   n=$(grep -cE "$LITERAL_RE" "$f")

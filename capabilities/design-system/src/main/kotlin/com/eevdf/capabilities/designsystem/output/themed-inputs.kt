@@ -102,17 +102,17 @@ internal object ThemedInputs {
 
     private fun box(look: Look, kind: Box): Drawable? {
         val p = look.p
-        val r = look.dp(4).toFloat()
+        val r = look.px(R.dimen.app_spacing_sm).toFloat()
         return when (kind) {
-            Box.OUTLINE -> GradientDrawable().apply { setColor(p.fieldFill); setStroke(look.dp(1), p.fieldLine); cornerRadius = r }
+            Box.OUTLINE -> GradientDrawable().apply { setColor(p.fieldFill); setStroke(look.px(R.dimen.app_hairline), p.fieldLine); cornerRadius = r }
             Box.OUTLINE_LEFT -> GradientDrawable().apply {
-                setColor(p.fieldFill); setStroke(look.dp(1), p.fieldLine)
+                setColor(p.fieldFill); setStroke(look.px(R.dimen.app_hairline), p.fieldLine)
                 cornerRadii = floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
             }
-            Box.OUTLINE_MIDDLE -> GradientDrawable().apply { setColor(p.fieldFill); setStroke(look.dp(1), p.fieldLine) }
-            Box.ADDON_MIDDLE -> GradientDrawable().apply { setColor(p.addon); setStroke(look.dp(1), p.fieldLine) }
+            Box.OUTLINE_MIDDLE -> GradientDrawable().apply { setColor(p.fieldFill); setStroke(look.px(R.dimen.app_hairline), p.fieldLine) }
+            Box.ADDON_MIDDLE -> GradientDrawable().apply { setColor(p.addon); setStroke(look.px(R.dimen.app_hairline), p.fieldLine) }
             Box.ADDON_RIGHT -> GradientDrawable().apply {
-                setColor(p.addon); setStroke(look.dp(1), p.fieldLine)
+                setColor(p.addon); setStroke(look.px(R.dimen.app_hairline), p.fieldLine)
                 cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
             }
             Box.UNDERLINE -> {
@@ -120,19 +120,19 @@ internal object ThemedInputs {
                 val line = GradientDrawable().apply { setColor(p.fieldLine) }
                 LayerDrawable(arrayOf<Drawable>(fill, line)).apply {
                     setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
-                    setLayerHeight(1, look.dp(1))
+                    setLayerHeight(1, look.px(R.dimen.app_hairline))
                 }
             }
-            Box.SHADOW -> GradientDrawable().apply { setColor(p.fieldFill); setStroke(look.dp(1), p.fieldLine); cornerRadius = r }
-            Box.CHIP -> GradientDrawable().apply { setColor(p.fieldFill); cornerRadius = look.dp(6).toFloat() }
+            Box.SHADOW -> GradientDrawable().apply { setColor(p.fieldFill); setStroke(look.px(R.dimen.app_hairline), p.fieldLine); cornerRadius = r }
+            Box.CHIP -> GradientDrawable().apply { setColor(p.fieldFill); cornerRadius = look.px(R.dimen.app_radius_chip).toFloat() }
             Box.TONAL -> {
                 // Material 3's filled field: a tinted block with rounded top corners and a line along the bottom.
-                val t = look.dp(4).toFloat()
+                val t = look.px(R.dimen.app_spacing_sm).toFloat()
                 val fill = GradientDrawable().apply { setColor(p.fieldFill); cornerRadii = floatArrayOf(t, t, t, t, 0f, 0f, 0f, 0f) }
                 val line = GradientDrawable().apply { setColor(p.fieldLine) }
                 LayerDrawable(arrayOf<Drawable>(fill, line)).apply {
                     setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
-                    setLayerHeight(1, look.dp(2))
+                    setLayerHeight(1, look.px(R.dimen.app_spacing_cs))
                 }
             }
             Box.NONE -> null
@@ -144,23 +144,23 @@ internal object ThemedInputs {
         setSingleLine(true)
         setTextColor(look.p.text)
         setHintTextColor(look.p.muted)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        look.size(this, R.dimen.app_text_size_md)
         gravity = align or Gravity.CENTER_VERTICAL
         background = box(look, kind)
-        setPadding(look.dp(10), look.dp(8), look.dp(10), look.dp(8))
+        setPadding(look.px(R.dimen.app_card_gap), look.px(R.dimen.app_spacing_md), look.px(R.dimen.app_card_gap), look.px(R.dimen.app_spacing_md))
     }
 
     private fun label(look: Look, text: String, muted: Boolean = false): TextView = TextView(look.context).apply {
         this.text = text
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        look.size(this, R.dimen.app_text_size_sm)
         setTextColor(if (muted) look.p.muted else look.p.text)
     }
 
     private fun errorLine(look: Look): TextView = TextView(look.context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        look.size(this, R.dimen.app_text_size_sm)
         setTextColor(ERROR_RED)
         visibility = View.GONE
-        setPadding(0, look.dp(2), 0, 0)
+        setPadding(0, look.px(R.dimen.app_spacing_cs), 0, 0)
     }
 
     private fun showErrorOn(view: TextView): (String?) -> Unit = { message ->
@@ -176,28 +176,28 @@ internal object ThemedInputs {
 
     private fun addon(look: Look, text: String, kind: Box): TextView = TextView(look.context).apply {
         this.text = text
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        look.size(this, R.dimen.app_text_size_sm)
         setTextColor(look.p.muted)
         gravity = Gravity.CENTER
         background = box(look, kind)
-        setPadding(look.dp(10), 0, look.dp(10), 0)
+        setPadding(look.px(R.dimen.app_card_gap), 0, look.px(R.dimen.app_card_gap), 0)
     }
 
     private fun iconView(look: Look, res: Int): ImageView = ImageView(look.context).apply {
         setImageResource(res)
         imageTintList = ColorStateList.valueOf(look.p.muted)
-        layoutParams = lp(look.dp(20), look.dp(20)).apply { marginEnd = look.dp(8) }
+        layoutParams = lp(look.px(R.dimen.app_input_icon), look.px(R.dimen.app_input_icon)).apply { marginEnd = look.px(R.dimen.app_spacing_md) }
     }
 
     /** A "−" or "+" the finger can hit. */
-    private fun stepButton(look: Look, symbol: String, widthDp: Int, onClick: () -> Unit): TextView = TextView(look.context).apply {
+    private fun stepButton(look: Look, symbol: String, @DimenRes width: Int, onClick: () -> Unit): TextView = TextView(look.context).apply {
         text = symbol
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        look.size(this, R.dimen.app_text_size_xl)
         setTextColor(look.p.text)
         gravity = Gravity.CENTER
         isClickable = true
-        minHeight = look.dp(36)
-        layoutParams = lp(look.dp(widthDp), MATCH)
+        minHeight = look.px(R.dimen.app_input_min_height)
+        layoutParams = lp(look.px(width), MATCH)
         setOnClickListener { onClick() }
     }
 
@@ -221,7 +221,7 @@ internal object ThemedInputs {
                 val group = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     addView(edit, lp(0, WRAP, 1f))
-                    if (unit != null) addView(addon(look, unit, Box.ADDON_RIGHT).apply { layoutParams = lp(WRAP, MATCH).apply { marginStart = -look.dp(1) } })
+                    if (unit != null) addView(addon(look, unit, Box.ADDON_RIGHT).apply { layoutParams = lp(WRAP, MATCH).apply { marginStart = -look.px(R.dimen.app_hairline) } })
                 }
                 val row = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -239,13 +239,13 @@ internal object ThemedInputs {
                     background = box(look, Box.UNDERLINE)
                     addView(edit.apply { background = null }, lp(0, WRAP, 1f))
                     if (onStep != null) {
-                        addView(stepButton(look, "−", 36) { onStep(-1) })
-                        addView(stepButton(look, "+", 36) { onStep(1) })
+                        addView(stepButton(look, "−", R.dimen.app_step_width) { onStep(-1) })
+                        addView(stepButton(look, "+", R.dimen.app_step_width) { onStep(1) })
                     }
                 }
                 val col = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(label(look, if (unit != null) "$hint $unit" else hint, muted = true), lp(MATCH, WRAP).apply { bottomMargin = look.dp(4) })
+                    addView(label(look, if (unit != null) "$hint $unit" else hint, muted = true), lp(MATCH, WRAP).apply { bottomMargin = look.px(R.dimen.app_spacing_sm) })
                     addView(line, lp(MATCH, WRAP))
                 }
                 Built(col, edit)
@@ -256,14 +256,14 @@ internal object ThemedInputs {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     background = box(look, Box.SHADOW)
-                    elevation = look.dp(2).toFloat()
-                    setPadding(look.dp(10), 0, 0, 0)
+                    elevation = look.px(R.dimen.app_spacing_cs).toFloat()
+                    setPadding(look.px(R.dimen.app_card_gap), 0, 0, 0)
                     addView(iconView(look, iconRes))
                     addView(edit, lp(0, WRAP, 1f))
                 }
                 val col = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(label(look, hint), lp(MATCH, WRAP).apply { bottomMargin = look.dp(4) })
+                    addView(label(look, hint), lp(MATCH, WRAP).apply { bottomMargin = look.px(R.dimen.app_spacing_sm) })
                     addView(shell, lp(MATCH, WRAP))
                 }
                 Built(col, edit)
@@ -271,29 +271,29 @@ internal object ThemedInputs {
             Arrange.UNDERLINE_ACCENT -> {
                 // Material 1: an accent-colored label above a bare field with a line under it (the line thickens and takes the
                 // accent color while the field has focus).
-                val edit = editText(look, numeric, Box.NONE).apply { setPadding(0, look.dp(4), 0, look.dp(6)) }
+                val edit = editText(look, numeric, Box.NONE).apply { setPadding(0, look.px(R.dimen.app_spacing_sm), 0, look.px(R.dimen.app_spacing_md)) }
                 val line = View(ctx).apply { setBackgroundColor(look.p.fieldLine) }
                 edit.setOnFocusChangeListener { _, focused ->
                     line.setBackgroundColor(if (focused) look.p.accent else look.p.fieldLine)
-                    line.layoutParams.height = look.dp(if (focused) 2 else 1)
+                    line.layoutParams.height = look.px(if (focused) R.dimen.app_spacing_cs else R.dimen.app_hairline)
                     line.requestLayout()
                 }
                 val col = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(label(look, if (unit != null) "$hint ($unit)" else hint).apply { setTextColor(look.p.accent) }, lp(MATCH, WRAP))
                     addView(edit, lp(MATCH, WRAP))
-                    addView(line, lp(MATCH, look.dp(1)))
+                    addView(line, lp(MATCH, look.px(R.dimen.app_hairline)))
                 }
                 Built(col, edit)
             }
             Arrange.TONAL_BOX -> {
                 // Material 3: a tinted filled box with the label small inside it, at the top.
-                val edit = editText(look, numeric, Box.NONE).apply { setPadding(0, look.dp(2), 0, look.dp(8)) }
+                val edit = editText(look, numeric, Box.NONE).apply { setPadding(0, look.px(R.dimen.app_spacing_cs), 0, look.px(R.dimen.app_spacing_md)) }
                 val shell = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     background = box(look, Box.TONAL)
-                    setPadding(look.dp(12), look.dp(6), look.dp(12), 0)
-                    addView(label(look, if (unit != null) "$hint ($unit)" else hint).apply { setTextColor(look.p.accent); setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f) }, lp(MATCH, WRAP))
+                    setPadding(look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_md), look.px(R.dimen.app_spacing_lg), 0)
+                    addView(label(look, if (unit != null) "$hint ($unit)" else hint).apply { setTextColor(look.p.accent); look.size(this, R.dimen.app_text_size_caption) }, lp(MATCH, WRAP))
                     addView(edit, lp(MATCH, WRAP))
                 }
                 Built(shell, edit)
@@ -303,10 +303,10 @@ internal object ThemedInputs {
                 val row = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    addView(label(look, hint).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) }, lp(0, WRAP, if (onStep != null) 1f else 0.4f))
+                    addView(label(look, hint).apply { look.size(this, R.dimen.app_text_size_md) }, lp(0, WRAP, if (onStep != null) 1f else 0.4f))
                     if (onStep != null) {
-                        addView(edit.apply { minWidth = look.dp(48) }, lp(WRAP, WRAP))
-                        if (unit != null) addView(label(look, unit, muted = true).apply { setPadding(0, 0, look.dp(8), 0) })
+                        addView(edit.apply { minWidth = look.px(R.dimen.app_touch_min) }, lp(WRAP, WRAP))
+                        if (unit != null) addView(label(look, unit, muted = true).apply { setPadding(0, 0, look.px(R.dimen.app_spacing_md), 0) })
                         addView(segmented(look, onStep))
                     } else {
                         addView(edit, lp(0, WRAP, 0.6f))
@@ -321,9 +321,9 @@ internal object ThemedInputs {
     private fun segmented(look: Look, onStep: (Int) -> Unit): View = LinearLayout(look.context).apply {
         orientation = LinearLayout.HORIZONTAL
         background = box(look, Box.CHIP)
-        addView(stepButton(look, "−", 40) { onStep(-1) })
-        addView(View(look.context).apply { setBackgroundColor(look.p.divider); layoutParams = lp(look.dp(1), look.dp(20)).apply { gravity = Gravity.CENTER_VERTICAL } })
-        addView(stepButton(look, "+", 40) { onStep(1) })
+        addView(stepButton(look, "−", R.dimen.app_step_width_lg) { onStep(-1) })
+        addView(View(look.context).apply { setBackgroundColor(look.p.divider); layoutParams = lp(look.px(R.dimen.app_hairline), look.px(R.dimen.app_input_icon)).apply { gravity = Gravity.CENTER_VERTICAL } })
+        addView(stepButton(look, "+", R.dimen.app_step_width_lg) { onStep(1) })
     }
 
     private fun arrangeFor(layout: TextFieldLayout): Arrange = when (layout) {
@@ -447,7 +447,7 @@ internal object ThemedInputs {
                     get[i] = { typed.edit.text?.toString()?.trim()?.toIntOrNull() ?: 0 }
                     put[i] = { typed.write(it.toString()) }
                     typed.onEdit { changed() }
-                    addView(view, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = look.dp(6) })
+                    addView(view, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = look.px(R.dimen.app_spacing_md) })
                     if (i == 0) control.showError = { message -> layout.error = message }
                 }
             }
@@ -457,9 +457,9 @@ internal object ThemedInputs {
                     for (i in 0..2) {
                         val edit = editText(look, true, if (i == 0) Box.OUTLINE_LEFT else Box.OUTLINE_MIDDLE, Gravity.CENTER)
                         bindEdit(i, edit)
-                        addView(edit, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = -look.dp(1) })
+                        addView(edit, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = -look.px(R.dimen.app_hairline) })
                         addView(addon(look, PART_UNIT[i], if (i == 2) Box.ADDON_RIGHT else Box.ADDON_MIDDLE).apply {
-                            layoutParams = lp(WRAP, MATCH).apply { marginStart = -look.dp(1) }
+                            layoutParams = lp(WRAP, MATCH).apply { marginStart = -look.px(R.dimen.app_hairline) }
                         })
                     }
                 }
@@ -479,15 +479,15 @@ internal object ThemedInputs {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         background = box(look, Box.UNDERLINE)
-                        addView(edit.apply { setPadding(look.dp(8), look.dp(8), look.dp(2), look.dp(8)) }, lp(0, WRAP, 1f))
-                        addView(stepButton(look, "−", 22) { bump(i, -1) })
-                        addView(stepButton(look, "+", 22) { bump(i, 1) })
+                        addView(edit.apply { setPadding(look.px(R.dimen.app_spacing_md), look.px(R.dimen.app_spacing_md), look.px(R.dimen.app_spacing_cs), look.px(R.dimen.app_spacing_md)) }, lp(0, WRAP, 1f))
+                        addView(stepButton(look, "−", R.dimen.app_step_width_sm) { bump(i, -1) })
+                        addView(stepButton(look, "+", R.dimen.app_step_width_sm) { bump(i, 1) })
                     }
                     addView(LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
-                        addView(label(look, PART_NAMES[i], muted = true), lp(MATCH, WRAP).apply { bottomMargin = look.dp(4) })
+                        addView(label(look, PART_NAMES[i], muted = true), lp(MATCH, WRAP).apply { bottomMargin = look.px(R.dimen.app_spacing_sm) })
                         addView(line, lp(MATCH, WRAP))
-                    }, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = look.dp(6) })
+                    }, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = look.px(R.dimen.app_spacing_md) })
                 }
             }
             DurationLayout.LABELED_FIELDS -> LinearLayout(ctx).apply {
@@ -497,14 +497,14 @@ internal object ThemedInputs {
                     bindEdit(i, edit)
                     val shell = LinearLayout(ctx).apply {
                         background = box(look, Box.SHADOW)
-                        elevation = look.dp(2).toFloat()
+                        elevation = look.px(R.dimen.app_spacing_cs).toFloat()
                         addView(edit, lp(MATCH, WRAP))
                     }
                     addView(LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
-                        addView(label(look, PART_NAMES[i]), lp(MATCH, WRAP).apply { bottomMargin = look.dp(4) })
+                        addView(label(look, PART_NAMES[i]), lp(MATCH, WRAP).apply { bottomMargin = look.px(R.dimen.app_spacing_sm) })
                         addView(shell, lp(MATCH, WRAP))
-                    }, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = look.dp(6) })
+                    }, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = look.px(R.dimen.app_spacing_md) })
                 }
             }
             DurationLayout.UNDERLINE_FIELDS, DurationLayout.TONAL_FIELDS -> LinearLayout(ctx).apply {
@@ -512,12 +512,12 @@ internal object ThemedInputs {
                 orientation = LinearLayout.HORIZONTAL
                 for (i in 0..2) {
                     val edit = editText(look, true, Box.NONE).apply {
-                        setPadding(0, look.dp(if (tonal) 2 else 4), 0, look.dp(if (tonal) 8 else 6))
+                        setPadding(0, look.px(if (tonal) R.dimen.app_spacing_cs else R.dimen.app_spacing_sm), 0, look.px(R.dimen.app_spacing_md))
                     }
                     bindEdit(i, edit)
                     val name = label(look, PART_NAMES[i]).apply {
                         setTextColor(look.p.accent)
-                        if (tonal) setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                        if (tonal) look.size(this, R.dimen.app_text_size_caption)
                     }
                     val cell = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
@@ -525,12 +525,12 @@ internal object ThemedInputs {
                         addView(edit, lp(MATCH, WRAP))
                         if (tonal) {
                             background = box(look, Box.TONAL)
-                            setPadding(look.dp(12), look.dp(6), look.dp(12), 0)
+                            setPadding(look.px(R.dimen.app_spacing_lg), look.px(R.dimen.app_spacing_md), look.px(R.dimen.app_spacing_lg), 0)
                         } else {
-                            addView(View(ctx).apply { setBackgroundColor(look.p.fieldLine) }, lp(MATCH, look.dp(1)))
+                            addView(View(ctx).apply { setBackgroundColor(look.p.fieldLine) }, lp(MATCH, look.px(R.dimen.app_hairline)))
                         }
                     }
-                    addView(cell, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = look.dp(if (tonal) 6 else 12) })
+                    addView(cell, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = look.px(if (tonal) R.dimen.app_spacing_md else R.dimen.app_spacing_lg) })
                 }
             }
             DurationLayout.WHEELS -> LinearLayout(ctx).apply {
@@ -585,7 +585,7 @@ internal object ThemedInputs {
                 onChange?.invoke(now)
                 Unit   // the safe call above would make the lambda's result Unit?
             })
-            addView(state, lp(WRAP, WRAP).apply { marginStart = look.dp(6) })
+            addView(state, lp(WRAP, WRAP).apply { marginStart = look.px(R.dimen.app_spacing_md) })
         }
         ToggleLayout.PILL_TEXT -> pill(look, checked, onChange)
     }
@@ -619,17 +619,17 @@ internal object ThemedInputs {
         track.addView(knob)
         fun draw() {
             track.background = GradientDrawable().apply {
-                cornerRadius = look.dp(16).toFloat()
-                if (on) setColor(p.switchOn) else { setColor(p.fieldFill); setStroke(look.dp(2), p.switchOff) }
+                cornerRadius = look.px(R.dimen.app_switch_track_radius).toFloat()
+                if (on) setColor(p.switchOn) else { setColor(p.fieldFill); setStroke(look.px(R.dimen.app_spacing_cs), p.switchOff) }
             }
             knob.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (on) p.onAccent else p.switchOff) }
-            val size = look.dp(if (on) 24 else 16)
+            val size = look.px(if (on) R.dimen.app_spacing_cl else R.dimen.app_spacing_xl)
             knob.layoutParams = FrameLayout.LayoutParams(size, size).apply {
                 gravity = Gravity.CENTER_VERTICAL or (if (on) Gravity.END else Gravity.START)
-                if (on) marginEnd = look.dp(4) else marginStart = look.dp(8)
+                if (on) marginEnd = look.px(R.dimen.app_spacing_sm) else marginStart = look.px(R.dimen.app_spacing_md)
             }
         }
-        track.layoutParams = LinearLayout.LayoutParams(look.dp(52), look.dp(32))
+        track.layoutParams = LinearLayout.LayoutParams(look.px(R.dimen.app_switch_track_width), look.px(R.dimen.app_switch_track_height))
         track.isClickable = true
         track.setOnClickListener { on = !on; draw(); onChange?.invoke(on) }
         draw()
@@ -644,18 +644,18 @@ internal object ThemedInputs {
         fun draw() {
             view.text = if (on) "ON" else "OFF"
             view.setTextColor(if (on) p.onAccent else p.muted)
-            view.background = GradientDrawable().apply { setColor(if (on) p.switchOn else p.switchOff); cornerRadius = look.dp(13).toFloat() }
-            val knob = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(WHITE); setSize(look.dp(22), look.dp(22)) }
+            view.background = GradientDrawable().apply { setColor(if (on) p.switchOn else p.switchOff); cornerRadius = look.px(R.dimen.app_switch_pill_radius).toFloat() }
+            val knob = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(WHITE); setSize(look.px(R.dimen.app_switch_pill_knob), look.px(R.dimen.app_switch_pill_knob)) }
             if (on) view.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, knob, null)
             else view.setCompoundDrawablesRelativeWithIntrinsicBounds(knob, null, null, null)
         }
         view.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            look.size(this, R.dimen.app_text_size_caption)
             gravity = Gravity.CENTER
-            minWidth = look.dp(54)
-            minHeight = look.dp(26)
-            compoundDrawablePadding = look.dp(4)
-            setPadding(look.dp(3), 0, look.dp(3), 0)
+            minWidth = look.px(R.dimen.app_switch_pill_width)
+            minHeight = look.px(R.dimen.app_switch_pill_height)
+            compoundDrawablePadding = look.px(R.dimen.app_spacing_sm)
+            setPadding(look.px(R.dimen.app_spacing_sm), 0, look.px(R.dimen.app_spacing_sm), 0)
             isClickable = true
             setOnClickListener { on = !on; draw(); onChange?.invoke(on) }
         }
@@ -667,7 +667,7 @@ internal object ThemedInputs {
     fun dot(look: Look): Drawable = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(look.p.accent)
-        setSize(look.dp(8), look.dp(8))
+        setSize(look.px(R.dimen.app_spacing_md), look.px(R.dimen.app_spacing_md))
     }
 
     /** Resolves a theme color resource the Material look already uses. */

@@ -1,10 +1,3 @@
-2 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/info-icon-view.kt
-17 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/model-diagram-view.kt
-2 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/option-dialog.kt
-2 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/option-sheet.kt
-9 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/themed-chrome.kt
-51 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/themed-inputs.kt
-3 capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/screens/screen-builder.kt
 6 capabilities/file-manager/src/main/kotlin/com/eevdf/capabilities/filemanager/file-adapter.kt
 1 capabilities/file-manager/src/main/kotlin/com/eevdf/capabilities/filemanager/file-dialogs.kt
 21 capabilities/file-manager/src/main/kotlin/com/eevdf/capabilities/filemanager/file-manager-activity.kt

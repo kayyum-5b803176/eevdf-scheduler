@@ -46,6 +46,7 @@ class ModelDiagramView @JvmOverloads constructor(
     private var innerPaddingDp: Float = 0f
 
     private val density = context.resources.displayMetrics.density
+    private fun dim(@androidx.annotation.DimenRes id: Int): Float = resources.getDimension(id)
 
     private val boxPaintScreen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -114,12 +115,12 @@ class ModelDiagramView @JvmOverloads constructor(
         // the real gap between them). Deriving this from the same
         // density-scaled dp values onDraw uses (rather than an
         // independently-guessed constant) keeps the two in sync.
-        val gapIllustrationHeight = (30 + 12 + 30 + 30).toFloat() * density + dpToVisualPx(cardGapDp)
+        val gapIllustrationHeight = (dim(R.dimen.app_diagram_section) + dim(R.dimen.app_spacing_lg) + dim(R.dimen.app_diagram_section) + dim(R.dimen.app_diagram_section)) + dpToVisualPx(cardGapDp)
         // screenRect.bottom = height * 0.62, so height = screenRect.bottom / 0.62;
         // screenRect.bottom must be tall enough to contain the card+padding+content
         // boxes, which together need at least screenGapDp*2 + innerPaddingDp*2
         // visual-scaled dp of vertical room, plus label line heights.
-        val screenBoxContentHeight = dpToVisualPx(screenGapDp * 2 + innerPaddingDp * 2) + 80f * density
+        val screenBoxContentHeight = dpToVisualPx(screenGapDp * 2 + innerPaddingDp * 2) + dim(R.dimen.app_diagram_content_min)
         val screenBoxTotal = screenBoxContentHeight / 0.62f
         val desiredHeight = (screenBoxTotal + gapIllustrationHeight).toInt()
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -138,24 +139,24 @@ class ModelDiagramView @JvmOverloads constructor(
         // (which scale the same way through dpToVisualPx) — mixing
         // raw hardcoded pixel offsets with density-scaled box sizes
         // would misalign the diagram on non-baseline-density devices.
-        val edgeInset = 4f * density
-        val labelGap1 = 24f * density
-        val labelGap2 = 44f * density
-        val cardTopExtra = 40f * density
-        val paddingLabelGap = 24f * density
-        val paddingLabelOffset = 6f * density
-        val contentLabelOffset = 30f * density
-        val gapSectionTop = 30f * density
-        val gapIllustrationTop = 12f * density
-        val illustrationBoxHeight = 30f * density
+        val edgeInset = dim(R.dimen.app_spacing_sm)
+        val labelGap1 = dim(R.dimen.app_spacing_cl)
+        val labelGap2 = dim(R.dimen.app_diagram_label_gap2)
+        val cardTopExtra = dim(R.dimen.app_diagram_card_top)
+        val paddingLabelGap = dim(R.dimen.app_spacing_cl)
+        val paddingLabelOffset = dim(R.dimen.app_diagram_label_offset)
+        val contentLabelOffset = dim(R.dimen.app_diagram_section)
+        val gapSectionTop = dim(R.dimen.app_diagram_section)
+        val gapIllustrationTop = dim(R.dimen.app_spacing_lg)
+        val illustrationBoxHeight = dim(R.dimen.app_diagram_section)
 
         // Outer "screen" box (dashed)
         val screenRect = RectF(edgeInset, edgeInset, width - edgeInset, height * 0.62f)
         canvas.drawRoundRect(screenRect, edgeInset, edgeInset, boxPaintScreen)
-        canvas.drawText("screen", screenRect.left + 12f * density, screenRect.top + labelGap1, labelPaint)
+        canvas.drawText("screen", screenRect.left + dim(R.dimen.app_spacing_lg), screenRect.top + labelGap1, labelPaint)
         canvas.drawText(
             "outer margin = ${screenGapDp.toInt()}dp (DesignTokens.outerMarginDp)",
-            screenRect.left + 12f * density, screenRect.top + labelGap2, valuePaint
+            screenRect.left + dim(R.dimen.app_spacing_lg), screenRect.top + labelGap2, valuePaint
         )
 
         // Card box, inset by screenGapPx, drawn with the real corner radius
@@ -166,7 +167,7 @@ class ModelDiagramView @JvmOverloads constructor(
         canvas.drawRoundRect(cardRect, cornerPx, cornerPx, boxPaintCard)
         canvas.drawText(
             "card · corner radius ${cornerRadiusDp.toInt()}dp (DesignTokens.cornerRadiusDp)",
-            cardRect.left + 12f * density, cardRect.top + labelGap1, labelPaint
+            cardRect.left + dim(R.dimen.app_spacing_lg), cardRect.top + labelGap1, labelPaint
         )
 
         // Inner padding box, inset by innerPaddingPx from the card
@@ -191,13 +192,13 @@ class ModelDiagramView @JvmOverloads constructor(
         canvas.drawText(
             "card -> card gap: ${cardGapDp.toInt()}dp + ${cardGapDp.toInt()}dp = ${(cardGapDp * 2).toInt()}dp real " +
                 "(two stacked DesignTokens.outerMarginDp margins — Android does not collapse margins)",
-            8f * density, gapY, labelPaint
+            dim(R.dimen.app_spacing_md), gapY, labelPaint
         )
         // small two-box illustration beneath the label
         val boxTop = gapY + gapIllustrationTop
         val boxW = width * 0.4f
-        val box1 = RectF(8f * density, boxTop, 8f * density + boxW, boxTop + illustrationBoxHeight)
-        val box2 = RectF(8f * density, box1.bottom + gapPx, 8f * density + boxW, box1.bottom + gapPx + illustrationBoxHeight)
+        val box1 = RectF(dim(R.dimen.app_spacing_md), boxTop, dim(R.dimen.app_spacing_md) + boxW, boxTop + illustrationBoxHeight)
+        val box2 = RectF(dim(R.dimen.app_spacing_md), box1.bottom + gapPx, dim(R.dimen.app_spacing_md) + boxW, box1.bottom + gapPx + illustrationBoxHeight)
         canvas.drawRoundRect(box1, cornerPx, cornerPx, boxPaintCard)
         canvas.drawRoundRect(box2, cornerPx, cornerPx, boxPaintCard)
     }

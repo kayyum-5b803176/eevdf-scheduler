@@ -32,12 +32,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
  */
 object InfoSheet {
 
-    private const val HANDLE_WIDTH_DP = 32f
-    private const val HANDLE_HEIGHT_DP = 4f
-
     fun show(context: Context, title: CharSequence, body: CharSequence) {
         val res = context.resources
-        val density = res.displayMetrics.density
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
         val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
 
@@ -50,9 +46,9 @@ object InfoSheet {
         column.addView(View(context).apply {
             background = GradientDrawable().apply {
                 setColor(ContextCompat.getColor(context, R.color.divider))
-                cornerRadius = HANDLE_HEIGHT_DP * density
+                cornerRadius = res.getDimension(R.dimen.app_sheet_handle_height)
             }
-            layoutParams = LinearLayout.LayoutParams((HANDLE_WIDTH_DP * density).toInt(), (HANDLE_HEIGHT_DP * density).toInt()).apply {
+            layoutParams = LinearLayout.LayoutParams(res.getDimensionPixelSize(R.dimen.app_sheet_handle_width), res.getDimensionPixelSize(R.dimen.app_sheet_handle_height)).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
                 bottomMargin = padding
             }

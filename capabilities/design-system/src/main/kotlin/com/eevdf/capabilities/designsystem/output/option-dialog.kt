@@ -42,7 +42,6 @@ object OptionDialog {
         disabled: Map<String, String> = emptyMap(),
     ) {
         val res = context.resources
-        val density = res.displayMetrics.density
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
         val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
         val hairline = res.getDimensionPixelSize(R.dimen.app_divider)
@@ -65,7 +64,7 @@ object OptionDialog {
                         contentDescription = "close"
                         setOnClickListener { dialog.dismiss() }
                     },
-                    LinearLayout.LayoutParams((48f * density).toInt(), (48f * density).toInt()),
+                    LinearLayout.LayoutParams(res.getDimensionPixelSize(R.dimen.app_row_min_height), res.getDimensionPixelSize(R.dimen.app_row_min_height)),
                 )
                 addView(TextView(context).apply {
                     text = title
@@ -175,6 +174,6 @@ internal object OptionRows {
         val value = TypedValue()
         return if (context.theme.resolveAttribute(androidx.appcompat.R.attr.listPreferredItemHeightSmall, value, true))
             TypedValue.complexToDimensionPixelSize(value.data, res.displayMetrics)
-        else (48f * res.displayMetrics.density).toInt()
+        else res.getDimensionPixelSize(R.dimen.app_row_min_height)
     }
 }

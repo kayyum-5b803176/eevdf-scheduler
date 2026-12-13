@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.eevdf.capabilities.designsystem.entities.ButtonLayout
+import com.eevdf.capabilities.designsystem.R
 import com.eevdf.capabilities.designsystem.entities.Chrome
 import com.eevdf.capabilities.designsystem.entities.MaterialVersion
 import com.eevdf.capabilities.designsystem.entities.MetricLayout
@@ -76,7 +77,7 @@ internal object ThemedChrome {
                 if (s.chrome == Chrome.HEADER_STRIP) parts.titleRow.setBackgroundColor(p.header)
                 for (v in slots) v.setPadding(padH, v.paddingTop, padH, v.paddingBottom)
                 val rule = View(parts.body.context).apply { setBackgroundColor(p.divider) }
-                parts.body.addView(rule, 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, look.dp(1)))
+                parts.body.addView(rule, 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, look.px(R.dimen.app_hairline)))
             }
             Chrome.ROWS -> {
                 // One group: every row has the same inset and a hairline above it (a hidden row draws no line).
@@ -124,12 +125,12 @@ internal object ThemedChrome {
         when (look.spec.buttons) {
             ButtonLayout.OUTLINED -> Unit
             ButtonLayout.RAISED_FLAT -> {
-                b.cornerRadius = look.dp(2)
+                b.cornerRadius = look.px(R.dimen.app_spacing_cs)
                 b.isAllCaps = true
                 if (main) {
                     b.backgroundTintList = ColorStateList.valueOf(p.accent)
                     b.setTextColor(p.onAccent)
-                    b.elevation = look.dp(2).toFloat()
+                    b.elevation = look.px(R.dimen.app_spacing_cs).toFloat()
                 } else {
                     b.strokeWidth = 0
                     b.backgroundTintList = ColorStateList.valueOf(0)
@@ -137,7 +138,7 @@ internal object ThemedChrome {
                 }
             }
             ButtonLayout.PILL -> {
-                b.cornerRadius = look.dp(20)
+                b.cornerRadius = look.px(R.dimen.app_button_pill_radius)
                 if (main) {
                     b.backgroundTintList = ColorStateList.valueOf(p.accent)
                     b.setTextColor(p.onAccent)
@@ -159,21 +160,21 @@ internal object ThemedChrome {
         slider.trackInactiveTintList = ColorStateList.valueOf(p.addon)
         slider.haloTintList = ColorStateList.valueOf(p.accent and 0x00FFFFFF or 0x33000000)
         if (layout == SliderLayout.THIN) {
-            slider.trackHeight = look.dp(2)
-            slider.thumbRadius = look.dp(7)
+            slider.trackHeight = look.px(R.dimen.app_spacing_cs)
+            slider.thumbRadius = look.px(R.dimen.app_slider_thumb_radius_sm)
         } else {
-            slider.trackHeight = look.dp(16)
-            slider.thumbRadius = look.dp(10)
+            slider.trackHeight = look.px(R.dimen.app_slider_track_height_lg)
+            slider.thumbRadius = look.px(R.dimen.app_slider_thumb_radius)
         }
     }
 
     private fun styleMetric(metric: TextView, look: Look) {
         metric.typeface = Typeface.DEFAULT
-        metric.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        look.size(metric, R.dimen.app_text_size_sm)
         when (look.spec.metric) {
             MetricLayout.DOT_BADGE -> {
                 metric.setTextColor(look.p.text)
-                metric.compoundDrawablePadding = look.dp(6)
+                metric.compoundDrawablePadding = look.px(R.dimen.app_spacing_sm)
                 metric.setCompoundDrawablesRelativeWithIntrinsicBounds(ThemedInputs.dot(look), null, null, null)
             }
             else -> metric.setTextColor(look.p.muted)
@@ -183,7 +184,7 @@ internal object ThemedChrome {
     /** A half-dp line along the top edge of a row. */
     private fun hairlineAbove(look: Look): Drawable {
         val line = GradientDrawable().apply { setColor(look.p.divider) }
-        val thin = (look.context.resources.displayMetrics.density * 0.5f).roundToInt().coerceAtLeast(1)
+        val thin = look.px(R.dimen.app_hairline_thin)
         return LayerDrawable(arrayOf<Drawable>(line)).apply {
             setLayerGravity(0, Gravity.TOP or Gravity.FILL_HORIZONTAL)
             setLayerHeight(0, thin)

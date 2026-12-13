@@ -5,6 +5,19 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.7.0 — Shared inputs, cards, sheets and the model diagram read their sizes from dimens.xml
+
+`versionName` 7.6.0 → 7.7.0, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- No Kotlin file in the design system types a size any more: `themed-inputs.kt` (51 lines), `themed-chrome.kt`, `model-diagram-view.kt`, `option-sheet.kt`, `option-dialog.kt`, `info-sheet.kt`, `info-icon-view.kt` and `screen-builder.kt` read `app_spacing_*`, `app_card_gap`, `app_hairline` and new named dimens (switch and pill sizes, slider sizes, step button widths, sheet handle, diagram metrics, action bar height, text sizes).
+- The guard (rule 11) now also catches `setTextSize(COMPLEX_UNIT_SP, 12f)`. The baseline is down to 8 files and 39 lines, all in screens that are converted later: the file manager (28), the wake alert (4), the main list (6) and the timer card phase strip (1).
+- Visible changes (you chose to snap to the scale):
+  - the gap between the parts of a time or duration field, and a few small paddings: 6dp → 8dp (this includes the number field's bottom padding and the "ON/OFF" state label margin);
+  - the knob padding in the Bootstrap ON/OFF pill: 3dp → 4dp;
+  - the icon-to-figure gap on a card's metric line (dot badge look): 6dp → 4dp.
+  Everything else keeps its exact size. Text sizes are unchanged (11sp stays as `app_text_size_caption`).
+- Left as they are on purpose: the per-look numbers in the theme table (`cornerDp`, `strokeDp`, `elevationDp`, `rowPadDp` in `card-theme-entity.kt`) are the theme's own definition, not typed-in sizes, and `Look.dp(Int)` stays for them.
+
 ## 7.6.0 — No typed-in sizes: statistics read every size from dimens.xml
 
 `versionName` 7.5.4 → 7.6.0, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

@@ -33,8 +33,6 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
  */
 object OptionSheet {
 
-    private const val HANDLE_WIDTH_DP = 32f
-    private const val HANDLE_HEIGHT_DP = 4f
 
     fun show(
         context: Context,
@@ -217,7 +215,6 @@ object OptionSheet {
     private fun addActionRow(column: LinearLayout, row: ActionRow, redraw: () -> Unit) {
         val context = column.context
         val res = context.resources
-        val density = res.displayMetrics.density
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
         val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
 
@@ -229,7 +226,7 @@ object OptionSheet {
             isEnabled = enabled
             alpha = if (enabled) 1f else 0.3f
             setOnClickListener { action(); redraw() }
-            layoutParams = LinearLayout.LayoutParams((40f * density).toInt(), (36f * density).toInt()).apply { marginStart = gap }
+            layoutParams = LinearLayout.LayoutParams(res.getDimensionPixelSize(R.dimen.app_option_action_width), res.getDimensionPixelSize(R.dimen.app_option_action_height)).apply { marginStart = gap }
         }
 
         column.addView(
@@ -244,7 +241,7 @@ object OptionSheet {
                     setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
                     setPadding(if (row.showMark) gap else 0, 0, 0, 0)
-                }, LinearLayout.LayoutParams((96f * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+                }, LinearLayout.LayoutParams(res.getDimensionPixelSize(R.dimen.app_option_value_width), ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(TextView(context).apply {
                     text = row.detail
                     typeface = Typeface.MONOSPACE
@@ -282,7 +279,6 @@ object OptionSheet {
 
     internal fun present(context: Context, addRows: (LinearLayout, BottomSheetDialog) -> Unit): BottomSheetDialog {
         val res = context.resources
-        val density = res.displayMetrics.density
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
         val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
         val dialog = BottomSheetDialog(context)
@@ -301,9 +297,9 @@ object OptionSheet {
         root.addView(View(context).apply {
             background = GradientDrawable().apply {
                 setColor(ContextCompat.getColor(context, R.color.divider))
-                cornerRadius = HANDLE_HEIGHT_DP * density
+                cornerRadius = res.getDimension(R.dimen.app_sheet_handle_height)
             }
-            layoutParams = LinearLayout.LayoutParams((HANDLE_WIDTH_DP * density).toInt(), (HANDLE_HEIGHT_DP * density).toInt()).apply {
+            layoutParams = LinearLayout.LayoutParams(res.getDimensionPixelSize(R.dimen.app_sheet_handle_width), res.getDimensionPixelSize(R.dimen.app_sheet_handle_height)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 bottomMargin = padding
             }

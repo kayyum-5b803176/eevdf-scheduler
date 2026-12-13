@@ -242,8 +242,9 @@ Every size, margin, padding and text size is a name in `dimens.xml`. The scale i
 size) has its own `app_*` dimen. Code reads them with `Look.px(R.dimen.x)` and `Look.size(textView, R.dimen.x)`, and a chart library's
 text size with `StatRows.chartText(context, ChartText.AXIS)`. A screen file never holds a size: it says what (`chart: tall`) and the
 design system maps the word to a dimen. Architecture rule 11 fails on `dp(12)`, `12 * dp`, `12f * density` and `textSize = 12f` in
-any Kotlin file; the files that had them before the rule are listed with their count in `scripts/literal-size-baseline.txt`, and a
-file may not go above its count. Clean a file, then lower its number.
+any Kotlin file (and `setTextSize(COMPLEX_UNIT_SP, 12f)`); the files that had them before the rule are listed with their count in
+`scripts/literal-size-baseline.txt`, and a file may not go above its count. Clean a file, then lower its number. The design system and
+the statistics screen have none. The per-look numbers in the theme table (`CardThemeSpec`) are the theme's definition and stay as data.
 
 ## Sheets from code: FormSheet
 
