@@ -233,9 +233,10 @@ The kinds of part:
 To add a part to the card: a line in the file, its name in `ids.xml` and `task-card-host.kt`, a field in `TaskViewHolder`, and the
 adapter binding. A new kind of text needs a role in the builder's table; a new icon needs a drawable in the host.
 The card density settings (padding, gaps, corner) still apply on top of it, per bind, in `card-scale.kt`.
-The look decides how the card is drawn and, for two looks, how it is arranged (`TaskCardBuilder.restyle`): Bootstrap puts the head row in
-a tinted strip and the action row in a footer; Carbon spreads the action buttons across a footer bar. The state colors of a row
-(running, deadline, quota, group) are painted per bind by `TaskCardStyler.paint`.
+The look decides how the card is drawn and, for one look, how it is arranged (`TaskCardBuilder.restyle`): Bootstrap puts the head row in
+a tinted strip and the action row in a footer, both edge to edge, their sides kept in line with the body by `TaskCardStyler.alignEdges`.
+Every other look keeps the rows where the card file puts them. The state colors of a row (running, deadline, quota, group) are painted
+per bind by `TaskCardStyler.paint`.
 
 ## Themes
 

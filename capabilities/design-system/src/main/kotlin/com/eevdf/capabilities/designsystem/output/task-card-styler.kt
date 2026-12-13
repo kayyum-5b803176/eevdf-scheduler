@@ -1,13 +1,18 @@
 package com.eevdf.capabilities.designsystem.output
 
 import android.content.Context
+import android.view.View
 import androidx.annotation.ColorRes
 import androidx.cardview.widget.CardView
 import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.R
 
 /** What the builder worked out for one task card, kept on the card so a bind never has to look the theme up again. */
-internal class CardPaint(val themed: Boolean, val surface: Int, val elevation: Float)
+internal class CardPaint(val themed: Boolean, val surface: Int, val elevation: Float) {
+    /** The full-width strips a look adds above and below the body (Bootstrap), and the width its start side gives the running bar. */
+    var edges: List<View> = emptyList()
+    var inset: Int = 0
+}
 
 /**
  * The part of the task card the list repaints on every bind: its surface and its lift. A task that is running, has a deadline
@@ -28,6 +33,16 @@ object TaskCardStyler {
             card.cardElevation = look.elevation
             card.setCardBackgroundColor(if (stateColor != null) ContextCompat.getColor(context, stateColor) else look.surface)
         }
+    }
+
+    /**
+     * Keeps a look's full-width strips (the Bootstrap header and footer) in line with the card's body: their sides take the
+     * content's padding, which the density settings change, and the start side also the running bar's width. Called on every
+     * bind with the content padding the list just applied; it does nothing for a look without strips.
+     */
+    fun alignEdges(card: View, contentPadding: Int) {
+        val paint = card.getTag(R.id.task_card_paint) as? CardPaint ?: return
+        for (v in paint.edges) v.setPadding(contentPadding + paint.inset, v.paddingTop, contentPadding, v.paddingBottom)
     }
 
     /** Changes when the person picks another look, so the list knows its cards must be built again. */

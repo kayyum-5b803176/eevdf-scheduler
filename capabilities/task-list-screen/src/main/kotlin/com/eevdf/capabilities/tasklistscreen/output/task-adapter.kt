@@ -346,7 +346,11 @@ class TaskAdapter(
         val gap = builder.gapPx(parent.context)
         val card = builder.build(parent.context)
         card.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { setMargins(gap, gap, gap, gap) }
+            .apply {
+                // Start and end, not left and right: the list sets the start margin per row (its depth), and a left/right pair
+                // would lose the right margin when it does.
+                topMargin = gap; bottomMargin = gap; marginStart = gap; marginEnd = gap
+            }
         return TaskViewHolder(card)
     }
 

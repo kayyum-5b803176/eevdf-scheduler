@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.10.1 — Task card: margins, Bootstrap alignment, Carbon back to the usual button places
+
+`versionName` 7.10.0 → 7.10.1, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- **Cards ran to the right edge of the screen (every look).** The card's margins were set as left and right; the list then sets the start margin for each row (its depth), which dropped the right one. They are now start, end, top and bottom, as the old layout had them.
+- **Bootstrap: the title no longer sits to the right of the text below it, and the strip is not inset.** The head strip and the action footer now run edge to edge across the card, the running bar and the content sit between them, and the strips' side padding is the content's (the density setting) plus the running bar's width on the start side, set on every bind (`TaskCardStyler.alignEdges`, called from `applyCardScale`). In Bootstrap the green running bar now runs beside the body only, not the strip.
+- **Carbon: the action buttons are back in the places the other looks use** (moon and alarm at the left, the rest at the right). The evenly spread footer bar of 7.10.0 is removed; Carbon keeps its flat tile and thin square bars.
+
+---
+
 ## 7.10.0 — The task card follows the look
 
 `versionName` 7.9.0 → 7.10.0, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

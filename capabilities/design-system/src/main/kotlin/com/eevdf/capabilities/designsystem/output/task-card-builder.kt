@@ -97,8 +97,9 @@ class TaskCardBuilder(private val def: CardDef, private val host: CardHost) {
         for (part in def.parts) frame.addView(make(part, context, look, In.FRAME, views), params(part, look, In.FRAME))
         card.addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val themed = look.spec.chrome != Chrome.PLAIN
-        card.setTag(R.id.task_card_paint, CardPaint(themed, look.p.surface, look.dp(look.spec.elevationDp).toFloat()))
-        if (themed) restyle(card, frame, views, look)
+        val paint = CardPaint(themed, look.p.surface, look.dp(look.spec.elevationDp).toFloat())
+        card.setTag(R.id.task_card_paint, paint)
+        if (themed) restyle(card, frame, views, look, paint)
         return card
     }
 
@@ -178,7 +179,7 @@ class TaskCardBuilder(private val def: CardDef, private val host: CardHost) {
      * Dresses the card for a look other than Material 2: the card's shape, the text colors, the bars, the pills and the action
      * buttons, and for the looks that arrange the card differently, where the head row and the action row sit.
      */
-    private fun restyle(card: MaterialCardView, frame: LinearLayout, v: Map<String, View>, look: Look) {
+    private fun restyle(card: MaterialCardView, frame: LinearLayout, v: Map<String, View>, look: Look, paint: CardPaint) {
         val s = look.spec
         val p = look.p
         val context = card.context
@@ -218,54 +219,48 @@ class TaskCardBuilder(private val def: CardDef, private val host: CardHost) {
             }
         }
 
-        // Where the rows sit: only Bootstrap and Carbon arrange the card differently.
-        if (s.chrome != Chrome.HEADER_STRIP && s.chrome != Chrome.FLAT_TILE) return
+        // Where the rows sit: only Bootstrap arranges the card differently.
+        if (s.chrome != Chrome.HEADER_STRIP) return
         val content = v["layoutCardContent"] as? LinearLayout ?: return
-        val head = v["#row-head"]
+        val head = v["#row-head"] ?: return
         val actions = v["rowActionButtons"] ?: return
-        if (s.chrome == Chrome.HEADER_STRIP && head == null) return
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         fun rule() = View(context).apply { setBackgroundColor(p.divider) }
         fun ruleParams() = LinearLayout.LayoutParams(match, look.px(R.dimen.app_hairline))
 
-        // The content is lifted out of the frame and put back, with what the look adds around it, as one column.
-        val at = frame.indexOfChild(content)
-        frame.removeView(content)
+        // The head row becomes a tinted strip across the whole top of the card and the action row a footer under a hairline.
+        // Both run edge to edge; the body (the running bar and the content) sits between them. Their side padding follows
+        // the content's (TaskCardStyler.alignEdges, on every bind), plus the running bar's width on the start side, so the
+        // title and the buttons line up with the text below.
+        content.removeView(head)
         content.removeView(actions)
-        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        if (s.chrome == Chrome.HEADER_STRIP) {
-            // The head row is a tinted strip across the top and the action row a footer under a hairline.
-            content.removeView(head)
-            val padH = look.px(R.dimen.app_card_padding_sm)
-            val padV = look.px(R.dimen.app_spacing_md)
-            val strip = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setBackgroundColor(p.header)
-                setPadding(padH, padV, padH, padV)
-                addView(head, LinearLayout.LayoutParams(match, wrap))
-            }
-            val footer = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(padH, 0, padH, padV)
-                addView(actions, LinearLayout.LayoutParams(match, wrap))
-            }
-            column.addView(strip, LinearLayout.LayoutParams(match, wrap))
-            column.addView(rule(), ruleParams())
-            column.addView(content, LinearLayout.LayoutParams(match, wrap))
-            column.addView(rule(), ruleParams())
-            column.addView(footer, LinearLayout.LayoutParams(match, wrap))
-        } else {
-            // The action row is a footer bar under a hairline, its buttons spread evenly across it.
-            for (n in def.all()) when (n.type) {
-                "action" -> n.id?.let { id -> v[id]?.layoutParams = LinearLayout.LayoutParams(0, look.px(R.dimen.app_btn_icon), 1f) }
-                "spacer" -> v[SPACER]?.layoutParams = LinearLayout.LayoutParams(0, 0, 0f)
-            }
-            column.addView(content, LinearLayout.LayoutParams(match, wrap))
-            column.addView(rule(), ruleParams())
-            column.addView(actions, LinearLayout.LayoutParams(match, wrap))
+        val padH = look.px(R.dimen.app_card_padding_sm)
+        val padV = look.px(R.dimen.app_spacing_md)
+        val inset = look.px(R.dimen.app_running_bar)
+        val strip = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(p.header)
+            setPadding(padH + inset, padV, padH, padV)
+            addView(head, LinearLayout.LayoutParams(match, wrap))
         }
-        frame.addView(column, at, LinearLayout.LayoutParams(match, wrap))
+        val footer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padH + inset, 0, padH, padV)
+            addView(actions, LinearLayout.LayoutParams(match, wrap))
+        }
+        card.removeView(frame)
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(strip, LinearLayout.LayoutParams(match, wrap))
+            addView(rule(), ruleParams())
+            addView(frame, LinearLayout.LayoutParams(match, wrap))
+            addView(rule(), ruleParams())
+            addView(footer, LinearLayout.LayoutParams(match, wrap))
+        }
+        card.addView(column, FrameLayout.LayoutParams(match, wrap))
+        paint.edges = listOf(strip, footer)
+        paint.inset = inset
     }
 
     /** A progress bar's track and fill as two shapes of the same corner; the look's colors come from the bar's tints. */
@@ -324,7 +319,6 @@ class TaskCardBuilder(private val def: CardDef, private val host: CardHost) {
     private companion object {
         const val MEDIUM = "sans-serif-medium"
         const val WHITE = 0xFFFFFFFF.toInt()
-        const val SPACER = "#spacer-null"
         val MUTED = listOf("tvCategory", "tvTimeSlice", "tvVruntime", "tvVdeadline", "tvCpuShare", "tvRunCount")
     }
 }

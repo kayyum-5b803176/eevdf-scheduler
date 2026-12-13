@@ -4,6 +4,7 @@ import android.view.View
 import android.widget.LinearLayout
 import androidx.recyclerview.widget.RecyclerView
 import com.eevdf.capabilities.designsystem.output.LayoutTokenPrefs
+import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 
 /**
  * UI-customization layout helpers for [TaskAdapter].
@@ -50,6 +51,7 @@ internal fun applyCardScale(holder: TaskViewHolder, density: Float) {
     // Inner content padding
     val p = px(contentPaddingDp)
     holder.layoutCardContent.setPadding(p, p, p, p)
+    TaskCardStyler.alignEdges(holder.card, p)   // a look's full-width strips take the same side padding
 
     // Card outer margin — symmetric on all sides (preserve depth marginStart set just before)
     val cardLp = holder.itemView.layoutParams as? RecyclerView.LayoutParams
