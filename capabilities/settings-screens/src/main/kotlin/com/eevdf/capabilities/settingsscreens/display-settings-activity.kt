@@ -3,6 +3,8 @@ package com.eevdf.capabilities.settingsscreens
 import android.content.res.Configuration
 import com.eevdf.capabilities.designsystem.entities.CardTheme
 import com.eevdf.capabilities.designsystem.entities.EditVariant
+import com.eevdf.capabilities.designsystem.entities.MaterialVersion
+import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.output.CardThemePrefs
 import com.eevdf.capabilities.designsystem.output.OptionSheet
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
@@ -40,7 +42,8 @@ class DisplaySettingsActivity : ScreenActivity() {
                 DisplayPrefs.applyDarkMode(this)
             },
         )
-        screen.choice("theme").bind(
+        val themeCard = screen.choice("theme")
+        themeCard.bind(
             get = { CardThemePrefs.get(this).label },
             set = { label ->
                 CardThemePrefs.set(this, CardTheme.fromLabel(label))
@@ -48,6 +51,17 @@ class DisplaySettingsActivity : ScreenActivity() {
                 window.decorView.post { recreate() }
             },
         )
+        // The palette icon beside the hamburger: only the Material theme has versions (Material 1, 2 and 3).
+        themeCard.onExtra(SkeletonIcon.PALETTE) {
+            OptionSheet.show(this, MaterialVersion.labels, CardThemePrefs.materialVersion(this).label, { label ->
+                CardThemePrefs.setMaterialVersion(this, MaterialVersion.fromLabel(label))
+                intent.putExtra(EXTRA_TAB, THEME_TAB)
+                window.decorView.post { recreate() }
+            })
+        }
+        val onMaterial = CardThemePrefs.get(this) == CardTheme.MATERIAL
+        themeCard.extraVisible = onMaterial
+        themeCard.note = if (onMaterial) "version " + CardThemePrefs.materialVersion(this).id else null
         screen.choice("variant").bind(
             get = { CardThemePrefs.variant(this).label },
             set = { label -> CardThemePrefs.setVariant(this, EditVariant.fromLabel(label)) },   // read when the editor opens

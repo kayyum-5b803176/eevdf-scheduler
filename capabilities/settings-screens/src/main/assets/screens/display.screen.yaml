@@ -38,7 +38,7 @@ tabs:
           help: |-
             How cards and their fields are arranged, not only their colors: where a label sits, whether a number has a stepper or a suffix, whether time is fields or a wheel, how a switch looks.
 
-            Material is the app's own look. The preview below shows the chosen theme. Screens that are not drawn from a screen file keep the Material look.
+            Material is the app's own look. When Material is picked, the palette icon next to the hamburger chooses its version: Material 1 (2014: shadowed cards, underlined fields, a colored bar), Material 2 (the default: flat outlined cards and fields) or Material 3 (tonal cards, filled fields, a large switch, pill buttons). The preview below shows the chosen theme. Screens that are not drawn from a screen file keep the Material look.
       - choice:
           id: variant
           label: Variant

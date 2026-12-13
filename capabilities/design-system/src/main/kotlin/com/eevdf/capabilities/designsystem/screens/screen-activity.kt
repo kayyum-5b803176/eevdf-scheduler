@@ -3,6 +3,8 @@ package com.eevdf.capabilities.designsystem.screens
 import android.os.Bundle
 import android.view.MenuItem
 import androidx.appcompat.app.AppCompatActivity
+import com.eevdf.capabilities.designsystem.output.Look
+import com.eevdf.capabilities.designsystem.output.ThemedChrome
 
 /**
  * The base of every screen that is defined by a screen file. A subclass names its file and, if it has behaviour, binds
@@ -43,6 +45,7 @@ abstract class ScreenActivity : AppCompatActivity() {
         setContentView(built.root)
         setSupportActionBar(built.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        ThemedChrome.tintNavigation(built.toolbar, Look(this))
         onScreen(built.handle)
         built.handle.refreshVisibility()
     }

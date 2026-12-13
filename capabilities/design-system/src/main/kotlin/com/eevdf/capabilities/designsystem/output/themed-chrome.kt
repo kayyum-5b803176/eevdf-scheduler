@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.designsystem.output
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -11,9 +12,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.eevdf.capabilities.designsystem.entities.CardTheme
+import com.eevdf.capabilities.designsystem.entities.ButtonLayout
 import com.eevdf.capabilities.designsystem.entities.Chrome
 import com.eevdf.capabilities.designsystem.entities.MetricLayout
+import com.eevdf.capabilities.designsystem.entities.SliderLayout
+import androidx.appcompat.widget.Toolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.slider.Slider
 import com.google.android.material.card.MaterialCardView
 import kotlin.math.roundToInt
 
@@ -40,7 +45,7 @@ internal object ThemedChrome {
 
     fun shape(card: MaterialCardView, look: Look) {
         val s = look.spec
-        if (s.theme == CardTheme.MATERIAL) return
+        if (s.chrome == Chrome.PLAIN) return   // Material 2 changes nothing
         card.radius = look.dp(s.cornerDp ?: 12).toFloat()
         card.strokeWidth = look.dp(s.strokeDp)
         card.strokeColor = look.p.divider
@@ -83,6 +88,74 @@ internal object ThemedChrome {
                 }
             }
             else -> Unit
+        }
+    }
+
+    /**
+     * The page behind the cards and the toolbar, for the looks that have their own (Material 1: a grey page and a colored bar;
+     * Material 3: a tinted page). Every other look has none and the app's own page stays.
+     */
+    fun page(column: View, scroll: View, toolbar: Toolbar, look: Look) {
+        val p = look.p
+        if (p.page == 0) return
+        column.setBackgroundColor(p.page)
+        scroll.setBackgroundColor(p.page)
+        toolbar.setBackgroundColor(p.bar)
+        toolbar.setTitleTextColor(p.onBar)
+    }
+
+    /** The toolbar's back arrow takes the bar's text color. Call after the action bar has set the arrow up. */
+    fun tintNavigation(toolbar: Toolbar, look: Look) {
+        if (look.p.page == 0) return
+        toolbar.navigationIcon?.mutate()?.setTint(look.p.onBar)
+    }
+
+    /** A button of the bar or the body, drawn as the look wants it. [main] is the screen's main action. */
+    fun button(b: MaterialButton, main: Boolean, look: Look) {
+        val p = look.p
+        when (look.spec.buttons) {
+            ButtonLayout.OUTLINED -> Unit
+            ButtonLayout.RAISED_FLAT -> {
+                b.cornerRadius = look.dp(2)
+                b.isAllCaps = true
+                if (main) {
+                    b.backgroundTintList = ColorStateList.valueOf(p.accent)
+                    b.setTextColor(p.onAccent)
+                    b.elevation = look.dp(2).toFloat()
+                } else {
+                    b.strokeWidth = 0
+                    b.backgroundTintList = ColorStateList.valueOf(0)
+                    b.setTextColor(p.accent)
+                }
+            }
+            ButtonLayout.PILL -> {
+                b.cornerRadius = look.dp(20)
+                if (main) {
+                    b.backgroundTintList = ColorStateList.valueOf(p.accent)
+                    b.setTextColor(p.onAccent)
+                } else {
+                    b.strokeColor = ColorStateList.valueOf(p.switchOff)
+                    b.setTextColor(p.accent)
+                }
+            }
+        }
+    }
+
+    /** A slider, drawn as the look wants it (a thin line, or a thick rounded bar). */
+    fun slider(slider: Slider, look: Look) {
+        val p = look.p
+        val layout = look.spec.slider
+        if (layout == SliderLayout.MATERIAL) return
+        slider.thumbTintList = ColorStateList.valueOf(p.accent)
+        slider.trackActiveTintList = ColorStateList.valueOf(p.accent)
+        slider.trackInactiveTintList = ColorStateList.valueOf(p.addon)
+        slider.haloTintList = ColorStateList.valueOf(p.accent and 0x00FFFFFF or 0x33000000)
+        if (layout == SliderLayout.THIN) {
+            slider.trackHeight = look.dp(2)
+            slider.thumbRadius = look.dp(7)
+        } else {
+            slider.trackHeight = look.dp(16)
+            slider.thumbRadius = look.dp(10)
         }
     }
 

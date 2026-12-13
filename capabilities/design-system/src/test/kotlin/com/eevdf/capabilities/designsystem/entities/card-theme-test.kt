@@ -40,6 +40,32 @@ class CardThemeTest {
         }
     }
 
+    @Test fun `the material version defaults to 2 and reads back`() {
+        assertEquals(MaterialVersion.M2, MaterialVersion.DEFAULT)
+        assertEquals(MaterialVersion.M2, MaterialVersion.fromId(null))
+        assertEquals(MaterialVersion.M2, MaterialVersion.fromId("nope"))
+        assertEquals(MaterialVersion.M2, MaterialVersion.fromLabel("nope"))
+        assertEquals(listOf("Material 1", "Material 2", "Material 3"), MaterialVersion.labels)
+        for (v in MaterialVersion.values()) {
+            assertEquals(v, MaterialVersion.fromId(v.id))
+            assertEquals(v, MaterialVersion.fromLabel(v.label))
+        }
+        assertEquals(MaterialVersion.M2, CardThemes.spec(CardTheme.MATERIAL).version)
+    }
+
+    @Test fun `material 1 and 3 restyle the whole page, material 2 keeps the app's own`() {
+        val m1 = CardThemes.spec(CardTheme.MATERIAL, MaterialVersion.M1)
+        val m3 = CardThemes.spec(CardTheme.MATERIAL, MaterialVersion.M3)
+        assertTrue(m1.cornerDp != null && m3.cornerDp != null)
+        assertTrue(m1.toggleInHeader && m3.toggleInHeader)
+        assertNotEquals(m1.buttons, m3.buttons)
+        assertNotEquals(m1.slider, m3.slider)
+        assertEquals(0, CardPalettes.of(CardTheme.MATERIAL, false).page)
+        assertTrue(CardPalettes.of(CardTheme.MATERIAL, false, MaterialVersion.M1).page != 0)
+        assertTrue(CardPalettes.of(CardTheme.MATERIAL, true, MaterialVersion.M3).page != 0)
+        assertEquals(CardThemes.spec(CardTheme.CARBON), CardThemes.spec(CardTheme.CARBON, MaterialVersion.M1))   // version only matters to Material
+    }
+
     @Test fun `the material theme changes nothing`() {
         val d = CardThemes.spec(CardTheme.MATERIAL)
         assertEquals(Chrome.PLAIN, d.chrome)
@@ -51,7 +77,8 @@ class CardThemeTest {
 
     /** A theme is not only colors: no two themes may arrange the same component the same way. */
     @Test fun `no two themes arrange text, number, time, toggle or card the same way`() {
-        val specs = CardTheme.values().map { CardThemes.spec(it) }
+        val specs = CardThemes.all()
+        assertEquals(CardTheme.values().size + MaterialVersion.values().size - 1, specs.size)
         assertEquals(specs.size, specs.map { it.text }.toSet().size)
         assertEquals(specs.size, specs.map { it.number }.toSet().size)
         assertEquals(specs.size, specs.map { it.duration }.toSet().size)
@@ -60,8 +87,8 @@ class CardThemeTest {
     }
 
     @Test fun `every non-default theme sets its own corner and keeps the toggle in the header`() {
-        for (t in CardTheme.values().filter { it != CardTheme.MATERIAL }) {
-            val s = CardThemes.spec(t)
+        for (s in CardThemes.all().filter { it.version != MaterialVersion.M2 && it.theme != CardTheme.MATERIAL || it.version == MaterialVersion.M1 || it.version == MaterialVersion.M3 }) {
+            val t = s.theme
             assertTrue("${t.id} needs a corner", s.cornerDp != null)
             assertTrue("${t.id} keeps the toggle in the header", s.toggleInHeader)
         }
@@ -69,9 +96,11 @@ class CardThemeTest {
     }
 
     @Test fun `light and dark palettes differ and keep text readable against the surface`() {
-        for (t in CardTheme.values()) {
-            val light = CardPalettes.of(t, night = false)
-            val dark = CardPalettes.of(t, night = true)
+        for (spec in CardThemes.all()) {
+            val t = spec.theme
+            val v = spec.version ?: MaterialVersion.DEFAULT
+            val light = CardPalettes.of(t, night = false, version = v)
+            val dark = CardPalettes.of(t, night = true, version = v)
             assertNotEquals("${t.id} surface", light.surface, dark.surface)
             assertNotEquals("${t.id} text", light.text, dark.text)
             assertTrue("${t.id} light contrast", contrast(light.text, light.surface) >= 4.5)

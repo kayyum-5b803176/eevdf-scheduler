@@ -189,7 +189,7 @@ code: `screen.slot(id).container`. A custom item is a sign that the catalog is m
 
 ## Themes
 
-Settings > Platform > Display > Theme picks one of five themes: Material, Bootstrap, Argon, iOS grouped, Carbon. A theme is not only
+Settings > Platform > Display > Theme picks one of five themes: Material, Bootstrap, Argon, iOS grouped, Carbon (Material also has three versions, below). A theme is not only
 colors and corners. It decides how each component is ARRANGED: where a label sits (inside the outline, beside the field, above it, or
 left of a right-aligned value), whether a number has a suffix, a stepper or an icon, whether time is three fields, a suffix group,
 steppers, labelled fields or a wheel, how a switch is drawn (Material, form switch, switch with On/Off text, ON/OFF pill, iOS green),
@@ -202,6 +202,13 @@ them are `output/themed-inputs.kt` (fields and switches) and `output/themed-chro
 - A card whose on/off control is off is closed: its `number` or `duration` (written with `of`) is hidden, the title and the line stay.
 - Every card view calls `ThemedChrome.shape` for its corner, border, shadow and surface. Screens that are not drawn from a screen file
   keep the Material look until they are converted.
+- **Material has three versions** (`MaterialVersion`): Material 1 (2014: shadowed 2 dp cards, accent-labelled underlined fields, a raised
+  switch, flat and raised buttons, a thin slider, a grey page and a colored bar), Material 2 (the default, exactly what the app drew
+  before 7.3.0) and Material 3 (tonal cards, filled fields, a 52 dp switch with a check mark, pill buttons, a thick slider, a tinted
+  page). A palette icon in row 3 of the Theme card, beside the hamburger, opens the "Material version" sheet; it shows only while
+  Material is selected, and row 2 reads "Material · version 2". The version is saved as `material_version` next to `card_theme`.
+  `CardThemes.spec(theme, version)` and `CardPalettes.of(theme, night, version)` take it; other themes ignore it.
+  Not restyled in any version: the drop-down boxes, the day chips and the tab strip colors.
 - To add a theme: one `CardTheme` value, one `CardThemes` spec, one palette (light and dark). Add a new arrangement only when no
   existing one fits, as one enum value and one branch in `ThemedInputs`.
 

@@ -209,15 +209,32 @@ class ChoiceHandle internal constructor(
     }
 
     private var previewAction: (() -> Unit)? = null
+    private var extraIcon: SkeletonIcon? = null
+    private var extraAction: (() -> Unit)? = null
+
+    /** A short note after the value on row 2 ("Material · Material 2"). Null shows the value alone. */
+    var note: String? = null
+        set(v) { field = v; show() }
+
+    /** False hides the extra icon added with [onExtra] (for example while the picked option has nothing to configure). */
+    var extraVisible: Boolean = true
+        set(v) { field = v; show() }
+
+    /** Adds an icon between the preview icon and the hamburger that runs [action]; [extraVisible] decides whether it shows. */
+    fun onExtra(icon: SkeletonIcon, action: () -> Unit) { extraIcon = icon; extraAction = action; show() }
 
     /** Adds a preview icon beside the hamburger; [action] runs when it is tapped (for example, to play the chosen pattern). */
     fun onPreview(action: () -> Unit) { previewAction = action; show() }
 
     private fun show() {
-        if (STYLE != OptionStyle.CLASSIC) card.metric = selected else card.subtitle = selected   // row 2
+        val line = selected?.let { it + (note?.let { n -> " · $n" } ?: "") }
+        if (STYLE != OptionStyle.CLASSIC) card.metric = line else card.subtitle = line   // row 2
         // Row 3 of the card: the hamburger (after the preview icon, if any). The whole card opens the options too.
         val buttons = ArrayList<SkeletonSmallInput>()
         previewAction?.let { run -> buttons += SkeletonSmallInput.IconButton(SkeletonIcon.PREVIEW) { run() } }
+        val extra = extraIcon
+        val extraRun = extraAction
+        if (extra != null && extraRun != null && extraVisible) buttons += SkeletonSmallInput.IconButton(extra) { extraRun() }
         buttons += SkeletonSmallInput.IconButton(SkeletonIcon.HAMBURGER) { open() }
         card.smallInputs = buttons
     }

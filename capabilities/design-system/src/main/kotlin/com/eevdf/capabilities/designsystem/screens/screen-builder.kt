@@ -16,6 +16,8 @@ import com.eevdf.capabilities.designsystem.entities.DropdownCardEntity
 import com.eevdf.capabilities.designsystem.entities.DurationControl
 import com.eevdf.capabilities.designsystem.entities.EntryControl
 import com.eevdf.capabilities.designsystem.entities.ChipsControl
+import com.eevdf.capabilities.designsystem.output.Look
+import com.eevdf.capabilities.designsystem.output.ThemedChrome
 import com.eevdf.capabilities.designsystem.entities.NumberControl
 import com.eevdf.capabilities.designsystem.entities.PickControl
 import com.eevdf.capabilities.designsystem.entities.ScaleControl
@@ -49,6 +51,7 @@ class ScreenBuilder(
     private val hostPackage: String,
 ) {
     private val handle = ScreenHandle()
+    private val look = Look(context)
 
     fun build(): BuiltScreen {
         val toolbar = toolbar()
@@ -99,6 +102,7 @@ class ScreenBuilder(
         // A style gives a programmatic view its text and orientation but not its layout size, so the scroll area's
         // share of the screen is set here (it was App.PageScroll's weight in the old layouts).
         column.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        ThemedChrome.page(column, scroll, toolbar, look)
         if (def.bar.isNotEmpty()) column.addView(bar(def.bar), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return BuiltScreen(column, toolbar, handle)
     }
@@ -311,6 +315,7 @@ class ScreenBuilder(
     private fun bodyButton(node: Node): View {
         val gap = context.resources.getDimensionPixelSize(R.dimen.app_card_gap)
         val button = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { text = node.text("label") }
+        ThemedChrome.button(button, false, look)
         handle.buttons[node.id!!] = ButtonHandle(button)
         return FrameLayout(context).apply {
             setPadding(gap * 2, gap, gap * 2, gap)
@@ -330,6 +335,7 @@ class ScreenBuilder(
                 val last = i == nodes.lastIndex
                 val button = if (last) MaterialButton(context) else MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
                 button.text = node.text("label")
+                ThemedChrome.button(button, last, look)
                 handle.buttons[node.id!!] = ButtonHandle(button)
                 addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = gap })
             }

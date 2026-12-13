@@ -5,6 +5,20 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.3.0 — Material versions 1, 2 and 3
+
+`versionName` 7.2.0 → 7.3.0, `versionCode` untouched. **No file is deleted in this release.**
+**Not compiled here** (no Android SDK): the JVM tests (61 screen and theme tests) pass; type errors, if any, show up in the Android Studio build.
+
+- The Material theme now has three versions. **Material 2 is the default and is exactly today's look**, so nothing changes until another is picked.
+- Settings > Platform > Display > Theme: a new palette icon in row 3, beside the hamburger, shown only while Material is selected.
+  It opens a "Material version" sheet (Material 1, Material 2, Material 3); picking one saves it and redraws. Row 2 reads "Material · version 2".
+- A version changes the whole UI: card surface, text, number and time fields, switch, buttons, sliders, page background and toolbar.
+  Material 1 and 3 have their own light and dark palettes.
+- Not restyled in any version: drop-down boxes, day chips, tab strip colors.
+- New: `MaterialVersion`, `ButtonLayout`, `SliderLayout`, `Chrome.SHADOW_CARD/TONAL_CARD`, new field/duration/switch layouts,
+  `ThemedChrome.page/tintNavigation/button/slider`, `CardThemePrefs.materialVersion`, `SkeletonIcon.PALETTE`, `ChoiceHandle.onExtra/extraVisible/note`.
+
 ## 7.2.0 — Isolated task editor, variant setting, theme "Default" renamed "Material"
 
 `versionName` 7.1.0 → 7.2.0, `versionCode` untouched. **No file is deleted in this release.**

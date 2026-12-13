@@ -289,6 +289,7 @@ class SkeletonCardView @JvmOverloads constructor(
                     valueFrom = c.min; valueTo = c.max; stepSize = c.step
                     value = c.value.toFloat().coerceIn(c.min, c.max)
                 }
+                ThemedChrome.slider(slider, look)
                 fun show() { label.text = input.label + " · " + c.format(c.value) }
                 slider.addOnChangeListener { _, v, fromUser -> if (fromUser) { c.edited(v.toInt()); show() } }
                 c.write = { v -> slider.value = v.toFloat().coerceIn(c.min, c.max); show() }
@@ -345,6 +346,7 @@ class SkeletonCardView @JvmOverloads constructor(
                         android.view.Gravity.CENTER_VERTICAL
                     )
                 }
+                ThemedChrome.slider(slider, look)
                 band.addView(slider)
                 band
             }
@@ -435,6 +437,7 @@ class SkeletonCardView @JvmOverloads constructor(
                     SkeletonIcon.PERCENT -> R.drawable.outline_percent_24
                     SkeletonIcon.LAYERS -> R.drawable.outline_layers_24
                     SkeletonIcon.SETTINGS -> R.drawable.outline_settings_24
+                    SkeletonIcon.PALETTE -> R.drawable.outline_palette_24
                 })
                 if (input.positive) {
                     imageTintList = android.content.res.ColorStateList.valueOf(

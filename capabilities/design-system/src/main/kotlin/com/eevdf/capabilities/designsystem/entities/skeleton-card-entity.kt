@@ -128,7 +128,7 @@ sealed class SkeletonSmallInput {
  * an expansion) without changing pages — see Exclude App.
  */
 enum class SkeletonIcon { NAV_ARROW, HAMBURGER, PREVIEW, EXPORT, SYNC, ACCESSIBILITY, MOVE, APPS,
-    DESCRIPTION, FOLDER, PERSON, TUNE, CLOCK, MOON, REPEAT, HOURGLASS, PERCENT, LAYERS, SETTINGS }
+    DESCRIPTION, FOLDER, PERSON, TUNE, CLOCK, MOON, REPEAT, HOURGLASS, PERCENT, LAYERS, SETTINGS, PALETTE }
 
 /**
  * The handle on an [SkeletonFullInput.Entry]: code reads [text], sets it with [set] (which does not call [onChange]), shows

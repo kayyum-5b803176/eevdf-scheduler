@@ -15,6 +15,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.NumberPicker
@@ -39,8 +40,9 @@ import kotlin.math.roundToInt
 
 /** The saved theme's arrangement table and palette, plus the unit conversions the themed views share. */
 internal class Look(val context: Context) {
-    val spec: CardThemeSpec = CardThemes.spec(CardThemePrefs.get(context))
-    val p: CardPalette = CardPalettes.of(spec.theme, ThemedInputs.isNight(context))
+    private val version = CardThemePrefs.materialVersion(context)
+    val spec: CardThemeSpec = CardThemes.spec(CardThemePrefs.get(context), version)
+    val p: CardPalette = CardPalettes.of(spec.theme, ThemedInputs.isNight(context), version)
     fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).roundToInt()
 }
 
@@ -65,7 +67,7 @@ internal object ThemedInputs {
 
     // ── Small parts ───────────────────────────────────────────────────────────
 
-    private enum class Box { OUTLINE, OUTLINE_LEFT, OUTLINE_MIDDLE, ADDON_MIDDLE, ADDON_RIGHT, UNDERLINE, SHADOW, CHIP, NONE }
+    private enum class Box { OUTLINE, OUTLINE_LEFT, OUTLINE_MIDDLE, ADDON_MIDDLE, ADDON_RIGHT, UNDERLINE, SHADOW, CHIP, TONAL, NONE }
 
     /** Keeps what a field shows and what code writes apart: [write] never reports an edit. */
     private class Typed(val edit: EditText) {
@@ -114,6 +116,16 @@ internal object ThemedInputs {
             }
             Box.SHADOW -> GradientDrawable().apply { setColor(p.fieldFill); setStroke(look.dp(1), p.fieldLine); cornerRadius = r }
             Box.CHIP -> GradientDrawable().apply { setColor(p.fieldFill); cornerRadius = look.dp(6).toFloat() }
+            Box.TONAL -> {
+                // Material 3's filled field: a tinted block with rounded top corners and a line along the bottom.
+                val t = look.dp(4).toFloat()
+                val fill = GradientDrawable().apply { setColor(p.fieldFill); cornerRadii = floatArrayOf(t, t, t, t, 0f, 0f, 0f, 0f) }
+                val line = GradientDrawable().apply { setColor(p.fieldLine) }
+                LayerDrawable(arrayOf<Drawable>(fill, line)).apply {
+                    setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
+                    setLayerHeight(1, look.dp(2))
+                }
+            }
             Box.NONE -> null
         }
     }
@@ -182,7 +194,7 @@ internal object ThemedInputs {
 
     // ── Text, number: one arrangement function for both ───────────────────────
 
-    private enum class Arrange { LEFT_GROUP, ABOVE_UNDERLINE, ABOVE_SHADOW, VALUE_RIGHT }
+    private enum class Arrange { LEFT_GROUP, ABOVE_UNDERLINE, ABOVE_SHADOW, VALUE_RIGHT, UNDERLINE_ACCENT, TONAL_BOX }
 
     private class Built(val view: View, val edit: EditText)
 
@@ -247,6 +259,36 @@ internal object ThemedInputs {
                 }
                 Built(col, edit)
             }
+            Arrange.UNDERLINE_ACCENT -> {
+                // Material 1: an accent-colored label above a bare field with a line under it (the line thickens and takes the
+                // accent color while the field has focus).
+                val edit = editText(look, numeric, Box.NONE).apply { setPadding(0, look.dp(4), 0, look.dp(6)) }
+                val line = View(ctx).apply { setBackgroundColor(look.p.fieldLine) }
+                edit.setOnFocusChangeListener { _, focused ->
+                    line.setBackgroundColor(if (focused) look.p.accent else look.p.fieldLine)
+                    line.layoutParams.height = look.dp(if (focused) 2 else 1)
+                    line.requestLayout()
+                }
+                val col = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(label(look, if (unit != null) "$hint ($unit)" else hint).apply { setTextColor(look.p.accent) }, lp(MATCH, WRAP))
+                    addView(edit, lp(MATCH, WRAP))
+                    addView(line, lp(MATCH, look.dp(1)))
+                }
+                Built(col, edit)
+            }
+            Arrange.TONAL_BOX -> {
+                // Material 3: a tinted filled box with the label small inside it, at the top.
+                val edit = editText(look, numeric, Box.NONE).apply { setPadding(0, look.dp(2), 0, look.dp(8)) }
+                val shell = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = box(look, Box.TONAL)
+                    setPadding(look.dp(12), look.dp(6), look.dp(12), 0)
+                    addView(label(look, if (unit != null) "$hint ($unit)" else hint).apply { setTextColor(look.p.accent); setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f) }, lp(MATCH, WRAP))
+                    addView(edit, lp(MATCH, WRAP))
+                }
+                Built(shell, edit)
+            }
             Arrange.VALUE_RIGHT -> {
                 val edit = editText(look, numeric, Box.NONE, Gravity.END)
                 val row = LinearLayout(ctx).apply {
@@ -280,6 +322,8 @@ internal object ThemedInputs {
         TextFieldLayout.LABEL_ABOVE_FILLED -> Arrange.ABOVE_UNDERLINE
         TextFieldLayout.LABEL_ABOVE_ICON -> Arrange.ABOVE_SHADOW
         TextFieldLayout.LABEL_LEFT_VALUE_RIGHT -> Arrange.VALUE_RIGHT
+        TextFieldLayout.UNDERLINE_ACCENT -> Arrange.UNDERLINE_ACCENT
+        TextFieldLayout.TONAL_BOX -> Arrange.TONAL_BOX
         TextFieldLayout.FLOATING_OUTLINE -> Arrange.LEFT_GROUP   // not used: the outlined form is built from XML
     }
 
@@ -288,6 +332,8 @@ internal object ThemedInputs {
         NumberLayout.STEPPER -> Arrange.ABOVE_UNDERLINE
         NumberLayout.ICON_PREFIX -> Arrange.ABOVE_SHADOW
         NumberLayout.VALUE_STEPPER -> Arrange.VALUE_RIGHT
+        NumberLayout.UNDERLINE_ACCENT -> Arrange.UNDERLINE_ACCENT
+        NumberLayout.TONAL_BOX -> Arrange.TONAL_BOX
         NumberLayout.FLOATING_OUTLINE -> Arrange.LEFT_GROUP   // not used
     }
 
@@ -452,6 +498,32 @@ internal object ThemedInputs {
                     }, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = look.dp(6) })
                 }
             }
+            DurationLayout.UNDERLINE_FIELDS, DurationLayout.TONAL_FIELDS -> LinearLayout(ctx).apply {
+                val tonal = look.spec.duration == DurationLayout.TONAL_FIELDS
+                orientation = LinearLayout.HORIZONTAL
+                for (i in 0..2) {
+                    val edit = editText(look, true, Box.NONE).apply {
+                        setPadding(0, look.dp(if (tonal) 2 else 4), 0, look.dp(if (tonal) 8 else 6))
+                    }
+                    bindEdit(i, edit)
+                    val name = label(look, PART_NAMES[i]).apply {
+                        setTextColor(look.p.accent)
+                        if (tonal) setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    }
+                    val cell = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(name, lp(MATCH, WRAP))
+                        addView(edit, lp(MATCH, WRAP))
+                        if (tonal) {
+                            background = box(look, Box.TONAL)
+                            setPadding(look.dp(12), look.dp(6), look.dp(12), 0)
+                        } else {
+                            addView(View(ctx).apply { setBackgroundColor(look.p.fieldLine) }, lp(MATCH, look.dp(1)))
+                        }
+                    }
+                    addView(cell, lp(0, WRAP, 1f).apply { if (i > 0) marginStart = look.dp(if (tonal) 6 else 12) })
+                }
+            }
             DurationLayout.WHEELS -> LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -493,7 +565,8 @@ internal object ThemedInputs {
             setOnCheckedChangeListener { _, now -> onChange?.invoke(now) }
             layoutParams = LinearLayout.LayoutParams(WRAP, WRAP)
         }
-        ToggleLayout.FORM_SWITCH, ToggleLayout.IOS_SWITCH -> tintedSwitch(look, checked, onChange)
+        ToggleLayout.FORM_SWITCH, ToggleLayout.IOS_SWITCH, ToggleLayout.RAISED_SWITCH -> tintedSwitch(look, checked, onChange)
+        ToggleLayout.LARGE_SWITCH -> largeSwitch(look, checked, onChange)
         ToggleLayout.STATE_TEXT -> LinearLayout(look.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -512,12 +585,48 @@ internal object ThemedInputs {
         val p = look.p
         setUseMaterialThemeColors(false)
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        val thumbOff = if (look.spec.toggle == ToggleLayout.FORM_SWITCH) p.switchOff else WHITE
-        val trackOff = if (look.spec.toggle == ToggleLayout.FORM_SWITCH) p.addon else p.switchOff
-        thumbTintList = ColorStateList(states, intArrayOf(p.onAccent, thumbOff))
-        trackTintList = ColorStateList(states, intArrayOf(p.switchOn, trackOff))
+        val raised = look.spec.toggle == ToggleLayout.RAISED_SWITCH
+        val soft = look.spec.toggle == ToggleLayout.FORM_SWITCH || raised
+        val thumbOff = if (soft) p.switchOff else WHITE
+        val trackOff = if (look.spec.toggle == ToggleLayout.FORM_SWITCH) p.addon else if (raised) 0x66000000 or (p.fieldLine and 0x00FFFFFF) else p.switchOff
+        // Material 1: the thumb is the accent color on a track of the same color, half see-through.
+        val thumbOn = if (raised) p.switchOn else p.onAccent
+        val trackOn = if (raised) 0x80000000.toInt() or (p.switchOn and 0x00FFFFFF) else p.switchOn
+        thumbTintList = ColorStateList(states, intArrayOf(thumbOn, thumbOff))
+        trackTintList = ColorStateList(states, intArrayOf(trackOn, trackOff))
         isChecked = checked
         setOnCheckedChangeListener { _, now -> onChange?.invoke(now) }
+    }
+
+    /**
+     * Material 3's switch: a 52 x 32 dp track, a small knob when off, a larger one with a check mark when on. Drawn here because the
+     * library's own M3 switch needs the Material 3 app theme.
+     */
+    private fun largeSwitch(look: Look, checked: Boolean, onChange: ((Boolean) -> Unit)?): View {
+        val p = look.p
+        var on = checked
+        val track = FrameLayout(look.context)
+        val knob = TextView(look.context).apply { gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f) }
+        track.addView(knob)
+        fun draw() {
+            track.background = GradientDrawable().apply {
+                cornerRadius = look.dp(16).toFloat()
+                if (on) setColor(p.switchOn) else { setColor(p.fieldFill); setStroke(look.dp(2), p.switchOff) }
+            }
+            knob.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (on) p.onAccent else p.switchOff) }
+            knob.text = if (on) "✓" else ""
+            knob.setTextColor(p.switchOn)
+            val size = look.dp(if (on) 24 else 16)
+            knob.layoutParams = FrameLayout.LayoutParams(size, size).apply {
+                gravity = Gravity.CENTER_VERTICAL or (if (on) Gravity.END else Gravity.START)
+                if (on) marginEnd = look.dp(4) else marginStart = look.dp(8)
+            }
+        }
+        track.layoutParams = LinearLayout.LayoutParams(look.dp(52), look.dp(32))
+        track.isClickable = true
+        track.setOnClickListener { on = !on; draw(); onChange?.invoke(on) }
+        draw()
+        return track
     }
 
     /** Argon's "ON"/"OFF" toggle: the word and a round knob inside one pill. */
