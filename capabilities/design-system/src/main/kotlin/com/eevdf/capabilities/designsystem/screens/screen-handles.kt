@@ -4,7 +4,9 @@ import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
+import com.eevdf.capabilities.designsystem.entities.DurationControl
 import com.eevdf.capabilities.designsystem.entities.EntryControl
+import com.eevdf.capabilities.designsystem.entities.NumberControl
 import com.eevdf.capabilities.designsystem.entities.SkeletonFullInput
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.entities.SkeletonSmallInput
@@ -31,6 +33,8 @@ class ScreenHandle internal constructor() {
     internal val statuses = HashMap<String, StatusHandle>()
     internal val menus = HashMap<String, MenuHandle>()
     internal val buttons = HashMap<String, ButtonHandle>()
+    internal val numbers = HashMap<String, NumberHandle>()
+    internal val durations = HashMap<String, DurationHandle>()
 
     /** The tab bar: hide it, or hear which tab was picked. Present on every screen (blank when the screen has no tabs). */
     val tabs = TabControl()
@@ -47,6 +51,8 @@ class ScreenHandle internal constructor() {
     fun status(id: String): StatusHandle = statuses[id] ?: missing("status", id)
     fun menu(id: String): MenuHandle = menus[id] ?: missing("menu", id)
     fun button(id: String): ButtonHandle = buttons[id] ?: missing("button", id)
+    fun number(id: String): NumberHandle = numbers[id] ?: missing("number", id)
+    fun duration(id: String): DurationHandle = durations[id] ?: missing("duration", id)
     fun slot(id: String): SlotHandle = slots[id] ?: missing("custom", id)
 
     private fun missing(kind: String, id: String): Nothing =
@@ -119,6 +125,9 @@ class ToggleHandle internal constructor(private val card: SkeletonCardView, priv
         })
         card.smallInputs = inputs
     }
+
+    /** Puts a field inside this toggle's card (a `number` or `duration` with `of`). The card closes it while the switch is off. */
+    internal fun hold(field: SkeletonFullInput) { card.fullInput = field }
 
     internal fun initialise() = show()
 }
@@ -428,4 +437,52 @@ class TabControl internal constructor() {
 
     internal fun attach(view: android.view.View) { bar = view; view.visibility = if (shown) android.view.View.VISIBLE else android.view.View.GONE }
     internal fun picked(position: Int) { listener?.invoke(position) }
+}
+
+/**
+ * A whole number in a field (a `number` item). The theme decides how it is drawn: a plain field, a field with a suffix, steppers.
+ *
+ *     screen.number("share").bind({ prefs.share }, { prefs.share = it })
+ */
+class NumberHandle internal constructor(private val control: NumberControl) {
+    /** What the field holds; null while it is empty. Setting it does not call the listener. */
+    var value: Int?
+        get() = control.value
+        set(v) = control.set(v)
+
+    /** A message under the field; null clears it. */
+    var error: String?
+        get() = control.error
+        set(v) { control.error = v }
+
+    /** Called with the new value each time the person edits or steps the field (not when code sets [value]). */
+    fun onChange(l: (Int?) -> Unit) = control.onChange(l)
+
+    /** Shows [get]'s value now and calls [set] on each edit. */
+    fun bind(get: () -> Int?, set: (Int?) -> Unit) {
+        control.set(get())
+        control.onChange(set)
+    }
+}
+
+/** A length of time in whole seconds (a `duration` item), drawn as the theme arranges hours, minutes and seconds. */
+class DurationHandle internal constructor(private val control: DurationControl) {
+    /** The whole length in seconds. Setting it does not call the listener. */
+    var seconds: Int
+        get() = control.seconds
+        set(v) = control.set(v)
+
+    /** A message under the time; null clears it. */
+    var error: String?
+        get() = control.error
+        set(v) { control.error = v }
+
+    /** Called with the new total each time the person edits a part (not when code sets [seconds]). */
+    fun onChange(l: (Int) -> Unit) = control.onChange(l)
+
+    /** Shows [get]'s value now and calls [set] on each edit. */
+    fun bind(get: () -> Int, set: (Int) -> Unit) {
+        control.set(get())
+        control.onChange(set)
+    }
 }

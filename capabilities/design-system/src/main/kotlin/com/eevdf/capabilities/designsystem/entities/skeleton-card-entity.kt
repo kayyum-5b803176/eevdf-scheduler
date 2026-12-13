@@ -58,6 +58,19 @@ sealed class SkeletonFullInput {
         val control: EntryControl,
     ) : SkeletonFullInput()
 
+    /** A whole number in a field (a stepper, a suffix or an icon too, as the theme draws it). Its value is read and set through [control]. */
+    data class Number(
+        val hint: String,
+        val unit: String?,
+        val control: NumberControl,
+    ) : SkeletonFullInput()
+
+    /** A length of time as hours, minutes and seconds (fields, steppers or wheels, as the theme draws it). Read and set through [control]. */
+    data class Duration(
+        val hint: String,
+        val control: DurationControl,
+    ) : SkeletonFullInput()
+
     /** Renders as the complete native dropdown box, not a compact form. */
     data class Dropdown(
         val options: List<String>,
@@ -131,4 +144,54 @@ class EntryControl {
 
     /** The view reports each edit here. */
     internal fun edited(value: String) { text = value; listener?.invoke(value) }
+}
+
+/**
+ * The handle on a [SkeletonFullInput.Number]: code reads [value] (null while the field is empty), sets it with [set] (which does
+ * not call [onChange]) and shows an error with [error]. [min] and [max] are what a stepper stays between; typing is not clamped,
+ * so code decides what an out-of-range number means.
+ */
+class NumberControl(val min: Int = 0, val max: Int = 9999) {
+    var value: Int? = null
+        private set
+
+    private var listener: ((Int?) -> Unit)? = null
+
+    /** Called with the new value each time the person edits the field or steps it (not when code calls [set]). */
+    fun onChange(l: (Int?) -> Unit) { listener = l }
+
+    internal var write: (Int?) -> Unit = {}
+    internal var showError: (String?) -> Unit = {}
+
+    /** Puts [v] in the field without reporting it as an edit. */
+    fun set(v: Int?) { value = v; write(v) }
+
+    var error: String? = null
+        set(v) { field = v; showError(v) }
+
+    /** The view reports each edit here. */
+    internal fun edited(v: Int?) { value = v; listener?.invoke(v) }
+}
+
+/** The handle on a [SkeletonFullInput.Duration]: the length of time in whole seconds. */
+class DurationControl {
+    var seconds: Int = 0
+        private set
+
+    private var listener: ((Int) -> Unit)? = null
+
+    /** Called with the new total each time the person edits a part (not when code calls [set]). */
+    fun onChange(l: (Int) -> Unit) { listener = l }
+
+    internal var write: (Int) -> Unit = {}
+    internal var showError: (String?) -> Unit = {}
+
+    /** Puts [total] seconds in the fields without reporting it as an edit. */
+    fun set(total: Int) { seconds = total.coerceAtLeast(0); write(seconds) }
+
+    var error: String? = null
+        set(v) { field = v; showError(v) }
+
+    /** The view reports each edit here. */
+    internal fun edited(total: Int) { seconds = total.coerceAtLeast(0); listener?.invoke(seconds) }
 }

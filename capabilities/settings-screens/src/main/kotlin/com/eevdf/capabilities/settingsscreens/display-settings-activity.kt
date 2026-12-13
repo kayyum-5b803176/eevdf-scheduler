@@ -1,6 +1,8 @@
 package com.eevdf.capabilities.settingsscreens
 
 import android.content.res.Configuration
+import com.eevdf.capabilities.designsystem.entities.CardTheme
+import com.eevdf.capabilities.designsystem.output.CardThemePrefs
 import com.eevdf.capabilities.designsystem.output.OptionSheet
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
@@ -8,8 +10,12 @@ import com.eevdf.capabilities.designsystem.screens.ToggleHandle
 import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
 
 /**
- * Display settings (`assets/screens/display.screen.yaml`): tab "ui" (dark mode, simple mode, SI unit format, window calibrate)
- * and tab "render" (rows into the layout and color screens, which are not screen files).
+ * Display settings (`assets/screens/display.screen.yaml`): tab "ui" (dark mode, simple mode, SI unit format, window calibrate),
+ * tab "theme" (the theme picker and a preview in the chosen theme) and tab "render" (rows into the layout and color screens,
+ * which are not screen files).
+ *
+ * Picking a theme saves it and recreates the screen, which comes back on the theme tab (the tab is carried in the intent), so
+ * the cards and the preview are drawn in the new theme at once.
  *
  * Window Calibrate is one card: its switch turns the feature on, its hamburger opens the profile sheet. The sheet lists the live
  * window (size, multi-window, picture-in-picture) above FLOAT / NORMAL / MINI, each with a record button (save the current window
@@ -33,6 +39,17 @@ class DisplaySettingsActivity : ScreenActivity() {
                 DisplayPrefs.applyDarkMode(this)
             },
         )
+        screen.choice("theme").bind(
+            get = { CardThemePrefs.get(this).label },
+            set = { label ->
+                CardThemePrefs.set(this, CardTheme.fromLabel(label))
+                intent.putExtra(EXTRA_TAB, THEME_TAB)
+                window.decorView.post { recreate() }
+            },
+        )
+        showPreview(screen)
+        val tab = intent.getIntExtra(EXTRA_TAB, 0)
+        if (tab > 0) screen.tabs.select(tab)
         screen.toggle("simple-mode").bind(
             get = { DisplayPrefs.isSimpleModeEnabled(this) },
             set = { DisplayPrefs.setSimpleModeEnabled(this, it) },
@@ -49,6 +66,18 @@ class DisplaySettingsActivity : ScreenActivity() {
             card.onMenu { openProfiles() }
         }
         refreshWindow()
+    }
+
+    /** Sample values for the preview cards; nothing in it is saved. */
+    private fun showPreview(screen: ScreenHandle) {
+        screen.menu("preview-task").also {
+            it.entry.set("Backup nightly")
+            it.metric = "Backup nightly · no parent"
+        }
+        screen.duration("preview-slice").seconds = 5400
+        screen.duration("preview-quota-time").seconds = 3600
+        screen.number("preview-share").value = 40
+        screen.toggle("preview-realtime").checked = true
     }
 
     override fun onResume() {
@@ -114,5 +143,10 @@ class DisplaySettingsActivity : ScreenActivity() {
     private fun refreshCard() {
         val matched = DisplayPrefs.matchProfile(this, windowWidth(), windowHeight())
         calibrate?.detail = "${windowWidth()} × ${windowHeight()}" + (matched?.let { " · ${it.name}" } ?: "")
+    }
+
+    private companion object {
+        const val EXTRA_TAB = "display_tab"
+        const val THEME_TAB = 1
     }
 }

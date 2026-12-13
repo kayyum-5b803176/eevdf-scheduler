@@ -1,5 +1,5 @@
-# Settings > platform > display: how the app looks and how it measures its window (tab "ui"), and the way into the layout and color
-# screens (tab "render"). Behaviour is bound in DisplaySettingsActivity; this file only says what is on the screen. Every explanation
+# Settings > platform > display: how the app looks and how it measures its window (tab "ui"), the theme (tab "theme": the picker and
+# a live preview of cards and fields in the chosen theme), and the way into the layout and color screens (tab "render"). Behaviour is bound in DisplaySettingsActivity; this file only says what is on the screen. Every explanation
 # is behind the card's info icon.
 screen: display
 title: Display
@@ -29,6 +29,51 @@ tabs:
             Hides stat rows on FLOAT / MINI profiles. NORMAL keeps full layout.
 
             The hamburger opens the profiles. Record saves the current window size into a profile and clear removes it. The profile that matches the current window is marked.
+  - label: theme
+    items:
+      - choice:
+          id: theme
+          label: Theme
+          options: [Default, Bootstrap, Argon, iOS grouped, Carbon]
+          help: |-
+            How cards and their fields are arranged, not only their colors: where a label sits, whether a number has a stepper or a suffix, whether time is fields or a wheel, how a switch looks.
+
+            Default is the app's own look. The preview below shows the chosen theme. Screens that are not drawn from a screen file keep the Default look.
+      - section:
+          title: Preview
+          items:
+            - menu:
+                id: preview-task
+                label: Task detail
+                entry: Name
+                help: |-
+                  A text field. Nothing here is saved.
+            - duration:
+                id: preview-slice
+                label: Time slice
+                help: |-
+                  A length of time. Nothing here is saved.
+            - toggle:
+                id: preview-quota
+                label: Quota limit
+                help: |-
+                  A card with its switch off is closed: only the title and the line show. Nothing here is saved.
+            - duration:
+                id: preview-quota-time
+                label: Quota
+                of: preview-quota
+            - toggle:
+                id: preview-realtime
+                label: Realtime share
+                help: |-
+                  A card with its switch on shows its field. Nothing here is saved.
+            - number:
+                id: preview-share
+                label: Pinned share
+                unit: "%"
+                min: 0
+                max: 100
+                of: preview-realtime
   - label: render
     items:
       - nav: { label: layout, to: LayoutDemoActivity }

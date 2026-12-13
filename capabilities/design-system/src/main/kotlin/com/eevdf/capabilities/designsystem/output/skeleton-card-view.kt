@@ -17,7 +17,6 @@ import com.eevdf.capabilities.designsystem.entities.SkeletonSmallInput
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
-import com.google.android.material.textfield.TextInputLayout
 
 /**
  * EXPERIMENTAL — one shared skeleton (4 fixed, ordered slots: title,
@@ -67,14 +66,24 @@ class SkeletonCardView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : FrameLayout(context, attrs) {
 
+    /** The chosen theme's arrangement and colors, read once when the card is built. */
+    private val look = Look(context)
+
     private val cardRoot: MaterialCardView
-    private val bodyView: View
+    private val bodyView: LinearLayout
+    private val titleRow: LinearLayout
     private val titleView: TextView
     private val infoView: InfoIconView
     private val subtitleView: TextView
     private val metricView: TextView
     private val fullInputContainer: FrameLayout
     private val smallInputRow: LinearLayout
+
+    /** The end of the title row, where the themes that keep the on/off control in the header put it. */
+    private val toggleHolder = FrameLayout(context)
+
+    /** State of the card's on/off control, or null when it has none. While it is off, the card's input row is closed. */
+    private var toggleOn: Boolean? = null
 
     var title: String = ""
         set(value) { field = value; titleView.text = value }
@@ -104,26 +113,45 @@ class SkeletonCardView @JvmOverloads constructor(
         set(value) {
             field = value
             fullInputContainer.removeAllViews()
-            fullInputContainer.visibility = if (value != null) View.VISIBLE else View.GONE
             if (value != null) fullInputContainer.addView(buildFullInputView(value))
+            refreshRows()
         }
 
     var smallInputs: List<SkeletonSmallInput> = emptyList()
         set(value) {
             field = value
             smallInputRow.removeAllViews()
-            smallInputRow.visibility = if (value.isNotEmpty()) View.VISIBLE else View.GONE
+            toggleHolder.removeAllViews()
+            toggleOn = null
             // Right-aligned, in sequence: smallInputRow's own gravity is
             // "end", and children are added in list order — the first
             // entry ends up leftmost WITHIN the right-packed cluster, the
-            // cluster itself sits at the row's right edge.
-            value.forEach { input -> smallInputRow.addView(buildSmallInputView(input)) }
+            // cluster itself sits at the row's right edge. A theme that keeps
+            // the on/off control in the header puts it there instead.
+            value.forEach { input ->
+                if (input is SkeletonSmallInput.Toggle) {
+                    toggleOn = input.checked
+                    if (look.spec.toggleInHeader) toggleHolder.addView(buildSmallInputView(input))
+                    else smallInputRow.addView(buildSmallInputView(input))
+                } else {
+                    smallInputRow.addView(buildSmallInputView(input))
+                }
+            }
+            refreshRows()
         }
+
+    /** Shows each row only when it has something; the input row is closed while the card's own switch is off. */
+    private fun refreshRows() {
+        smallInputRow.visibility = if (smallInputRow.childCount > 0) View.VISIBLE else View.GONE
+        toggleHolder.visibility = if (toggleHolder.childCount > 0) View.VISIBLE else View.GONE
+        fullInputContainer.visibility = if (fullInput != null && toggleOn != false) View.VISIBLE else View.GONE
+    }
 
     init {
         LayoutInflater.from(context).inflate(R.layout.view_skeleton_card_internal, this, true)
         cardRoot           = findViewById(R.id.skeletonCardRoot)
         bodyView           = findViewById(R.id.skeletonBody)
+        titleRow           = findViewById(R.id.skeletonTitleRow)
         titleView          = findViewById(R.id.skeletonTitle)
         infoView           = findViewById(R.id.skeletonInfo)
         subtitleView       = findViewById(R.id.skeletonSubtitle)
@@ -135,6 +163,12 @@ class SkeletonCardView @JvmOverloads constructor(
         CardDensity.applyOuterGap(cardRoot, context, isCompact = false)
         CardDensity.applyBodyPadding(bodyView, context, isCompact = false)
         CardDensity.applyCornerRadius(cardRoot, context, isCompact = false)
+        if (look.spec.toggleInHeader) {
+            titleRow.addView(toggleHolder, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = resources.getDimensionPixelSize(R.dimen.app_spacing_md)
+            })
+        }
+        ThemedChrome.apply(CardParts(cardRoot, bodyView, titleRow, titleView, subtitleView, metricView, fullInputContainer, smallInputRow), look)
     }
 
     /**
@@ -204,27 +238,16 @@ class SkeletonCardView @JvmOverloads constructor(
                 band.addView(slider)
                 band
             }
-            is SkeletonFullInput.Entry -> {
-                val fragment = LayoutInflater.from(context).inflate(R.layout.view_form_field, fullInputContainer, false)
-                val layout = fragment.findViewById<TextInputLayout>(R.id.formFieldLayout)
-                val edit = fragment.findViewById<android.widget.EditText>(R.id.formFieldEdit)
-                layout.hint = input.hint
-                var writing = false
-                edit.setText(input.control.text)
-                edit.addTextChangedListener(object : android.text.TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-                    override fun afterTextChanged(s: android.text.Editable?) { if (!writing) input.control.edited(s?.toString().orEmpty()) }
-                })
-                input.control.write = { value ->
-                    writing = true
-                    if (edit.text?.toString() != value) edit.setText(value)
-                    writing = false
-                }
-                input.control.showError = { message -> layout.error = message }
-                input.control.takeFocus = { edit.requestFocus() }
-                fragment.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
-                fragment
+            // Text, number and time are drawn by the theme (see ThemedInputs): the Default theme keeps the outlined,
+            // floating-label fields; the others arrange them their own way.
+            is SkeletonFullInput.Entry -> ThemedInputs.entry(look, input.hint, input.control).also {
+                it.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+            }
+            is SkeletonFullInput.Number -> ThemedInputs.number(look, input.hint, input.unit, input.control).also {
+                it.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+            }
+            is SkeletonFullInput.Duration -> ThemedInputs.duration(look, input.hint, input.control).also {
+                it.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
             }
             is SkeletonFullInput.Dropdown -> {
                 // RESOLVED: building this purely in Kotlin (constructor
@@ -265,11 +288,7 @@ class SkeletonCardView @JvmOverloads constructor(
      * same row.
      */
     private fun buildSmallInputView(input: SkeletonSmallInput): View = when (input) {
-        is SkeletonSmallInput.Toggle -> SwitchMaterial(context).apply {
-            isChecked = input.checked
-            setOnCheckedChangeListener { _, checked -> input.onChange?.invoke(checked) }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        }
+        is SkeletonSmallInput.Toggle -> ThemedInputs.toggle(look, input.checked, input.onChange)
         is SkeletonSmallInput.IconButton -> {
             val (refWidth, refHeight) = referenceSwitchSize
             val lp = LinearLayout.LayoutParams(refWidth, refHeight)

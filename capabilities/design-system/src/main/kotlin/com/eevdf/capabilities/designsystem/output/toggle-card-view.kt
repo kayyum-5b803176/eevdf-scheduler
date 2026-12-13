@@ -105,6 +105,7 @@ class ToggleCardView @JvmOverloads constructor(
         CardDensity.applyOuterGap(cardRoot, context, isCompact)
         CardDensity.applyBodyPadding(bodyView, context, isCompact)
         CardDensity.applyCornerRadius(cardRoot, context, isCompact)
+        ThemedChrome.shape(cardRoot, context)   // the chosen theme's corner, border, shadow and surface (Default: unchanged)
         // Attempted, not confirmed: unlike NavCard's title row (a plain
         // LinearLayout with a custom style's minHeight, fully within our
         // control), this card's title is baked into SwitchMaterial itself —

@@ -13,7 +13,9 @@ import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.R
 import com.eevdf.capabilities.designsystem.entities.DropdownCardEntity
+import com.eevdf.capabilities.designsystem.entities.DurationControl
 import com.eevdf.capabilities.designsystem.entities.EntryControl
+import com.eevdf.capabilities.designsystem.entities.NumberControl
 import com.eevdf.capabilities.designsystem.entities.SkeletonFullInput
 import com.eevdf.capabilities.designsystem.entities.NavCardEntity
 import com.eevdf.capabilities.designsystem.entities.SkeletonCardEntity
@@ -127,6 +129,8 @@ class ScreenBuilder(
                 "dropdown" -> dropdown(node)
                 "choice" -> choice(node)
                 "slider" -> slider(node)
+                "number" -> number(node)
+                "duration" -> duration(node)
                 "multichoice" -> multichoice(node)
                 "status" -> status(node)
                 "menu" -> menu(node)
@@ -208,6 +212,31 @@ class ScreenBuilder(
         h.initialise()
         handle.sliders[node.id!!] = h
         return card
+    }
+
+    private fun number(node: Node): View {
+        val control = NumberControl(node.text("min")?.toInt() ?: 0, node.text("max")?.toInt() ?: 9999)
+        handle.numbers[node.id!!] = NumberHandle(control)
+        return fieldCard(node, SkeletonFullInput.Number(node.text("label") ?: "", node.text("unit"), control))
+    }
+
+    private fun duration(node: Node): View {
+        val control = DurationControl()
+        handle.durations[node.id!!] = DurationHandle(control)
+        return fieldCard(node, SkeletonFullInput.Duration(node.text("label") ?: "", control))
+    }
+
+    /**
+     * A card for one field, or, with `of`, the field goes into that toggle's card (the card closes it while the switch is
+     * off) and nothing of its own is drawn here.
+     */
+    private fun fieldCard(node: Node, input: SkeletonFullInput): View {
+        val owner = node.text("of")
+        if (owner != null) {
+            handle.toggles[owner]!!.hold(input)   // the parser checked that this toggle is written earlier
+            return View(context).apply { visibility = View.GONE }
+        }
+        return renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help"), fullInput = input))
     }
 
     private fun multichoice(node: Node): View {

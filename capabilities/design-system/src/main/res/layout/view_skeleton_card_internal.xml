@@ -31,6 +31,7 @@
             <!-- Slot 1 [F] — title; its row also holds the optional info icon (hidden unless
                  SkeletonCardView.info is set), which opens an InfoSheet for THIS card. -->
             <LinearLayout
+                android:id="@+id/skeletonTitleRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"

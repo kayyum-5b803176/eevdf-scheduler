@@ -56,6 +56,26 @@ class ScreensTest {
         assertTrue(problems("screen: t", "title: T", "body:", "  - note: hi", "bar:", "  - button: { id: a, label: A }", "  - button: { id: a, label: B }").any { it.contains("duplicate") || it.contains("twice") || it.contains("already") })
     }
 
+    @Test fun `number and duration may sit inside an earlier toggle, and are checked`() {
+        val s = ok("screen: t", "title: T", "body:",
+            "  - toggle: { id: share, label: Share }",
+            "  - number: { id: pct, label: Pinned, unit: \"%\", min: 0, max: 100, of: share }",
+            "  - duration: { id: slice, label: Slice }")
+        assertEquals("share", s.body[1].text("of"))
+        assertEquals("%", s.body[1].text("unit"))
+        assertEquals(null, s.body[2].text("of"))
+        // The toggle must come first, and be a toggle.
+        assertTrue(problems("screen: t", "title: T", "body:", "  - number: { id: pct, label: P, of: share }", "  - toggle: { id: share, label: S }")
+            .any { it.contains("body[0].number.of") && it.contains("earlier") })
+        assertTrue(problems("screen: t", "title: T", "body:", "  - duration: { id: a, label: A }", "  - duration: { id: b, label: B, of: a }")
+            .any { it.contains("body[1].duration.of") })
+        // A range must be whole numbers, low to high, and a field inside a toggle's card has no help of its own.
+        val bad = problems("screen: t", "title: T", "body:", "  - toggle: { id: s, label: S }", "  - number: { id: n, label: N, min: 5, max: 2, of: s, help: why }")
+        assertTrue(bad.any { it.contains("max: must be above min") })
+        assertTrue(bad.any { it.contains("help") && it.contains("toggle") })
+        assertTrue(problems("screen: t", "title: T", "body:", "  - number: { id: n, label: N, min: x }").any { it.contains("min: must be a whole number") })
+    }
+
     @Test fun `unknown components and fields are named with where`() {
         val p = problems("screen: t", "title: T", "body:", "  - knob: { id: x }", "  - toggle: { id: a, label: A, colour: red }")
         assertTrue(p.any { it.startsWith("body[0]") && it.contains("unknown component 'knob'") })

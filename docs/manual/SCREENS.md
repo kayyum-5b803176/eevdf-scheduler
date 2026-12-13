@@ -109,6 +109,18 @@ slider. What the line says ("80%", "1 min", "Off") is up to code; the value is s
 `label` (required), `min`, `max`, `step` (required numbers; `max` above `min`, `step` above 0), `help`.
 Code: `screen.slider(id).bind(get, set) { value -> text }`, `.move(value)`.
 
+### number
+A whole number typed in a field. A card with the title and the field; the theme decides whether the field has a suffix (`%`), a stepper
+or an icon. With `of: <toggle id>` the field sits inside that earlier toggle's card instead of having a card of its own, and the card
+closes it while the switch is off (the explanation then goes on the toggle, so `help` is refused). Fields: `id` (required), `label`
+(required), `unit` (a suffix), `min` and `max` (what a stepper stays between; whole numbers, default 0 and 9999), `of`, `help`.
+Code: `screen.number(id).value` (null while empty), `.bind({ get }, { set })`, `.onChange { v -> }`, `.error = "…"`.
+
+### duration
+A length of time as hours, minutes and seconds; the theme decides whether they are three fields, a field group with `h m s` suffixes,
+steppers, labelled fields or a wheel. Fields: `id` (required), `label` (required), `of` (as for `number`), `help`.
+Code: `screen.duration(id).seconds` (whole seconds), `.bind({ get }, { set })`, `.onChange { total -> }`, `.error = "…"`.
+
 ### multichoice
 Pick any number of options from a list that code supplies at the moment it opens (for example the installed apps). A card in
 three rows like `choice`: the title with an info icon (the `help` text), a summary line that code sets, and a hamburger icon.
@@ -148,6 +160,24 @@ A short explanatory paragraph. Fields: `text` (required, the shorthand).
 ### custom
 An empty place the activity fills with its own view. Field: `id` (required, the shorthand). Use only when no component fits;
 code: `screen.slot(id).container`. A custom item is a sign that the catalog is missing a component.
+
+## Themes
+
+Settings > Platform > Display > Theme picks one of five themes: Default, Bootstrap, Argon, iOS grouped, Carbon. A theme is not only
+colors and corners. It decides how each component is ARRANGED: where a label sits (inside the outline, beside the field, above it, or
+left of a right-aligned value), whether a number has a suffix, a stepper or an icon, whether time is three fields, a suffix group,
+steppers, labelled fields or a wheel, how a switch is drawn (Material, form switch, switch with On/Off text, ON/OFF pill, iOS green),
+and whether the card has a header strip, a hairline under the title, a flat tile or one group of rows.
+
+A screen file never names a theme; every screen follows the saved one. The table of arrangements and the palettes are in
+`designsystem/entities/card-theme-entity.kt` (`CardThemes.spec`, `CardPalettes.of`, covered by `CardThemeTest`); the views that draw
+them are `output/themed-inputs.kt` (fields and switches) and `output/themed-chrome.kt` (the card). Rules:
+- Default draws exactly what the app drew before; its on/off control stays in the card's last row. The other four put it at the end of the title row.
+- A card whose on/off control is off is closed: its `number` or `duration` (written with `of`) is hidden, the title and the line stay.
+- Every card view calls `ThemedChrome.shape` for its corner, border, shadow and surface. Screens that are not drawn from a screen file
+  keep the Default look until they are converted.
+- To add a theme: one `CardTheme` value, one `CardThemes` spec, one palette (light and dark). Add a new arrangement only when no
+  existing one fits, as one enum value and one branch in `ThemedInputs`.
 
 ## Sheets from code: FormSheet
 

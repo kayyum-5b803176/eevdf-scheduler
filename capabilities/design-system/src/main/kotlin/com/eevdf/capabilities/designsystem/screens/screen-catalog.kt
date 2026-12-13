@@ -12,6 +12,8 @@ enum class Kind {
     ROUTE,
     /** "id" or "!id" of a toggle in the same screen: the item shows only while that toggle is on (or off, with "!"). */
     SHOW_IF,
+    /** "id" of a toggle written EARLIER in the same screen: the item lives inside that toggle's card. */
+    TOGGLE_REF,
 }
 
 class Field(val name: String, val kind: Kind, val required: Boolean = false, val about: String = "")
@@ -104,6 +106,29 @@ object Catalog {
                 Field("min", Kind.TEXT, required = true, about = "the lowest value, a number"),
                 Field("max", Kind.TEXT, required = true, about = "the highest value, a number above min"),
                 Field("step", Kind.TEXT, required = true, about = "how far one notch moves it, a number above 0"),
+                Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
+            "number", "A whole number typed in a field (the theme may add a stepper or a suffix). A card with the title and the field; with 'of' the field sits inside that toggle's card instead, and the card closes while the toggle is off.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("unit", Kind.TEXT, about = "a suffix such as %"),
+                Field("min", Kind.TEXT, about = "the lowest a stepper goes, a whole number (default 0)"),
+                Field("max", Kind.TEXT, about = "the highest a stepper goes, a whole number above min (default 9999)"),
+                Field("of", Kind.TOGGLE_REF, about = "the toggle whose card holds this field; give the explanation on that toggle"),
+                Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
+            "duration", "A length of time as hours, minutes and seconds (fields, steppers or a wheel, as the theme draws it). A card with the title and the time; with 'of' it sits inside that toggle's card instead.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("of", Kind.TOGGLE_REF, about = "the toggle whose card holds this field; give the explanation on that toggle"),
                 Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
                 SHOW_IF,
             ),

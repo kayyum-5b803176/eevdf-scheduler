@@ -123,14 +123,20 @@ class PilotScreensTest {
         assertEquals(7, s.tabs[0].items[4].list("options").size)
     }
 
-    @Test fun `display has a ui tab of four cards and a render tab of two rows, no description line`() {
+    @Test fun `display has a ui tab of four cards, a theme tab with a picker and a preview, and a render tab of two rows`() {
         val s = load("display") ?: return
-        assertEquals(listOf("ui", "render"), s.tabs.map { it.label })
+        assertEquals(listOf("ui", "theme", "render"), s.tabs.map { it.label })
         assertEquals(listOf("dark-mode", "simple-mode", "unit-format", "window-calibrate"), s.tabs[0].items.map { it.id })
         assertEquals(listOf("choice", "toggle", "toggle", "toggle"), s.tabs[0].items.map { it.type })
         assertEquals(listOf("Light", "Dark", "System"), s.tabs[0].items[0].list("options"))
         assertEquals(true, s.tabs[0].items.all { !it.text("help").isNullOrBlank() })
-        assertEquals(listOf("LayoutDemoActivity", "ColorMatrixActivity"), s.tabs[1].items.map { it.text("to") })
+        // The theme tab: the picker lists every theme, then a preview section with each kind of field, two of them inside a toggle's card.
+        assertEquals(listOf("choice", "section"), s.tabs[1].items.map { it.type })
+        assertEquals(com.eevdf.capabilities.designsystem.entities.CardTheme.labels, s.tabs[1].items[0].list("options"))
+        val preview = s.tabs[1].items[1].items
+        assertEquals(listOf("menu", "duration", "toggle", "duration", "toggle", "number"), preview.map { it.type })
+        assertEquals(listOf("preview-quota", "preview-realtime"), preview.filter { it.text("of") != null }.map { it.text("of") })
+        assertEquals(listOf("LayoutDemoActivity", "ColorMatrixActivity"), s.tabs[2].items.map { it.text("to") })
         assertEquals(true, s.tabs.flatMap { it.items }.all { it.text("subtitle") == null && it.text("description") == null })
     }
 

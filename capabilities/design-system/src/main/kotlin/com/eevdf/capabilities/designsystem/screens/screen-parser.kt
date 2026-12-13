@@ -136,6 +136,7 @@ object Screens {
                                     else if (type == "toggle") toggles += s
                                 }
                                 Kind.SHOW_IF -> showIfs += where to s.removePrefix("!")
+                                Kind.TOGGLE_REF -> if (s !in toggles) problems += "$where.$name: '$s' is not a toggle written earlier in this screen"
                                 else -> {}
                             }
                         }
@@ -153,6 +154,16 @@ object Screens {
                     if (props["max"] != null && hi == null) problems += "$where.max: must be a number"
                     if (props["step"] != null && (st == null || st <= 0f)) problems += "$where.step: must be a number above 0"
                     if (lo != null && hi != null && lo >= hi) problems += "$where.max: must be above min"
+                }
+                if (type == "number") {
+                    val lo = props["min"]?.toIntOrNull()
+                    val hi = props["max"]?.toIntOrNull()
+                    if (props["min"] != null && lo == null) problems += "$where.min: must be a whole number"
+                    if (props["max"] != null && hi == null) problems += "$where.max: must be a whole number"
+                    if (lo != null && hi != null && lo >= hi) problems += "$where.max: must be above min"
+                }
+                if ((type == "number" || type == "duration") && props["of"] != null && props["help"] != null) {
+                    problems += "$where.help: the field sits in the toggle's card; put the explanation on the toggle"
                 }
                 if (spec.container && items.isEmpty() && !raws.containsKey("items")) problems += "$where.items: required"
                 out += Node(type, props, lists, items)

@@ -153,6 +153,7 @@ class NavCardView @JvmOverloads constructor(
         CardDensity.applyOuterGap(cardRoot, context, isCompact)
         CardDensity.applyBodyPadding(titleRow, context, isCompact)
         CardDensity.applyCornerRadius(cardRoot, context, isCompact)
+        ThemedChrome.shape(cardRoot, context)   // the chosen theme's corner, border, shadow and surface (Default: unchanged)
         CardDensity.applyMinHeight(titleRow, context, isCompact)
 
         if (isCompact) spacerView.visibility = View.GONE

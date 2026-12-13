@@ -5,6 +5,46 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.1.0 — Themes (Settings > Platform > Display > Theme)
+
+`versionName` 7.0.19 → 7.1.0, `versionCode` untouched. **No file is deleted in this release.**
+
+### Added
+- **Theme picker** on the Display screen, new tab `theme`: Default, Bootstrap, Argon, iOS grouped, Carbon. Picking one saves it and the
+  screen redraws on the same tab. Under the picker a **preview** shows a text field, a time, a number, and two toggle cards (one off,
+  therefore closed; one on, showing its field) in the chosen theme. Nothing in the preview is saved.
+- A theme is not only colors and corners; it decides how each component is **arranged**:
+
+  | | Default | Bootstrap | Argon | iOS grouped | Carbon |
+  |---|---|---|---|---|---|
+  | Card | as before | header strip | hairline under the title, soft shadow | one group of rows | square flat tile |
+  | Text field | outlined, floating label | label left, field right | label above, icon prefix | label left, value right | label above, underlined fill |
+  | Number | outlined, suffix | field + suffix box | icon prefix | value + − / + chip | field with − and + |
+  | Time | three outlined fields | one group with h m s | three labelled fields | wheels | three fields with steppers |
+  | Switch | Material, last row | form switch, header | ON/OFF pill, header | green switch, header | switch + On/Off text, header |
+  | Line under title | as before | muted | dot badge | muted | muted |
+
+  Default draws exactly what the app drew before (its switch stays in the card's last row). The table lives in
+  `entities/card-theme-entity.kt` (`CardThemes.spec`, `CardPalettes.of` for light and dark) and is unit-tested (`CardThemeTest`);
+  `output/themed-inputs.kt` draws fields and switches, `output/themed-chrome.kt` draws the card.
+- Two screen components, **`number`** and **`duration`** (`screen.number(id)`, `screen.duration(id)`), so a screen file can name a field
+  and the theme arranges it. Written with `of: <toggle id>` the field sits inside that earlier toggle's card and the card **closes it
+  while the switch is off**. Documented in `docs/manual/SCREENS.md` (new `### number`, `### duration` and a "Themes" section).
+- `CardThemePrefs` (design system) stores the choice; every card view (skeleton, nav, value, dropdown, toggle) takes its corner, border,
+  shadow and surface from the theme.
+
+### Changed
+- `SkeletonCardView` reads the theme once when built. Its text field moved into `ThemedInputs` (the Default path is the same outlined
+  field as before). Its input row is hidden while the card's own switch is off.
+- `view_skeleton_card_internal.xml`: the title row gained an id (`skeletonTitleRow`). No layout added or removed (ceiling stays 35).
+
+### Not yet
+- The Add / Edit task screen still uses the 7.0.19 sheet-based fields; moving its inputs into `number`, `duration` and `menu entry`
+  rows (so every theme arranges them) is the next release.
+- Screens that are not drawn from a screen file keep the Default look.
+
+---
+
 ## 7.0.19 — Task edit screen converted to a screen file (phase 13)
 
 `versionName` 7.0.18 → 7.0.19, `versionCode` untouched.
