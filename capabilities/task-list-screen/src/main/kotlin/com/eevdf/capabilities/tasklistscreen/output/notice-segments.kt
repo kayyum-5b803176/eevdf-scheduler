@@ -8,6 +8,7 @@ import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.tasklistscreen.NoticePhase
 import com.eevdf.capabilities.taskstorage.Task
 
@@ -82,9 +83,9 @@ internal fun TaskAdapter.buildNoticeSegments(container: LinearLayout, task: Task
     val waitTrack = Color.parseColor("#C8E6C9")   // Green 100 — empty track
 
     // ── Segment geometry ─────────────────────────────────────────────────
-    val density = container.context.resources.displayMetrics.density
-    val segHPx  = (4f * density + 0.5f).toInt()          // explicit 4 dp height
-    val gapPx   = (1.5f * density + 0.5f).toInt()        // ~1.5 dp inter-segment gap
+    val segHPx   = TaskCardStyler.barPx(container.context)       // the look's bar thickness, as the task and quota bars
+    val gapPx    = TaskCardStyler.barGapPx(container.context)
+    val radiusPx = TaskCardStyler.barRadiusPx(container.context)  // round looks round the outer ends only
 
     // ── Build and attach views ───────────────────────────────────────────
     var segIdx = 0
@@ -93,7 +94,7 @@ internal fun TaskAdapter.buildNoticeSegments(container: LinearLayout, task: Task
         container.addView(makeSegmentView(
             container.context, execSecs.toFloat(), segHPx,
             if (eIsLast) 0 else gapPx,
-            execFill, execTrack, fills[segIdx]))
+            execFill, execTrack, fills[segIdx], radiusPx, first = segIdx == 0, last = eIsLast))
         segIdx++
 
         if (hasWait) {
@@ -101,7 +102,7 @@ internal fun TaskAdapter.buildNoticeSegments(container: LinearLayout, task: Task
             container.addView(makeSegmentView(
                 container.context, waitSecs.toFloat(), segHPx,
                 if (wIsLast) 0 else gapPx,
-                waitFill, waitTrack, fills[segIdx]))
+                waitFill, waitTrack, fills[segIdx], radiusPx, first = false, last = wIsLast))
             segIdx++
         }
     }
@@ -256,22 +257,30 @@ internal fun makeSegmentView(
     endGapPx: Int,
     fillColor: Int,
     trackColor: Int,
-    fillPercent: Int
+    fillPercent: Int,
+    radiusPx: Float = 0f,
+    first: Boolean = true,
+    last: Boolean = true
 ): View {
     val v  = View(ctx)
     val lp = LinearLayout.LayoutParams(0, heightPx, weight)
     lp.marginEnd = endGapPx
     v.layoutParams = lp
 
-    val radius = 0f  // square edges — rounded caps were visually wrong for split segments
+    // Round looks round only the bar's outer ends: the start of the first part and the end of the last. The joins stay square.
+    val r = radiusPx
+    val radii = floatArrayOf(
+        if (first) r else 0f, if (first) r else 0f, if (last) r else 0f, if (last) r else 0f,
+        if (last) r else 0f, if (last) r else 0f, if (first) r else 0f, if (first) r else 0f,
+    )
 
     val track = GradientDrawable().apply {
         setColor(trackColor)
-        cornerRadius = radius
+        cornerRadii = radii
     }
     val fill = GradientDrawable().apply {
         setColor(fillColor)
-        cornerRadius = radius
+        cornerRadii = radii
     }
     val clip = ClipDrawable(fill, Gravity.START, ClipDrawable.HORIZONTAL).also {
         it.level = (fillPercent * 100).coerceIn(0, 10_000)

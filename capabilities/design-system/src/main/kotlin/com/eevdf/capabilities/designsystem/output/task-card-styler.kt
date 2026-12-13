@@ -6,6 +6,7 @@ import androidx.annotation.ColorRes
 import androidx.cardview.widget.CardView
 import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.R
+import com.eevdf.capabilities.designsystem.entities.Chrome
 
 /** What the builder worked out for one task card, kept on the card so a bind never has to look the theme up again. */
 internal class CardPaint(val themed: Boolean, val surface: Int, val elevation: Float) {
@@ -48,6 +49,25 @@ object TaskCardStyler {
         val paint = card.getTag(R.id.task_card_paint) as? CardPaint ?: return
         for (v in paint.edges) v.setPadding(startPadding + paint.inset, v.paddingTop, endPadding, v.paddingBottom)
     }
+
+    /** The one bar size of a look, for every bar on the card (task, notice, quota): thin and square, or 6dp. */
+    @androidx.annotation.DimenRes
+    internal fun barDimen(chrome: Chrome): Int = when (chrome) {
+        Chrome.HEADER_STRIP, Chrome.FLAT_TILE, Chrome.SHADOW_CARD -> R.dimen.app_bar_track
+        else -> R.dimen.app_bar_notice
+    }
+
+    /** Whether a look's bars have round ends. */
+    internal fun barRounded(chrome: Chrome): Boolean = chrome == Chrome.TONAL_CARD || chrome == Chrome.DIVIDED_HEADER
+
+    /** The thickness of a bar in this look. */
+    fun barPx(context: Context): Int = Look(context).let { it.px(barDimen(it.spec.chrome)) }
+
+    /** The corner of a bar's outer ends in this look; 0 for a square look. */
+    fun barRadiusPx(context: Context): Float = Look(context).let { if (barRounded(it.spec.chrome)) it.px(barDimen(it.spec.chrome)) / 2f else 0f }
+
+    /** The gap between the parts of a notice bar. */
+    fun barGapPx(context: Context): Int = context.resources.getDimensionPixelSize(R.dimen.app_bar_segment_gap)
 
     /** The space round a card: half the outer margin on each side, so two cards sit one margin apart, as the other cards do. */
     fun gapPx(context: Context): Int =

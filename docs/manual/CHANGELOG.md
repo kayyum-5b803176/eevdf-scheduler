@@ -5,6 +5,15 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.10.4 — One bar size and edge style per look
+
+`versionName` 7.10.3 → 7.10.4, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- Every bar on the task card (task, notice, quota) now has the same thickness and edge style, taken from the look (`TaskCardStyler.barDimen` / `barRounded`): Material 1, Bootstrap and Carbon 4 dp square; Material 2 6 dp square; Material 3 and Argon 6 dp round. **Bootstrap changes from 6 dp round (7.10.3) to 4 dp square.** Material 2's quota bar changes from 4 dp to 6 dp.
+- The notice bar's parts take the look's thickness (they were a typed-in 4 dp) and its gap is a named dimen (`app_bar_segment_gap`, 1.5 dp). In a round look only the outer ends of the whole bar are rounded; the joins between parts stay square.
+
+---
+
 ## 7.10.3 — Bootstrap: thinner task bar
 
 `versionName` 7.10.2 → 7.10.3, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

@@ -189,13 +189,9 @@ class TaskCardBuilder(private val def: CardDef, private val host: CardHost) {
         for (id in MUTED) (v[id] as? TextView)?.setTextColor(p.muted)
 
         // Bars: thickness, rounded or square ends, and the look's accent and track.
-        val bar = when (s.chrome) {
-            Chrome.HEADER_STRIP -> R.dimen.app_bar_notice   // Bootstrap: as thin as Argon's
-            Chrome.FLAT_TILE, Chrome.SHADOW_CARD -> R.dimen.app_bar_track
-            else -> R.dimen.app_bar_notice
-        }
-        val rounded = s.chrome == Chrome.TONAL_CARD || s.chrome == Chrome.DIVIDED_HEADER || s.chrome == Chrome.HEADER_STRIP
-        for (id in listOf("progressTask", "progressNotice")) v[id]?.let { view ->
+        val bar = TaskCardStyler.barDimen(s.chrome)
+        val rounded = TaskCardStyler.barRounded(s.chrome)
+        for (id in listOf("progressTask", "progressNotice", "progressQuota")) v[id]?.let { view ->
             (view.layoutParams as? LinearLayout.LayoutParams)?.let { lp -> lp.height = look.px(bar); view.layoutParams = lp }
         }
         (v["progressTask"] as? ProgressBar)?.let {
@@ -204,7 +200,7 @@ class TaskCardBuilder(private val def: CardDef, private val host: CardHost) {
             it.progressBackgroundTintList = ColorStateList.valueOf(p.divider)
         }
         (v["progressQuota"] as? ProgressBar)?.let {
-            it.progressDrawable = barShape(if (rounded) look.px(R.dimen.app_bar_track) / 2f else 0f)
+            it.progressDrawable = barShape(if (rounded) look.px(bar) / 2f else 0f)
             it.progressBackgroundTintList = ColorStateList.valueOf(p.divider)   // the orange fill is the adapter's, per bind
         }
 
@@ -292,13 +288,13 @@ class TaskCardBuilder(private val def: CardDef, private val host: CardHost) {
             n.type == "content" -> LinearLayout.LayoutParams(match, wrap)
             n.type == "spacer" -> LinearLayout.LayoutParams(0, 0, 1f)
             n.type == "action" -> LinearLayout.LayoutParams(gap(R.dimen.app_btn_icon), gap(R.dimen.app_btn_icon))
-            n.type == "bar" && n.role == "task" -> LinearLayout.LayoutParams(match, gap(R.dimen.app_bar_notice)).apply {
+            n.type == "bar" && n.role == "task" -> LinearLayout.LayoutParams(match, gap(TaskCardStyler.barDimen(look.spec.chrome))).apply {
                 topMargin = gap(R.dimen.app_spacing_md); bottomMargin = gap(R.dimen.app_spacing_cs)
             }
-            n.type == "bar" -> LinearLayout.LayoutParams(match, gap(R.dimen.app_bar_track)).apply {
+            n.type == "bar" -> LinearLayout.LayoutParams(match, gap(TaskCardStyler.barDimen(look.spec.chrome))).apply {
                 topMargin = gap(R.dimen.app_spacing_md); bottomMargin = gap(R.dimen.app_spacing_sm)
             }
-            n.type == "notice" -> LinearLayout.LayoutParams(match, gap(R.dimen.app_bar_notice)).apply {
+            n.type == "notice" -> LinearLayout.LayoutParams(match, gap(TaskCardStyler.barDimen(look.spec.chrome))).apply {
                 topMargin = gap(R.dimen.app_spacing_md); bottomMargin = gap(R.dimen.app_spacing_cs)
             }
             n.type == "row" && into == In.STACK -> LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = gap(R.dimen.app_spacing_cs) }
