@@ -13,6 +13,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.eevdf.capabilities.alarmringer.AlarmActivity
 import com.eevdf.capabilities.designsystem.R as DesignSystemR
+import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.navigationroutes.AppRoutes
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
 import androidx.lifecycle.lifecycleScope
@@ -358,7 +359,12 @@ class MainActivity : AppCompatActivity() {
         // Re-read UI customization prefs every time we come back to the activity
         // (user may have changed them in DisplaySettingsActivity and pressed Back)
         displayScaleDelegate.applyDisplayPrefs()
+        // Another look picked in Settings: the cards are built for the look they were made under, so build them again.
+        val look = TaskCardStyler.signature(this)
+        if (cardLook != null && cardLook != look) recyclerView.adapter = recyclerView.adapter
+        cardLook = look
     }
+    private var cardLook: String? = null
     override fun onPause()  {
         super.onPause()
         quotaTickHandler.removeCallbacks(quotaTickRunnable)

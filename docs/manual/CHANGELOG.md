@@ -5,6 +5,24 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.10.0 — The task card follows the look
+
+`versionName` 7.9.0 → 7.10.0, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- The main list's task card is now drawn in the chosen look. Material 2 is unchanged (same card, same colors). The other looks (shape, surface, corner, border and lift come from the same table as every other card):
+  - **Material 1**: white card, 2 dp corners, a small shadow, a thin progress bar.
+  - **Material 3**: tonal card with 12 dp corners, rounded progress bars, the action icons on round tonal buttons.
+  - **Bootstrap**: the head row (rank, name, category, priority, pills) is a tinted strip across the top; the action row is a footer under a hairline; thick rounded bars.
+  - **Argon**: soft card with a shadow, rounded bars, the action icons on soft squares.
+  - **Carbon**: flat square tile, thin square bars, the action icons spread evenly across a footer bar under a hairline.
+- Text colors follow the look (name, category, time and scheduler figures); the pills take the card's corner; the bar's fill follows the look's accent. The state colors (running, deadline, RT, quota, group, jump highlight) still show over the look's surface, and the colors the adapter sets per task (priority, remaining time, quota text, quota fill) are unchanged.
+- The row's surface and lift are set by `TaskCardStyler.paint` on every bind (the two copies of that code in `TaskAdapter` and `bind-helpers.kt` call it). Material 2 gets exactly the colors and lift it had.
+- Picking another look in Settings now rebuilds the cards when you come back to the main screen (`TaskCardStyler.signature`).
+- New dimen `app_bar_thick` (10 dp, Bootstrap's bar) and the id key `task_card_paint` (design-system `ids.xml`).
+- Not in this release: the main screen's page and toolbar colors (Material 1 and 3 give other screens a grey or tinted page and a colored bar); the timer card; the expiry alarm. The Bootstrap strip and footer and the Carbon footer keep their own padding, so the density settings change the card's middle but not those.
+
+---
+
 ## 7.9.0 — The task card is built from a card file
 
 `versionName` 7.8.0 → 7.9.0, `versionCode` untouched. **One file is deleted: `item_task.xml`** (run `scripts/apply-7.9.0-deletions.sh`). Not compiled here.

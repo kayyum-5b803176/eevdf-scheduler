@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.eevdf.capabilities.tasklistscreen.NoticePhase
+import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.tasklistscreen.R
 import com.eevdf.capabilities.tasklistscreen.TaskInstanceRef
 import com.eevdf.capabilities.tasklistscreen.matchesInstance
@@ -638,15 +639,16 @@ class TaskAdapter(
 
         // ── Card highlight ─────────────────────────────────────────────────────
         val isDlActive = task.isDlBudgetActive(nowMs)
-        holder.card.cardElevation = when {
-            isRunning  -> 12f
-            isDlActive -> 8f
-            isRtActive -> 7f
-            else       -> 4f
-        }
-        val ctx = holder.itemView.context
-        holder.card.setCardBackgroundColor(
-            androidx.core.content.ContextCompat.getColor(ctx, when {
+        // The card's surface and lift: the state's color (running, deadline, quota, group) over the look's own surface.
+        TaskCardStyler.paint(
+            holder.card,
+            when {
+                isRunning  -> 12f
+                isDlActive -> 8f
+                isRtActive -> 7f
+                else       -> 4f
+            },
+            when {
                 isRunning         -> R.color.cardStateRunning
                 item.isJumpHighlighted -> R.color.cardStateJumpHighlight
                 isDlActive        -> R.color.cardStateDl
@@ -654,8 +656,8 @@ class TaskAdapter(
                 quotaExceeded     -> R.color.cardStateQuotaExceeded
                 quotaWarning      -> R.color.cardStateQuotaWarning
                 task.isGroup      -> R.color.cardStateGroup
-                else              -> R.color.cardBackground
-            })
+                else              -> null
+            },
         )
 
         // In simple mode a card tap expands/collapses it; forward to caller too.

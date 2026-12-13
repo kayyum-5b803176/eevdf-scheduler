@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keys for data a design-system view keeps on itself (View.setTag). -->
+<resources>
+    <item name="task_card_paint" type="id" />
+</resources>

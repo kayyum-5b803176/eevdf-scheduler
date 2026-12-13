@@ -9,6 +9,7 @@ import android.text.style.StyleSpan
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.tasklistscreen.R
 import com.eevdf.capabilities.tasklistscreen.matchesInstance
 import com.eevdf.capabilities.taskstorage.Task
@@ -209,21 +210,22 @@ internal fun TaskAdapter.bindQuotaOnly(holder: TaskViewHolder, item: TaskDisplay
     val cardQuotaExceeded = item.effectiveQuotaExceeded || ownQuotaExceeded
     val cardQuotaWarning  = item.effectiveQuotaWarning  || ownQuotaWarning
 
-    holder.card.cardElevation = when {
-        isRunning  -> 12f
-        isDlActive -> 8f
-        isRtActive -> 7f
-        else       -> 4f
-    }
-    holder.card.setCardBackgroundColor(
-        androidx.core.content.ContextCompat.getColor(holder.itemView.context, when {
+    TaskCardStyler.paint(
+        holder.card,
+        when {
+            isRunning  -> 12f
+            isDlActive -> 8f
+            isRtActive -> 7f
+            else       -> 4f
+        },
+        when {
             isRunning         -> R.color.cardStateRunning
             isDlActive        -> R.color.cardStateDl
             isRtActive        -> R.color.cardStateRt
             cardQuotaExceeded -> R.color.cardStateQuotaExceeded
             cardQuotaWarning  -> R.color.cardStateQuotaWarning
             task.isGroup      -> R.color.cardStateGroup
-            else              -> R.color.cardBackground
-        })
+            else              -> null
+        },
     )
 }
