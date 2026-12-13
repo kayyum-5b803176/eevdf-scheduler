@@ -5,6 +5,13 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.3.1 — Load factor label restored to "Cognitive"
+
+`versionName` 7.3.0 → 7.3.1, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- The task editor's load-factor scale was labelled "Thinking" since 7.0.19, a rename nobody asked for. It reads "Cognitive" again, as in 6.80.0,
+  in both the Isolated and Merged pages (label and info text).
+
 ## 7.3.0 — Material versions 1, 2 and 3
 
 `versionName` 7.2.0 → 7.3.0, `versionCode` untouched. **No file is deleted in this release.**

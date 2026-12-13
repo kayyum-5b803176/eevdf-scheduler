@@ -8,7 +8,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Load Factor card — a 3-scale human effort model (thinking, physical, emotional; 1–7 each) that becomes one number 0–100.
+ * Load Factor card — a 3-scale human effort model (cognitive, physical, emotional; 1–7 each) that becomes one number 0–100.
  *
  * Auto (the default) means the load is inherited: the task takes its parent group's load (or the default when it has no
  * parent), and the three scales show those inherited values. Switching Auto off lets the person set the scales.
@@ -29,7 +29,7 @@ internal fun AddTaskActivity.openLoadSheet() = sheet {
     title("Load factor")
     note("How demanding the task is for you. Auto takes the load of the parent group.")
     switch("Auto (inherit from parent)", !draft.loadManual) { auto -> draft.loadManual = !auto }
-    slider("Thinking", 1, 7, draft.cognitive, enabled = draft.loadManual) { draft.cognitive = it }
+    slider("Cognitive", 1, 7, draft.cognitive, enabled = draft.loadManual) { draft.cognitive = it }
     slider("Physical", 1, 7, draft.physical, enabled = draft.loadManual) { draft.physical = it }
     slider("Emotional", 1, 7, draft.emotional, enabled = draft.loadManual) { draft.emotional = it }
 }

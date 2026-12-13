@@ -43,7 +43,7 @@ tabs:
           id: load
           label: Load Factor
           help: |-
-            How demanding the task is for you, from three scales: thinking, physical effort and emotional strain (each 1 to 7). The three become one number from 0 to 100.
+            How demanding the task is for you, from three scales: cognitive, physical effort and emotional strain (each 1 to 7). The three become one number from 0 to 100.
 
             Auto: the task takes the load of its parent group (or the default when it has none). Switch Auto off to set the three scales yourself.
       - menu:
