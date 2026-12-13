@@ -5,6 +5,12 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.3.2 — Material 3 switch without the check mark
+
+`versionName` 7.3.1 → 7.3.2, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- The Material 3 switch no longer shows a ✓ on the knob when on; the knob is a larger plain circle. Other themes are unchanged.
+
 ## 7.3.1 — Load factor label restored to "Cognitive"
 
 `versionName` 7.3.0 → 7.3.1, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

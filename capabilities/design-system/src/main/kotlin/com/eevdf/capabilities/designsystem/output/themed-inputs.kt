@@ -599,14 +599,14 @@ internal object ThemedInputs {
     }
 
     /**
-     * Material 3's switch: a 52 x 32 dp track, a small knob when off, a larger one with a check mark when on. Drawn here because the
+     * Material 3's switch: a 52 x 32 dp track, a small knob when off, a larger plain one when on. Drawn here because the
      * library's own M3 switch needs the Material 3 app theme.
      */
     private fun largeSwitch(look: Look, checked: Boolean, onChange: ((Boolean) -> Unit)?): View {
         val p = look.p
         var on = checked
         val track = FrameLayout(look.context)
-        val knob = TextView(look.context).apply { gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f) }
+        val knob = View(look.context)
         track.addView(knob)
         fun draw() {
             track.background = GradientDrawable().apply {
@@ -614,8 +614,6 @@ internal object ThemedInputs {
                 if (on) setColor(p.switchOn) else { setColor(p.fieldFill); setStroke(look.dp(2), p.switchOff) }
             }
             knob.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (on) p.onAccent else p.switchOff) }
-            knob.text = if (on) "✓" else ""
-            knob.setTextColor(p.switchOn)
             val size = look.dp(if (on) 24 else 16)
             knob.layoutParams = FrameLayout.LayoutParams(size, size).apply {
                 gravity = Gravity.CENTER_VERTICAL or (if (on) Gravity.END else Gravity.START)
