@@ -16,25 +16,84 @@ data class Node(val service: String, val switch: String, val name: String) {
     override fun toString() = "$service/$switch/$name"
 }
 
-/** What a [Port.call] got back. Every way a call can end is a distinct value, so a caller never has to guess from a null. */
-sealed interface Reply<out T> {
+/** Where a packet stands at one hop. [ENTERED] on the last hop means it went in and never came out: lost there. */
+enum class HopState { ENTERED, PASSED, STOPPED, FAILED }
+
+/** One hop a packet reached. */
+class Hop(val name: String, var state: HopState = HopState.ENTERED)
+
+/**
+ * Every hop one packet reached, in order, with how it left each (7.34.0). Each hop notes "entered" when the packet arrives and
+ * "passed" when it hands it on; a hop that refuses it is [HopState.STOPPED], an endpoint that throws is [HopState.FAILED], and a hop
+ * the packet entered but never left is where it was lost ([lostAt]) — for example an endpoint that never answered.
+ */
+class Trace(val packetId: Long) {
+    private val steps = mutableListOf<Hop>()
+    val hops: List<Hop> get() = steps
+
+    /** The packet arrives at [name]; the hop before it, if it was still holding the packet, has handed it on. */
+    internal fun enter(name: String) {
+        steps.lastOrNull()?.takeIf { it.state == HopState.ENTERED }?.state = HopState.PASSED
+        steps.add(Hop(name))
+    }
+
+    internal fun passed() = mark(HopState.PASSED)
+    internal fun stopped() = mark(HopState.STOPPED)
+    internal fun failed() = mark(HopState.FAILED)
+
+    private fun mark(state: HopState) { steps.lastOrNull()?.state = state }
+
+    /** The hop the packet entered and never left, or null when every hop either passed it on or ended it on purpose. */
+    val lostAt: String? get() = steps.lastOrNull()?.takeIf { it.state == HopState.ENTERED }?.name
+
+    /** The hop that refused or failed the packet, or null. */
+    val stoppedAt: Hop? get() = steps.lastOrNull()?.takeIf { it.state == HopState.STOPPED || it.state == HopState.FAILED }
+
+    /** Text for the event log: one line per hop, `✓` passed, `✗` stopped or failed, `●` lost. */
+    fun render(): String {
+        if (steps.isNotEmpty() && steps.all { it.state == HopState.PASSED }) return "packet #$packetId  all ${steps.size} hops passed"
+        return "packet #$packetId\n" + steps.joinToString("\n") { hop ->
+            when (hop.state) {
+                HopState.PASSED -> "  ✓ ${hop.name}"
+                HopState.STOPPED -> "  ✗ ${hop.name}  STOPPED"
+                HopState.FAILED -> "  ✗ ${hop.name}  FAILED"
+                HopState.ENTERED -> "  ● ${hop.name}  LOST"
+            }
+        }
+    }
+
+    companion object {
+        /** The trace of a reply that was never sent through the network (none). */
+        val NONE = Trace(-1)
+    }
+}
+
+/**
+ * What a [Port.call] got back. Every way a call can end is a distinct value, so a caller never has to guess from a null, and every
+ * reply carries the [trace] of the hops the packet went through (empty only for a reply built by hand).
+ */
+sealed class Reply<out T> {
+    /** The hops this packet reached and where it ended; set by the network, never part of the reply's equality. */
+    var trace: Trace = Trace.NONE
+        internal set
+
     /** The endpoint answered with [value]. */
-    data class Ok<out T>(val value: T) : Reply<T>
+    data class Ok<out T>(val value: T) : Reply<T>()
 
     /** Nothing is registered at the address; [at] is the hop that found out (for example `core` or `switch:task-storage/call-switch`). */
-    data class NoRoute(val at: String) : Reply<Nothing>
+    data class NoRoute(val at: String) : Reply<Nothing>()
 
     /** A hop refused the packet: [by] is the switch or router whose rule it broke (the manifest does not declare the address). */
-    data class Denied(val by: String) : Reply<Nothing>
+    data class Denied(val by: String) : Reply<Nothing>()
 
     /** The destination router found its service quarantined by the supervisor; [at] names that router. */
-    data class Unavailable(val at: String) : Reply<Nothing>
+    data class Unavailable(val at: String) : Reply<Nothing>()
 
-    /** The endpoint did not answer within the call's timeout. */
-    data object TimedOut : Reply<Nothing>
+    /** The endpoint did not answer within [afterMillis]; the trace's [Trace.lostAt] says where the packet was last seen. */
+    data class TimedOut(val afterMillis: Long) : Reply<Nothing>()
 
     /** The endpoint threw; [reason] is its message. */
-    data class Failed(val reason: String) : Reply<Nothing>
+    data class Failed(val reason: String) : Reply<Nothing>()
 
     /** The answer, or null for every other ending. */
     fun orNull(): T? = (this as? Ok<T>)?.value

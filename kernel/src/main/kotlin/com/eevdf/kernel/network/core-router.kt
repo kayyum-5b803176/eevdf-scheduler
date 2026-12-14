@@ -4,6 +4,7 @@ import com.eevdf.kernel.crashguard.runIsolated
 import com.eevdf.kernel.eventbus.BusEventLog
 import com.eevdf.kernel.supervisor.Supervisor
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,8 +26,9 @@ const val DEFAULT_CALL_TIMEOUT_MILLIS = 5_000L
  *  4. the destination router checks the service is healthy (the supervisor: `Unavailable`);
  *  5. the destination switch finds the endpoint (`NoRoute`) and runs it under the bus's isolation (`Failed`, `TimedOut`).
  *
- * A hop that stops the packet says so in the reply (`Denied(by)`, `NoRoute(at)`, `Unavailable(at)`), and the log shows the hops it
- * passed. A node sends through its [Port]; `call` waits for the reply (sync, per-call timeout), `post` does not (async).
+ * A hop that stops the packet says so in the reply (`Denied(by)`, `NoRoute(at)`, `Unavailable(at)`). Every packet has an id and a
+ * [Trace]: each hop notes "entered" and "passed", so a packet that never came back (a timeout) is found at the last hop it entered.
+ * The reply carries the trace and the log shows it. A node sends through its [Port]; `call` waits for the reply (sync, per-call timeout), `post` does not (async).
  * It runs next to the old [com.eevdf.kernel.eventbus.EventBus] and shares its log.
  */
 class CoreRouter(
@@ -56,56 +58,68 @@ class CoreRouter(
         check(previous == null) { "$address already has a handler; an endpoint has exactly one." }
     }
 
+    private val nextPacket = AtomicLong(0)
+
     internal suspend fun <Req, Res> send(from: Node, to: Address, request: Req, timeoutMillis: Long): Reply<Res> {
         val topic = "net:$to"
-        eventLog.record(topic, from.service, "→ $request  [from ${from.switch}/${from.name}]")
-        val path = mutableListOf<String>()
+        val trace = Trace(nextPacket.incrementAndGet())
+        eventLog.record(topic, from.service, "→ $request  [from ${from.switch}/${from.name}, packet #${trace.packetId}]")
 
+        /** Ends the packet: writes how it ended and the hops it went through, and gives the reply its trace. */
         fun ended(reply: Reply<Res>, note: String): Reply<Res> {
-            eventLog.record(topic, to.service, "← $note  [${path.joinToString(" > ")}]")
+            reply.trace = trace
+            eventLog.record(topic, to.service, "← $note\n${trace.render()}")
             return reply
         }
 
+        /** The packet arrives at a hop: counted there and noted in the trace. */
+        fun arrive(hop: Counters) { hop.arrive(); trace.enter(hop.name) }
+
+        /** A hop stops the packet: counted, noted in the trace, and named for the reply. */
+        fun stop(hop: Counters): String { trace.stopped(); return hop.drop() }
+
         // 1. the sender's switch
         val outSwitch = router(from.service).switch(from.switch)
-        outSwitch.counters.arrive(); path += outSwitch.counters.name
+        arrive(outSwitch.counters)
         if (!rules.mayLeaveSwitch(from, to)) {
-            val by = outSwitch.counters.drop()
+            val by = stop(outSwitch.counters)
             return ended(Reply.Denied(by), "(denied by $by: the folder does not declare $to in switchCalls)")
         }
         // 2. the sender's router
         val outRouter = router(from.service)
-        outRouter.counters.arrive(); path += outRouter.counters.name
+        arrive(outRouter.counters)
         if (!rules.mayLeaveRouter(from.service, to)) {
-            val by = outRouter.counters.drop()
+            val by = stop(outRouter.counters)
             return ended(Reply.Denied(by), "(denied by $by: '${from.service}' does not declare $to in calls)")
         }
         // 3. the core
-        core.arrive(); path += core.name
+        arrive(core)
         val inRouter = routers[to.service]
         if (inRouter == null || inRouter.switches.values.none { it.endpoints.isNotEmpty() }) {
-            val at = core.drop()
+            val at = stop(core)
             return ended(Reply.NoRoute(at), "(no route: nothing serves '${to.service}')")
         }
         // 4. the destination router
-        inRouter.counters.arrive(); path += inRouter.counters.name
+        arrive(inRouter.counters)
         if (!supervisor.isAvailable(to.service)) {
-            val at = inRouter.counters.drop()
+            val at = stop(inRouter.counters)
             return ended(Reply.Unavailable(at), "(unavailable: '${to.service}' is quarantined)")
         }
         // 5. the destination switch
         val inSwitch = inRouter.switches[to.switch]
         if (inSwitch == null) {
-            val at = inRouter.counters.drop()
+            val at = stop(inRouter.counters)
             return ended(Reply.NoRoute(at), "(no route: '${to.service}' has no switch '${to.switch}')")
         }
-        inSwitch.counters.arrive(); path += inSwitch.counters.name
+        arrive(inSwitch.counters)
         val served = inSwitch.endpoints[to.endpoint]
         if (served == null) {
-            val at = inSwitch.counters.drop()
+            val at = stop(inSwitch.counters)
             return ended(Reply.NoRoute(at), "(no route: no endpoint '${to.endpoint}')")
         }
 
+        // 6. the endpoint: the packet is handed to the service's own code. If it never answers, this hop is where it was lost.
+        trace.enter("endpoint:$to")
         served.received.incrementAndGet()
         var answer: Any? = null
         var answered = false
@@ -121,16 +135,19 @@ class CoreRouter(
             }
         }
         if (answered) {
+            trace.passed()
             @Suppress("UNCHECKED_CAST")
             return ended(Reply.Ok(answer as Res), "$answer")
         }
-        served.failed.incrementAndGet()
         val failure = thrown
         return if (failure != null) {
+            served.failed.incrementAndGet()
+            trace.failed()
             val why = failure.message ?: failure::class.java.simpleName
             ended(Reply.Failed(why), "(failed: $why)")
         } else {
-            ended(Reply.TimedOut, "(timed out after $timeoutMillis ms)")
+            served.lost.incrementAndGet()
+            ended(Reply.TimedOut(timeoutMillis), "(timed out after $timeoutMillis ms)")
         }
     }
 

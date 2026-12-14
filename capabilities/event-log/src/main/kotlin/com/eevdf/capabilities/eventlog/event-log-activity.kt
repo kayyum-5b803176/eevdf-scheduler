@@ -32,7 +32,8 @@ import javax.inject.Inject
  * no view.
  *
  *  - **Traffic** — every event published, newest first, live: topic, time, who sent it, how many receivers it had, the payload
- *    (tap a row for all of it and a Copy button).
+ *    (tap a row for all of it and a Copy button). A packet-network row lists the hops the packet went through, and an orange line
+ *    names the hop where it was lost, stopped or failed.
  *  - **Map** — every capability the bus has seen: topics it has sent (counted from the log), topics it receives, and whether the
  *    supervisor still lets the bus deliver to it.
  *  - **Rules** — every topic with the senders and receivers its capabilities' manifests declare (asks and answers for a request),
@@ -182,6 +183,7 @@ class EventLogActivity : ScreenActivity() {
             trailing = timeFormat.format(Date(record.timestampMs)),
             subtitle = "by ${record.publisherId}$to",
             body = record.payload.ifBlank { "(no payload)" },
+            note = TrafficNote.of(record.payload),
             expanded = record.id in expandedIds,
             actionLabel = "Copy",
             onClick = { toggleExpanded(record.id) },

@@ -92,4 +92,16 @@ class RulesViewTest {
         val ok = RulesView.rows(b.declared(), listOf(BusRoute("t.ask", listOf("b"), true)), emptyMap()).single()
         assertEquals("", ok.note)
     }
+
+    @Test
+    fun `the traffic note names the hop where a packet was lost, stopped or failed, and is empty for a clean one`() {
+        assertEquals("", TrafficNote.of("← true\npacket #10  all 6 hops passed"))
+        assertEquals("", TrafficNote.of("→ x"))
+        assertEquals(
+            "Lost at endpoint:sound/cue/ring: entered, never answered",
+            TrafficNote.of("← (timed out after 1000 ms)\npacket #12\n  ✓ core\n  ● endpoint:sound/cue/ring  LOST"),
+        )
+        assertEquals("Stopped at router:a", TrafficNote.of("← (denied)\npacket #11\n  ✓ switch:a/b\n  ✗ router:a  STOPPED"))
+        assertEquals("Failed at endpoint:s/x/y", TrafficNote.of("← (failed: x)\npacket #3\n  ✗ endpoint:s/x/y  FAILED"))
+    }
 }

@@ -3,8 +3,8 @@ package com.eevdf.kernel.network
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-/** What one endpoint has seen: packets that reached it and how many of them did not end well. */
-data class RouteStats(val address: String, val received: Long, val failed: Long)
+/** What one endpoint has seen: packets that reached it, how many it threw on ([failed]) and how many it never answered ([lost]). */
+data class RouteStats(val address: String, val received: Long, val failed: Long, val lost: Long = 0)
 
 /** What one hop has seen: packets that arrived at it and how many it stopped (refused or could not route). */
 data class LevelStats(val name: String, val received: Long, val dropped: Long)
@@ -27,6 +27,7 @@ internal class Counters(val name: String) {
 internal class Served(val handler: EndpointHandler<Any?, Any?>) {
     val received = AtomicLong()
     val failed = AtomicLong()
+    val lost = AtomicLong()
 }
 
 /** A folder's switch inside a service: its endpoints by name. Packets leave a node and reach an endpoint through it. */
@@ -44,7 +45,7 @@ internal class Router(val service: String) {
     fun switch(name: String): Switch = switches.getOrPut(name) { Switch(service, name) }
 
     fun stats(): List<RouteStats> = switches.values.flatMap { sw ->
-        sw.endpoints.map { (name, served) -> RouteStats("$service/${sw.name}/$name", served.received.get(), served.failed.get()) }
+        sw.endpoints.map { (name, served) -> RouteStats("$service/${sw.name}/$name", served.received.get(), served.failed.get(), served.lost.get()) }
     }
 
     fun levels(): List<LevelStats> = listOf(counters.stats()) + switches.values.map { it.counters.stats() }

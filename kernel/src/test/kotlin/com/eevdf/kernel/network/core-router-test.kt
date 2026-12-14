@@ -50,18 +50,32 @@ class CoreRouterTest {
     }
 
     @Test
-    fun `a packet passes five hops in order and each hop counts it`() = runBlocking {
+    fun `a packet passes five hops and the endpoint in order and each hop counts it`() = runBlocking {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
-        net.ask()
+        val reply = net.ask()
         assertEquals(
-            "← true  [switch:autoswitch/calls > router:autoswitch > core > router:storage > switch:storage/call-switch]",
-            lastNote(),
+            listOf(
+                "switch:autoswitch/calls", "router:autoswitch", "core", "router:storage",
+                "switch:storage/call-switch", "endpoint:storage/call-switch/mode",
+            ),
+            reply.trace.hops.map { it.name },
         )
+        assertTrue(reply.trace.hops.all { it.state == HopState.PASSED })
+        assertEquals(null, reply.trace.lostAt)
+        assertTrue(lastNote().contains("packet #1  all 6 hops passed"))
         val levels = net.levels().associate { it.name to it.received }
         for (hop in listOf("core", "router:autoswitch", "router:storage", "switch:autoswitch/calls", "switch:storage/call-switch")) {
             assertEquals("hop $hop", 1L, levels[hop])
         }
+    }
+
+    @Test
+    fun `each packet gets its own id`() = runBlocking {
+        val net = router()
+        net.serve(mode, EndpointHandler<Unit, Boolean> { true })
+        assertEquals(1L, net.ask().trace.packetId)
+        assertEquals(2L, net.ask().trace.packetId)
     }
 
     @Test
@@ -86,8 +100,45 @@ class CoreRouterTest {
     fun `an endpoint slower than the timeout gives TimedOut`() = runBlocking {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { delay(2_000); true })
-        assertEquals(Reply.TimedOut, net.ask(timeoutMillis = 50))
+        val reply = net.ask(timeoutMillis = 50)
+        assertEquals(Reply.TimedOut(50), reply)
         assertTrue(lastNote().startsWith("← (timed out"))
+    }
+
+    @Test
+    fun `a packet that never comes back is lost at the last hop it entered, not at an earlier one`() = runBlocking {
+        val net = router()
+        net.serve(mode, EndpointHandler<Unit, Boolean> { delay(2_000); true })
+        val reply = net.ask(timeoutMillis = 50)
+        assertEquals("endpoint:storage/call-switch/mode", reply.trace.lostAt)
+        assertEquals(6, reply.trace.hops.size)
+        assertTrue(reply.trace.hops.dropLast(1).all { it.state == HopState.PASSED })
+        val note = lastNote()
+        assertTrue(note, note.contains("  ● endpoint:storage/call-switch/mode  LOST"))
+        assertTrue(note, note.contains("  ✓ core"))
+        assertEquals(1L, net.stats().single().lost)
+        assertEquals(0L, net.stats().single().failed)
+    }
+
+    @Test
+    fun `a hop that refuses the packet is marked stopped and is not lost`() = runBlocking {
+        val net = router()
+        val reply = net.ask()
+        assertEquals(Reply.NoRoute("core"), reply)
+        assertEquals(null, reply.trace.lostAt)
+        assertEquals(HopState.STOPPED, reply.trace.stoppedAt?.state)
+        assertEquals("core", reply.trace.stoppedAt?.name)
+        assertTrue(lastNote().contains("  ✗ core  STOPPED"))
+    }
+
+    @Test
+    fun `an endpoint that throws is marked failed, not lost`() = runBlocking {
+        val net = router()
+        net.serve(mode, EndpointHandler<Unit, Boolean> { error("x") })
+        val reply = net.ask()
+        assertEquals(null, reply.trace.lostAt)
+        assertEquals(HopState.FAILED, reply.trace.stoppedAt?.state)
+        assertTrue(lastNote().contains("FAILED"))
     }
 
     @Test
