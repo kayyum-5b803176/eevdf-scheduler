@@ -87,7 +87,7 @@ object Catalog {
             listOf(
                 Field("id", Kind.ID),
                 Field("label", Kind.TEXT, required = true),
-                Field("value", Kind.TEXT),
+                Field("value", Kind.TEXT, required = true, about = "what it shows at first; never blank (the card refuses a blank value), so a hidden one starts as a dash"),
                 Field("note", Kind.TEXT),
                 SHOW_IF,
             ),

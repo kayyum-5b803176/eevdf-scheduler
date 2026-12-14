@@ -280,6 +280,14 @@ class CardSpecTest {
         )) assertTrue("$gone is still there", !File(root(), gone).exists())
     }
 
+    @Test fun `a value item always has a starting value`() {
+        val problems = try { Screens.parse(repoFile("capabilities/fork-screen/src/main/assets/screens/fork.screen.yaml").readText()); "" } catch (e: ScreenException) { e.message.orEmpty() }
+        assertEquals("the fork screen file is not valid: $problems", "", problems)
+        val bare = "screen: t\ntitle: t\nbody:\n  - value: { id: v, label: L }\n"
+        val rejected = try { Screens.parse(bare); false } catch (e: ScreenException) { "value" in e.message.orEmpty() }
+        assertTrue("a value item without a value was accepted", rejected)
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

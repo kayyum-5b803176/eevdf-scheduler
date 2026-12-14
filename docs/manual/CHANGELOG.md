@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.20.1 — Fix: the fork screen crashed on open
+
+`versionName` 7.20.0 → 7.20.1, `versionCode` untouched. Nothing is deleted. Not compiled here.
+
+- **Cause:** the "Will get" preview card in `fork.screen.yaml` had no `value`, and the value card refuses a blank one even while hidden, so opening the fork screen threw `ValueCardView.value must not be blank`.
+- **Fix:** the card starts with a dash (`value: "-"`); it stays hidden until a source is picked.
+- **Guard:** `value` is now a required field of the `value` item, so a screen file without it fails the unit test over all screen files before it can crash a phone. No other screen file uses a `value` item.
+
+---
+
 ## 7.20.0 — Links and fork are screen files, in the task edit frame
 
 `versionName` 7.19.0 → 7.20.0, `versionCode` untouched. **Four files are deleted:** `capabilities/links-screen/src/main/res/layout/activity_links.xml`, `item_link_entry.xml`, `capabilities/links-screen/src/main/res/drawable/ic_close_modern.xml` and, from 7.19.0, `capabilities/design-system/.../output/form-page.kt`. Run `scripts/apply-7.20.0-deletions.sh` after unzipping; the layout ceiling drops 19 → 17. Not compiled here.

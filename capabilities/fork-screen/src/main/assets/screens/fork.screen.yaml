@@ -12,7 +12,8 @@ tabs:
             as a forked process starts in its parent's group. Its settings are copied; its run history is not.
       - pick: { id: source, label: Any task or group, of: source-card }
       - menu: { id: name-card, label: Name, entry: Name }
-      - value: { id: preview, label: Will get }
+      # The card is hidden until a source is picked; the value card needs a non-blank value, so it starts as a dash.
+      - value: { id: preview, label: Will get, value: "-" }
   - label: Recent
     items:
       - panel: { id: recent, label: Recent forks }

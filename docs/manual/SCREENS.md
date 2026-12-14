@@ -177,7 +177,7 @@ A button. In `bar` it sits in the fixed bar at the bottom and the last one is th
 row. Fields: `id` (required), `label` (required). Code: `screen.button(id).onClick { }`, `.enabled`.
 
 ### value
-A label with a value beside it. Fields: `label` (required), `value`, `note`, `id`.
+A label with a value beside it. Fields: `label` (required), `value` (required, what it shows at first; never blank, so a card that is hidden at first starts with a dash), `note`, `id`.
 Code: `screen.value(id).value = "…"`.
 
 ### note
