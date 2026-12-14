@@ -26,6 +26,7 @@ class CoreRouterTest {
     private fun manifest(
         id: String, calls: Set<Address> = emptySet(), serves: Set<Address> = emptySet(),
         switchCalls: Map<String, Set<Address>> = emptyMap(),
+        joins: Set<Address> = emptySet(), critical: Set<Address> = emptySet(),
     ) = object : CapabilityManifest {
         override val capabilityId = id
         override val publishes: Set<Topic<*>> = emptySet()
@@ -33,6 +34,8 @@ class CoreRouterTest {
         override val calls = calls
         override val serves = serves
         override val switchCalls = switchCalls
+        override val joins = joins
+        override val critical = critical
         override fun fallbackWhenUnavailable(topic: Topic<*>) {}
     }
 
@@ -206,8 +209,11 @@ class CoreRouterTest {
         val net = router()
         val ran = CompletableDeferred<String>()
         net.serve(mode, EndpointHandler<String, Unit> { ran.complete(it) })
-        net.port(sender).post(mode, "hello")
+        val receipt = net.port(sender).post(mode, "hello")
         assertEquals("hello", withTimeout(2_000) { ran.await() })
+        assertEquals(Reply.Ok(Unit), withTimeout(2_000) { receipt.await() })
+        assertTrue(receipt.accepted && receipt.delivered && receipt.done)
+        assertEquals(1L, receipt.trace.packetId)
     }
 
     @Test
@@ -229,5 +235,99 @@ class CoreRouterTest {
         assertEquals(listOf("autoswitch"), route.senders)
         assertEquals(listOf("storage"), route.receivers)
         assertTrue(route.isRequest)
+    }
+
+    // ── 7.35.0: critical addresses, receipts, groups ────────────────────────
+
+    @Test
+    fun `a critical address is tried even while its service is quarantined, a normal one is not`() = runBlocking {
+        val other = Address("storage", "call-switch", "other")
+        val rules = AccessRules.fromManifests(listOf(
+            manifest("storage", serves = setOf(mode, other), critical = setOf(mode)),
+            manifest("autoswitch", calls = setOf(mode, other), switchCalls = mapOf("calls" to setOf(mode, other))),
+        ))
+        val net = router(rules)
+        net.serve(mode, EndpointHandler<Unit, Boolean> { true })
+        net.serve(other, EndpointHandler<Unit, Boolean> { true })
+        repeat(3) { supervisor.recordHang("storage") }
+        assertEquals(Reply.Unavailable("router:storage"), net.ask(other))   // asked first: a success would clear the quarantine
+        assertEquals(Reply.Ok(true), net.ask(mode))
+    }
+
+    private val ringing = Address("group", "alarm", "ringing")
+    private val soundCue = Address("sound", "cue", "ring")
+    private val vibrationCue = Address("vibration", "cue", "ring")
+    private val alarm = Node("alarm-ringer", "ring", "Expiry")
+
+    private fun groupRules(sendFromFolder: Boolean = true, joinSound: Boolean = true) = AccessRules.fromManifests(listOf(
+        manifest("alarm-ringer", calls = setOf(ringing), switchCalls = if (sendFromFolder) mapOf("ring" to setOf(ringing)) else emptyMap()),
+        manifest("sound", serves = setOf(soundCue), joins = if (joinSound) setOf(ringing) else emptySet()),
+        manifest("vibration", serves = setOf(vibrationCue), joins = setOf(ringing)),
+    ))
+
+    @Test
+    fun `a group send reports each member separately, so one lost receiver does not hide behind the others`() = runBlocking {
+        val net = router(groupRules())
+        net.serve(soundCue, EndpointHandler<String, Unit> { delay(2_000) })        // never answers in time
+        net.serve(vibrationCue, EndpointHandler<String, Unit> { })
+        net.join(ringing, soundCue)
+        net.join(ringing, vibrationCue)
+
+        val result = net.port(alarm).broadcast(ringing, "task", timeoutMillis = 50)
+        assertEquals(2, result.deliveries.size)
+        assertEquals(listOf(vibrationCue), result.handled.map { it.member })
+        assertEquals(listOf(soundCue), result.missed.map { it.member })
+        assertEquals("endpoint:sound/cue/ring", result.missed.single().reply.trace.lostAt)
+        assertEquals(null, result.handled.single().reply.trace.lostAt)
+        assertEquals(false, result.allHandled)
+        // each member's trace shares the sender's first hops
+        val hops = result.handled.single().reply.trace.hops.map { it.name }
+        assertEquals(listOf("switch:alarm-ringer/ring", "router:alarm-ringer", "core", "router:vibration"), hops.take(4))
+        assertTrue(log.events.value.any { it.payload.startsWith("← handled by 1 of 2") })
+    }
+
+    @Test
+    fun `a group send refused by the sender's folder reaches nobody and says which hop refused it`() = runBlocking {
+        val net = router(groupRules(sendFromFolder = false))
+        var ran = false
+        net.serve(soundCue, EndpointHandler<String, Unit> { ran = true })
+        net.join(ringing, soundCue)
+        val result = net.port(alarm).broadcast(ringing, "task")
+        assertEquals(Reply.Denied("switch:alarm-ringer/ring"), result.refused)
+        assertTrue(result.deliveries.isEmpty())
+        assertEquals(false, result.allHandled)
+        assertEquals(false, ran)
+    }
+
+    @Test
+    fun `a service may join only the groups its manifest lists, and only with an endpoint it serves`() {
+        val net = router(groupRules(joinSound = false))
+        net.serve(soundCue, EndpointHandler<String, Unit> { })
+        try { net.join(ringing, soundCue); fail("sound does not declare the group in joins") } catch (e: IllegalStateException) { /* expected */ }
+        try { net.join(ringing, vibrationCue); fail("an endpoint that is not served cannot join") } catch (e: IllegalStateException) { /* expected */ }
+        try { net.join(soundCue, soundCue); fail("only a group address can be joined") } catch (e: IllegalStateException) { /* expected */ }
+    }
+
+    @Test
+    fun `a retained group keeps its last value and hands it to a member that joins later`() = runBlocking {
+        val net = router(groupRules())
+        net.serve(soundCue, EndpointHandler<String, Unit> { })
+        net.join(ringing, soundCue)
+        net.port(alarm).broadcast(ringing, "task-1", retained = true)
+        net.port(alarm).broadcast(ringing, "task-2", retained = true)
+        assertEquals("task-2", net.lastValue(ringing))
+
+        val got = CompletableDeferred<String>()
+        net.serve(vibrationCue, EndpointHandler<String, Unit> { got.complete(it) })
+        net.join(ringing, vibrationCue)
+        assertEquals("task-2", withTimeout(2_000) { got.await() })
+    }
+
+    @Test
+    fun `a group with no members is trivially handled and a non-retained send keeps nothing`() = runBlocking {
+        val net = router(groupRules())
+        val result = net.port(alarm).broadcast(ringing, "x")
+        assertTrue(result.allHandled)
+        assertEquals(null, net.lastValue(ringing))
     }
 }

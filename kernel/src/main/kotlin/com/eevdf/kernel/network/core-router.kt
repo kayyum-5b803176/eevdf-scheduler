@@ -4,15 +4,22 @@ import com.eevdf.kernel.crashguard.runIsolated
 import com.eevdf.kernel.eventbus.BusEventLog
 import com.eevdf.kernel.supervisor.Supervisor
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** How long a call waits for its endpoint unless the caller sets another time. */
 const val DEFAULT_CALL_TIMEOUT_MILLIS = 5_000L
+
+/** The service name every group address carries: `Address("group", domain, name)`. */
+const val GROUP_SERVICE = "group"
 
 /**
  * The packet network (7.32.0, hops made real in 7.33.0). A packet goes through five hops, each a real step with its own rule and
@@ -60,65 +67,70 @@ class CoreRouter(
 
     private val nextPacket = AtomicLong(0)
 
-    internal suspend fun <Req, Res> send(from: Node, to: Address, request: Req, timeoutMillis: Long): Reply<Res> {
-        val topic = "net:$to"
-        val trace = Trace(nextPacket.incrementAndGet())
-        eventLog.record(topic, from.service, "→ $request  [from ${from.switch}/${from.name}, packet #${trace.packetId}]")
+    private class Box(val value: Any?)
 
-        /** Ends the packet: writes how it ended and the hops it went through, and gives the reply its trace. */
-        fun ended(reply: Reply<Res>, note: String): Reply<Res> {
-            reply.trace = trace
-            eventLog.record(topic, to.service, "← $note\n${trace.render()}")
-            return reply
-        }
+    /** How one hop group ended: the reply and the note for the log. */
+    private class Outcome<out Res>(val reply: Reply<Res>, val note: String)
 
-        /** The packet arrives at a hop: counted there and noted in the trace. */
-        fun arrive(hop: Counters) { hop.arrive(); trace.enter(hop.name) }
+    /** Members of each group address, and the last value of a retained group. */
+    private val groups = ConcurrentHashMap<String, CopyOnWriteArrayList<Address>>()
+    private val retained = ConcurrentHashMap<String, Box>()
 
-        /** A hop stops the packet: counted, noted in the trace, and named for the reply. */
-        fun stop(hop: Counters): String { trace.stopped(); return hop.drop() }
+    private fun newTrace() = Trace(nextPacket.incrementAndGet())
 
-        // 1. the sender's switch
+    private fun arrive(trace: Trace, hop: Counters) { hop.arrive(); trace.enter(hop.name) }
+
+    private fun stop(trace: Trace, hop: Counters): String { trace.stopped(); return hop.drop() }
+
+    /**
+     * Hops 1 and 2: the packet leaves the sender's switch and router, each checking its own rule. Returns null when it got out, or the
+     * refusal (the hop that stopped it, and the log note).
+     */
+    private fun egress(from: Node, to: Address, trace: Trace): Outcome<Nothing>? {
         val outSwitch = router(from.service).switch(from.switch)
-        arrive(outSwitch.counters)
+        arrive(trace, outSwitch.counters)
         if (!rules.mayLeaveSwitch(from, to)) {
-            val by = stop(outSwitch.counters)
-            return ended(Reply.Denied(by), "(denied by $by: the folder does not declare $to in switchCalls)")
+            val by = stop(trace, outSwitch.counters)
+            return Outcome(Reply.Denied(by), "(denied by $by: the folder does not declare $to in switchCalls)")
         }
-        // 2. the sender's router
         val outRouter = router(from.service)
-        arrive(outRouter.counters)
+        arrive(trace, outRouter.counters)
         if (!rules.mayLeaveRouter(from.service, to)) {
-            val by = stop(outRouter.counters)
-            return ended(Reply.Denied(by), "(denied by $by: '${from.service}' does not declare $to in calls)")
+            val by = stop(trace, outRouter.counters)
+            return Outcome(Reply.Denied(by), "(denied by $by: '${from.service}' does not declare $to in calls)")
         }
-        // 3. the core
-        arrive(core)
+        return null
+    }
+
+    /**
+     * Hops 3 to 6, for a packet that is already at the core: the core finds the destination service, its router checks it is healthy
+     * (unless the address is critical), its switch finds the endpoint, and the endpoint runs. The core hop must be the trace's last.
+     */
+    private suspend fun <Req, Res> deliver(trace: Trace, to: Address, request: Req, timeoutMillis: Long): Outcome<Res> {
         val inRouter = routers[to.service]
         if (inRouter == null || inRouter.switches.values.none { it.endpoints.isNotEmpty() }) {
-            val at = stop(core)
-            return ended(Reply.NoRoute(at), "(no route: nothing serves '${to.service}')")
+            val at = stop(trace, core)
+            return Outcome(Reply.NoRoute(at), "(no route: nothing serves '${to.service}')")
         }
-        // 4. the destination router
-        arrive(inRouter.counters)
-        if (!supervisor.isAvailable(to.service)) {
-            val at = stop(inRouter.counters)
-            return ended(Reply.Unavailable(at), "(unavailable: '${to.service}' is quarantined)")
+        arrive(trace, inRouter.counters)
+        val critical = rules.isCritical(to)
+        if (!critical && !supervisor.isAvailable(to.service)) {
+            val at = stop(trace, inRouter.counters)
+            return Outcome(Reply.Unavailable(at), "(unavailable: '${to.service}' is quarantined)")
         }
-        // 5. the destination switch
         val inSwitch = inRouter.switches[to.switch]
         if (inSwitch == null) {
-            val at = stop(inRouter.counters)
-            return ended(Reply.NoRoute(at), "(no route: '${to.service}' has no switch '${to.switch}')")
+            val at = stop(trace, inRouter.counters)
+            return Outcome(Reply.NoRoute(at), "(no route: '${to.service}' has no switch '${to.switch}')")
         }
-        arrive(inSwitch.counters)
+        arrive(trace, inSwitch.counters)
         val served = inSwitch.endpoints[to.endpoint]
         if (served == null) {
-            val at = stop(inSwitch.counters)
-            return ended(Reply.NoRoute(at), "(no route: no endpoint '${to.endpoint}')")
+            val at = stop(trace, inSwitch.counters)
+            return Outcome(Reply.NoRoute(at), "(no route: no endpoint '${to.endpoint}')")
         }
 
-        // 6. the endpoint: the packet is handed to the service's own code. If it never answers, this hop is where it was lost.
+        // The packet is handed to the service's own code. If it never answers, this hop is where it was lost.
         trace.enter("endpoint:$to")
         served.received.incrementAndGet()
         var answer: Any? = null
@@ -137,23 +149,100 @@ class CoreRouter(
         if (answered) {
             trace.passed()
             @Suppress("UNCHECKED_CAST")
-            return ended(Reply.Ok(answer as Res), "$answer")
+            return Outcome(Reply.Ok(answer as Res), "$answer")
         }
         val failure = thrown
         return if (failure != null) {
             served.failed.incrementAndGet()
             trace.failed()
             val why = failure.message ?: failure::class.java.simpleName
-            ended(Reply.Failed(why), "(failed: $why)")
+            Outcome(Reply.Failed(why), "(failed: $why)")
         } else {
             served.lost.incrementAndGet()
-            ended(Reply.TimedOut(timeoutMillis), "(timed out after $timeoutMillis ms)")
+            Outcome(Reply.TimedOut(timeoutMillis), "(timed out after $timeoutMillis ms)")
         }
     }
 
-    internal fun <Req> sendAsync(from: Node, to: Address, request: Req) {
-        scope.launch { send<Req, Any?>(from, to, request, defaultTimeoutMillis) }
+    internal suspend fun <Req, Res> send(
+        from: Node, to: Address, request: Req, timeoutMillis: Long, trace: Trace = newTrace(),
+    ): Reply<Res> {
+        val topic = "net:$to"
+        eventLog.record(topic, from.service, "→ $request  [from ${from.switch}/${from.name}, packet #${trace.packetId}]")
+
+        fun finish(outcome: Outcome<Res>): Reply<Res> {
+            outcome.reply.trace = trace
+            eventLog.record(topic, to.service, "← ${outcome.note}\n${trace.render()}")
+            return outcome.reply
+        }
+
+        egress(from, to, trace)?.let { return finish(it) }
+        arrive(trace, core)
+        return finish(deliver(trace, to, request, timeoutMillis))
     }
+
+    internal fun <Req> sendAsync(from: Node, to: Address, request: Req): Receipt<Any?> {
+        val trace = newTrace()
+        return Receipt(trace, scope.async { send<Req, Any?>(from, to, request, defaultTimeoutMillis, trace) })
+    }
+
+    /**
+     * One group send: the packet leaves the sender's switch and router as a send to the group address, the core fans it out to every
+     * member, and each member's delivery has its own trace and ending. A retained send also keeps [payload] as the group's last value.
+     */
+    internal suspend fun <Req> broadcastFrom(from: Node, group: Address, payload: Req, retain: Boolean, timeoutMillis: Long): Broadcast {
+        val topic = "net:$group"
+        val head = newTrace()
+        val members = groups[group.toString()]?.toList().orEmpty()
+        eventLog.record(topic, from.service, "→ $payload  [from ${from.switch}/${from.name}, packet #${head.packetId}, ${members.size} members]")
+
+        egress(from, group, head)?.let { refusal ->
+            refusal.reply.trace = head
+            eventLog.record(topic, group.service, "← ${refusal.note}\n${head.render()}")
+            return Broadcast(group, head.packetId, refusal.reply, emptyList())
+        }
+        arrive(head, core)
+        if (retain) retained[group.toString()] = Box(payload)
+
+        val deliveries = coroutineScope {
+            members.map { member ->
+                async {
+                    val trace = head.fork()
+                    val outcome = deliver<Req, Unit>(trace, member, payload, timeoutMillis)
+                    outcome.reply.trace = trace
+                    eventLog.record(topic, member.service, "← [to $member] ${outcome.note}\n${trace.render()}")
+                    Delivery(member, outcome.reply)
+                }
+            }.awaitAll()
+        }
+        val handled = deliveries.count { it.reply is Reply.Ok }
+        eventLog.record(topic, group.service, "← handled by $handled of ${members.size}  [packet #${head.packetId}]")
+        return Broadcast(group, head.packetId, null, deliveries)
+    }
+
+    /**
+     * Makes the endpoint [member] (already served) a member of the group address [group]. The service's manifest must list the group in
+     * `joins`. When the group is retained and has a last value, the new member receives it at once.
+     */
+    fun join(group: Address, member: Address) {
+        check(group.service == GROUP_SERVICE) { "$group is not a group address (its service must be '$GROUP_SERVICE')." }
+        check(rules.mayJoin(member.service, group)) { "'${member.service}' does not declare $group in joins." }
+        check(routers[member.service]?.switches?.get(member.switch)?.endpoints?.containsKey(member.endpoint) == true) {
+            "$member is not served, so it cannot join $group."
+        }
+        groups.getOrPut(group.toString()) { CopyOnWriteArrayList() }.add(member)
+        retained[group.toString()]?.let { last ->
+            scope.launch {
+                val trace = newTrace()
+                arrive(trace, core)
+                val outcome = deliver<Any?, Unit>(trace, member, last.value, defaultTimeoutMillis)
+                outcome.reply.trace = trace
+                eventLog.record("net:$group", member.service, "← [retained value to $member] ${outcome.note}\n${trace.render()}")
+            }
+        }
+    }
+
+    /** The last value sent to [group] with `retain = true`, or null. */
+    fun lastValue(group: Address): Any? = retained[group.toString()]?.value
 
     internal val defaultTimeout get() = defaultTimeoutMillis
 
@@ -177,6 +266,13 @@ class Port internal constructor(private val net: CoreRouter, val node: Node) {
     suspend fun <Req, Res> call(to: Address, request: Req, timeoutMillis: Long = net.defaultTimeout): Reply<Res> =
         net.send(node, to, request, timeoutMillis)
 
-    /** Sends [request] to [to] and does not wait. How it ended is in the log, not returned. */
-    fun <Req> post(to: Address, request: Req) = net.sendAsync(node, to, request)
+    /** Sends [request] to [to] and does not wait: the [Receipt] says at once how far it has got and can be awaited for the ending. */
+    fun <Req> post(to: Address, request: Req): Receipt<Any?> = net.sendAsync(node, to, request)
+
+    /**
+     * Sends [payload] to every member of the group address [group] and waits for each, at most [timeoutMillis] per member. With
+     * [retained] the group keeps it as its last value for members that join later. Each member's own result is in the [Broadcast].
+     */
+    suspend fun <Req> broadcast(group: Address, payload: Req, retained: Boolean = false, timeoutMillis: Long = net.defaultTimeout): Broadcast =
+        net.broadcastFrom(node, group, payload, retained, timeoutMillis)
 }

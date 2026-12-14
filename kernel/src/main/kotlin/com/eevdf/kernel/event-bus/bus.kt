@@ -36,6 +36,12 @@ interface CapabilityManifest {
      */
     val switchCalls: Map<String, Set<com.eevdf.kernel.network.Address>> get() = emptyMap()
 
+    /** Group addresses (`Address("group", domain, name)`) this capability's endpoints belong to; it receives each group send there (7.35.0). */
+    val joins: Set<com.eevdf.kernel.network.Address> get() = emptySet()
+
+    /** Served addresses that must always be tried, even while the supervisor has quarantined the service (the alarm path, 7.35.0). */
+    val critical: Set<com.eevdf.kernel.network.Address> get() = emptySet()
+
     /** Addresses this capability registers as endpoints on the packet network; it may serve only what it declares. */
     val serves: Set<com.eevdf.kernel.network.Address> get() = emptySet()
 

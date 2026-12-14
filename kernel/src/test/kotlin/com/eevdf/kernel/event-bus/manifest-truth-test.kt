@@ -96,14 +96,14 @@ class ManifestTruthTest {
         addressLiteral.findAll(text).map { "${it.groupValues[1]}/${it.groupValues[2]}/${it.groupValues[3]}" }.toSet()
 
     @Test
-    fun `every packet-network address a capability uses is declared in its manifest as calls or serves`() {
+    fun `every packet-network address a capability uses is declared in its manifest as calls, serves or joins`() {
         val failures = mutableListOf<String>()
         for (capability in File(root(), "capabilities").listFiles { f -> f.isDirectory }!!.sortedBy { it.name }) {
             val manifestFile = File(capability, "src/main").walkTopDown().firstOrNull { it.name == "manifest.kt" } ?: continue
             val manifest = stripComments(manifestFile.readText())
             val used = addresses(sources(capability).joinToString("\n") { stripComments(it.readText()) })
-            val declared = addresses(declaredText(manifest, "calls") + declaredText(manifest, "serves"))
-            for (a in used - declared) failures += "${capability.name}: uses $a but its manifest does not declare it in calls or serves"
+            val declared = addresses(declaredText(manifest, "calls") + declaredText(manifest, "serves") + declaredText(manifest, "joins"))
+            for (a in used - declared) failures += "${capability.name}: uses $a but its manifest does not declare it in calls, serves or joins"
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }

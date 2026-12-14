@@ -20,7 +20,7 @@ data class Node(val service: String, val switch: String, val name: String) {
 enum class HopState { ENTERED, PASSED, STOPPED, FAILED }
 
 /** One hop a packet reached. */
-class Hop(val name: String, var state: HopState = HopState.ENTERED)
+class Hop(val name: String, @Volatile var state: HopState = HopState.ENTERED)
 
 /**
  * Every hop one packet reached, in order, with how it left each (7.34.0). Each hop notes "entered" when the packet arrives and
@@ -28,7 +28,7 @@ class Hop(val name: String, var state: HopState = HopState.ENTERED)
  * the packet entered but never left is where it was lost ([lostAt]) — for example an endpoint that never answered.
  */
 class Trace(val packetId: Long) {
-    private val steps = mutableListOf<Hop>()
+    private val steps = java.util.concurrent.CopyOnWriteArrayList<Hop>()
     val hops: List<Hop> get() = steps
 
     /** The packet arrives at [name]; the hop before it, if it was still holding the packet, has handed it on. */
@@ -36,6 +36,9 @@ class Trace(val packetId: Long) {
         steps.lastOrNull()?.takeIf { it.state == HopState.ENTERED }?.state = HopState.PASSED
         steps.add(Hop(name))
     }
+
+    /** A copy of the hops so far, for one receiver of a group send: they share the sender's first hops and then go their own ways. */
+    internal fun fork(): Trace = Trace(packetId).also { copy -> steps.forEach { copy.steps.add(Hop(it.name, it.state)) } }
 
     internal fun passed() = mark(HopState.PASSED)
     internal fun stopped() = mark(HopState.STOPPED)
@@ -102,4 +105,40 @@ sealed class Reply<out T> {
 /** What a service runs when a packet reaches one of its endpoints. */
 fun interface EndpointHandler<Req, Res> {
     suspend fun handle(request: Req): Res
+}
+
+/**
+ * What [Port.post] hands back at once (7.35.0): the packet's live [trace] and, when the sender wants it, the final reply. The sender
+ * can look at [accepted] (the core took it) and [delivered] (it reached the endpoint) without waiting, or [await] the ending.
+ */
+class Receipt<Res> internal constructor(val trace: Trace, private val result: kotlinx.coroutines.Deferred<Reply<Res>>) {
+    /** The packet got through the sender's switch and router and reached the core. */
+    val accepted: Boolean get() = trace.hops.any { it.name == "core" }
+
+    /** The packet reached the endpoint (it was handed to the service's code). */
+    val delivered: Boolean get() = trace.hops.any { it.name.startsWith("endpoint:") }
+
+    /** The packet has ended, one way or another. */
+    val done: Boolean get() = result.isCompleted
+
+    /** Waits for the ending and returns it, with its trace. */
+    suspend fun await(): Reply<Res> = result.await()
+}
+
+/** What one member of a group did with a group send: [reply] is `Ok` when it handled it, otherwise how and where it did not (see its trace). */
+class Delivery(val member: Address, val reply: Reply<Unit>)
+
+/**
+ * The result of one group send ([Port.broadcast]): every member's own [Delivery], so one failed receiver can never hide behind the
+ * ones that worked. [refused] is set when the sender's own switch or router stopped the packet, so nobody was tried.
+ */
+class Broadcast(val group: Address, val packetId: Long, val refused: Reply<Nothing>?, val deliveries: List<Delivery>) {
+    /** Members that handled it. */
+    val handled: List<Delivery> get() = deliveries.filter { it.reply is Reply.Ok }
+
+    /** Members that did not: refused, no route, unavailable, failed, or lost (see each reply's trace). */
+    val missed: List<Delivery> get() = deliveries.filter { it.reply !is Reply.Ok }
+
+    /** Every member handled it, and the sender was not refused. (A group with no members trivially counts.) */
+    val allHandled: Boolean get() = refused == null && missed.isEmpty()
 }

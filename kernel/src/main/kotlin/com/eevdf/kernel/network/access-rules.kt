@@ -8,13 +8,17 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
  *
  *  - the sender's switch lets a packet out only if its folder lists the address in `switchCalls`;
  *  - the sender's router lets it out only if the capability lists the address in `calls`;
- *  - a service may register only what it lists in `serves`.
+ *  - a service may register only what it lists in `serves`, and join only the groups it lists in `joins`;
+ *  - a group send is an ordinary send to a group address (`Address("group", …)`), so the sender lists that address in `calls` and `switchCalls`;
+ *  - an address in any manifest's `critical` is tried even while its service is quarantined.
  */
 class AccessRules private constructor(
     private val enforcing: Boolean,
     private val switchCalls: Map<String, Map<String, Set<Address>>>,
     private val calls: Map<String, Set<Address>>,
     private val serves: Map<String, Set<Address>>,
+    private val joins: Map<String, Set<Address>>,
+    private val critical: Set<Address>,
 ) {
     /** May [node]'s switch let a packet for [to] out? */
     fun mayLeaveSwitch(node: Node, to: Address): Boolean =
@@ -26,14 +30,22 @@ class AccessRules private constructor(
     /** May the service named in [address] register it? */
     fun mayServe(address: Address): Boolean = !enforcing || serves[address.service]?.contains(address) == true
 
+    /** May [service] join the group address [group]? */
+    fun mayJoin(service: String, group: Address): Boolean = !enforcing || joins[service]?.contains(group) == true
+
+    /** Is [address] one that is tried even while its service is quarantined? */
+    fun isCritical(address: Address): Boolean = address in critical
+
     companion object {
-        val OPEN = AccessRules(false, emptyMap(), emptyMap(), emptyMap())
+        val OPEN = AccessRules(false, emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptySet())
 
         fun fromManifests(manifests: List<CapabilityManifest>): AccessRules = AccessRules(
             enforcing = true,
             switchCalls = manifests.associate { it.capabilityId to it.switchCalls },
             calls = manifests.associate { it.capabilityId to it.calls },
             serves = manifests.associate { it.capabilityId to it.serves },
+            joins = manifests.associate { it.capabilityId to it.joins },
+            critical = manifests.flatMap { it.critical }.toSet(),
         )
     }
 }
