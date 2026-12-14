@@ -280,10 +280,14 @@ class EventBus(private val supervisor: Supervisor, private val eventLog: BusEven
         }
 
         var result: Res? = null
+        var answered = false
         runIsolated(responder.capabilityId, supervisor) {
             result = responder.handler.handle(payload)
+            answered = true
         }
-        eventLog.record(topic.name, responder.capabilityId, "← $result")
+        // A null answer is ambiguous to the caller: "nothing to say" and "the answerer crashed or hung" both read as null. The log
+        // tells them apart, so a failed request is findable in the Traffic tab (7.31.0).
+        eventLog.record(topic.name, responder.capabilityId, if (answered) "← $result" else "← (failed or timed out)")
         return result
     }
 }

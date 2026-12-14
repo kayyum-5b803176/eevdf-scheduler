@@ -10,7 +10,8 @@ data class RuleRow(val topic: String, val isRequest: Boolean, val sender: String
  * Builds the Rules tab from three views of the bus: what the manifests [declared], who receives each topic right now ([routes]),
  * and who has been seen sending each topic ([seen], from the event log). Pure: no Android, no bus.
  *
- * A topic is flagged when it is declared but nobody sends / receives it (asks / answers for a request), when a sender was seen that
+ * A topic is flagged when it is declared but nobody sends / receives it (asks / answers for a request), when a request has askers but
+ * no answerer registered right now (the asker gets null), when a sender was seen that
  * the manifests do not name, and when a receiver is live that the manifests do not name. A topic that is only seen or only live and
  * that no manifest mentions says so too. Only the first problem is written, so a row has one short note.
  */
@@ -33,6 +34,7 @@ object RulesView {
                 d == null -> "Not declared in any manifest"
                 declaredSenders.isEmpty() -> "Declared, but nobody " + (if (isRequest) "asks it" else "sends it")
                 declaredReceivers.isEmpty() -> "Declared, but nobody " + (if (isRequest) "answers it" else "receives it")
+                isRequest && liveReceivers.isEmpty() -> "Asked by " + declaredSenders.joinToString() + ", but no answerer is registered now"
                 !isRequest && (seenSenders - declaredSenders.toSet()).isNotEmpty() ->
                     "Seen from " + (seenSenders - declaredSenders.toSet()).joinToString() + ", not declared"
                 (liveReceivers - declaredReceivers.toSet()).isNotEmpty() ->

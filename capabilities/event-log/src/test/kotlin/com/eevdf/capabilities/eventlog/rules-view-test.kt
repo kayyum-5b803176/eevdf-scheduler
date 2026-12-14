@@ -83,4 +83,13 @@ class RulesViewTest {
         val rows = RulesView.rows(b.declared(), listOf(BusRoute("t.tick", listOf("b", "q"), false)), mapOf("t.tick" to listOf("a")))
         assertEquals("Live receiver q is not declared", rows.single().note)
     }
+
+    @Test
+    fun `a request that is asked but has no registered answerer says so`() {
+        val b = bus(manifest("a", asks = setOf(ask)), manifest("b", answers = setOf(ask)))
+        val none = RulesView.rows(b.declared(), emptyList(), emptyMap()).single()
+        assertEquals("Asked by a, but no answerer is registered now", none.note)
+        val ok = RulesView.rows(b.declared(), listOf(BusRoute("t.ask", listOf("b"), true)), emptyMap()).single()
+        assertEquals("", ok.note)
+    }
 }
