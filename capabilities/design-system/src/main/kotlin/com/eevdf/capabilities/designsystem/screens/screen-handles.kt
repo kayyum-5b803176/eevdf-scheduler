@@ -543,6 +543,11 @@ class MenuIcon internal constructor(
 class ButtonHandle internal constructor(private val view: android.widget.Button) {
     fun onClick(action: () -> Unit) { view.setOnClickListener { action() } }
 
+    /** The button's text, for a label that carries a count ("Filter (2)"). */
+    var label: String
+        get() = view.text.toString()
+        set(v) { view.text = v }
+
     var enabled: Boolean
         get() = view.isEnabled
         set(v) { view.isEnabled = v }

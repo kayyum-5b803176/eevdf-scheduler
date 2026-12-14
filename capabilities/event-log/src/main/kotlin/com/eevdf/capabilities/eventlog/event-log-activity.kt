@@ -4,34 +4,21 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.res.ColorStateList
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.RippleDrawable
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuItem
-import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
-import androidx.core.widget.TextViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import com.eevdf.capabilities.designsystem.output.BadgeActionView
 import com.eevdf.capabilities.designsystem.output.OptionSheet
-import com.eevdf.capabilities.designsystem.output.ScreenChrome
-import com.eevdf.capabilities.designsystem.output.ScreenColors
+import com.eevdf.capabilities.designsystem.screens.PanelRow
+import com.eevdf.capabilities.designsystem.screens.ScreenActivity
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.kernel.eventbus.BusEventRecord
+import com.eevdf.kernel.eventbus.BusRoute
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.supervisor.CapabilityHealth
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -39,126 +26,60 @@ import java.util.Locale
 import javax.inject.Inject
 
 /**
- * Read-only diagnostic screen: every event published on the kernel bus,
- * newest first, live-updating, with a multi-topic filter, expandable
- * payloads, and a way to clear the in-memory log.
+ * Read-only diagnostic screen over the kernel bus, with three tabs. The page is `assets/screens/event-log.screen.yaml`; this class
+ * binds its three panels and two buttons and builds no view.
  *
- * Every row shows who published it (`BusEventRecord.publisherId`, mandatory
- * on every [EventBus.publish] call) alongside the topic and payload — the
- * whole point of that field being mandatory rather than optional is that
- * this screen never has a row with an unexplained source. A
- * [com.eevdf.kernel.eventbus.RequestTopic] round trip (via
- * [EventBus.request]/[EventBus.respondTo]) shows up as two rows under the
- * same topic name: one from the requester ("→ …") and one from the
- * responder ("← …").
+ *  - **Traffic** — every event published, newest first, live: topic, time, who sent it, how many receivers it had, the payload
+ *    (tap a row for all of it, hold a row to copy it). The topic filter and Clear log are the two buttons of the bar.
+ *  - **Map** — every capability the bus has seen: topics it has sent (counted from the log), topics it receives, and whether the
+ *    supervisor still lets the bus deliver to it.
+ *  - **Rules** — every topic with who has sent it and who receives it now. Read only: the routing is set at start-up.
  *
- * Reads [EventBus.log] — a plain diagnostic feed of every [EventBus.publish]
- * call, not a [com.eevdf.kernel.eventbus.Topic] subscription — see this
- * capability's manifest.kt for why that isn't a rule-3 exception.
- *
- * FUTURE (not yet implemented, intentionally out of scope):
- *  - Colour-coding rows by topic category (alarm / task / sync / …).
+ * Reads [EventBus.log], [EventBus.routes] and [EventBus.health]: the bus's own diagnostic views, not a
+ * [com.eevdf.kernel.eventbus.Topic] subscription — see this capability's manifest.kt for why that isn't a rule-3 exception.
  */
 @AndroidEntryPoint
-class EventLogActivity : AppCompatActivity() {
+class EventLogActivity : ScreenActivity() {
 
     @Inject lateinit var bus: EventBus
 
-    private lateinit var recyclerView: RecyclerView
-    private lateinit var emptyView: TextView
-    private lateinit var clearFilterView: TextView
-    private var filterBadge: BadgeActionView? = null
-    private lateinit var rootView: View
-    private val adapter = EventLogAdapter(
-        onRowClicked = { id -> toggleExpanded(id) },
-        onCopyClicked = { payload -> copyToClipboard(payload) },
-    )
+    override val screenName = "event-log"
+
+    private lateinit var screen: ScreenHandle
 
     /** Latest snapshot from [EventBus.log] — the full, unfiltered history. */
     private var allRecords: List<BusEventRecord> = emptyList()
 
     /**
-     * Empty means "All". Deliberately a distinct state rather than "every
-     * known topic individually checked" — see [showFilterSheet] for how
-     * the two get reconciled when they'd otherwise mean the same thing.
+     * Empty means "All". Deliberately a distinct state rather than "every known topic individually checked" — see
+     * [showFilterSheet] for how the two get reconciled when they'd otherwise mean the same thing.
      */
     private val selectedTopics = mutableSetOf<String>()
 
     private val expandedIds = mutableSetOf<Long>()
+    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_event_log)
+    override fun onScreen(screen: ScreenHandle) {
+        this.screen = screen
+        screen.button("filter").onClick { showFilterSheet() }
+        screen.button("clear").onClick { confirmClearLog() }
 
-        val toolbar = findViewById<Toolbar>(R.id.toolbar)
-        setSupportActionBar(toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "Event Log"
-
-        recyclerView    = findViewById(R.id.rvEventLog)
-        emptyView       = findViewById(R.id.tvEventLogEmpty)
-        clearFilterView = findViewById(R.id.tvEventLogClearFilter)
-        rootView        = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-        recyclerView.layoutManager = LinearLayoutManager(this)
-        recyclerView.adapter = adapter
-
-        clearFilterView.setOnClickListener {
-            selectedTopics.clear()
-            refresh()
-        }
-
-        // repeatOnLifecycle so collection pauses/resumes with the Activity
-        // instead of leaking a live collector while backgrounded.
+        // repeatOnLifecycle so collection pauses/resumes with the Activity instead of leaking a live collector while backgrounded.
+        // collectLatest + a short delay folds a burst of events into one redraw: the panels are rebuilt whole each time.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                bus.log.collect { records ->
+                bus.log.collectLatest { records ->
+                    delay(REFRESH_DELAY_MS)
                     allRecords = records
-                    // A topic the filter is currently pinned to can fall out
-                    // of the log entirely (buffer eviction, or Clear log) —
-                    // pruning it here is what makes "fall back to All when
-                    // nothing's left for this topic" actually happen, rather
-                    // than leaving the user stuck on a permanently-empty
-                    // filtered view with no obvious way out.
-                    val known = records.map { it.topicName }.toHashSet()
-                    selectedTopics.retainAll(known)
+                    // A topic the filter is pinned to can fall out of the log entirely (buffer eviction, or Clear log) — pruning it
+                    // here is what makes "fall back to All when nothing's left for this topic" happen, rather than leaving the
+                    // user stuck on a permanently empty filtered view.
+                    selectedTopics.retainAll(records.map { it.topicName }.toHashSet())
                     refresh()
                 }
             }
         }
     }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.menu_event_log, menu)
-        // The filter button is built in code: the filter icon with a count badge, in the look's bar colors.
-        val badge = BadgeActionView(this).also { it.setOnClickListener { showFilterSheet() } }
-        menu.findItem(R.id.action_filter).actionView = badge
-        filterBadge = badge
-        updateBadge()
-        ScreenChrome.apply(rootView, findViewById(R.id.toolbar))
-        return true
-    }
-
-    override fun onResume() {
-        super.onResume()
-        applyLook()
-    }
-
-    /** The page, toolbar and rows take the look's colors; runs each time the screen comes to the front, so a look picked in Settings shows on return. */
-    private fun applyLook() {
-        val colors = ScreenChrome.colors(this)
-        ScreenChrome.apply(rootView, findViewById(R.id.toolbar))
-        emptyView.setTextColor(colors.hint)
-        clearFilterView.setTextColor(colors.accent)
-        adapter.setColors(colors)
-        invalidateOptionsMenu()
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
-        R.id.action_clear_log -> { confirmClearLog(); true }
-        else -> super.onOptionsItemSelected(item)
-    }
-
-    override fun onSupportNavigateUp(): Boolean { finish(); return true }
 
     // ── Clear log ────────────────────────────────────────────────────────────
 
@@ -170,17 +91,15 @@ class EventLogActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Clear") { _, _ ->
                 bus.clearLog()
-                // bus.log's own emission (empty list) drives allRecords/refresh
-                // via the collector above; clearing the filter and expanded
-                // set here too so neither survives pointing at ids that no
-                // longer exist.
+                // bus.log's own emission (empty list) drives allRecords/refresh via the collector above; the filter and the expanded
+                // set are cleared here too so neither survives pointing at ids that no longer exist.
                 selectedTopics.clear()
                 expandedIds.clear()
             }
             .show()
     }
 
-    // ── Row expand/collapse ──────────────────────────────────────────────────
+    // ── Row expand / copy ────────────────────────────────────────────────────
 
     private fun toggleExpanded(id: Long) {
         if (!expandedIds.add(id)) expandedIds.remove(id)
@@ -196,14 +115,14 @@ class EventLogActivity : AppCompatActivity() {
     // ── Filter sheet ─────────────────────────────────────────────────────────
 
     /**
-     * The topic filter: a bottom sheet from the toolbar's filter icon, with a search field on top and a mark on each chosen topic
-     * (the same sheet the Exclude App v2 card opens). Every tap applies at once, so there is no Apply step.
+     * The topic filter: a bottom sheet with a search field on top and a mark on each chosen topic (the same sheet the Exclude App v2
+     * card opens). Every tap applies at once, so there is no Apply step.
      *
-     * Topics offered come from [allRecords] (what the log currently holds, not an ever-growing history), so a topic that scrolled out
-     * of the capacity-bounded log stops being offered, and "Clear log" empties the list too.
+     * Topics offered come from [allRecords] (what the log currently holds, not an ever-growing history), so a topic that scrolled
+     * out of the capacity-bounded log stops being offered, and "Clear log" empties the list too.
      *
-     * No mark means "All": [selectedTopics] stays empty, the badge is hidden and every event shows. Marking topics shows only those;
-     * marking every topic shows everything too, and the badge is hidden then as well, since nothing is left out.
+     * No mark means "All": [selectedTopics] stays empty, the button shows no count and every event shows. Marking topics shows only
+     * those; marking every topic shows everything too, and the count is hidden then as well, since nothing is left out.
      */
     private fun showFilterSheet() {
         val known = allRecords.map { it.topicName }.distinct().sorted()
@@ -217,109 +136,81 @@ class EventLogActivity : AppCompatActivity() {
     // ── Rendering ────────────────────────────────────────────────────────────
 
     private fun refresh() {
-        val visible = if (selectedTopics.isEmpty()) {
-            allRecords
-        } else {
-            allRecords.filter { it.topicName in selectedTopics }
-        }
-        adapter.submit(visible.map { EventLogRow(it, expanded = it.id in expandedIds) })
-
-        updateBadge()
-
-        val noneAtAll     = allRecords.isEmpty()
-        val filteredEmpty = visible.isEmpty() && !noneAtAll
-        emptyView.visibility = if (noneAtAll || filteredEmpty) View.VISIBLE else View.GONE
-        emptyView.text = if (noneAtAll) "No events yet" else "No events for this topic"
-        clearFilterView.visibility = if (filteredEmpty) View.VISIBLE else View.GONE
+        val routes = bus.routes()
+        showTraffic(routes)
+        showMap(routes)
+        showRules(routes)
     }
 
-    /** How many topics the filter leaves in: zero (badge hidden) when nothing is marked or every known topic is. */
-    private fun updateBadge() {
+    private fun showTraffic(routes: List<BusRoute>) {
+        val receivers = routes.associate { it.topicName to it.receivers.size }
+        val visible = if (selectedTopics.isEmpty()) allRecords else allRecords.filter { it.topicName in selectedTopics }
+        val rows = visible.take(MAX_TRAFFIC_ROWS).map { record -> trafficRow(record, receivers[record.topicName]) }.toMutableList()
+        if (visible.size > MAX_TRAFFIC_ROWS) {
+            rows += PanelRow("Older events not shown", "Showing the newest $MAX_TRAFFIC_ROWS of ${visible.size}. Use Filter to narrow the list.")
+        }
+        screen.panel("traffic").rows(rows, if (allRecords.isEmpty()) "No events yet" else "No events for this topic")
+
         val known = allRecords.map { it.topicName }.toHashSet()
         val count = if (selectedTopics.isEmpty() || selectedTopics.containsAll(known)) 0 else selectedTopics.size
-        filterBadge?.setCount(count)
-    }
-}
-
-// ── Event list ───────────────────────────────────────────────────────────────
-
-private data class EventLogRow(val record: BusEventRecord, val expanded: Boolean)
-
-/** How much of the row's text color the touch ripple keeps. */
-private const val RIPPLE_ALPHA = 0x22000000
-
-private class EventLogAdapter(
-    private val onRowClicked: (Long) -> Unit,
-    private val onCopyClicked: (String) -> Unit,
-) : RecyclerView.Adapter<EventLogAdapter.VH>() {
-
-    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-    private var rows: List<EventLogRow> = emptyList()
-    private var colors: ScreenColors? = null
-
-    /** The look's colors for the rows; the rows are redrawn with them. */
-    fun setColors(c: ScreenColors) {
-        colors = c
-        notifyDataSetChanged()
+        screen.button("filter").label = if (count == 0) "Filter" else "Filter ($count)"
     }
 
-    fun submit(newRows: List<EventLogRow>) {
-        val diff = DiffUtil.calculateDiff(RowDiff(rows, newRows))
-        rows = newRows
-        diff.dispatchUpdatesTo(this)
+    private fun trafficRow(record: BusEventRecord, receiverCount: Int?): PanelRow {
+        val expanded = record.id in expandedIds
+        val payload = record.payload.ifBlank { "(no payload)" }
+        val to = receiverCount?.let { " → $it receiver" + if (it == 1) "" else "s" }.orEmpty()
+        val head = "${timeFormat.format(Date(record.timestampMs))} · by ${record.publisherId}$to"
+        return PanelRow(
+            title = record.topicName,
+            subtitle = head + "\n" + if (expanded) payload else collapsed(payload),
+            onClick = { toggleExpanded(record.id) },
+            onLongClick = { copyToClipboard(record.payload) },
+        )
     }
 
-    override fun getItemCount() = rows.size
-    override fun getItemId(position: Int) = rows[position].record.id
+    /** The first two lines of a payload, cut at [COLLAPSED_CHARS], with an ellipsis when something was left out. */
+    private fun collapsed(payload: String): String {
+        val lines = payload.lines()
+        if (lines.size <= COLLAPSED_LINES && payload.length <= COLLAPSED_CHARS) return payload
+        return lines.take(COLLAPSED_LINES).joinToString("\n").take(COLLAPSED_CHARS) + "…"
+    }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
-        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_event_log_entry, parent, false))
+    private fun showMap(routes: List<BusRoute>) {
+        val health = bus.health()
+        val sent = allRecords.groupBy { it.publisherId }.mapValues { (_, records) -> records.map { it.topicName }.distinct().size }
+        val received = HashMap<String, MutableSet<String>>()
+        for (route in routes) for (id in route.receivers) received.getOrPut(id) { mutableSetOf() }.add(route.topicName)
 
-    override fun onBindViewHolder(holder: VH, position: Int) {
-        val row = rows[position]
-        holder.topic.text        = row.record.topicName
-        holder.timestamp.text    = timeFormat.format(Date(row.record.timestampMs))
-        holder.publisher.text    = "by ${row.record.publisherId}"
-        holder.payload.text      = row.record.payload.ifBlank { "(no payload)" }
-        holder.payload.maxLines  = if (row.expanded) Int.MAX_VALUE else 2
-        holder.copyRow.visibility = if (row.expanded) View.VISIBLE else View.GONE
-        holder.itemView.setOnClickListener { onRowClicked(row.record.id) }
-        holder.copyText.setOnClickListener { onCopyClicked(row.record.payload) }
-        colors?.let { c ->
-            // The row keeps its touch ripple; only the surface under it and the text colors follow the look.
-            val ripple = ColorStateList.valueOf((c.body and 0x00FFFFFF) or RIPPLE_ALPHA)
-            holder.itemView.background = RippleDrawable(ripple, ColorDrawable(c.row), null)
-            holder.topic.setTextColor(c.title)
-            holder.timestamp.setTextColor(c.hint)
-            holder.publisher.setTextColor(c.hint)
-            holder.payload.setTextColor(c.body)
-            holder.copyText.setTextColor(c.accent)
-            TextViewCompat.setCompoundDrawableTintList(holder.copyText, ColorStateList.valueOf(c.accent))
-            holder.divider.setBackgroundColor(c.divider)
+        val ids = (sent.keys + received.keys + health.keys).toSortedSet()
+        val rows = ids.map { id ->
+            val state = if (health[id]?.health == CapabilityHealth.UNAVAILABLE) "quarantined" else "available"
+            PanelRow(id, "sends ${topics(sent[id] ?: 0)} · receives ${topics(received[id]?.size ?: 0)} · $state")
         }
+        screen.panel("map").rows(rows, "No capability has used the bus yet")
     }
 
-    init { setHasStableIds(true) }
-
-    class VH(v: View) : RecyclerView.ViewHolder(v) {
-        val topic:     TextView = v.findViewById(R.id.tvEventLogTopic)
-        val timestamp: TextView = v.findViewById(R.id.tvEventLogTimestamp)
-        val publisher: TextView = v.findViewById(R.id.tvEventLogPublisher)
-        val payload:   TextView = v.findViewById(R.id.tvEventLogPayload)
-        val copyRow:   View     = v.findViewById(R.id.rowEventLogCopy)
-        val copyText:  TextView = v.findViewById(R.id.tvEventLogCopy)
-        val divider:   View     = v.findViewById(R.id.viewEventLogDivider)
+    private fun showRules(routes: List<BusRoute>) {
+        val senders = allRecords.groupBy { it.topicName }.mapValues { (_, records) -> records.map { it.publisherId }.distinct().sorted() }
+        val byTopic = routes.associateBy { it.topicName }
+        val rows = (byTopic.keys + senders.keys).toSortedSet().map { topic ->
+            val route = byTopic[topic]
+            val from = senders[topic].orEmpty().joinToString().ifEmpty { "none seen yet" }
+            val to = route?.receivers.orEmpty().joinToString().ifEmpty { "nobody" }
+            PanelRow(topic, "sends: $from\n" + if (route?.isRequest == true) "answered by: $to" else "receives: $to")
+        }
+        screen.panel("rules").rows(rows, "No topics yet")
     }
 
-    private class RowDiff(
-        private val old: List<EventLogRow>,
-        private val new: List<EventLogRow>,
-    ) : DiffUtil.Callback() {
-        override fun getOldListSize() = old.size
-        override fun getNewListSize() = new.size
-        override fun areItemsTheSame(oldPos: Int, newPos: Int) =
-            old[oldPos].record.id == new[newPos].record.id
-        override fun areContentsTheSame(oldPos: Int, newPos: Int) =
-            old[oldPos] == new[newPos]
+    private fun topics(n: Int) = if (n == 1) "1 topic" else "$n topics"
+
+    private companion object {
+        /** A burst of events is drawn once, this long after the last one. */
+        const val REFRESH_DELAY_MS = 250L
+
+        /** The log holds 500; drawing every row as a view each time is too heavy, so the newest are drawn and the rest are counted. */
+        const val MAX_TRAFFIC_ROWS = 200
+        const val COLLAPSED_LINES = 2
+        const val COLLAPSED_CHARS = 160
     }
 }

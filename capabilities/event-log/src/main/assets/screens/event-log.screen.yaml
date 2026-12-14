@@ -1,0 +1,38 @@
+# The event log page: what the app's bus is doing. Traffic is every message sent, Map is every capability and how much it
+# sends and receives, Rules is every topic with who sends it and who receives it. Same frame as the other screen files:
+# toolbar, tab bar, cards and a fixed bar.
+screen: event-log
+title: Event log
+tabs:
+  - label: Traffic
+    items:
+      - panel:
+          id: traffic
+          label: Events
+          help: |-
+            Every message sent on the app's bus, newest first, updating live. A row shows the topic, the time, who sent it and how many receivers it had when you open this page.
+
+            Tap a row to show its whole payload. Hold a row to copy the payload.
+
+            Filter picks the topics to show; Clear log empties this list (it does not change anything else).
+  - label: Map
+    items:
+      - panel:
+          id: map
+          label: Capabilities
+          help: |-
+            Every capability the bus has seen: how many topics it has sent (counted from the events in the log), how many topics it receives, and whether the bus is still delivering to it.
+
+            Quarantined means it failed or hung too often and the bus skips it until it recovers.
+  - label: Rules
+    items:
+      - panel:
+          id: rules
+          label: Topics
+          help: |-
+            Read only. For each topic: who has sent it (seen in the log) and who receives it now. A request topic has one answerer.
+
+            The routing is set when the app starts; nothing here can change it.
+bar:
+  - button: { id: clear, label: Clear log }
+  - button: { id: filter, label: Filter }

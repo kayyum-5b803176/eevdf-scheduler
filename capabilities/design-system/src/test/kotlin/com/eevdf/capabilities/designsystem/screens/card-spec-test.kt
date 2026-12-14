@@ -220,20 +220,19 @@ class CardSpecTest {
             assertTrue("$gone is still there", !File(root(), "capabilities/task-wake/src/main/res/layout/$gone").exists())
     }
 
-    @Test fun `the event log filter is a searchable sheet opened from a toolbar badge button`() {
+    @Test fun `the event log is a screen file with Traffic, Map and Rules tabs and its filter is a searchable sheet`() {
         val act = repoFile("capabilities/event-log/src/main/kotlin/com/eevdf/capabilities/eventlog/event-log-activity.kt").readText()
+        assertTrue("the event log is not a ScreenActivity", "class EventLogActivity : ScreenActivity()" in act)
         assertTrue("the event log does not open the searchable sheet", "OptionSheet.showManySearchable(" in act)
-        assertTrue("the event log does not build the badge button", "BadgeActionView(" in act && "R.id.action_filter" in act)
-        assertTrue("the event log still has the filter dialog", "dialog_event_log_filter" !in act && "FilterTopicAdapter" !in act)
-        assertTrue("the event log does not take the look's colors", "ScreenChrome.apply(" in act && "ScreenChrome.colors(" in act)
-        val menu = repoFile("capabilities/event-log/src/main/res/menu/menu_event_log.xml").readText()
-        assertTrue("the menu has no filter item", "@+id/action_filter" in menu)
-        val layout = repoFile("capabilities/event-log/src/main/res/layout/activity_event_log.xml").readText()
-        assertTrue("the old filter bar is still in the layout", "rowEventLogFilter" !in layout)
-        val item = repoFile("capabilities/event-log/src/main/res/layout/item_event_log_entry.xml").readText()
-        assertTrue("the row divider has no id", "@+id/viewEventLogDivider" in item)
-        for (gone in listOf("dialog_event_log_filter.xml", "item_event_log_filter_topic.xml"))
-            assertTrue("$gone is still there", !File(root(), "capabilities/event-log/src/main/res/layout/$gone").exists())
+        assertTrue("the event log still builds its own views", listOf("setContentView", "R.layout.", "LayoutInflater", "findViewById", "BadgeActionView(").none { it in act })
+        assertTrue("the event log does not read the bus routes and health", "bus.routes()" in act && "bus.health()" in act)
+        val screen = Screens.parse(repoFile("capabilities/event-log/src/main/assets/screens/event-log.screen.yaml").readText())
+        assertEquals(listOf("Traffic", "Map", "Rules"), screen.tabs.map { it.label })
+        assertEquals(listOf("traffic", "map", "rules"), screen.tabs.map { it.items.single().id })
+        assertTrue("a tab is not a panel", screen.tabs.all { it.items.single().type == "panel" })
+        assertEquals(listOf("clear", "filter"), screen.bar.map { it.id })
+        for (gone in listOf("res/layout/activity_event_log.xml", "res/layout/item_event_log_entry.xml", "res/menu/menu_event_log.xml"))
+            assertTrue("$gone is still there", !File(root(), "capabilities/event-log/src/main/$gone").exists())
     }
 
     @Test fun `the searchable sheet has its search on top, the same size as Close, cannot be dragged, and only Close dismisses it`() {

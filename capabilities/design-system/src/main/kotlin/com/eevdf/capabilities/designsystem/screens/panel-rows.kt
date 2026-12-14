@@ -16,9 +16,16 @@ import com.eevdf.capabilities.designsystem.output.Look
 
 /**
  * One row of a `panel` card's list: a title, a smaller line under it and, when [onDelete] is given, a close button at the end.
- * The design system draws it, in the look's colors and sizes; code only says what the row holds and what the button does.
+ * [onClick] and [onLongClick], when given, make the whole row tappable or holdable. The line under the title may have several lines.
+ * The design system draws it, in the look's colors and sizes; code only says what the row holds and what a tap, a hold or the button does.
  */
-class PanelRow(val title: String, val subtitle: String, val onDelete: (() -> Unit)? = null)
+class PanelRow(
+    val title: String,
+    val subtitle: String,
+    val onDelete: (() -> Unit)? = null,
+    val onClick: (() -> Unit)? = null,
+    val onLongClick: (() -> Unit)? = null,
+)
 
 /** Draws [PanelRow]s into a panel's container. */
 internal object PanelRows {
@@ -54,6 +61,12 @@ internal object PanelRows {
             gravity = Gravity.CENTER_VERTICAL
             val v = res.getDimensionPixelSize(R.dimen.app_spacing_md)
             setPadding(0, v, 0, v)
+            if (row.onClick != null || row.onLongClick != null) {
+                val ripple = TypedValue()
+                if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) setBackgroundResource(ripple.resourceId)
+                row.onClick?.let { tap -> setOnClickListener { tap() } }
+                row.onLongClick?.let { hold -> setOnLongClickListener { hold(); true } }
+            }
             addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.onDelete?.let { delete ->
                 val size = res.getDimensionPixelSize(R.dimen.app_btn_icon)

@@ -19,8 +19,10 @@ object EventLogManifest : CapabilityManifest {
 /**
  * WHY THIS ISN'T A BUS PARTICIPANT (design note)
  * ------------------------------------------------
- * This screen reads `EventBus.log` directly, a kernel-owned diagnostic feed
- * of every `publish()` call — NOT a `Topic` subscription. Rule 3 ("the only
+ * This screen reads `EventBus.log`, `EventBus.routes()` and `EventBus.health()`
+ * directly, kernel-owned diagnostic views of every `publish()` call, of who
+ * receives each topic and of each capability's health — NOT a `Topic`
+ * subscription. Rule 3 ("the only
  * channel capabilities may use to reach each other") governs
  * capability-to-capability communication; introspecting the bus's own
  * activity is neither that nor a new exception to it, the same way a screen

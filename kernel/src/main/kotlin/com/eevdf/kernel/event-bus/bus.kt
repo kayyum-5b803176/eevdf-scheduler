@@ -1,6 +1,7 @@
 package com.eevdf.kernel.eventbus
 
 import com.eevdf.kernel.crashguard.runIsolated
+import com.eevdf.kernel.supervisor.HealthMonitor
 import com.eevdf.kernel.supervisor.Supervisor
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -60,6 +61,12 @@ fun interface RequestHandler<Req, Res> {
 data class RequestTopic<Req, Res>(val name: String)
 
 /**
+ * One topic and the capabilities that receive it, as the bus holds them right now: a [Topic]'s subscribers (0 to many) or a
+ * [RequestTopic]'s one answerer ([isRequest]). Read-only, for the event-log screen's Map and Rules tabs.
+ */
+data class BusRoute(val topicName: String, val receivers: List<String>, val isRequest: Boolean)
+
+/**
  * The only channel capabilities may use to reach each other (rule 3). Every
  * dispatch is wrapped by [runIsolated] and gated by [Supervisor]
  * availability, so one capability's failure or hang can never propagate to
@@ -95,6 +102,31 @@ class EventBus(private val supervisor: Supervisor, private val eventLog: BusEven
 
     /** Wipes the event log — see [BusEventLog.clear]. */
     fun clearLog() = eventLog.clear()
+
+    /**
+     * Every topic that has a receiver right now and who receives it, sorted by topic name. A read-only view of the bus's own routing
+     * table for the event-log screen; not a channel (rule 3), and it changes nothing.
+     */
+    fun routes(): List<BusRoute> = snapshot {
+        val subscribed = subscriptions.entries.map { (topic, subs) ->
+            BusRoute(topic.name, subs.map { it.capabilityId }.distinct().sorted(), isRequest = false)
+        }
+        val answered = responders.entries.map { (topic, responder) ->
+            BusRoute(topic.name, listOf(responder.capabilityId), isRequest = true)
+        }
+        (subscribed + answered).sortedBy { it.topicName }
+    }
+
+    /** The supervisor's live health of every capability it has seen, for the event-log screen's Map tab. */
+    fun health(): Map<String, HealthMonitor.Status> = supervisor.status()
+
+    /** The routing maps are filled at start-up and by screens; a diagnostic read retries if it meets a registration in progress. */
+    private fun <R> snapshot(read: () -> R): R {
+        repeat(SNAPSHOT_TRIES) {
+            try { return read() } catch (e: ConcurrentModificationException) { /* try again */ }
+        }
+        return read()
+    }
 
     /** Registers [handler] under [capabilityId] for [topic]. */
     fun <T> subscribe(topic: Topic<T>, capabilityId: String, handler: Handler<T>) {
@@ -217,3 +249,5 @@ class EventBus(private val supervisor: Supervisor, private val eventLog: BusEven
         return result
     }
 }
+
+private const val SNAPSHOT_TRIES = 3

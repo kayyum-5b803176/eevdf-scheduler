@@ -5,6 +5,20 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.27.0 — Event log page: Traffic, Map and Rules tabs
+
+`versionName` 7.26.1 → 7.27.0, `versionCode` untouched. Not compiled here. Deletions (run `scripts/apply-7.27.0-deletions.sh`): `activity_event_log.xml`, `item_event_log_entry.xml`, `menu_event_log.xml` of the event-log capability. The layout ceiling goes 12 → 10. The six small drawables in event-log's `res/drawable` are no longer used and were left in place.
+
+- **The Event log is now a screen file** (`event-log.screen.yaml` + `EventLogActivity : ScreenActivity`), same frame as the other pages: toolbar, tab bar, cards and a fixed bar. `AppRoutes.EVENT_LOG` is unchanged, so every way into the page still works.
+- **Traffic tab:** the same live list, newest first. A row shows the topic, the time, who sent it and how many receivers it had ("→ 3 receivers"), then the payload. Tap a row for the whole payload; hold a row to copy it (these two used to be a Copy button on an opened row). The topic filter (the searchable sheet) and Clear log (with its confirmation) are the two buttons of the bottom bar, and the Filter button shows the count ("Filter (2)") where the toolbar badge used to be, because the screen engine has no toolbar menu. At most the newest 200 rows are drawn, with a line counting the rest; the log still holds 500.
+- **Map tab:** one row per capability the bus has seen: topics it has sent (counted from the log), topics it receives, and "available" or "quarantined" from the supervisor.
+- **Rules tab:** read only. One row per topic: who has sent it (seen in the log) and who receives it now; a request topic shows its one answerer. Senders come from what the log has seen, not from declared manifests (there is no registry of manifests yet).
+- **Kernel:** `EventBus.routes()` (topic, receivers, whether it is a request topic) and `EventBus.health()` are read-only views, added to `bus.kt` (no new kernel file). New test `bus-routes-test.kt`.
+- **Design system:** `PanelRow` takes `onClick` and `onLongClick` and its second line may have several lines; `ButtonHandle.label` sets a button's text. Both documented in SCREENS.md.
+- **Not in this release:** sync/async, time taken, timeouts and "dropped by a rule" — they need the new packet layer, which does not exist yet.
+
+---
+
 ## 7.26.1 — Kernel size decided: FakeBus out of the kernel, ceiling 10
 
 `versionName` 7.26.0 → 7.26.1, `versionCode` untouched. Not compiled here. No screen or behaviour change. One file moves (old copy deleted by `scripts/apply-7.26.1-deletions.sh`: `kernel/src/main/.../testing/fake-bus.kt`); nothing else is deleted.
