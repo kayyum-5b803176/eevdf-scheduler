@@ -1,10 +1,12 @@
 package com.eevdf.capabilities.tasklistscreen
 
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
 import com.eevdf.capabilities.settingsstorage.state.QuickActionPrefs
 import com.eevdf.capabilities.designsystem.output.DesignTokens
+import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.designsystem.output.TimerFaceStyler
 import com.eevdf.capabilities.designsystem.output.LayoutTokenPrefs
 
@@ -123,6 +125,23 @@ internal class DisplayScaleDelegate(private val activity: MainActivity) {
         applyCardScaleToView(activity.cardTimer.timerContent, scale, density)
         applyCardScaleToView(activity.cardTimer.alarmContent, scale, density)
         applyCardScaleToView(activity.cardTimer.wakeContent, scale, density)
+        applyTimerCardGap()
+    }
+
+    /**
+     * The timer card's outer margin follows the same density rule as the task cards
+     * ([TaskCardStyler.gapPx]: half the outer margin on each side), so the card sits
+     * one margin away from its neighbours and from the screen edges. The layout file
+     * only holds a starting value.
+     */
+    private fun applyTimerCardGap() {
+        val gap = TaskCardStyler.gapPx(activity)
+        val lp = activity.cardTimer.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        lp.topMargin = gap
+        lp.bottomMargin = gap
+        lp.marginStart = gap
+        lp.marginEnd = gap
+        activity.cardTimer.layoutParams = lp
     }
 
     /**

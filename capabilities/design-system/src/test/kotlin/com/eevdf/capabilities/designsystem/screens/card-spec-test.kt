@@ -193,6 +193,12 @@ class CardSpecTest {
         for (id in listOf("toolbar", "tabLayout", "statsBar", "tvStats", "tvFairness", "tvScheduleRank")) assertTrue("activity_main.xml has no $id", "@+id/$id\"" in layout)
     }
 
+    @Test fun `the timer card's outer margin follows the density gap`() {
+        val delegate = repoFile("capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/display-scale-delegate.kt").readText()
+        assertTrue("the scale delegate does not set the timer card's gap", "TaskCardStyler.gapPx(" in delegate && "applyTimerCardGap()" in delegate)
+        assertTrue("the delegate does not import ViewGroup", "import android.view.ViewGroup" in delegate)
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

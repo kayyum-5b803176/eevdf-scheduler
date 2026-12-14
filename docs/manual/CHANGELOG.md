@@ -5,6 +5,15 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.15.1 — The timer card's outer margin follows the density gap
+
+`versionName` 7.15.0 → 7.15.1, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- **The timer card now sits one margin away from its neighbours and the screen edges**, the same rule the task cards use (`TaskCardStyler.gapPx`: half the outer margin on each side, so the card above and the card below add up to one margin). Before, `activity_main.xml` gave it a fixed 10dp on every side, so it ignored the density setting. The layout file keeps 10dp only as a starting value; `DisplayScaleDelegate` sets the real margin each time the display settings are applied.
+- One new test (87 in all).
+
+---
+
 ## 7.15.0 — The main screen's page, toolbar and tabs follow the look
 
 `versionName` 7.14.0 → 7.15.0, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
