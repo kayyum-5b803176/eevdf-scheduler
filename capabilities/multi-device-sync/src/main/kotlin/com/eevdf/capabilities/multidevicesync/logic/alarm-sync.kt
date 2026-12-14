@@ -43,7 +43,7 @@ import kotlinx.coroutines.sync.withLock
  */
 internal class AlarmSync(
     private val bus: EventBus,
-    net: CoreRouter,
+    private val net: CoreRouter,
     private val clock: Clock,
     private val scope: CoroutineScope,
     /** The sync lock: shared-table writes never overlap a sync or a Bluetooth round. */
@@ -233,6 +233,7 @@ internal class AlarmSync(
         val SCHEDULE_START = Address("alarm-ringer", "schedule", "start")
         val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule", "pause")
         val RING_STOP = Address("alarm-ringer", "ring", "stop")
+        val SHOULD_RING = Address("multi-device-sync", "handover", "should-ring")
         const val OWNER_DEBOUNCE_MS = 1_000L
         const val PRUNE_EVERY_MS = 24L * 60L * 60L * 1000L
         const val KEEP_ALARMS_MS = 7L * 24L * 60L * 60L * 1000L

@@ -3,6 +3,12 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.37.1 — Compile fix for 7.37.0
+
+`versionName` 7.37.0 → 7.37.1, `versionCode` untouched. Not compiled here. Nothing is deleted.
+
+`AlarmSync` took `net` as a plain constructor parameter, so `start()` could not use it to serve `multi-device-sync/handover/should-ring`; it is now a property, and the `SHOULD_RING` address constant is in its companion.
+
 ## 7.37.0 — Ring decisions move onto the packet network
 
 `versionName` 7.36.0 → 7.37.0, `versionCode` untouched. Not compiled here (the kernel and rules tests, 70, ran on a JVM here, including the manifest truth test; the architecture guard passes). Nothing is deleted.
