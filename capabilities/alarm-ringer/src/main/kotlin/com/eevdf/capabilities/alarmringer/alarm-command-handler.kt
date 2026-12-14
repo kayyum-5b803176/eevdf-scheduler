@@ -38,6 +38,9 @@ class AlarmCommandHandler(
     private val net: CoreRouter,
     private val clock: Clock,
 ) {
+    /** The timer and expired claims on `foreground-service`, over the network (7.38.0). */
+    private val claims = ClaimLine(net, "AlarmCommandHandler")
+
     init {
         // Answers task-wake's "is an excluded app in front?": the same detector and Exclude App list an expired timer uses.
         // Any failure (no usage access, a failed read) is "no" — the banner then shows, as it does for the timer.
@@ -76,7 +79,7 @@ class AlarmCommandHandler(
             AlarmForegroundService.stopAlarm(context)
             // Also when the worker service is not running (stopped before it started): the
             // notification is a claim, so let go of it here too. Safe if it is not held.
-            bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, AlarmNotificationContent.EXPIRE_OWNER, CAPABILITY_ID)
+            claims.stop(AlarmNotificationContent.EXPIRE_OWNER)
         })
         net.serve(SCHEDULE_CANCEL, EndpointHandler<Unit, Unit> { _ ->
             AlarmForegroundService.cancelScheduledAlarm(context)
@@ -105,14 +108,12 @@ class AlarmCommandHandler(
     }
 
     private suspend fun claimTimerNotification(content: NotificationContent) {
-        bus.publish(
-            Topics.FOREGROUND_SERVICE_START_REQUESTED,
+        claims.start(
             ForegroundServiceRequest(
                 ownerId = AlarmNotificationContent.TIMER_OWNER,
                 type = ForegroundServiceType.SPECIAL_USE,
                 content = content,
             ),
-            CAPABILITY_ID,
         )
     }
 
@@ -179,7 +180,7 @@ class AlarmCommandHandler(
     }
 
     private suspend fun releaseTimerNotification() {
-        bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, AlarmNotificationContent.TIMER_OWNER, CAPABILITY_ID)
+        claims.stop(AlarmNotificationContent.TIMER_OWNER)
     }
 
     private companion object {

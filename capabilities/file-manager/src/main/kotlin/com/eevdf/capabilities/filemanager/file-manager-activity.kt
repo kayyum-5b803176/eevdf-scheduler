@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.filemanager
 
+import com.eevdf.kernel.network.CoreRouter
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -62,6 +63,7 @@ import javax.inject.Inject
 class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
 
     @Inject lateinit var bus: EventBus
+    @Inject lateinit var net: CoreRouter
 
     // ── The request ───────────────────────────────────────────────────────────
     private var action = FileManagerRoute.ACTION_FILES
@@ -762,7 +764,7 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
 
     private fun startJob(title: String, kind: String, work: (JobControl, ProgressSink, ConflictResolver) -> OpResult): Boolean {
         jobKind = kind
-        val started = FileJobs.start(title, bus, work)
+        val started = FileJobs.start(title, net, work)
         if (!started) { toast("Another file job is still running"); return false }
         jobText.text = "$title…"
         jobProgress.isIndeterminate = true

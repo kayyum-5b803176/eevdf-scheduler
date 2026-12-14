@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.kernel.eventbus.ForegroundClaimResult
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -90,6 +91,9 @@ class WakeCoordinator(
 ) {
     /** This file's way to the ring-decision answers: out through `task-wake`'s `ring-decision` switch (7.37.0). */
     private val port = net.port(Node("task-wake", "ring-decision", "WakeCoordinator"))
+
+    /** Its claim on `foreground-service` while an alert is up with the app closed: out through its `claim` switch (7.38.0). */
+    private val claimPort = net.port(Node("task-wake", "claim", "WakeCoordinator"))
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Mutex()
@@ -498,7 +502,7 @@ class WakeCoordinator(
         }
         if (bgAlert) {
             bgAlert = false
-            bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, ALERT_OWNER, CAPABILITY_ID)
+            claimPort.call<String, Unit>(CLAIM_STOP, ALERT_OWNER)
             WakeAlertWakeLock.release()
             appContext.sendBroadcast(Intent(WakeAlertActivity.ACTION_ALERT_ENDED).setPackage(appContext.packageName))
         }
@@ -1098,14 +1102,13 @@ class WakeCoordinator(
             // How the notification is posted: as an expired timer's — banner off for another phone or an excluded app in front,
             // full-screen page on with the Lock Screen Overlay setting (see WakeAlertPolicy).
             val style = WakeAlertPolicy.decide(silent, isExcludedAppInFront(), NotificationPrefs.isLockScreenOverlayEnabled(appContext))
-            bus.publish(
-                Topics.FOREGROUND_SERVICE_START_REQUESTED,
+            claimPort.call<ForegroundServiceRequest, ForegroundClaimResult>(
+                CLAIM_START,
                 ForegroundServiceRequest(
                     ownerId = ALERT_OWNER,
                     type = ForegroundServiceType.SPECIAL_USE,
                     content = WakeNotificationContent.alert(taskId, title, text, style.suppressBanner, style.attachFullScreenIntent, pause),
                 ),
-                CAPABILITY_ID,
             )
         }
         if (!silent) bus.publish(Topics.WAKE_ALERT_REQUESTED, profile, CAPABILITY_ID)
@@ -1155,6 +1158,8 @@ class WakeCoordinator(
         val SHOULD_RING = Address("multi-device-sync", "handover", "should-ring")
         val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "state", "excluded-app-in-front")
         val USER_IN_FRONT = Address("app-foreground", "state", "user-in-front")
+        val CLAIM_START = Address("foreground-service", "claim", "start")
+        val CLAIM_STOP = Address("foreground-service", "claim", "stop")
         const val EXCLUDED_APP_TIMEOUT_MS = 1_000L
         const val USER_FOREGROUND_TIMEOUT_MS = 1_000L
         const val REPLAN_DEBOUNCE_MS = 1_500L

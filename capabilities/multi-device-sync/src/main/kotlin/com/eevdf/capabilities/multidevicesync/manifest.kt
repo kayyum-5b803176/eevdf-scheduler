@@ -21,8 +21,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         // was stopped elsewhere; with the app closed, keep this phone's alarm
         // in step with a timer started/paused on the other phone.
         // "Keep syncing when the app is closed": a claim on the shared foreground service.
-        Topics.FOREGROUND_SERVICE_START_REQUESTED,
-        Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
     )
 
     override val subscribes: Set<Topic<*>> = setOf(
@@ -36,12 +34,25 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Topics.FOREGROUND_SERVICE_REFUSED,
     )
     // The alarm commands it sends to alarm-ringer over the packet network (7.36.0): keep this phone's alarm in step with the other one.
+    // The alarm commands it sends to alarm-ringer (7.36.0) and its claim on `foreground-service` for the background link (7.38.0).
     override val calls: Set<Address> = setOf(
         Address("alarm-ringer", "schedule", "start"),
         Address("alarm-ringer", "schedule", "pause"),
         Address("alarm-ringer", "ring", "stop"),
+        Address("foreground-service", "claim", "start"),
+        Address("foreground-service", "claim", "stop"),
     )
-    override val switchCalls: Map<String, Set<Address>> = mapOf("alarm" to calls)
+    override val switchCalls: Map<String, Set<Address>> = mapOf(
+        "alarm" to setOf(
+            Address("alarm-ringer", "schedule", "start"),
+            Address("alarm-ringer", "schedule", "pause"),
+            Address("alarm-ringer", "ring", "stop"),
+        ),
+        "claim" to setOf(
+            Address("foreground-service", "claim", "start"),
+            Address("foreground-service", "claim", "stop"),
+        ),
+    )
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
     override val serves: Set<Address> = setOf(Address("multi-device-sync", "handover", "should-ring"))
     override val critical: Set<Address> = serves

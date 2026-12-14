@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.alarmringer
 
+import com.eevdf.kernel.network.CoreRouter
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -59,6 +60,7 @@ import javax.inject.Inject
 class AlarmForegroundService : Service() {
 
     @Inject lateinit var bus: EventBus
+    @Inject lateinit var net: CoreRouter
 
     /** Kernel's single source of "now" — injected the same way [bus] is (kernel rule 1). */
     @Inject lateinit var clock: Clock
@@ -287,7 +289,7 @@ class AlarmForegroundService : Service() {
 
     private fun releaseExpiredClaim() {
         runBlocking {
-            bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, AlarmNotificationContent.EXPIRE_OWNER, "alarm-ringer")
+            ClaimLine(net, "AlarmForegroundService").stop(AlarmNotificationContent.EXPIRE_OWNER)
         }
     }
 

@@ -45,8 +45,6 @@ object TaskWakeManifest : CapabilityManifest {
         // A class END card's Pause asks the timer's owner (task-list-screen) to pause the running timer.
         Topics.TIMER_PAUSE_REQUESTED,
         // With the app closed the alert claims the foreground service (keeps the process alive, shows the alert notification).
-        Topics.FOREGROUND_SERVICE_START_REQUESTED,
-        Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
         // Scheduled-wake notices (wake due / missed / skipped) are shown by `notification`.
         Topics.NOTIFICATION_POST_REQUESTED,
         Topics.NOTIFICATION_CANCEL_REQUESTED,
@@ -69,12 +67,25 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.TIMER_STATE_REQUESTED,
     )
     // The three ring-decision questions it asks before a wake alert (7.37.0), out through its `ring-decision` switch.
+    // Its ring-decision questions (7.37.0) and its claim on `foreground-service` while an alert is up with the app closed (7.38.0).
     override val calls: Set<Address> = setOf(
         Address("multi-device-sync", "handover", "should-ring"),
         Address("alarm-ringer", "state", "excluded-app-in-front"),
         Address("app-foreground", "state", "user-in-front"),
+        Address("foreground-service", "claim", "start"),
+        Address("foreground-service", "claim", "stop"),
     )
-    override val switchCalls: Map<String, Set<Address>> = mapOf("ring-decision" to calls)
+    override val switchCalls: Map<String, Set<Address>> = mapOf(
+        "ring-decision" to setOf(
+            Address("multi-device-sync", "handover", "should-ring"),
+            Address("alarm-ringer", "state", "excluded-app-in-front"),
+            Address("app-foreground", "state", "user-in-front"),
+        ),
+        "claim" to setOf(
+            Address("foreground-service", "claim", "start"),
+            Address("foreground-service", "claim", "stop"),
+        ),
+    )
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.WAKE_PROFILE_QUERY,
     )

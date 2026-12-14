@@ -12,8 +12,6 @@ object AlarmRingerManifest : CapabilityManifest {
         Topics.ALARM_RINGING,
         Topics.ALARM_STOPPED,
         // The countdown / delay / expired notifications are claims on `foreground-service`.
-        Topics.FOREGROUND_SERVICE_START_REQUESTED,
-        Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
         Topics.NOTIFICATION_CANCEL_REQUESTED,
         Topics.NOTIFICATION_POST_REQUESTED,   // the silent "Missed timer" notice after a boot (v6.82.0)
         Topics.SYSTEM_RESTORE_REPORTED,       // what it restored, for the event-log screen
@@ -39,11 +37,24 @@ object AlarmRingerManifest : CapabilityManifest {
     )
     override val critical: Set<Address> = serves
     // The two ring-decision questions it asks when a timer expires (7.37.0), out through its `ring-decision` switch.
+    // The two ring-decision questions it asks when a timer expires (7.37.0) and its claims on `foreground-service` (7.38.0), each out
+    // through its own switch.
     override val calls: Set<Address> = setOf(
         Address("app-foreground", "state", "user-in-front"),
         Address("multi-device-sync", "handover", "should-ring"),
+        Address("foreground-service", "claim", "start"),
+        Address("foreground-service", "claim", "stop"),
     )
-    override val switchCalls: Map<String, Set<Address>> = mapOf("ring-decision" to calls)
+    override val switchCalls: Map<String, Set<Address>> = mapOf(
+        "ring-decision" to setOf(
+            Address("app-foreground", "state", "user-in-front"),
+            Address("multi-device-sync", "handover", "should-ring"),
+        ),
+        "claim" to setOf(
+            Address("foreground-service", "claim", "start"),
+            Address("foreground-service", "claim", "stop"),
+        ),
+    )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // If alarm-ringer is unavailable, in-app alarm commands are dropped —

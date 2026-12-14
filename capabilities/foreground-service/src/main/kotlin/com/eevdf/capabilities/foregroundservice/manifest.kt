@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.foregroundservice
 
+import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
@@ -7,7 +8,7 @@ import com.eevdf.kernel.eventbus.Topics
 /**
  * Owns the Android foreground service and every startForeground()/stopForeground()
  * call, so features never write their own service for "stay alive". A feature
- * publishes a claim ([Topics.FOREGROUND_SERVICE_START_REQUESTED]) with plain-data
+ * sends a claim (the `foreground-service/claim/start` endpoint) with plain-data
  * notification content and hears the outcome back (started / refused / stopped).
  *
  * A claim can also name a worker service to start once it is showing
@@ -34,10 +35,13 @@ object ForegroundServiceManifest : CapabilityManifest {
         Topics.NOTIFICATION_CANCEL_REQUESTED,
     )
 
-    override val subscribes: Set<Topic<*>> = setOf(
-        Topics.FOREGROUND_SERVICE_START_REQUESTED,
-        Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
+    override val subscribes: Set<Topic<*>> = emptySet()
+    // Claims are packet-network endpoints since 7.38.0, and critical: the alarm's expiry rides on them.
+    override val serves: Set<Address> = setOf(
+        Address("foreground-service", "claim", "start"),
+        Address("foreground-service", "claim", "stop"),
     )
+    override val critical: Set<Address> = serves
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // If unavailable, a start request is never answered: the feature simply

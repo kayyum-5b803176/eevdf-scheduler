@@ -1,5 +1,9 @@
 package com.eevdf.capabilities.foregroundservice
 
+import com.eevdf.kernel.network.EndpointHandler
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.eventbus.ForegroundClaimResult
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -15,8 +19,9 @@ import kotlinx.coroutines.launch
 /**
  * This capability's bus wiring. Features ask; the answer comes back as an event:
  *
- *   foreground-service.start-requested (ForegroundServiceRequest) → started (owner, notification) | refused (owner)
- *   foreground-service.stop-requested  (owner)                    → stopped (owner)
+ *   foreground-service/claim/start (ForegroundServiceRequest) → reply HELD | REFUSED; later the event started (owner, notification)
+ *                                                               or refused (owner)
+ *   foreground-service/claim/stop  (owner)                    → reply Unit; the event stopped (owner)
  *
  * A claim for an owner that is already held replaces its content — that is how
  * a feature updates what its notification says. Notifications of claims that
@@ -25,6 +30,7 @@ import kotlinx.coroutines.launch
 class ForegroundServiceController(
     private val appContext: Context,
     private val bus: EventBus,
+    private val net: CoreRouter,
     /** Builds the finished notification the service hands to startForeground(); see [ForegroundNotificationFactory]. */
     private val notificationFactory: ForegroundNotificationFactory,
 ) {
@@ -33,7 +39,7 @@ class ForegroundServiceController(
     // Callbacks from the service are not suspend; publish is.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private fun start(request: ForegroundServiceRequest) {
+    private fun start(request: ForegroundServiceRequest): ForegroundClaimResult {
         val isNew = registry.put(request)
         try {
             ForegroundHostService.startForeground(appContext)
@@ -41,7 +47,9 @@ class ForegroundServiceController(
             // Android refused to start it (e.g. the app is not on screen and may not start one).
             if (isNew) registry.remove(request.ownerId)
             scope.launch { bus.publish(Topics.FOREGROUND_SERVICE_REFUSED, request.ownerId, CAPABILITY_ID) }
+            return ForegroundClaimResult.REFUSED
         }
+        return ForegroundClaimResult.HELD
     }
 
     private fun stop(ownerId: String) {
@@ -118,12 +126,14 @@ class ForegroundServiceController(
     init {
         ForegroundServiceHub.notificationFactory = notificationFactory
         ForegroundServiceHub.listener = serviceListener
-        bus.subscribe(Topics.FOREGROUND_SERVICE_START_REQUESTED, CAPABILITY_ID) { start(it) }
-        bus.subscribe(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, CAPABILITY_ID) { stop(it) }
+        net.serve(CLAIM_START, EndpointHandler<ForegroundServiceRequest, ForegroundClaimResult> { start(it) })
+        net.serve(CLAIM_STOP, EndpointHandler<String, Unit> { stop(it) })
     }
 
     private companion object {
         const val CAPABILITY_ID = "foreground-service"
         const val TAG = "ForegroundService"
+        val CLAIM_START = Address("foreground-service", "claim", "start")
+        val CLAIM_STOP = Address("foreground-service", "claim", "stop")
     }
 }

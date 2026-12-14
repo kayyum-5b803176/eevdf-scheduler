@@ -1,5 +1,9 @@
 package com.eevdf.capabilities.filemanager
 
+import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.eventbus.ForegroundClaimResult
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
@@ -31,6 +35,8 @@ object FileJobs {
 
     private const val CAPABILITY_ID = "file-manager"
     private const val OWNER = "file-job"
+    private val CLAIM_START = Address("foreground-service", "claim", "start")
+    private val CLAIM_STOP = Address("foreground-service", "claim", "stop")
     private const val NOTIFICATION_ID = 7431
     private const val CHANNEL_ID = "eevdf_file_job"
     private const val SERVICE_FROM_BYTES = 16L * 1024L * 1024L
@@ -49,8 +55,9 @@ object FileJobs {
     fun cancel() { control?.cancel() }
 
     /** Starts [work] unless a job is already running. False when it did not start. */
-    fun start(jobTitle: String, bus: EventBus, work: (JobControl, ProgressSink, ConflictResolver) -> OpResult): Boolean {
+    fun start(jobTitle: String, net: CoreRouter, work: (JobControl, ProgressSink, ConflictResolver) -> OpResult): Boolean {
         val ctl = JobControl()
+        val port = net.port(Node("file-manager", "claim", "FileJobs"))
         synchronized(this) {
             if (control != null) return false
             control = ctl
@@ -66,7 +73,7 @@ object FileJobs {
                     if (!claimed || percent >= lastPercent + 5) {
                         claimed = true
                         lastPercent = percent
-                        scope.launch { bus.publish(Topics.FOREGROUND_SERVICE_START_REQUESTED, claim(jobTitle, percent), CAPABILITY_ID) }
+                        scope.launch { port.call<ForegroundServiceRequest, ForegroundClaimResult>(CLAIM_START, claim(jobTitle, percent)) }
                     }
                 }
             }
@@ -76,7 +83,7 @@ object FileJobs {
             } catch (e: Exception) {
                 OpResult(failed = listOf(e.message ?: "The job failed"))
             }
-            if (claimed) bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, OWNER, CAPABILITY_ID)
+            if (claimed) port.call<String, Unit>(CLAIM_STOP, OWNER)
             control = null
             title = null
             listener?.onFinished(jobTitle, result)

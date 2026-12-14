@@ -3,6 +3,18 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.38.0 — Foreground-service claims move onto the packet network
+
+`versionName` 7.37.1 → 7.38.0, `versionCode` untouched. Not compiled here (the kernel and rules tests, 70, ran on a JVM here, including the manifest truth test; the architecture guard passes). Nothing is deleted.
+
+Phase 4 of the alarm plan, claims only (notifications stay on the bus).
+
+- **Two critical endpoints** served by `foreground-service`: `foreground-service/claim/start` (payload `ForegroundServiceRequest`, reply `ForegroundClaimResult` = `HELD` or `REFUSED`) and `foreground-service/claim/stop` (payload: the owner id, reply `Unit`). `REFUSED` is the case where Android refuses at once; the claim is dropped, as before.
+- **Outcomes stay events:** `foreground-service.started`, `.stopped` and `.refused` are still published (the service becoming foreground is asynchronous, and a later refusal can still come), so every existing subscriber is unchanged.
+- **Senders** are nodes on a `claim` switch: `alarm-ringer` (through the new `ClaimLine`, used by `AlarmExpiry`, `AlarmCommandHandler`, `AlarmForegroundService` and `AlarmStopReceiver`), `task-wake` (`WakeCoordinator`), `multi-device-sync` (`SyncCoordinator`) and `file-manager` (`FileJobs.start` now takes the network, not the bus).
+- **Removed topics:** `FOREGROUND_SERVICE_START_REQUESTED`, `FOREGROUND_SERVICE_STOP_REQUESTED`. `ForegroundServiceController` takes the `CoreRouter`; `AlarmForegroundService`, `AlarmStopReceiver` and `FileManagerActivity` have it injected.
+- **Manifests:** `serves`/`critical` on `foreground-service`; `calls`/`switchCalls` with a `claim` switch on the four senders. The three that also had other switches list their addresses inline, because the truth test reads them as text.
+
 ## 7.37.1 — Compile fix for 7.37.0
 
 `versionName` 7.37.0 → 7.37.1, `versionCode` untouched. Not compiled here. Nothing is deleted.

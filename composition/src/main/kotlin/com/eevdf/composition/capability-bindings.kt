@@ -219,9 +219,11 @@ object CapabilityBindings {
     fun provideForegroundServiceController(
         @ApplicationContext context: Context,
         bus: EventBus,
+        net: CoreRouter,
     ): ForegroundServiceController = ForegroundServiceController(
         context,
         bus,
+        net,
         // The one place the foreground-service and notification capabilities meet: the service asks for
         // a finished Notification through its own interface, and this is the notification capability's
         // answer. Neither capability imports the other.

@@ -104,8 +104,7 @@ internal object AlarmExpiry {
             AlarmRingHandoff.put(
                 AlarmRingHandoff.Pending(taskName, taskType, silent, decision.attachFullScreenIntent)
             )
-            bus.publish(
-                Topics.FOREGROUND_SERVICE_START_REQUESTED,
+            ClaimLine(net, "AlarmExpiry").start(
                 ForegroundServiceRequest(
                     ownerId = AlarmNotificationContent.EXPIRE_OWNER,
                     type = ForegroundServiceType.SPECIAL_USE,
@@ -114,7 +113,6 @@ internal object AlarmExpiry {
                     ),
                     launch = ServiceLaunch(AlarmForegroundService::class.java.name, AlarmForegroundService.ACTION_TIMER_EXPIRE),
                 ),
-                CAPABILITY_ID,
             )
         } catch (e: CancellationException) {
             AlarmRingHandoff.clear()

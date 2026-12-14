@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.alarmringer
 
+import com.eevdf.kernel.network.CoreRouter
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -41,6 +42,7 @@ import javax.inject.Inject
 class AlarmStopReceiver : BroadcastReceiver() {
 
     @Inject lateinit var bus: EventBus
+    @Inject lateinit var net: CoreRouter
 
     override fun onReceive(context: Context, intent: Intent) {
         // Capture the ringing task's name BEFORE stopping — stopping clears
@@ -60,7 +62,7 @@ class AlarmStopReceiver : BroadcastReceiver() {
             bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, AlarmForegroundService.NOTIF_ID_EXPIRE, "alarm-ringer")
             // The expired notification is a claim on foreground-service: let go of it too, in case the
             // worker service is not running to do it. Safe if it is not held.
-            bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, AlarmNotificationContent.EXPIRE_OWNER, "alarm-ringer")
+            ClaimLine(net, "AlarmStopReceiver").stop(AlarmNotificationContent.EXPIRE_OWNER)
         }
     }
 
