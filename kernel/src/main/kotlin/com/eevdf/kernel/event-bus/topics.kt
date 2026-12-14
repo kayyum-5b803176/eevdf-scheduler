@@ -198,32 +198,13 @@ object Topics {
     // as alarm-ringer/schedule/{start,pause,cancel,delay-start} and alarm-ringer/ring/{expire,stop}. Their payload types stay here:
     // AlarmTimerStartRequest, AlarmTimerExpireRequest, AlarmDelayStartRequest.
 
-    /**
-     * Asked by alarm-ringer the moment a timer expires: "should THIS phone
-     * make a sound?" Payload: the task name. Answered by multi-device-sync
-     * from memory (no disk access), according to the ring mode shared by the
-     * synced phones: Swarm → yes; Handover → only the phone used last, unless
-     * that phone cannot be reached right now. No answer (sync not set up, or a
-     * timeout) means ring — an extra ring is better than a missed one.
-     */
-    val ALARM_SHOULD_RING_REQUESTED = RequestTopic<String, Boolean>("alarm.should-ring-requested")
-
-    /**
-     * "Is an app on the user's Exclude App list in front right now?" Asked by task-wake before it posts a wake alert with
-     * the app closed: an excluded app in front means the alert's banner is posted silently (no heads-up peek over the
-     * video or the camera), as an expired timer's is. Answered by alarm-ringer, which owns the foreground-app detection
-     * (a UsageStatsManager read). No answer, a read that fails, or no usage access all mean no: the banner shows.
-     */
-    val EXCLUDED_APP_IN_FRONT_REQUESTED = RequestTopic<Unit, Boolean>("alarm.excluded-app-in-front-requested")
-
-    /**
-     * "Is THIS Android user the one in the foreground right now?" (a phone can have several users, each running its own
-     * copy of the app; only one is in front). Asked by alarm-ringer (expired timer) and task-wake (wake alert) when the
-     * "Foreground user" setting is on, to decide whether to stay silent. Answered by app-foreground, which checks live
-     * and never remembers a "no". No answer, an error, or a timeout all mean yes: ring — an extra ring is better than a
-     * missed one.
-     */
-    val USER_FOREGROUND_REQUESTED = RequestTopic<Unit, Boolean>("app.user-foreground-requested")
+    // ── Ring decisions: no longer topics (7.37.0). ────────────────────────────
+    // The three questions asked when an alarm or a wake alert is about to ring are packet-network endpoints, each answering a Boolean:
+    //   multi-device-sync/handover/should-ring        (String task name -> should THIS phone make a sound?)
+    //   app-foreground/state/user-in-front            (Unit -> is this Android user the one in front?)
+    //   alarm-ringer/state/excluded-app-in-front      (Unit -> is an Exclude App list app in front?)
+    // Every asker waits at most a second and fails open: no answer means ring (should-ring, user-in-front) or show the banner
+    // (excluded-app-in-front). An extra ring is better than a missed one.
 
     // ── System restore (published by capabilities/boot-receiver) ──────────────
     // AlarmManager forgets every alarm when the phone reboots, when the app is updated, and when it is force-stopped.

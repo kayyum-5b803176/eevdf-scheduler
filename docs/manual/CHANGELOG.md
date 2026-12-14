@@ -3,6 +3,24 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.37.0 — Ring decisions move onto the packet network
+
+`versionName` 7.36.0 → 7.37.0, `versionCode` untouched. Not compiled here (the kernel and rules tests, 70, ran on a JVM here, including the manifest truth test; the architecture guard passes). Nothing is deleted.
+
+Phase 3 of the alarm plan. The three questions asked just before an alarm or a wake alert rings are no longer bus request topics. Each is a Boolean endpoint:
+
+- `multi-device-sync/handover/should-ring` (payload: the task name): should this phone make a sound? Served by `AlarmSync`.
+- `app-foreground/state/user-in-front` (payload: `Unit`): is this Android user the one in front? Served by `AppForegroundTracker`.
+- `alarm-ringer/state/excluded-app-in-front` (payload: `Unit`): is an Exclude App list app in front? Served by `AlarmCommandHandler`.
+
+All three are `critical`, so they are answered even while their capability is quarantined.
+
+- **Askers:** `alarm-ringer` (`AlarmExpiry`, node on its `ring-decision` switch) and `task-wake` (`WakeCoordinator`, same switch name). Each waits at most 1 s, as before.
+- **Fail open, unchanged:** a lost, refused, failed or late packet is no answer. No answer to should-ring or user-in-front means ring; no answer to excluded-app means show the banner. The ring never depends on the network; AlarmManager still fires on its own.
+- **`TimerAlarmReceiver`** now has the network injected, for the app-closed path.
+- **Removed topics** (`topics.kt`): `ALARM_SHOULD_RING_REQUESTED`, `EXCLUDED_APP_IN_FRONT_REQUESTED`, `USER_FOREGROUND_REQUESTED`.
+- **Manifests:** `serves`/`critical` on the three answerers, `calls`/`switchCalls` on the two askers; `asks`/`answers` lose the old topics. Constructors: `AppForegroundTracker(bus, net)`, `WakeCoordinator(..., net)`, `AlarmExpiry.requestRing(context, bus, net, ...)`.
+
 ## 7.36.0 — Alarm commands move onto the packet network
 
 `versionName` 7.35.0 → 7.36.0, `versionCode` untouched. Not compiled here (the kernel and rules tests, 70, ran on a JVM here; the architecture guard passes). Nothing is deleted.

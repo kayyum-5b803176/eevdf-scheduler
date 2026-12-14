@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.taskwake
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
+import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
@@ -17,9 +18,9 @@ import com.eevdf.kernel.eventbus.Topics
  * (`wake.alert-requested`). It also handles CLASS wakes — a deadline or realtime task that became runnable by
  * itself (`scheduler.class-task-woke`) — deciding by Linux's wakeup-preemption rules and raising the same card
  * and alert; with the app closed the alert holds the process and lights the screen like an expired timer. It also
- * ASKS `Topics.EXCLUDED_APP_IN_FRONT_REQUESTED` (v6.79.0, answered by alarm-ringer, not in the sets above): an
+ * ASKS the `alarm-ringer/state/excluded-app-in-front` endpoint (v6.79.0, answered by alarm-ringer, not in the sets above): an
  * excluded app in front means the alert's banner is posted silently, as for the timer. And, with the "Foreground user"
- * setting on, it ASKS `Topics.USER_FOREGROUND_REQUESTED` (v6.81.0, answered by app-foreground): a user that is not in
+ * setting on, it ASKS the `app-foreground/state/user-in-front` endpoint (v6.81.0, answered by app-foreground): a user that is not in
  * front stays silent, as in Handover. No answer means in front: the alert rings.
  * It also raises the class END card — a deadline budget spent / a realtime window closed while that task or one inside it
  * is running — announced on `scheduler.class-task-closed` (the mirror of `class-task-woke`), with Dismiss and Pause; Pause publishes `timer.pause-requested`, and what is running (and since when) is
@@ -65,11 +66,15 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.SYSTEM_RESTORE_REQUESTED,
     )
     override val asks: Set<RequestTopic<*, *>> = setOf(
-        Topics.ALARM_SHOULD_RING_REQUESTED,
-        Topics.EXCLUDED_APP_IN_FRONT_REQUESTED,
         Topics.TIMER_STATE_REQUESTED,
-        Topics.USER_FOREGROUND_REQUESTED,
     )
+    // The three ring-decision questions it asks before a wake alert (7.37.0), out through its `ring-decision` switch.
+    override val calls: Set<Address> = setOf(
+        Address("multi-device-sync", "handover", "should-ring"),
+        Address("alarm-ringer", "state", "excluded-app-in-front"),
+        Address("app-foreground", "state", "user-in-front"),
+    )
+    override val switchCalls: Map<String, Set<Address>> = mapOf("ring-decision" to calls)
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.WAKE_PROFILE_QUERY,
     )

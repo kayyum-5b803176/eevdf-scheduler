@@ -5,6 +5,9 @@ import android.app.Application
 import android.os.Bundle
 import android.util.Log
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.eventbus.Topics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +38,7 @@ import kotlinx.coroutines.launch
  * not wanting its own full-screen alarm overlay counted) handles that
  * locally instead of this class growing an exception per caller.
  *
- * It also answers [Topics.USER_FOREGROUND_REQUESTED] — "is this Android user the one in front?" — through
+ * It also answers the `app-foreground/state/user-in-front` endpoint — "is this Android user the one in front?" — through
  * [ForegroundUserProbe]. That is the same generic question one level up (no caller gets a special case): the app on screen
  * is one of the probe's inputs, read like every other consumer does, from the retained [Topics.APP_FOREGROUND_CHANGED].
  *
@@ -43,6 +46,7 @@ import kotlinx.coroutines.launch
  */
 class AppForegroundTracker(
     private val bus: EventBus,
+    private val net: CoreRouter,
 ) {
     // ActivityLifecycleCallbacks methods aren't suspend; publish is. Lives for
     // the app's whole process lifetime — never cancelled, same pattern as
@@ -78,11 +82,11 @@ class AppForegroundTracker(
     private fun installUserForegroundAnswer(application: Application) {
         val probe = ForegroundUserProbe(application) { bus.getLast(Topics.APP_FOREGROUND_CHANGED) ?: false }
         probe.start()
-        bus.respondTo(Topics.USER_FOREGROUND_REQUESTED, CAPABILITY_ID) { _ ->
+        net.serve(USER_IN_FRONT, EndpointHandler<Unit, Boolean> { _ ->
             val answer = probe.check()
             Log.d(TAG, "user in front: ${answer.inFront} (via ${answer.via})")
             answer.inFront
-        }
+        })
     }
 
     private fun publish(foreground: Boolean) {
@@ -91,6 +95,7 @@ class AppForegroundTracker(
 
     private companion object {
         const val CAPABILITY_ID = "app-foreground"
+        val USER_IN_FRONT = Address("app-foreground", "state", "user-in-front")
         const val TAG = "AppForeground"
     }
 }

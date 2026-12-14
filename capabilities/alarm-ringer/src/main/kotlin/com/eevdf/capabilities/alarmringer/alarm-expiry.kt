@@ -11,8 +11,10 @@ import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.ServiceLaunch
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Node
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Everything that happens the moment a timer expires, up to the notification being on screen.
@@ -23,8 +25,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *  2. Keep the screen/CPU awake at once (short lock; the service takes over with the long one).
  *  3. Decide how to ring — the decision that used to be made inside the service, unchanged:
  *     is the app on screen, is an excluded app in front, does another phone ring instead
- *     (asked over the bus, 1 s), is the lock-screen overlay enabled — and, with the "Foreground user"
- *     setting on, is this Android user the one in front (asked over the bus, 1 s; if not, ring silently).
+ *     (asked over the network, 1 s), is the lock-screen overlay enabled — and, with the "Foreground user"
+ *     setting on, is this Android user the one in front (asked over the network, 1 s; if not, ring silently).
  *  4. Hand the decision to the service in memory ([AlarmRingHandoff]).
  *  5. Ask `foreground-service`, over the bus, to show the "Timer expired" notification and keep the
  *     process alive — with [AlarmForegroundService] to start once it is showing. This is the event
@@ -38,6 +40,11 @@ internal object AlarmExpiry {
     private const val TAG = "SchedulerAlarm"
     private const val CAPABILITY_ID = "alarm-ringer"
 
+    /** This file's way to the ring-decision answers: out through `alarm-ringer`'s `ring-decision` switch (7.37.0). */
+    private val NODE = Node("alarm-ringer", "ring-decision", "AlarmExpiry")
+    private val USER_IN_FRONT = Address("app-foreground", "state", "user-in-front")
+    private val SHOULD_RING = Address("multi-device-sync", "handover", "should-ring")
+
     /** How long to wait for the multi-device ring decision before ringing anyway. */
     private const val SHOULD_RING_TIMEOUT_MS = 1_000L
 
@@ -47,7 +54,7 @@ internal object AlarmExpiry {
     /** The CPU stays awake this long while the claim and the service come up. */
     private const val PRE_SERVICE_WAKE_MS = 15_000L
 
-    suspend fun requestRing(context: Context, bus: EventBus, clock: Clock, taskName: String, taskType: String) {
+    suspend fun requestRing(context: Context, bus: EventBus, net: CoreRouter, clock: Clock, taskName: String, taskType: String) {
         if (!AlarmRingHandoff.tryBegin()) {
             Log.d(TAG, "EXPIRE ignored: an alarm is already ringing (duplicate delivery?)")
             return
@@ -75,16 +82,8 @@ internal object AlarmExpiry {
             // "Foreground user" setting: on, and this Android user is not the one in front → the same silent path
             // (card and notification, no sound, vibration, banner or full-screen page). Off → never asked. When it is
             // on and says quiet, the Handover question is skipped: the answer is already silent.
-            val quiet = ForegroundUserPrefs.isEnabled(context) && !isUserInFront(bus)
-            val silent = quiet || try {
-                withTimeoutOrNull(SHOULD_RING_TIMEOUT_MS) {
-                    bus.request(Topics.ALARM_SHOULD_RING_REQUESTED, taskName, CAPABILITY_ID)
-                } == false
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                false
-            }
+            val quiet = ForegroundUserPrefs.isEnabled(context) && !isUserInFront(net)
+            val silent = quiet || shouldStaySilent(net, taskName)
 
             val policy = AlarmNotificationPolicy.decide(
                 appForeground = appForeground,
@@ -129,16 +128,23 @@ internal object AlarmExpiry {
     }
 
     /**
-     * Is this Android user the one in front? Asked of `app-foreground` over the bus (never imported). No answer within a
-     * second, or any failure, means yes: the alarm rings as always — an extra ring is better than a missed one.
+     * Is this Android user the one in front? Asked of `app-foreground` over the packet network (never imported). No answer within a
+     * second (a lost, refused or failed packet included) means yes: the alarm rings as always — an extra ring is better than a missed one.
      */
-    private suspend fun isUserInFront(bus: EventBus): Boolean = try {
-        withTimeoutOrNull(USER_FOREGROUND_TIMEOUT_MS) {
-            bus.request(Topics.USER_FOREGROUND_REQUESTED, Unit, CAPABILITY_ID)
-        } != false
+    private suspend fun isUserInFront(net: CoreRouter): Boolean = try {
+        net.port(NODE).call<Unit, Boolean>(USER_IN_FRONT, Unit, USER_FOREGROUND_TIMEOUT_MS).orNull() != false
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         true
+    }
+
+    /** Should another phone ring instead? Asked of `multi-device-sync`. Only a clear "no" is silent; no answer within a second means ring. */
+    private suspend fun shouldStaySilent(net: CoreRouter, taskName: String): Boolean = try {
+        net.port(NODE).call<String, Boolean>(SHOULD_RING, taskName, SHOULD_RING_TIMEOUT_MS).orNull() == false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
     }
 }

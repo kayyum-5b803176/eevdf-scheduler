@@ -6,6 +6,7 @@ import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Node
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -26,7 +27,7 @@ import kotlinx.coroutines.sync.withLock
  *                   "stopped" for the alarm ringing here, it stops it here
  *                   exactly as the Stop button would (the `alarm-ringer/ring/stop` endpoint).
  *
- *  RING MODES       Answers [Topics.ALARM_SHOULD_RING_REQUESTED] from memory
+ *  RING MODES       Answers the `multi-device-sync/handover/should-ring` endpoint from memory
  *                   (see [RingPolicy]). Handover keeps track of the phone that
  *                   last started, paused or changed a timer.
  *
@@ -82,7 +83,7 @@ internal class AlarmSync(
     val mode: RingMode get() = ringMode
 
     fun start() {
-        bus.respondTo(Topics.ALARM_SHOULD_RING_REQUESTED, CAPABILITY_ID) { taskName -> shouldRing(taskName) }
+        net.serve(SHOULD_RING, EndpointHandler<String, Boolean> { taskName -> shouldRing(taskName) })
         bus.subscribe(Topics.ALARM_RINGING, CAPABILITY_ID) { event ->
             scope.launch { onRinging(event.taskName) }
         }

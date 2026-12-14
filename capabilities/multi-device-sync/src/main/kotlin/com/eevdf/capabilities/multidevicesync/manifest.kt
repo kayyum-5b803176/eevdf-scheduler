@@ -42,8 +42,10 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("alarm-ringer", "ring", "stop"),
     )
     override val switchCalls: Map<String, Set<Address>> = mapOf("alarm" to calls)
+    // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
+    override val serves: Set<Address> = setOf(Address("multi-device-sync", "handover", "should-ring"))
+    override val critical: Set<Address> = serves
     override val answers: Set<RequestTopic<*, *>> = setOf(
-        Topics.ALARM_SHOULD_RING_REQUESTED,
         Topics.SAFETY_COPIES_REQUESTED,
     )
 
@@ -66,7 +68,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
 }
 
 /**
- * ALSO ANSWERS `Topics.ALARM_SHOULD_RING_REQUESTED` (v6.42.0): asked by
+ * ALSO ANSWERS the `multi-device-sync/handover/should-ring` endpoint (v6.42.0): asked by
  * alarm-ringer at expiry; answered from memory by AlarmSync (Swarm / Handover).
  * If this capability is unavailable the asker gets no answer and rings —
  * the safe default.

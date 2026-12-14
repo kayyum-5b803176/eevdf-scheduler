@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.network.CoreRouter
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,7 @@ import javax.inject.Inject
 class TimerAlarmReceiver : BroadcastReceiver() {
 
     @Inject lateinit var bus: EventBus
+    @Inject lateinit var net: CoreRouter
     @Inject lateinit var clock: Clock
 
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
@@ -39,7 +41,7 @@ class TimerAlarmReceiver : BroadcastReceiver() {
         val pending = goAsync()
         scope.launch {
             try {
-                AlarmExpiry.requestRing(context.applicationContext, bus, clock, ringing.taskName, ringing.taskType)
+                AlarmExpiry.requestRing(context.applicationContext, bus, net, clock, ringing.taskName, ringing.taskType)
             } finally {
                 pending.finish()
             }

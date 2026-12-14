@@ -231,7 +231,7 @@ object CapabilityBindings {
     /** app-foreground: publishes app.foreground-changed on every 0<->1 Activity-count transition. */
     @Provides
     @Singleton
-    fun provideAppForegroundTracker(bus: EventBus): AppForegroundTracker = AppForegroundTracker(bus)
+    fun provideAppForegroundTracker(bus: EventBus, net: CoreRouter): AppForegroundTracker = AppForegroundTracker(bus, net)
 
     /**
      * boot-receiver: turns "the phone booted / the app was updated / the process started" into one system.restore-requested,
@@ -266,7 +266,8 @@ object CapabilityBindings {
         bus: EventBus,
         repository: TaskRepository,
         dao: TaskWakeDao,
-    ): WakeCoordinator = WakeCoordinator(context, bus, repository, dao)
+        net: CoreRouter,
+    ): WakeCoordinator = WakeCoordinator(context, bus, repository, dao, net)
 
     /**
      * timer-card: the card above the task list. Holds the stack of cards published on card.show and

@@ -14,7 +14,7 @@ import android.content.SharedPreferences
  *
  * Saved per Android user (every user has its own preferences), so it is switched on in each user that should stay quiet.
  * Only the preference lives here. The question "is this user in front?" is answered by `app-foreground` over the bus
- * (`Topics.USER_FOREGROUND_REQUESTED`); `alarm-ringer` and `task-wake` ask it only when this is on.
+ * (the `app-foreground/state/user-in-front` endpoint); `alarm-ringer` and `task-wake` ask it only when this is on.
  */
 object ForegroundUserPrefs {
 

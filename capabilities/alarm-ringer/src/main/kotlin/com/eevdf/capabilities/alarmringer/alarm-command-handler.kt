@@ -41,7 +41,7 @@ class AlarmCommandHandler(
     init {
         // Answers task-wake's "is an excluded app in front?": the same detector and Exclude App list an expired timer uses.
         // Any failure (no usage access, a failed read) is "no" — the banner then shows, as it does for the timer.
-        bus.respondTo(Topics.EXCLUDED_APP_IN_FRONT_REQUESTED, CAPABILITY_ID) { _ ->
+        net.serve(EXCLUDED_APP_IN_FRONT, EndpointHandler<Unit, Boolean> { _ ->
             val pkg = try {
                 ForegroundAppDetector.getForegroundPackage(context)
             } catch (e: Exception) {
@@ -49,7 +49,7 @@ class AlarmCommandHandler(
                 null
             }
             NotificationPrefs.isAppExcluded(context, pkg)
-        }
+        })
         net.serve(SCHEDULE_START, EndpointHandler<AlarmTimerStartRequest, Unit> { req ->
             cancelMissedNotice()
             AlarmScheduler.schedule(context, req.taskName, req.alarmSecs, req.taskType)
@@ -69,7 +69,7 @@ class AlarmCommandHandler(
             val saved = AlarmScheduler.currentState(context)
             if (saved is AlarmState.Scheduled && saved.taskName == req.taskName) AlarmScheduler.cancel(context)
             cancelMissedNotice()
-            AlarmExpiry.requestRing(context, bus, clock, req.taskName, req.taskType)
+            AlarmExpiry.requestRing(context, bus, net, clock, req.taskName, req.taskType)
         })
         net.serve(RING_STOP, EndpointHandler<Unit, Unit> { _ ->
             cancelMissedNotice()
@@ -152,7 +152,7 @@ class AlarmCommandHandler(
                         val ringing = AlarmScheduler.currentState(context) as? AlarmState.Ringing
                         if (ringing != null) {
                             withTimeoutOrNull(RING_BUDGET_MS) {
-                                AlarmExpiry.requestRing(context, bus, clock, ringing.taskName, ringing.taskType)
+                                AlarmExpiry.requestRing(context, bus, net, clock, ringing.taskName, ringing.taskType)
                             }
                         }
                     }
@@ -193,6 +193,7 @@ class AlarmCommandHandler(
         val SCHEDULE_DELAY_START = Address("alarm-ringer", "schedule", "delay-start")
         val RING_EXPIRE = Address("alarm-ringer", "ring", "expire")
         val RING_STOP = Address("alarm-ringer", "ring", "stop")
+        val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "state", "excluded-app-in-front")
         /** The late ring of a restore, kept inside the bus's 5 s limit. */
         const val RING_BUDGET_MS = 4_000L
     }

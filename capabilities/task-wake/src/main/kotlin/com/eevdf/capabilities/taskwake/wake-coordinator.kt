@@ -27,6 +27,9 @@ import com.eevdf.kernel.eventbus.ClassWake
 import com.eevdf.kernel.eventbus.ClassWakeCause
 import com.eevdf.kernel.eventbus.CurrentTaskState
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
@@ -83,7 +86,11 @@ class WakeCoordinator(
     private val bus: EventBus,
     private val repository: TaskRepository,
     private val dao: TaskWakeDao,
+    net: CoreRouter,
 ) {
+    /** This file's way to the ring-decision answers: out through `task-wake`'s `ring-decision` switch (7.37.0). */
+    private val port = net.port(Node("task-wake", "ring-decision", "WakeCoordinator"))
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Mutex()
 
@@ -1106,9 +1113,7 @@ class WakeCoordinator(
 
     /** alarm-ringer is asked, never imported; no answer within a second (or any failure) means no: the banner shows. */
     private suspend fun isExcludedAppInFront(): Boolean = try {
-        withTimeoutOrNull(EXCLUDED_APP_TIMEOUT_MS) {
-            bus.request(Topics.EXCLUDED_APP_IN_FRONT_REQUESTED, Unit, CAPABILITY_ID)
-        } == true
+        port.call<Unit, Boolean>(EXCLUDED_APP_IN_FRONT, Unit, EXCLUDED_APP_TIMEOUT_MS).orNull() == true
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -1117,9 +1122,7 @@ class WakeCoordinator(
 
     /** app-foreground is asked, never imported; no answer within a second (or any failure) means yes: the alert rings. */
     private suspend fun isUserInFront(): Boolean = try {
-        withTimeoutOrNull(USER_FOREGROUND_TIMEOUT_MS) {
-            bus.request(Topics.USER_FOREGROUND_REQUESTED, Unit, CAPABILITY_ID)
-        } != false
+        port.call<Unit, Boolean>(USER_IN_FRONT, Unit, USER_FOREGROUND_TIMEOUT_MS).orNull() != false
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -1128,9 +1131,7 @@ class WakeCoordinator(
 
     /** Multi-device sync is asked, never imported; no answer within a second means ring as always. */
     private suspend fun shouldStaySilent(taskName: String): Boolean = try {
-        withTimeoutOrNull(SHOULD_RING_TIMEOUT_MS) {
-            bus.request(Topics.ALARM_SHOULD_RING_REQUESTED, taskName, CAPABILITY_ID)
-        } == false
+        port.call<String, Boolean>(SHOULD_RING, taskName, SHOULD_RING_TIMEOUT_MS).orNull() == false
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -1151,6 +1152,9 @@ class WakeCoordinator(
         const val ALERT_OWNER = "task-wake-alert"          // its claim on foreground-service while an alert is up with the app closed
         const val CURRENT_WAIT_MS = 4_000L                 // under the bus's 5 s limit
         const val SHOULD_RING_TIMEOUT_MS = 1_000L
+        val SHOULD_RING = Address("multi-device-sync", "handover", "should-ring")
+        val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "state", "excluded-app-in-front")
+        val USER_IN_FRONT = Address("app-foreground", "state", "user-in-front")
         const val EXCLUDED_APP_TIMEOUT_MS = 1_000L
         const val USER_FOREGROUND_TIMEOUT_MS = 1_000L
         const val REPLAN_DEBOUNCE_MS = 1_500L
