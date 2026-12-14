@@ -220,19 +220,45 @@ class CardSpecTest {
             assertTrue("$gone is still there", !File(root(), "capabilities/task-wake/src/main/res/layout/$gone").exists())
     }
 
-    @Test fun `the event log is a screen file with Traffic, Map and Rules tabs and its filter is a searchable sheet`() {
+    @Test fun `the event log is a screen file with three list tabs, a toolbar filter with a count and an overflow menu`() {
         val act = repoFile("capabilities/event-log/src/main/kotlin/com/eevdf/capabilities/eventlog/event-log-activity.kt").readText()
         assertTrue("the event log is not a ScreenActivity", "class EventLogActivity : ScreenActivity()" in act)
         assertTrue("the event log does not open the searchable sheet", "OptionSheet.showManySearchable(" in act)
-        assertTrue("the event log still builds its own views", listOf("setContentView", "R.layout.", "LayoutInflater", "findViewById", "BadgeActionView(").none { it in act })
+        assertTrue("the event log still builds its own views", listOf("setContentView", "R.layout.", "LayoutInflater", "findViewById", "BadgeActionView(", "PanelRow").none { it in act })
         assertTrue("the event log does not read the bus routes and health", "bus.routes()" in act && "bus.health()" in act)
+        assertTrue("the filter count is not on the toolbar action", "screen.action(\"filter\").count" in act)
+        assertTrue("Clear log is not in the overflow menu", "screen.menuItem(\"clear\")" in act)
         val screen = Screens.parse(repoFile("capabilities/event-log/src/main/assets/screens/event-log.screen.yaml").readText())
         assertEquals(listOf("Traffic", "Map", "Rules"), screen.tabs.map { it.label })
         assertEquals(listOf("traffic", "map", "rules"), screen.tabs.map { it.items.single().id })
-        assertTrue("a tab is not a panel", screen.tabs.all { it.items.single().type == "panel" })
-        assertEquals(listOf("clear", "filter"), screen.bar.map { it.id })
+        assertTrue("a tab is not a list", screen.tabs.all { it.items.single().type == "list" })
+        assertEquals(listOf("action:filter", "item:clear", "item:about"), screen.toolbar.map { "${it.type}:${it.id}" })
+        assertTrue("the screen has a bottom bar", screen.bar.isEmpty())
         for (gone in listOf("res/layout/activity_event_log.xml", "res/layout/item_event_log_entry.xml", "res/menu/menu_event_log.xml"))
             assertTrue("$gone is still there", !File(root(), "capabilities/event-log/src/main/$gone").exists())
+    }
+
+    @Test fun `a screen file's toolbar and list are checked by the parser`() {
+        fun problems(body: String) = Screens.problems("screen: demo\ntitle: Demo\n$body")
+        assertTrue(problems("toolbar:\n  - action: { id: filter, kind: filter, label: Filter }\n  - item: { id: clear, label: Clear }\nbody:\n  - list: { id: rows }").isEmpty())
+        assertTrue("an action with an unknown kind passes", problems("toolbar:\n  - action: { id: a, kind: star, label: A }\nbody:\n  - note: x").any { "kind" in it })
+        assertTrue("a toolbar id may repeat another id", problems("toolbar:\n  - item: { id: rows, label: R }\nbody:\n  - list: { id: rows }").any { "used twice" in it })
+        assertTrue("a list may share its tab", problems("body:\n  - list: { id: rows }\n  - note: x").any { "only item" in it })
+        assertTrue("a list may sit in a section", problems("body:\n  - section: { title: S, items: [ { list: { id: rows } } ] }").any { "section" in it })
+        assertTrue("a toolbar entry may be unknown", problems("toolbar:\n  - button: { id: b, label: B }\nbody:\n  - note: x").any { "unknown" in it })
+    }
+
+    @Test fun `the list and the toolbar menu are drawn by the design system and never by a screen`() {
+        val d = "capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem"
+        val rows = repoFile("$d/screens/list-rows.kt").readText()
+        assertTrue("the list has no stable keys", "areItemsTheSame" in rows && "val key: String" in rows)
+        assertTrue("the list does not take the look's colors", "ScreenChrome.colors(" in rows)
+        val builder = repoFile("$d/screens/screen-builder.kt").readText()
+        assertTrue("a list tab is not drawn beside the scroll area", "ListPane.build(" in builder && "scrollShown" in builder)
+        val activity = repoFile("$d/screens/screen-activity.kt").readText()
+        assertTrue("the toolbar is not put into the action bar menu", "onCreateOptionsMenu" in activity && "toolbarMenu.fill(" in activity)
+        assertTrue("the badge cannot take the bar's own colors", "ink: Int? = null" in repoFile("$d/output/badge-action-view.kt").readText())
+        assertTrue("the design system has no recycler dependency", "libs.androidx.recyclerview" in repoFile("capabilities/design-system/build.gradle.kts").readText())
     }
 
     @Test fun `the searchable sheet has its search on top, the same size as Close, cannot be dragged, and only Close dismisses it`() {

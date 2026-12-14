@@ -202,6 +202,9 @@ chart in the card; the design system owns the two heights (`app_chart_height_*`)
 The card, its title, its strip or hairline and its corners follow the theme; what code draws inside should take its colors from
 `StatRows.colors(context)` (series, tones, heat levels, text) so it follows the theme too.
 
+### list
+A scrolling list of rows that fills its tab (or the whole screen), in the old event-log style: full-width rows with a title in bold monospace, a time or state at the end, a smaller line, a body text (two lines until the row is opened) and a hairline between rows, on the look's page color. It is not a card and has no info icon. Fields: `id` (required), `empty` (the centered note while there are no rows), `help` (what the list shows; code can offer it from the toolbar's overflow menu, `screen.list(id).help`). A list must be the only item of its tab (or of the body) and cannot be inside a section. Code: `screen.list(id).rows(listOf(ListRow(key, title, trailing, subtitle, body, expanded, actionLabel, onClick, onAction)), emptyText)`; `key` says which row is which, so a redraw changes only what changed; an `expanded` row shows all of its body and, with an `actionLabel`, that action (Copy). The page is the `list`'s: a tab holding one hides the scroll area and shows the list in its place.
+
 ### calendar
 A card holding a month grid: a weekday header and day cells with up to three task dots. Fields: `id`, `label` (both required), `help`.
 Code: `screen.calendar(id).grid.show(firstWeekday, days, onTap, onHold)` with a `CalendarDay` for each day (its number, today, ahead,
@@ -214,6 +217,10 @@ cards two a row, or square tiles (Carbon). Code: `screen.stat(id).value = "12h 4
 ### custom
 An empty place the activity fills with its own view. Field: `id` (required, the shorthand). Use only when no component fits;
 code: `screen.slot(id).container`. A custom item is a sign that the catalog is missing a component.
+
+## The toolbar
+
+A screen file may have a `toolbar`, the action bar's menu. Each entry is one thing, written `- action: { id, kind, label }` (a button in the bar; `kind` is `filter`, drawn as the filter icon with a count badge) or `- item: { id, label }` (an entry under the overflow icon). Ids are unique in the screen. Code: `screen.action(id).onClick { }` and `.count = n` (the badge; zero hides it), `screen.menuItem(id).onClick { }`. Icons and the badge take the bar's text color from the look (or the picked bar color), so a screen cannot set one.
 
 ## Cards
 

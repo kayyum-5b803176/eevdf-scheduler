@@ -9,7 +9,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.eevdf.capabilities.designsystem.output.OptionSheet
-import com.eevdf.capabilities.designsystem.screens.PanelRow
+import com.eevdf.capabilities.designsystem.screens.ListRow
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.kernel.eventbus.BusEventRecord
@@ -26,11 +26,12 @@ import java.util.Locale
 import javax.inject.Inject
 
 /**
- * Read-only diagnostic screen over the kernel bus, with three tabs. The page is `assets/screens/event-log.screen.yaml`; this class
- * binds its three panels and two buttons and builds no view.
+ * Read-only diagnostic screen over the kernel bus, with three tabs of rows. The page is `assets/screens/event-log.screen.yaml`; this
+ * class binds its three lists and the toolbar (the filter button with its count, Clear log and About in the overflow menu) and builds
+ * no view.
  *
  *  - **Traffic** — every event published, newest first, live: topic, time, who sent it, how many receivers it had, the payload
- *    (tap a row for all of it, hold a row to copy it). The topic filter and Clear log are the two buttons of the bar.
+ *    (tap a row for all of it and a Copy button).
  *  - **Map** — every capability the bus has seen: topics it has sent (counted from the log), topics it receives, and whether the
  *    supervisor still lets the bus deliver to it.
  *  - **Rules** — every topic with who has sent it and who receives it now. Read only: the routing is set at start-up.
@@ -57,12 +58,15 @@ class EventLogActivity : ScreenActivity() {
     private val selectedTopics = mutableSetOf<String>()
 
     private val expandedIds = mutableSetOf<Long>()
+    private var currentTab = 0
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
     override fun onScreen(screen: ScreenHandle) {
         this.screen = screen
-        screen.button("filter").onClick { showFilterSheet() }
-        screen.button("clear").onClick { confirmClearLog() }
+        screen.action("filter").onClick { showFilterSheet() }
+        screen.menuItem("clear").onClick { confirmClearLog() }
+        screen.menuItem("about").onClick { showAbout() }
+        screen.tabs.onSelect { currentTab = it }
 
         // repeatOnLifecycle so collection pauses/resumes with the Activity instead of leaking a live collector while backgrounded.
         // collectLatest + a short delay folds a burst of events into one redraw: the panels are rebuilt whole each time.
@@ -96,6 +100,18 @@ class EventLogActivity : ScreenActivity() {
                 selectedTopics.clear()
                 expandedIds.clear()
             }
+            .show()
+    }
+
+    // ── About ────────────────────────────────────────────────────────────────
+
+    /** The screen file's explanation of the tab that is showing (a list has no card, so no info icon). */
+    private fun showAbout() {
+        val list = listOf("traffic", "map", "rules").getOrNull(currentTab) ?: return
+        AlertDialog.Builder(this)
+            .setTitle(listOf("Traffic", "Map", "Rules")[currentTab])
+            .setMessage(screen.list(list).help ?: "")
+            .setPositiveButton("Close", null)
             .show()
     }
 
@@ -145,35 +161,28 @@ class EventLogActivity : ScreenActivity() {
     private fun showTraffic(routes: List<BusRoute>) {
         val receivers = routes.associate { it.topicName to it.receivers.size }
         val visible = if (selectedTopics.isEmpty()) allRecords else allRecords.filter { it.topicName in selectedTopics }
-        val rows = visible.take(MAX_TRAFFIC_ROWS).map { record -> trafficRow(record, receivers[record.topicName]) }.toMutableList()
-        if (visible.size > MAX_TRAFFIC_ROWS) {
-            rows += PanelRow("Older events not shown", "Showing the newest $MAX_TRAFFIC_ROWS of ${visible.size}. Use Filter to narrow the list.")
-        }
-        screen.panel("traffic").rows(rows, if (allRecords.isEmpty()) "No events yet" else "No events for this topic")
+        screen.list("traffic").rows(
+            visible.map { record -> trafficRow(record, receivers[record.topicName]) },
+            if (allRecords.isEmpty()) "No events yet" else "No events for this topic",
+        )
 
         val known = allRecords.map { it.topicName }.toHashSet()
-        val count = if (selectedTopics.isEmpty() || selectedTopics.containsAll(known)) 0 else selectedTopics.size
-        screen.button("filter").label = if (count == 0) "Filter" else "Filter ($count)"
+        screen.action("filter").count = if (selectedTopics.isEmpty() || selectedTopics.containsAll(known)) 0 else selectedTopics.size
     }
 
-    private fun trafficRow(record: BusEventRecord, receiverCount: Int?): PanelRow {
-        val expanded = record.id in expandedIds
-        val payload = record.payload.ifBlank { "(no payload)" }
+    private fun trafficRow(record: BusEventRecord, receiverCount: Int?): ListRow {
         val to = receiverCount?.let { " → $it receiver" + if (it == 1) "" else "s" }.orEmpty()
-        val head = "${timeFormat.format(Date(record.timestampMs))} · by ${record.publisherId}$to"
-        return PanelRow(
+        return ListRow(
+            key = record.id.toString(),
             title = record.topicName,
-            subtitle = head + "\n" + if (expanded) payload else collapsed(payload),
+            trailing = timeFormat.format(Date(record.timestampMs)),
+            subtitle = "by ${record.publisherId}$to",
+            body = record.payload.ifBlank { "(no payload)" },
+            expanded = record.id in expandedIds,
+            actionLabel = "Copy",
             onClick = { toggleExpanded(record.id) },
-            onLongClick = { copyToClipboard(record.payload) },
+            onAction = { copyToClipboard(record.payload) },
         )
-    }
-
-    /** The first two lines of a payload, cut at [COLLAPSED_CHARS], with an ellipsis when something was left out. */
-    private fun collapsed(payload: String): String {
-        val lines = payload.lines()
-        if (lines.size <= COLLAPSED_LINES && payload.length <= COLLAPSED_CHARS) return payload
-        return lines.take(COLLAPSED_LINES).joinToString("\n").take(COLLAPSED_CHARS) + "…"
     }
 
     private fun showMap(routes: List<BusRoute>) {
@@ -185,9 +194,12 @@ class EventLogActivity : ScreenActivity() {
         val ids = (sent.keys + received.keys + health.keys).toSortedSet()
         val rows = ids.map { id ->
             val state = if (health[id]?.health == CapabilityHealth.UNAVAILABLE) "quarantined" else "available"
-            PanelRow(id, "sends ${topics(sent[id] ?: 0)} · receives ${topics(received[id]?.size ?: 0)} · $state")
+            ListRow(
+                key = id, title = id, trailing = state, expanded = true,
+                body = "sends ${topics(sent[id] ?: 0)} · receives ${topics(received[id]?.size ?: 0)}",
+            )
         }
-        screen.panel("map").rows(rows, "No capability has used the bus yet")
+        screen.list("map").rows(rows)
     }
 
     private fun showRules(routes: List<BusRoute>) {
@@ -197,9 +209,12 @@ class EventLogActivity : ScreenActivity() {
             val route = byTopic[topic]
             val from = senders[topic].orEmpty().joinToString().ifEmpty { "none seen yet" }
             val to = route?.receivers.orEmpty().joinToString().ifEmpty { "nobody" }
-            PanelRow(topic, "sends: $from\n" + if (route?.isRequest == true) "answered by: $to" else "receives: $to")
+            ListRow(
+                key = topic, title = topic, subtitle = "sends: $from", expanded = true,
+                body = if (route?.isRequest == true) "answered by: $to" else "receives: $to",
+            )
         }
-        screen.panel("rules").rows(rows, "No topics yet")
+        screen.list("rules").rows(rows)
     }
 
     private fun topics(n: Int) = if (n == 1) "1 topic" else "$n topics"
@@ -207,10 +222,5 @@ class EventLogActivity : ScreenActivity() {
     private companion object {
         /** A burst of events is drawn once, this long after the last one. */
         const val REFRESH_DELAY_MS = 250L
-
-        /** The log holds 500; drawing every row as a view each time is too heavy, so the newest are drawn and the rest are counted. */
-        const val MAX_TRAFFIC_ROWS = 200
-        const val COLLAPSED_LINES = 2
-        const val COLLAPSED_CHARS = 160
     }
 }

@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.designsystem.screens
 
 import android.os.Bundle
+import android.view.Menu
 import android.view.MenuItem
 import androidx.appcompat.app.AppCompatActivity
 import com.eevdf.capabilities.designsystem.output.Look
@@ -33,6 +34,8 @@ abstract class ScreenActivity : AppCompatActivity() {
     /** Bind data and actions to the items that have an `id`. Called once, after the screen is built. */
     protected open fun onScreen(screen: ScreenHandle) {}
 
+    private var built: BuiltScreen? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val text = assets.open("screens/$screenName.screen.yaml").bufferedReader().use { it.readText() }
@@ -42,6 +45,7 @@ abstract class ScreenActivity : AppCompatActivity() {
             throw IllegalStateException("screen file '$screenName.screen.yaml' is not valid:\n${e.message}", e)
         }
         val built = ScreenBuilder(this, def, routes, javaClass.name.substringBeforeLast('.')).build()
+        this.built = built
         setContentView(built.root)
         setSupportActionBar(built.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
@@ -50,8 +54,17 @@ abstract class ScreenActivity : AppCompatActivity() {
         built.handle.refreshVisibility()
     }
 
+    /** The screen file's `toolbar`, when it has one, is the action bar's menu. */
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        val screen = built ?: return super.onCreateOptionsMenu(menu)
+        val toolbarMenu = screen.handle.toolbarMenu ?: return super.onCreateOptionsMenu(menu)
+        toolbarMenu.fill(menu, screen.toolbar)
+        return true
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if (item.itemId == android.R.id.home) { finish(); return true }
+        if (built?.handle?.toolbarMenu?.select(item.itemId) == true) return true
         return super.onOptionsItemSelected(item)
     }
 }

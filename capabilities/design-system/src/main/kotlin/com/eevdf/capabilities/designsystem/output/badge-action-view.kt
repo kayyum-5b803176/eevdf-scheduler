@@ -14,9 +14,10 @@ import com.eevdf.capabilities.designsystem.R
  * A toolbar button with a small count badge, for a screen's filter: the filter icon in the bar's text color and, while the count is
  * above zero, a round badge on its corner (the bar's text color with the bar's own color as the number, so it reads on every
  * bar). Set it as a menu item's action view and call [setCount] whenever the number of chosen filters changes. Built in code; the
- * sizes are named dimens.
+ * sizes are named dimens. [ink] and [behindInk] override the bar's colors for a bar the screen draws itself (the icon and badge color,
+ * and the color of the number on the badge); a bar the look does not color leaves them out and takes the look's.
  */
-class BadgeActionView(context: Context) : FrameLayout(context) {
+class BadgeActionView(context: Context, ink: Int? = null, behindInk: Int? = null) : FrameLayout(context) {
 
     private val palette = ScreenChrome.colors(context)
     private val icon = ImageView(context)
@@ -26,7 +27,7 @@ class BadgeActionView(context: Context) : FrameLayout(context) {
         val size = resources.getDimensionPixelSize(R.dimen.app_btn_icon)
         icon.setImageResource(R.drawable.ic_filter_24)
         icon.scaleType = ImageView.ScaleType.CENTER
-        icon.imageTintList = ColorStateList.valueOf(palette.onBar)
+        icon.imageTintList = ColorStateList.valueOf(ink ?: palette.onBar)
         val ripple = TypedValue()
         if (context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)) foreground = context.getDrawable(ripple.resourceId)
         isClickable = true
@@ -37,13 +38,13 @@ class BadgeActionView(context: Context) : FrameLayout(context) {
         val badgeSize = resources.getDimensionPixelSize(R.dimen.app_badge_size)
         badge.gravity = Gravity.CENTER
         badge.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.app_text_size_xs))
-        badge.setTextColor(palette.bar)
+        badge.setTextColor(behindInk ?: palette.bar)
         badge.minWidth = badgeSize
         badge.minHeight = badgeSize
         val pad = resources.getDimensionPixelSize(R.dimen.app_spacing_sm)
         badge.setPadding(pad, 0, pad, 0)
         badge.background = GradientDrawable().apply {
-            setColor(palette.onBar)
+            setColor(ink ?: palette.onBar)
             cornerRadius = badgeSize.toFloat()
         }
         badge.visibility = GONE

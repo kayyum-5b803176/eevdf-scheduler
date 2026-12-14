@@ -79,20 +79,35 @@ class ScreenBuilder(
         column.addView(tabLayout, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         handle.tabs.attach(tabLayout)
 
+        // A `list` fills its tab with its own scrolling list, so it sits in the column beside the scroll area instead of inside it;
+        // the scroll area is hidden while a list tab is shown.
+        fun listPane(items: List<Node>): View? = items.singleOrNull()?.takeIf { it.type == "list" }?.let { ListPane.build(context, it, handle) }
+        var scrollShown: (Int) -> Boolean = { true }
         if (def.tabs.isEmpty()) {
-            addNodes(content, def.body)
+            val only = listPane(def.body)
+            if (only != null) {
+                column.addView(only, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                scrollShown = { false }
+            } else addNodes(content, def.body)
         } else {
-            val panes = def.tabs.map { tab ->
-                LinearLayout(context).apply {
+            val lists = def.tabs.map { listPane(it.items) }
+            val panes = def.tabs.mapIndexed { i, tab ->
+                val list = lists[i]
+                if (list != null) {
+                    column.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                    list
+                } else LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     addNodes(this, tab.items)
                     content.addView(this, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 }
             }
+            scrollShown = { position -> lists[position] == null }
             def.tabs.forEach { tabLayout.addTab(tabLayout.newTab().setText(it.label)) }
             tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
                 override fun onTabSelected(tab: TabLayout.Tab) {
                     panes.forEachIndexed { i, p -> p.visibility = if (i == tab.position) View.VISIBLE else View.GONE }
+                    scroll.visibility = if (scrollShown(tab.position)) View.VISIBLE else View.GONE
                     scroll.smoothScrollTo(0, 0)
                     handle.tabs.picked(tab.position)
                 }
@@ -101,6 +116,8 @@ class ScreenBuilder(
             })
             panes.forEachIndexed { i, p -> p.visibility = if (i == 0) View.VISIBLE else View.GONE }
         }
+        scroll.visibility = if (scrollShown(0)) View.VISIBLE else View.GONE
+        if (def.toolbar.isNotEmpty()) handle.toolbarMenu = ToolbarMenu(def.toolbar)
         // A style gives a programmatic view its text and orientation but not its layout size, so the scroll area's
         // share of the screen is set here (it was App.PageScroll's weight in the old layouts).
         column.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -167,6 +184,7 @@ class ScreenBuilder(
                 "note" -> note(node)
                 "custom" -> custom(node)
                 "panel" -> panel(node)
+                "list" -> error("a list is placed by the page, never inside another item")
                 "calendar" -> calendar(node)
                 else -> error("no renderer for '${node.type}' — every catalog component needs one in ScreenBuilder")
             }

@@ -9,8 +9,17 @@ class Node(val type: String, val props: Map<String, String>, val lists: Map<Stri
 
 class TabDef(val label: String, val items: List<Node>)
 
-/** A whole screen: a title and either tabs or a plain body. */
-class ScreenDef(val id: String, val title: String, val tabs: List<TabDef>, val body: List<Node>, val bar: List<Node> = emptyList()) {
+/**
+ * One entry of a screen's `toolbar`: an [action] (a button shown in the bar; [kind] says which, today only `filter`, drawn with a
+ * count badge) or an `item` of the overflow menu. [label] is its text (the action's accessibility text).
+ */
+class ToolbarEntry(val type: String, val id: String, val label: String, val kind: String? = null)
+
+/** A whole screen: a title, either tabs or a plain body, an optional toolbar menu and an optional bar of buttons. */
+class ScreenDef(
+    val id: String, val title: String, val tabs: List<TabDef>, val body: List<Node>, val bar: List<Node> = emptyList(),
+    val toolbar: List<ToolbarEntry> = emptyList(),
+) {
     /** Every node, in order, including those inside sections. */
     fun allNodes(): List<Node> {
         val out = ArrayList<Node>()
@@ -67,7 +76,7 @@ object Screens {
         val showIfs = ArrayList<Pair<String, String>>()   // path to the reference
 
         for (key in root.keys) {
-            if (key !in setOf("screen", "title", "tabs", "body", "bar")) problems += unknown("", key.toString(), listOf("screen", "title", "tabs", "body", "bar"))
+            if (key !in setOf("screen", "title", "tabs", "body", "bar", "toolbar")) problems += unknown("", key.toString(), listOf("screen", "title", "tabs", "body", "bar", "toolbar"))
         }
         val id = root["screen"] as? String
         if (id == null || !ID.matches(id)) problems += "screen: a name is required (lower-case letters, digits and '-')"
@@ -97,6 +106,7 @@ object Screens {
                     return@forEachIndexed
                 }
                 val where = "$at.$type"
+                if (type == "list" && insideSection) problems += "$where: a list fills its tab; it cannot be inside a section"
                 val raws: Map<*, *> = when {
                     value == null -> emptyMap<Any?, Any?>()
                     value is Map<*, *> -> value
@@ -176,14 +186,46 @@ object Screens {
             return out
         }
 
+        // The toolbar: `- action: { id, kind, label }` (a button in the bar) and `- item: { id, label }` (the overflow menu).
+        fun toolbarEntries(raw: Any?): List<ToolbarEntry> {
+            val list = raw as? List<*>
+            if (list == null) { problems += "toolbar: must be a list"; return emptyList() }
+            val out = ArrayList<ToolbarEntry>()
+            list.forEachIndexed { index, element ->
+                val at = "toolbar[$index]"
+                val entry = element as? Map<*, *>
+                if (entry == null || entry.size != 1) { problems += "$at: one entry written as '- action: …' or '- item: …'"; return@forEachIndexed }
+                val type = entry.keys.first().toString()
+                val fields = entry.values.first() as? Map<*, *>
+                if (type != "action" && type != "item") { problems += "$at: unknown '$type' (known: action, item)"; return@forEachIndexed }
+                if (fields == null) { problems += "$at.$type: expected fields such as { id: …, label: … }"; return@forEachIndexed }
+                val known = if (type == "action") listOf("id", "kind", "label") else listOf("id", "label")
+                for (k in fields.keys) if (k.toString() !in known) problems += unknown("$at.$type", k.toString(), known)
+                val entryId = fields["id"]?.toString()
+                val label = fields["label"]?.toString()?.takeIf { it.isNotBlank() }
+                val kind = fields["kind"]?.toString()
+                if (entryId == null || !ID.matches(entryId)) problems += "$at.$type.id: required (lower-case letters, digits and '-')"
+                else if (!ids.add(entryId)) problems += "$at.$type.id: the id '$entryId' is used twice in this screen"
+                if (label == null) problems += "$at.$type.label: required"
+                if (type == "action" && kind !in setOf("filter")) problems += "$at.action.kind: required, one of filter"
+                if (entryId != null && label != null) out += ToolbarEntry(type, entryId, label, kind)
+            }
+            return out
+        }
+
         var body: List<Node> = emptyList()
         var tabs: List<TabDef> = emptyList()
         var bar: List<Node> = emptyList()
+        var toolbar: List<ToolbarEntry> = emptyList()
+        if (root.containsKey("toolbar")) toolbar = toolbarEntries(root["toolbar"])
         if (root.containsKey("bar")) {
             bar = nodes(root["bar"], "bar", insideSection = false)
             bar.forEachIndexed { i, n -> if (n.type != "button") problems += "bar[$i]: only buttons go in the bar, not '${n.type}'" }
         }
-        if (hasBody) body = nodes(root["body"], "body", insideSection = false)
+        if (hasBody) {
+            body = nodes(root["body"], "body", insideSection = false)
+            if (body.any { it.type == "list" } && body.size != 1) problems += "body: a list must be the only item of the screen"
+        }
         if (hasTabs) {
             val raw = root["tabs"] as? List<*>
             if (raw == null || raw.isEmpty()) problems += "tabs: must be a list with at least one tab"
@@ -195,13 +237,15 @@ object Screens {
                     for (k in t.keys) if (k !in setOf("label", "items")) problems += unknown(at, k.toString(), listOf("label", "items"))
                     val label = (t["label"] as? String)?.takeIf { it.isNotBlank() }
                     if (label == null) problems += "$at.label: required" else if (!labels.add(label)) problems += "$at.label: '$label' is used by another tab"
-                    TabDef(label ?: "", nodes(t["items"], "$at.items", insideSection = false))
+                    val items = nodes(t["items"], "$at.items", insideSection = false)
+                    if (items.any { it.type == "list" } && items.size != 1) problems += "$at.items: a list must be the only item of its tab"
+                    TabDef(label ?: "", items)
                 }
             }
         }
         for ((where, ref) in showIfs) if (ref !in toggles) problems += "$where.showIf: '$ref' is not a toggle in this screen"
 
-        return if (problems.isEmpty()) ScreenDef(id!!, title!!, tabs, body, bar) else null
+        return if (problems.isEmpty()) ScreenDef(id!!, title!!, tabs, body, bar, toolbar) else null
     }
 
     private fun unknown(where: String, name: String, known: List<String>): String {

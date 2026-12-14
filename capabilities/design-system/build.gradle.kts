@@ -9,6 +9,7 @@ dependencies {
     implementation(project(":kernel"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.recyclerview)
     implementation(libs.material)
 
     testImplementation(libs.junit)

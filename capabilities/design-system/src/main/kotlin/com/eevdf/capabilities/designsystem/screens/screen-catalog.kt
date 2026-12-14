@@ -247,6 +247,14 @@ object Catalog {
             ),
         ),
         ComponentSpec(
+            "list", "A scrolling list of rows that fills its tab (or the whole screen): full-width rows with a title, a time or state at the end, a smaller line, a body text and a hairline between rows, in the look's colors. Not a card. It must be the only item of its tab. Code gives it the rows and what a tap does.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("empty", Kind.TEXT, about = "the centered note shown while the list has no rows"),
+                Field("help", Kind.TEXT, about = "what the list shows; code can offer it from the toolbar's overflow menu (a list has no card, so no info icon); \\n\\n separates paragraphs"),
+            ),
+        ),
+        ComponentSpec(
             "stat", "One figure with its caption. Consecutive stat items form one group, arranged by the theme (cards two a row, one list of rows, or square tiles); code sets each figure.",
             listOf(Field("id", Kind.ID, required = true), Field("label", Kind.TEXT, required = true)),
         ),

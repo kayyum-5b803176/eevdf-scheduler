@@ -5,6 +5,19 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.28.0 — Screen engine: `toolbar` and `list`; the Event log back in its old style
+
+`versionName` 7.27.0 → 7.28.0, `versionCode` untouched. Not compiled here. Nothing is deleted. One new drawable (`ic_copy_24`) and one new dependency (`androidx.recyclerview` in design-system).
+
+- **New in the screen engine:**
+  - **`toolbar`** (a screen file's action bar menu): `- action: { id, kind, label }` is a button in the bar (`kind: filter` = the filter icon with a count badge) and `- item: { id, label }` is an entry under the overflow icon. Code: `screen.action(id).onClick { }` / `.count = n`, `screen.menuItem(id).onClick { }`. Icons and the badge take the bar's text colour from the look or the picked bar colour (a plain look keeps its light bar and dark icons), so no screen sets one.
+  - **`list`**: a scrolling list of full-width rows that fills its tab (it is the only item of its tab, not a card): a bold monospace title, a time or state at the end, a smaller line, a body (two lines until the row is opened, then all of it and an optional action such as Copy) and a hairline, on the look's page colour. Code: `screen.list(id).rows(listOf(ListRow(...)), emptyText)`; rows are keyed, so a redraw changes only what changed. The scroll area is hidden while a list tab shows.
+  - `BadgeActionView` can take the bar's colours from its caller. SCREENS.md has a `### list` section and a "The toolbar" section; the parser checks both (an unknown `kind`, a repeated id, a list that shares its tab or sits in a section).
+- **Event log, as you asked:** the three tabs (Traffic, Map, Rules) all use the old row style. The filter is back in the toolbar, with its count badge; Clear log is back in the overflow menu, and so is "About this tab", which shows the tab's explanation (a list has no card, so no info icon). The bottom bar and the cards of 7.27.0 are gone. Rows are drawn as a real scrolling list again, so all 500 events show (the 200-row cap is removed); tap a row to open it and use its Copy button (hold-to-copy is gone).
+- **Not changed:** the data (log, routes, health), the topic filter sheet, the Clear log confirmation, `AppRoutes.EVENT_LOG`, the layout ceiling (10). `PanelRow`'s `onClick`/`onLongClick` and `ButtonHandle.label` from 7.27.0 stay, since they are general.
+
+---
+
 ## 7.27.0 — Event log page: Traffic, Map and Rules tabs
 
 `versionName` 7.26.1 → 7.27.0, `versionCode` untouched. Not compiled here. Deletions (run `scripts/apply-7.27.0-deletions.sh`): `activity_event_log.xml`, `item_event_log_entry.xml`, `menu_event_log.xml` of the event-log capability. The layout ceiling goes 12 → 10. The six small drawables in event-log's `res/drawable` are no longer used and were left in place.

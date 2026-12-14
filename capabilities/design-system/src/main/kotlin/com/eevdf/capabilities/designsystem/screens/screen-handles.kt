@@ -52,6 +52,9 @@ class ScreenHandle internal constructor() {
     val tabs = TabControl()
     internal val slots = HashMap<String, SlotHandle>()
     internal val panels = HashMap<String, PanelHandle>()
+    internal val lists = HashMap<String, ListHandle>()
+    /** The screen file's `toolbar`, when it has one; the activity puts it into the action bar's menu. */
+    internal var toolbarMenu: ToolbarMenu? = null
     internal val calendars = HashMap<String, CalendarHandle>()
     internal val stats = HashMap<String, StatHandle>()
     internal val conditional = ArrayList<Triple<View, String, Boolean>>()   // view, toggle id, shown while ON
@@ -71,6 +74,11 @@ class ScreenHandle internal constructor() {
     fun duration(id: String): DurationHandle = durations[id] ?: missing("duration", id)
     fun slot(id: String): SlotHandle = slots[id] ?: missing("custom", id)
     fun panel(id: String): PanelHandle = panels[id] ?: missing("panel", id)
+    fun list(id: String): ListHandle = lists[id] ?: missing("list", id)
+    /** A toolbar `action` (a button in the bar with a count badge). */
+    fun action(id: String): ToolbarActionHandle = toolbarMenu?.actions?.get(id) ?: missing("toolbar action", id)
+    /** A toolbar `item` (an entry of the overflow menu). */
+    fun menuItem(id: String): MenuItemHandle = toolbarMenu?.items?.get(id) ?: missing("toolbar item", id)
     fun calendar(id: String): CalendarHandle = calendars[id] ?: missing("calendar", id)
     fun stat(id: String): StatHandle = stats[id] ?: missing("stat", id)
     fun text(id: String): TextHandle = texts[id] ?: missing("text", id)

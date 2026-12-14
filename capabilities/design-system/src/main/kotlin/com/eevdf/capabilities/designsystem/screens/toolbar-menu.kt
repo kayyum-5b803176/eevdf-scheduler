@@ -1,0 +1,75 @@
+package com.eevdf.capabilities.designsystem.screens
+
+import android.view.Menu
+import android.view.MenuItem
+import androidx.appcompat.widget.Toolbar
+import androidx.core.content.ContextCompat
+import com.eevdf.capabilities.designsystem.R
+import com.eevdf.capabilities.designsystem.output.BadgeActionView
+import com.eevdf.capabilities.designsystem.output.Look
+import com.eevdf.capabilities.designsystem.output.ThemeColors
+
+/** A toolbar `action`: what a tap does, and the count shown on its badge (zero hides the badge). */
+class ToolbarActionHandle internal constructor() {
+    private var run: (() -> Unit)? = null
+    private var view: BadgeActionView? = null
+
+    /** The number on the badge, for example how many filters are chosen; zero hides it. */
+    var count: Int = 0
+        set(value) { field = value; view?.setCount(value) }
+
+    fun onClick(action: () -> Unit) { run = action }
+
+    internal fun attach(v: BadgeActionView) {
+        view = v
+        v.setCount(count)
+        v.setOnClickListener { run?.invoke() }
+    }
+}
+
+/** A toolbar overflow `item`: what choosing it does. */
+class MenuItemHandle internal constructor() {
+    internal var run: (() -> Unit)? = null
+    fun onClick(action: () -> Unit) { run = action }
+}
+
+/**
+ * Puts a screen file's `toolbar` into the action bar's menu: each `action` as a button with a count badge, each `item` under the
+ * overflow icon. Icons and badge take the bar's text color from the look (or the picked bar color), so no screen sets one.
+ */
+internal class ToolbarMenu(private val entries: List<ToolbarEntry>) {
+    val actions: Map<String, ToolbarActionHandle> = entries.filter { it.type == "action" }.associate { it.id to ToolbarActionHandle() }
+    val items: Map<String, MenuItemHandle> = entries.filter { it.type == "item" }.associate { it.id to MenuItemHandle() }
+
+    fun fill(menu: Menu, toolbar: Toolbar) {
+        val context = toolbar.context
+        val look = Look(context)
+        // The same decision as the bar itself: a look (or a picked color) with its own bar uses its colors, a plain look keeps the light bar.
+        val themed = look.p.page != 0 || ThemeColors.hasBar(context)
+        val bar = if (themed) ThemeColors.bar(context, look.p.bar) else ContextCompat.getColor(context, R.color.screenBackground)
+        val ink = if (themed) ThemeColors.onBar(context, look.p.onBar, bar) else ContextCompat.getColor(context, R.color.app_text_title)
+        menu.clear()
+        entries.forEachIndexed { i, entry ->
+            val item = menu.add(Menu.NONE, BASE_ID + i, i, entry.label)
+            if (entry.type == "action") {
+                item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                val view = BadgeActionView(context, ink, bar)
+                item.actionView = view
+                actions[entry.id]?.attach(view)
+            } else {
+                item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+            }
+        }
+        // The overflow button is made after the menu is handed to the bar, so it is tinted once that has happened.
+        toolbar.post { toolbar.overflowIcon?.mutate()?.setTint(ink) }
+    }
+
+    /** True when [menuId] was one of this screen's overflow items and its action ran. */
+    fun select(menuId: Int): Boolean {
+        val entry = entries.getOrNull(menuId - BASE_ID)?.takeIf { it.type == "item" } ?: return false
+        items[entry.id]?.run?.invoke()
+        return true
+    }
+
+    private companion object { const val BASE_ID = 0x7e000000 }
+}
