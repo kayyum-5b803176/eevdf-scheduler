@@ -184,6 +184,15 @@ class CardSpecTest {
         assertEquals(emptyList<String>(), Cards.problems(card("  - { type: text, id: tvA, role: kicker, label: Timer expired }\n  - { type: button, id: btnB, role: big-light, label: Stop }")))
     }
 
+
+    @Test fun `the main screen takes the look's page and bar colors, and every view it colors is in the layout`() {
+        val activity = repoFile("capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/main-activity.kt").readText()
+        assertTrue("main-activity.kt does not apply the look's chrome", "MainChrome.apply(" in activity)
+        assertTrue("main-activity.kt does not tint the toolbar menu", "MainChrome.tintMenu(" in activity)
+        val layout = repoFile("capabilities/task-list-screen/src/main/res/layout/activity_main.xml").readText()
+        for (id in listOf("toolbar", "tabLayout", "statsBar", "tvStats", "tvFairness", "tvScheduleRank")) assertTrue("activity_main.xml has no $id", "@+id/$id\"" in layout)
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

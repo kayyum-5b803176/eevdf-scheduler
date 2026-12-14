@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.15.0 — The main screen's page, toolbar and tabs follow the look
+
+`versionName` 7.14.0 → 7.15.0, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- **The main screen takes the look's page and bar colors**, as the settings screens already did (`MainChrome`): the page behind the cards, the toolbar and its title, the tab strip (dimmed text, the look's selected line), the stats bar and its three texts, and the toolbar's icons, including the icons inside the Sync and Schedule Next buttons and the overflow icon (a light bar such as Material 3 or Bootstrap's needs dark icons, not white). The palettes already had these colors for Material 1 and 3, Bootstrap, Argon and Carbon; Material 2 has none and gets the app's own colors back when it is picked, so a change in Settings shows on return. It runs every time the screen comes to the front, and again after the menu is inflated.
+- **Not changed:** the floating buttons keep the app's colors, the status bar above the toolbar is the theme's own, and the status dots on the Sync and Schedule Next buttons keep their own colors.
+- One new test (86 in all).
+
+---
+
 ## 7.14.0 — The expiry alarm and the wake alert screens from card files
 
 `versionName` 7.13.0 → 7.14.0, `versionCode` untouched. **One file is deleted:** `capabilities/alarm-ringer/src/main/res/layout/activity_alarm.xml`. Run `scripts/apply-7.14.0-deletions.sh` after unzipping; the layout ceiling drops 30 → 29. Not compiled here.

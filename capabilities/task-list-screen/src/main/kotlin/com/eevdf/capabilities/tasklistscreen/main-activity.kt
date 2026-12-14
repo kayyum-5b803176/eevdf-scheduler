@@ -13,6 +13,8 @@ import android.widget.TextView
 import android.widget.Toast
 import com.eevdf.capabilities.alarmringer.AlarmActivity
 import com.eevdf.capabilities.designsystem.R as DesignSystemR
+import com.eevdf.capabilities.designsystem.output.MainChrome
+import com.eevdf.capabilities.designsystem.output.MainChromeViews
 import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.navigationroutes.AppRoutes
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
@@ -364,6 +366,20 @@ class MainActivity : AppCompatActivity() {
         if (cardLook != null && cardLook != look) recyclerView.adapter = recyclerView.adapter
         cardLook = look
         cardTimer.refreshLook()   // the timer card draws its running face in the look on show
+        applyLookChrome()
+    }
+
+    /** The page, toolbar, tabs, stats bar and toolbar icons in the look on show (Material 2 gets the app's own colors back). */
+    private fun applyLookChrome() {
+        MainChrome.apply(MainChromeViews(
+            root     = findViewById<ViewGroup>(android.R.id.content).getChildAt(0),
+            toolbar  = mainToolbar,
+            tabs     = tabLayout,
+            statsBar = statsBar,
+            stats    = findViewById(R.id.tvStats),
+            fairness = findViewById(R.id.tvFairness),
+            rank     = findViewById(R.id.tvScheduleRank),
+        ))
     }
     private var cardLook: String? = null
     override fun onPause()  {
@@ -1055,7 +1071,8 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean = menuSyncDelegate.inflateMenu(menu)
+    override fun onCreateOptionsMenu(menu: Menu): Boolean =
+        menuSyncDelegate.inflateMenu(menu).also { MainChrome.tintMenu(mainToolbar) }   // the icons take the look's bar text color
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean =
         if (menuSyncDelegate.handleItemSelected(item)) true else super.onOptionsItemSelected(item)

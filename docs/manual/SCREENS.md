@@ -256,6 +256,10 @@ red column: the expired-timer alarm (`alarm-ringer`: `alarm-screen.card.yaml`, `
 `wake-screen.card.yaml`, `wake-screen-host.kt`). They share their sizes and colours (`dimens.xml`, `colors.xml`); the screen is red in every
 look and the look gives the big buttons their corner. The activities write the text and bind the buttons by id.
 
+The main screen itself follows the look's page and bar (`MainChrome`, `designsystem/output/main-chrome.kt`): the page behind the cards, the toolbar, the tab strip,
+the stats bar and the toolbar icons take the look's `page`, `bar` and `onBar` colors (every look but Material 2, which has none and gets the app's own colors back),
+set every time the screen comes to the front and again after the menu is inflated.
+
 ## Themes
 
 Settings > Platform > Display > Theme picks one of four themes: Material, Bootstrap, Argon, Carbon (Material also has three versions, below). A theme is not only
