@@ -264,6 +264,8 @@ A small form dialog is built in code too: `NumberGridBuilder` (`designsystem/out
 
 A plain list screen (the event log) takes the look through `ScreenChrome` (`designsystem/output/screen-chrome.kt`): `ScreenChrome.apply(root, toolbar)` colors the page, toolbar and its icons, and `ScreenChrome.colors(context)` gives the rows their surface, text and divider colors. A toolbar filter is a `BadgeActionView` (a menu item's action view, `setCount(n)`), and its topic list is `OptionSheet.showManySearchable`: a multi-select bottom sheet with a search field under the handle (the same size as the Close button), drawn in the look, not draggable and closed only by Close.
 
+A long single-choice list is a `ListSheet` (`designsystem/output/list-sheet.kt`): a bottom sheet with a title row (and a back arrow while the host says so), a search the same size as Close, rows (`SheetItem.Header`, `Row`, `Divider`) and Close, drawn in the look. The host decides which rows a query leaves and what a tap does; the sheet cannot be dragged and a tap outside does nothing. The group picker (`PickerDialog`) is its first user.
+
 ## Themes
 
 Settings > Platform > Display > Theme picks one of four themes: Material, Bootstrap, Argon, Carbon (Material also has three versions, below). A theme is not only

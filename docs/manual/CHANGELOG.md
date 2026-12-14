@@ -5,6 +5,20 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.18.0 — The group picker is a bottom sheet
+
+`versionName` 7.17.3 → 7.18.0, `versionCode` untouched. **Four files are deleted:** `capabilities/group-picker/src/main/res/layout/dialog_group_picker.xml`, `item_group_picker_entry.xml`, `item_group_picker_header.xml` and `item_group_picker_divider.xml`. Run `scripts/apply-7.18.0-deletions.sh` after unzipping; the layout ceiling drops 25 → 21. Not compiled here.
+
+- **The picker (Parent Group, link target and fork target) is now a bottom sheet** drawn by a new design-system builder, `ListSheet`, in the look's surface, corner and colors (Material 2 keeps the app's own). From the top: the drag handle, a title row, the search, the list and Close. It was a full-screen dialog with typed colors and sizes in its layouts (`#212121`, `#E0E0E0`, 17, 15 and 11sp), which are gone.
+- **Title row and back arrow:** the title is the caller's ("Select Parent Group", or the links and fork screens' own); the ← shows only while you are drilling into a repeated name, and the title is then that name. The arrow, and the system Back key before it closes the sheet, go up one step.
+- **Search** is the same size as Close (as in the event log's topic sheet), empties at each level and filters only that level's rows, as before. It takes the keyboard when the sheet opens, as the full-screen picker did.
+- **Closing:** picking a row closes the sheet; otherwise only Close (or Back at the top level). It cannot be dragged and a tap outside does nothing.
+- **Unchanged:** the Recent and All Groups sections (Recent hidden when empty or while searching), the None entry, the drill-down for names that several groups share, the radio mark on the current choice, and the caller API (`allGroups`, `pathContext`, `currentGroupId`, `title`, `showNoneOption`, `noneLabel`, `onGroupSelected`).
+- The list is a `RecyclerView` capped at 60% of the screen's height, so a long group list scrolls in a smaller area than the full-screen picker did. `OptionSheet` gained shared helpers (`sheetRoot`, `closeButton`, `addSearch`) and `OptionRows` a `rowView`. `ic_picker_back` and `bg_group_picker_button` in group-picker are left in place, unused.
+- One new test (92 in all).
+
+---
+
 ## 7.17.3 — The topic sheet: search back on top, and it no longer slides off the Close button
 
 `versionName` 7.17.2 → 7.17.3, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

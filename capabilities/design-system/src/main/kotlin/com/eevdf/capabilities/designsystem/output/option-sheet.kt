@@ -293,7 +293,7 @@ object OptionSheet {
      * The search field of [showManySearchable]: a bordered box with a search icon, the text and a clear button. It takes its height, text
      * size, corner and border width from the [close] button, so the two controls at the bottom of the sheet are the same size.
      */
-    private fun addSearch(root: LinearLayout, look: Look?, hint: String, close: MaterialButton, onQuery: (String) -> Unit) {
+    internal fun addSearch(root: LinearLayout, look: Look?, hint: String, close: MaterialButton, onQuery: (String) -> Unit): android.widget.EditText {
         val context = root.context
         val res = context.resources
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
@@ -349,16 +349,17 @@ object OptionSheet {
         root.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, visibleHeight(close)).apply {
             setMargins(padding, 0, padding, res.getDimensionPixelSize(R.dimen.app_spacing_sm))
         })
+        return edit
     }
 
     /** The height of a button's drawn shape: its view height less the transparent inset a Material button keeps above and below it. */
-    private fun visibleHeight(button: MaterialButton): Int {
+    internal fun visibleHeight(button: MaterialButton): Int {
         button.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         return button.measuredHeight - button.insetTop - button.insetBottom
     }
 
     /** The Close button at the bottom of every option sheet, made apart so a sheet can take its size from it. */
-    private fun closeButton(context: Context, dialog: BottomSheetDialog, look: Look?): MaterialButton =
+    internal fun closeButton(context: Context, dialog: BottomSheetDialog, look: Look?): MaterialButton =
         MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Close"
             setOnClickListener { dialog.dismiss() }
@@ -369,7 +370,7 @@ object OptionSheet {
             }
         }
 
-    private fun addClose(root: LinearLayout, close: MaterialButton) {
+    internal fun addClose(root: LinearLayout, close: MaterialButton) {
         val padding = root.context.resources.getDimensionPixelSize(R.dimen.app_card_padding_md)
         root.addView(
             close,
@@ -380,10 +381,39 @@ object OptionSheet {
     }
 
     /** A scroll area as tall as its rows, but never taller than [maxHeight]. */
-    private class CappedScroll(context: Context, private val maxHeight: Int) : NestedScrollView(context) {
+    internal class CappedScroll(context: Context, private val maxHeight: Int) : NestedScrollView(context) {
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
             super.onMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST))
         }
+    }
+
+    /** The sheet's column: the look's surface with rounded top corners, and the drag handle at its top. Rows and controls are added below it. */
+    internal fun sheetRoot(context: Context, look: Look?): LinearLayout {
+        val res = context.resources
+        val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
+        val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, gap, 0, padding)
+            // Rounded top corners in the card colour.
+            background = GradientDrawable().apply {
+                setColor(look?.p?.surface ?: ContextCompat.getColor(context, R.color.cardBackground))
+                val r = look?.spec?.cornerDp?.let { look.dp(it).toFloat() } ?: res.getDimension(R.dimen.app_card_corner_radius)
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
+        }
+        root.addView(View(context).apply {
+            background = GradientDrawable().apply {
+                setColor(look?.p?.divider ?: ContextCompat.getColor(context, R.color.divider))
+                cornerRadius = res.getDimension(R.dimen.app_sheet_handle_height)
+            }
+            layoutParams = LinearLayout.LayoutParams(res.getDimensionPixelSize(R.dimen.app_sheet_handle_width), res.getDimensionPixelSize(R.dimen.app_sheet_handle_height)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = padding
+            }
+        })
+
+        return root
     }
 
     internal fun present(context: Context, addRows: (LinearLayout, BottomSheetDialog) -> Unit): BottomSheetDialog =
@@ -407,27 +437,7 @@ object OptionSheet {
         val dialog = BottomSheetDialog(context)
         val close = closeButton(context, dialog, look)
 
-        // Drag handle, then the header (a search, when there is one), then the rows (the only part that scrolls), then the Close button (fixed).
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, gap, 0, padding)
-            // Rounded top corners in the card colour.
-            background = GradientDrawable().apply {
-                setColor(look?.p?.surface ?: ContextCompat.getColor(context, R.color.cardBackground))
-                val r = look?.spec?.cornerDp?.let { look.dp(it).toFloat() } ?: res.getDimension(R.dimen.app_card_corner_radius)
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            }
-        }
-        root.addView(View(context).apply {
-            background = GradientDrawable().apply {
-                setColor(look?.p?.divider ?: ContextCompat.getColor(context, R.color.divider))
-                cornerRadius = res.getDimension(R.dimen.app_sheet_handle_height)
-            }
-            layoutParams = LinearLayout.LayoutParams(res.getDimensionPixelSize(R.dimen.app_sheet_handle_width), res.getDimensionPixelSize(R.dimen.app_sheet_handle_height)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = padding
-            }
-        })
+        val root = sheetRoot(context, look)
 
         header?.invoke(root, close)
         val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }

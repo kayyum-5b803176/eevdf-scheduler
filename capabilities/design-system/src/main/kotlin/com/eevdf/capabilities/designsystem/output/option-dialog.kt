@@ -138,7 +138,11 @@ internal object OptionRows {
     }
 
     private fun addRow(column: LinearLayout, label: String, checked: Boolean, enabled: Boolean = true, look: Look? = null, onTap: (RadioButton) -> Unit) {
-        val context = column.context
+        column.addView(rowView(column.context, label, checked, enabled, look, onTap), ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** One option row: a radio mark and the name, the whole row the tap target. */
+    fun rowView(context: Context, label: String, checked: Boolean, enabled: Boolean = true, look: Look? = null, onTap: (RadioButton) -> Unit): View {
         val res = context.resources
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
         val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
@@ -150,25 +154,22 @@ internal object OptionRows {
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(look.p.accent, look.p.muted),
             )
         }
-        column.addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = rowHeight(context)
-                setPadding(padding, 0, padding, 0)
-                isClickable = enabled
-                alpha = if (enabled) 1f else 0.4f
-                addView(mark)
-                addView(TextView(context).apply {
-                    text = label
-                    setTextColor(look?.p?.text ?: ContextCompat.getColor(context, R.color.app_text_body))
-                    setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
-                    setPadding(gap, 0, 0, 0)
-                })
-                setOnClickListener { onTap(mark) }
-            },
-            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = rowHeight(context)
+            setPadding(padding, 0, padding, 0)
+            isClickable = enabled
+            alpha = if (enabled) 1f else 0.4f
+            addView(mark)
+            addView(TextView(context).apply {
+                text = label
+                setTextColor(look?.p?.text ?: ContextCompat.getColor(context, R.color.app_text_body))
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
+                setPadding(gap, 0, 0, 0)
+            })
+            setOnClickListener { onTap(mark) }
+        }
     }
 
     /** A line of muted text where the rows would be (for a search with no match). */

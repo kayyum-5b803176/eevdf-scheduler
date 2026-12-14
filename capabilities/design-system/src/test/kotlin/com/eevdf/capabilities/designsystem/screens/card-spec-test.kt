@@ -246,6 +246,19 @@ class CardSpecTest {
             assertTrue("the search box does not take $fromClose from the Close button", fromClose in sheet)
     }
 
+    @Test fun `the group picker is a locked list sheet with a title, back arrow and search`() {
+        val picker = repoFile("capabilities/group-picker/src/main/kotlin/com/eevdf/capabilities/grouppicker/output/picker-dialog.kt").readText()
+        assertTrue("the picker does not build a ListSheet", "ListSheet.build(" in picker && "sheet.prepare(" in picker)
+        assertTrue("the picker is not a bottom sheet dialog", "BottomSheetDialog(requireContext())" in picker)
+        assertTrue("the picker still inflates a layout", "R.layout" !in picker && "RecyclerView" !in picker)
+        assertTrue("the back arrow is not shown only while drilling", "sheet.setBackVisible(step != null)" in picker)
+        val sheet = repoFile("capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/list-sheet.kt").readText()
+        for (locked in listOf("isHideable = false", "isDraggable = false", "setCanceledOnTouchOutside(false)"))
+            assertTrue("the list sheet does not set $locked", locked in sheet)
+        for (gone in listOf("dialog_group_picker.xml", "item_group_picker_entry.xml", "item_group_picker_header.xml", "item_group_picker_divider.xml"))
+            assertTrue("$gone is still there", !File(root(), "capabilities/group-picker/src/main/res/layout/$gone").exists())
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

@@ -2,30 +2,24 @@ package com.eevdf.capabilities.grouppicker.output
 
 import android.app.Dialog
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
-import android.widget.TextView
 import androidx.fragment.app.DialogFragment
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import com.eevdf.capabilities.grouppicker.R
-import com.eevdf.capabilities.grouppicker.state.GroupTaskPrefs
+import com.eevdf.capabilities.designsystem.output.ListSheet
+import com.eevdf.capabilities.designsystem.output.SheetItem
 import com.eevdf.capabilities.grouppicker.state.RecentGroupPrefs
 import com.eevdf.capabilities.taskstorage.PickerDrill
 import com.eevdf.capabilities.taskstorage.Task
-import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.bottomsheet.BottomSheetDialog
 
 /**
- * A full-screen-ish DialogFragment that replaces the plain [Spinner] for
- * Parent Group selection.  Layout sections (top → bottom):
+ * A bottom sheet (a DialogFragment over a [BottomSheetDialog], drawn by the design system's [ListSheet]) that replaces the plain [Spinner]
+ * for Parent Group selection.  Sections (top → bottom):
  *
  *   ┌─────────────────────────────┐
- *   │  [✕]  Select Parent Group   │  title row
+ *   │  [←]  Select Parent Group   │  title row; ← only while drilling into a repeated name
  *   ├─────────────────────────────┤
  *   │  🔍  Search…               │  pattern-match field (same logic as category)
  *   ├─────────────────────────────┤
@@ -36,6 +30,8 @@ import com.google.android.material.textfield.TextInputEditText
  *   │  ○ None (root level)        │
  *   │  ○ Group Alpha              │  full sorted list, filtered by search
  *   │  …                          │
+ *   ├─────────────────────────────┤
+ *   │  [ Close ]                  │  the only way out besides picking a row (and Back)
  *   └─────────────────────────────┘
  *
  * Caller wires [onGroupSelected] before showing; receives the chosen [Task]
@@ -79,11 +75,7 @@ class PickerDialog : DialogFragment() {
 
     // ── Views ─────────────────────────────────────────────────────────────────
 
-    private lateinit var etSearch:      TextInputEditText
-    private lateinit var rvItems:       RecyclerView
-    private lateinit var adapter:       PickerAdapter
-    private lateinit var tvTitle:       TextView
-    private lateinit var btnBack:       View
+    private lateinit var sheet: ListSheet
 
     // ── Drill-down state ──────────────────────────────────────────────────────
 
@@ -98,59 +90,36 @@ class PickerDialog : DialogFragment() {
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        return Dialog(requireContext(), R.style.AppTheme_PickerDialog)
-    }
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog = BottomSheetDialog(requireContext())
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
-    ): View = inflater.inflate(R.layout.dialog_group_picker, container, false)
+    ): View {
+        sheet = ListSheet.build(
+            requireContext(), requireDialog() as BottomSheetDialog, hint = "Search groups",
+            onQuery = { applyFilter(it) },
+            onBack = { goBack() },
+        )
+        return sheet.content
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
-        tvTitle = view.findViewById(R.id.tvPickerTitle)
-        tvTitle.text = title
-        btnBack = view.findViewById(R.id.btnPickerBack)
-        btnBack.setOnClickListener { goBack() }
-        view.findViewById<View>(R.id.btnPickerClose).setOnClickListener { dismiss() }
-
-        etSearch = view.findViewById(R.id.etGroupSearch)
-        rvItems  = view.findViewById(R.id.rvGroupItems)
-
-        adapter = PickerAdapter(
-            currentGroupId, noneLabel,
-            onPick = { chosen -> finish(chosen) },
-            onRow  = { row -> onRowPicked(row) },
-        )
-        // The system Back key goes up one drill step before it closes the dialog.
+        sheet.setTitle(title)
+        // The system Back key goes up one drill step before it closes the sheet.
         dialog?.setOnKeyListener { _, keyCode, event ->
             if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && drillStack.isNotEmpty()) {
                 goBack(); true
             } else false
         }
-        rvItems.layoutManager = LinearLayoutManager(requireContext())
-        rvItems.adapter       = adapter
-
         // Initial render
         applyFilter("")
-
-        // Live search — pattern match (contains, case-insensitive), same approach
-        // as the category AutoCompleteTextView threshold=1 filter.
-        etSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) { applyFilter(s?.toString() ?: "") }
-        })
     }
 
     override fun onStart() {
         super.onStart()
-        dialog?.window?.setLayout(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        // The search takes the keyboard at once, as the full-screen picker did.
+        sheet.prepare(requireDialog() as BottomSheetDialog, keyboardOnOpen = true)
     }
 
     // ── Choosing and drilling down ────────────────────────────────────────────
@@ -190,9 +159,9 @@ class PickerDialog : DialogFragment() {
      */
     private fun showLevel() {
         val step = drillStack.lastOrNull()
-        tvTitle.text = step?.title ?: title
-        btnBack.visibility = if (step != null) View.VISIBLE else View.GONE
-        etSearch.setText("")
+        sheet.setTitle(step?.title ?: title)
+        sheet.setBackVisible(step != null)
+        sheet.clearQuery()
         applyFilter("")
     }
 
@@ -253,7 +222,15 @@ class PickerDialog : DialogFragment() {
                 .forEach { items += PickerItem.Names(it) }
         }
 
-        adapter.submitList(items)
+        sheet.setItems(items.map { toSheet(it) })
+    }
+
+    /** One picker item as a sheet line: the radio mark is on the row that holds the current choice. */
+    private fun toSheet(item: PickerItem): SheetItem = when (item) {
+        is PickerItem.Header  -> SheetItem.Header(item.label)
+        is PickerItem.Divider -> SheetItem.Divider
+        is PickerItem.Entry   -> SheetItem.Row(item.label ?: item.group?.name ?: noneLabel, item.group?.id == currentGroupId) { finish(item.group) }
+        is PickerItem.Names   -> SheetItem.Row(item.row.label, item.row.candidates.any { it.id == currentGroupId }) { onRowPicked(item.row) }
     }
 
     // ── Data model ────────────────────────────────────────────────────────────
@@ -264,84 +241,5 @@ class PickerDialog : DialogFragment() {
         /** A row standing for every task in [row] that shares its label (see [PickerDrill]). */
         data class Names(val row: PickerDrill.Row) : PickerItem()
         object Divider                       : PickerItem()
-    }
-
-    // ── Adapter ───────────────────────────────────────────────────────────────
-
-    private class PickerAdapter(
-        private val selectedId: String?,
-        private val noneLabel: String,
-        private val onPick: (Task?) -> Unit,
-        private val onRow: (PickerDrill.Row) -> Unit,
-    ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-
-        private var items: List<PickerItem> = emptyList()
-
-        fun submitList(newItems: List<PickerItem>) {
-            items = newItems
-            notifyDataSetChanged()
-        }
-
-        override fun getItemViewType(position: Int) = when (items[position]) {
-            is PickerItem.Header  -> VIEW_HEADER
-            is PickerItem.Divider -> VIEW_DIVIDER
-            is PickerItem.Entry   -> VIEW_ENTRY
-            is PickerItem.Names   -> VIEW_ENTRY
-        }
-
-        override fun getItemCount() = items.size
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val inf = LayoutInflater.from(parent.context)
-            return when (viewType) {
-                VIEW_HEADER -> HeaderVH(inf.inflate(R.layout.item_group_picker_header,  parent, false))
-                VIEW_DIVIDER -> DividerVH(inf.inflate(R.layout.item_group_picker_divider, parent, false))
-                else        -> EntryVH(inf.inflate(R.layout.item_group_picker_entry,   parent, false))
-            }
-        }
-
-        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            when (val item = items[position]) {
-                is PickerItem.Header  -> (holder as HeaderVH).bind(item.label)
-                is PickerItem.Divider -> { /* static view */ }
-                is PickerItem.Entry   -> (holder as EntryVH).bind(item.group, item.label)
-                is PickerItem.Names   -> (holder as EntryVH).bindRow(item.row)
-            }
-        }
-
-        // ViewHolders ─────────────────────────────────────────────────────────
-
-        inner class HeaderVH(v: View) : RecyclerView.ViewHolder(v) {
-            private val tv = v.findViewById<TextView>(R.id.tvPickerHeader)
-            fun bind(label: String) { tv.text = label }
-        }
-
-        inner class DividerVH(v: View) : RecyclerView.ViewHolder(v)
-
-        inner class EntryVH(v: View) : RecyclerView.ViewHolder(v) {
-            private val tvName   = v.findViewById<TextView>(R.id.tvPickerEntryName)
-            private val ivCheck  = v.findViewById<View>(R.id.ivPickerCheck)
-
-            fun bind(group: Task?, label: String? = null) {
-                tvName.text   = label ?: group?.name ?: noneLabel
-                val isSelected = group?.id == selectedId
-                ivCheck.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
-                itemView.setOnClickListener { onPick(group) }
-            }
-
-            /** A distinct-name / drill row: ticked when the current choice is one of its tasks. */
-            fun bindRow(row: PickerDrill.Row) {
-                tvName.text = row.label
-                ivCheck.visibility = if (row.candidates.any { it.id == selectedId }) View.VISIBLE else View.INVISIBLE
-                itemView.setOnClickListener { onRow(row) }
-            }
-
-        }
-
-        companion object {
-            private const val VIEW_HEADER  = 0
-            private const val VIEW_ENTRY   = 1
-            private const val VIEW_DIVIDER = 2
-        }
     }
 }
