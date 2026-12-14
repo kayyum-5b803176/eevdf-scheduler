@@ -41,7 +41,7 @@ object Cards {
     val TYPES = listOf("running", "content", "row", "stack", "text", "bar", "notice", "action", "spacer", "button", "strip")
 
     /** What the design system knows how to draw for each kind of part. */
-    val TEXT_ROLES = listOf("rank", "title", "category", "priority", "pill-dl", "pill-rt", "pill-link", "quota", "slice", "remaining", "metric", "clock", "alert")
+    val TEXT_ROLES = listOf("rank", "title", "category", "priority", "pill-dl", "pill-rt", "pill-link", "quota", "slice", "remaining", "metric", "clock", "alert", "notes")
     val ROW_ROLES = listOf("head", "status", "stats", "actions", "buttons")
     val STACK_ROLES = listOf("names", "figures")
     val BAR_ROLES = listOf("task", "quota")

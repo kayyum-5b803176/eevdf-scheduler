@@ -223,7 +223,7 @@ The kinds of part:
 - `content`: the column that holds the rows.
 - `row`: parts side by side. Its `role` says which row it is: `head`, `status`, `stats`, `actions` or `buttons`.
 - `stack`: parts one above the other (`role`: `names` or `figures`).
-- `text`: a line of text. `role`: `rank`, `title`, `category`, `priority`, `pill-dl`, `pill-rt`, `pill-link`, `quota`, `slice`, `remaining`, `metric`, `clock`, `alert`.
+- `text`: a line of text. `role`: `rank`, `title`, `category`, `priority`, `pill-dl`, `pill-rt`, `pill-link`, `quota`, `slice`, `remaining`, `metric`, `clock`, `alert` (the red face's one-line second line), `notes` (the wake's, up to two lines).
 - `bar`: a progress bar (`role`: `task` or `quota`).
 - `notice`: the segmented bar for a notification; the adapter fills it.
 - `action`: an icon button. Needs `icon` (sleep, wake, revert, reset, toggle, run, complete, delete), `tone` (blue, violet, orange, green,
@@ -247,8 +247,9 @@ its own surface in its own text colors, with the strip as thick as the look's ta
 and Bootstrap puts the head in a tinted strip and the buttons in a footer, both edge to edge (`TimerFaceStyler.alignEdges`, called when the
 density code sets the face's padding). The expired-timer face is the third card file (`alarm.card.yaml`), drawn by the same builder on the card's red: its text and Stop
 button keep the app's colors in every look and only its corner, strip thickness and arrangement come from the look (Bootstrap: a darker
-red head strip and a footer). Its invisible strip keeps the card's height equal to the timer face's. The wake face is still in
-`view_timer_card.xml` and is converted later. `TimerCardView.refreshLook` builds both faces again when the person picks another look.
+red head strip and a footer). Its invisible strip keeps the card's height equal to the timer face's. The wake (preempt) face is the fourth card file (`wake.card.yaml`: name and up to two lines of what it asks, Dismiss and Preempt/Yield),
+drawn the same way on the red. `view_timer_card.xml` is now only the home the three faces are put in. `TimerCardView.refreshLook` builds all three
+faces again when the person picks another look.
 
 ## Themes
 

@@ -48,7 +48,8 @@ class TimerCardView @JvmOverloads constructor(
         private set
     lateinit var alarmContent: LinearLayout
         private set
-    val wakeContent:  LinearLayout
+    lateinit var wakeContent: LinearLayout
+        private set
 
     private lateinit var tvTimerName:     TextView
     private lateinit var tvTimerPriority: TextView
@@ -65,10 +66,10 @@ class TimerCardView @JvmOverloads constructor(
     private lateinit var tvAlarmElapsed:  TextView
     private lateinit var btnStop:         MaterialButton
 
-    private val tvWakeName:      TextView
-    private val tvWakeSubtitle:  TextView
-    private val btnWakeDismiss:  MaterialButton
-    private val btnWakePrimary:  MaterialButton
+    private lateinit var tvWakeName:      TextView
+    private lateinit var tvWakeSubtitle:  TextView
+    private lateinit var btnWakeDismiss:  MaterialButton
+    private lateinit var btnWakePrimary:  MaterialButton
 
     private var controller: TimerCardController? = null
     private var shown: CardSpec? = null
@@ -96,20 +97,16 @@ class TimerCardView @JvmOverloads constructor(
     init {
         LayoutInflater.from(context).inflate(R.layout.view_timer_card, this, true)
         facesRoot       = findViewById(R.id.timerFaces)
-        wakeContent     = findViewById(R.id.layoutWakeContent)
-        tvWakeName      = findViewById(R.id.tvWakeTaskName)
-        tvWakeSubtitle  = findViewById(R.id.tvWakeSubtitle)
-        btnWakeDismiss  = findViewById(R.id.btnWakeDismiss)
-        btnWakePrimary  = findViewById(R.id.btnWakePrimary)
 
         // The running-timer face is built from assets/cards/timer.card.yaml, dressed for the look on show.
         faceLook = TimerFaceStyler.signature(context)
         attachTimerFace(TimerCardHost.builder(context).build(context))
         attachAlarmFace(TimerCardHost.alarm(context).build(context).also { it.visibility = View.GONE })
+        attachWakeFace(TimerCardHost.wake(context).build(context).also { it.visibility = View.GONE })
         visibility = View.GONE
     }
 
-    /** Puts [face] in front of the wake face and finds the views the card writes to. */
+    /** Puts [face] after the timer face and finds the views the card writes to. */
     private fun attachAlarmFace(face: LinearLayout) {
         alarmContent = face
         facesRoot.addView(face, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
@@ -136,29 +133,37 @@ class TimerCardView @JvmOverloads constructor(
         btnStartPause.stateListAnimator = null
     }
 
+    /** Puts [face] last and finds the views the card writes to. */
+    private fun attachWakeFace(face: LinearLayout) {
+        wakeContent = face
+        facesRoot.addView(face, 2, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        tvWakeName      = face.findViewById(R.id.tvWakeTaskName)
+        tvWakeSubtitle  = face.findViewById(R.id.tvWakeSubtitle)
+        btnWakeDismiss  = face.findViewById(R.id.btnWakeDismiss)
+        btnWakePrimary  = face.findViewById(R.id.btnWakePrimary)
+    }
+
+    /** A new face of the same kind for [old]: it keeps the old one's padding (the density settings) and visibility. */
+    private fun renewed(old: LinearLayout, face: LinearLayout): LinearLayout {
+        face.setPadding(old.paddingLeft, old.paddingTop, old.paddingRight, old.paddingBottom)
+        TimerFaceStyler.alignEdges(face, face.paddingLeft)
+        face.visibility = old.visibility
+        facesRoot.removeView(old)
+        return face
+    }
+
     /**
-     * Builds the running-timer and alarm faces again when the person has picked another look since it was built, and draws the card that is
+     * Builds the running-timer, alarm and wake faces again when the person has picked another look since it was built, and draws the card that is
      * on show. The screen calls this when it comes back to the front. The new face keeps the old one's padding (the density settings).
      */
     fun refreshLook() {
         val look = TimerFaceStyler.signature(context)
         if (look == faceLook) return
         faceLook = look
-        val old = timerContent
         stopStripBlinks(viewPhaseStatus)
-        val face = TimerCardHost.builder(context).build(context)
-        face.setPadding(old.paddingLeft, old.paddingTop, old.paddingRight, old.paddingBottom)
-        TimerFaceStyler.alignEdges(face, face.paddingLeft)
-        face.visibility = old.visibility
-        facesRoot.removeView(old)
-        attachTimerFace(face)
-        val oldAlarm = alarmContent
-        val alarm = TimerCardHost.alarm(context).build(context)
-        alarm.setPadding(oldAlarm.paddingLeft, oldAlarm.paddingTop, oldAlarm.paddingRight, oldAlarm.paddingBottom)
-        TimerFaceStyler.alignEdges(alarm, alarm.paddingLeft)
-        alarm.visibility = oldAlarm.visibility
-        facesRoot.removeView(oldAlarm)
-        attachAlarmFace(alarm)
+        attachTimerFace(renewed(timerContent, TimerCardHost.builder(context).build(context)))
+        attachAlarmFace(renewed(alarmContent, TimerCardHost.alarm(context).build(context)))
+        attachWakeFace(renewed(wakeContent, TimerCardHost.wake(context).build(context)))
         shown?.let { render(it) }
     }
 

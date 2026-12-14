@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.13.0 — Timer card, phase C: the wake face from a card file; all three faces done
+
+`versionName` 7.12.0 → 7.13.0, `versionCode` untouched. **No file is deleted in this release** (the wake face is removed from `view_timer_card.xml`, which is now only the home the three faces are put in). Not compiled here.
+
+- **The wake (preempt) face is built from `assets/cards/wake.card.yaml`** by `TimerFaceBuilder`, on the card's red, with the same view ids as the XML face: the wake's name, under it what it asks (up to two lines, the new text role `notes`), Dismiss (outlined) and Preempt/Yield (filled, tinted by the card as before). The invisible strip space keeps the card's height equal to the other faces'.
+- It is dressed like the alarm face: the app's colors in every look, the look's corner, stroke, strip thickness and arrangement; Bootstrap puts the name in a darker red head strip and the buttons in a footer.
+- `TimerCardView.refreshLook()` builds all three faces again when another look was picked. Two new tests (82 in all). The typed-in 5dp spacer is gone from the layout.
+
+---
+
 ## 7.12.0 — Timer card, phase B: the alarm face from a card file, in every look
 
 `versionName` 7.11.0 → 7.12.0, `versionCode` untouched. **No file is deleted in this release** (the alarm face is removed from `view_timer_card.xml`; only the wake face stays there for phase C). Not compiled here.

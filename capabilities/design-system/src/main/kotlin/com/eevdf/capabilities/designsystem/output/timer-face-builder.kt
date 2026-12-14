@@ -113,10 +113,10 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost, pri
                 look.size(this, R.dimen.app_text_size_sm)
                 setTextColor(if (themed) look.p.muted else color(context, R.color.app_white_67))
             }
-            "alert" -> {
+            "alert", "notes" -> {   // the red face's second line: one line for an alert, two for the wake's notes
                 look.size(this, R.dimen.app_text_size_sm)
                 setTextColor(color(context, R.color.app_red_lt))
-                maxLines = 1
+                maxLines = if (n.role == "notes") 2 else 1
                 ellipsize = TextUtils.TruncateAt.END
             }
             else -> {   // clock
@@ -170,6 +170,7 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost, pri
             n.type == "row" && n.role == "buttons" -> LinearLayout.LayoutParams(match, wrap).apply { topMargin = gap(R.dimen.app_spacing_lg) }
             n.type == "row" -> LinearLayout.LayoutParams(match, wrap)
             n.type == "strip" -> LinearLayout.LayoutParams(match, gap(stripDimen(look))).apply { topMargin = gap(R.dimen.app_spacing_md) }
+            n.type == "stack" && !n.fill -> LinearLayout.LayoutParams(match, wrap)
             n.fill -> LinearLayout.LayoutParams(0, wrap, 1f).apply {
                 if (n.type == "button") { marginStart = gap(R.dimen.app_spacing_sm); marginEnd = gap(R.dimen.app_spacing_sm) }
             }
@@ -190,7 +191,7 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost, pri
      * hairline between them and the body. Their sides are kept in line with the card's edges by [TimerFaceStyler.alignEdges].
      */
     private fun bootstrap(root: LinearLayout, views: Map<String, View>, look: Look, context: Context) {
-        val head = views["#row-head"] ?: return
+        val head = views["#row-head"] ?: views["#stack-names"] ?: return
         val buttons = views["#row-buttons"] ?: return
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT

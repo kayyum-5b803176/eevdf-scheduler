@@ -18,4 +18,11 @@
     <item name="tvAlarmElapsed" type="id" />
     <item name="viewAlarmSpace" type="id" />
     <item name="btnStopAlarm" type="id" />
+    <!-- The views of the wake face built from wake.card.yaml. -->
+    <item name="layoutWakeContent" type="id" />
+    <item name="tvWakeTaskName" type="id" />
+    <item name="tvWakeSubtitle" type="id" />
+    <item name="viewWakeSpace" type="id" />
+    <item name="btnWakeDismiss" type="id" />
+    <item name="btnWakePrimary" type="id" />
 </resources>

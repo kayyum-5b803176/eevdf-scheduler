@@ -120,6 +120,31 @@ class CardSpecTest {
         for (id in alarm().ids().drop(1) - "viewAlarmSpace") assertTrue("timer-card-view.kt does not use R.id.$id", "R.id.$id" in view)
     }
 
+
+    private fun wake(): CardDef = Cards.parse(repoFile("capabilities/timer-card/src/main/assets/cards/wake.card.yaml").readText())
+
+    @Test fun `the wake face has every view the XML face had, plus the space that keeps the card's height`() {
+        assertEquals(
+            listOf("layoutWakeContent", "tvWakeTaskName", "tvWakeSubtitle", "viewWakeSpace", "btnWakeDismiss", "btnWakePrimary"),
+            wake().ids(),
+        )
+        assertEquals("invisible", wake().all().first { it.id == "viewWakeSpace" }.start)
+    }
+
+    @Test fun `the wake face's views are declared and known to the host, found by the card view, and gone from the layout`() {
+        val xml = repoFile("capabilities/timer-card/src/main/res/values/ids.xml").readText()
+        val declared = Regex("<item name=\"([A-Za-z0-9]+)\" type=\"id\"").findAll(xml).map { it.groupValues[1] }.toSet()
+        assertEquals(emptySet<String>(), wake().ids().toSet() - declared)
+        val host = repoFile("capabilities/timer-card/src/main/kotlin/com/eevdf/capabilities/timercard/timer-card-host.kt").readText()
+        val view = repoFile("capabilities/timer-card/src/main/kotlin/com/eevdf/capabilities/timercard/timer-card-view.kt").readText()
+        val layout = repoFile("capabilities/timer-card/src/main/res/layout/view_timer_card.xml").readText()
+        for (id in wake().ids()) {
+            assertTrue("host has no id '$id'", "\"$id\"" in host)
+            assertTrue("view_timer_card.xml still declares $id", "@+id/$id\"" !in layout)
+        }
+        for (id in wake().ids().drop(1) - "viewWakeSpace") assertTrue("timer-card-view.kt does not use R.id.$id", "R.id.$id" in view)
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

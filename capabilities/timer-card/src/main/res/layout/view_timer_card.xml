@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The three faces of the card above the task list, moved here unchanged from task-list-screen's
-  activity_main.xml (v6.50.0) so the look is exactly what it always was:
-
-    the running / paused timer (layoutTimerContent) and the expired timer (layoutAlarmContent) are no longer here:
-                          they are built from assets/cards/timer.card.yaml and alarm.card.yaml (TimerFaceBuilder)
-                          and put in front of the face below
-    layoutWakeContent   — a scheduled wake asking to preempt: red, Dismiss + Preempt/Select
-
-  Every face has ALL its styling declared here and none of it is ever changed from Kotlin;
-  TimerCardView only toggles which face shows, sets the card colour and writes text. The faces
-  have matching structure and height, so swapping them does not resize the card or move the list.
+  The home of the card above the task list's three faces. All three are built from card files and put in here by
+  TimerCardView: the running timer (assets/cards/timer.card.yaml), the expired timer (alarm.card.yaml) and the wake
+  asking to preempt (wake.card.yaml), each drawn by TimerFaceBuilder in the look on show. TimerCardView toggles which
+  face shows, sets the card colour and writes text. The faces have matching structure and height, so swapping them
+  does not resize the card or move the list.
 -->
 <FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -18,81 +12,6 @@
     android:id="@+id/timerFaces"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
-
-    <!-- ░░░░░░░░░░░░░░░░ WAKE (PREEMPT) BLOCK ░░░░░░░░░░░░░░░░
-         A scheduled wake asks to preempt. Takes the card over exactly like the
-         expired/alarm block does (same card, alarm colour, same structure and
-         height), published by task-wake as wake.card-changed; the buttons answer
-         it as wake.card-answered. TimerCardDelegate toggles it. -->
-    <LinearLayout
-        android:id="@+id/layoutWakeContent"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="@dimen/app_card_padding_md"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tvWakeTaskName"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Wake"
-                android:textColor="@android:color/white"
-                android:textSize="@dimen/app_text_size_lg"
-                android:fontFamily="sans-serif-medium"
-                android:maxLines="1"
-                android:ellipsize="end" />
-
-            <TextView
-                android:id="@+id/tvWakeSubtitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="@color/app_red_lt"
-                android:textSize="@dimen/app_text_size_sm"
-                android:maxLines="2"
-                android:ellipsize="end" />
-        </LinearLayout>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="5dp"
-            android:layout_marginTop="@dimen/app_spacing_md"
-            android:visibility="invisible" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:layout_marginTop="@dimen/app_spacing_lg">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnWakeDismiss"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Dismiss"
-                android:textColor="@android:color/white"
-                app:backgroundTint="@android:color/transparent"
-                android:layout_marginEnd="@dimen/app_spacing_md"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                app:strokeColor="@android:color/white" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnWakePrimary"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Preempt"
-                android:textColor="@android:color/white"
-                app:backgroundTint="@color/timerGreen" />
-        </LinearLayout>
-    </LinearLayout>
 
 </FrameLayout>
 

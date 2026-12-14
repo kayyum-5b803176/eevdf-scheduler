@@ -1,0 +1,19 @@
+# The wake (preempt) face of the card above the task list: which parts it has and in what order.
+# How big, what colour and how far apart is the design system's (TimerFaceBuilder, on the card's red); this file never says it.
+# Every id is a view TimerCardView binds by name.
+card: wake
+id: layoutWakeContent
+parts:
+  # The wake's name, and under it what it asks (up to two lines)
+  - type: stack
+    role: names
+    items:
+      - { type: text, id: tvWakeTaskName, role: title }
+      - { type: text, id: tvWakeSubtitle, role: notes }
+  # The space the timer face's status strip takes, so the card does not change height when the faces swap
+  - { type: strip, id: viewWakeSpace, start: invisible }
+  - type: row
+    role: buttons
+    items:
+      - { type: button, id: btnWakeDismiss, role: outlined, label: Dismiss }
+      - { type: button, id: btnWakePrimary, role: filled, label: Preempt, fill: true }
