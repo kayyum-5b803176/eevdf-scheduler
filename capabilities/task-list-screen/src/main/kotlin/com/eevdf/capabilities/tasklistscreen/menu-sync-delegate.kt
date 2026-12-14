@@ -7,6 +7,7 @@ import android.view.MenuItem
 import android.view.View
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
+import com.eevdf.capabilities.designsystem.output.StatusActionView
 import com.eevdf.capabilities.navigationroutes.AppRoutes
 import com.eevdf.kernel.eventbus.SyncPhase
 import com.eevdf.kernel.eventbus.SyncStatus
@@ -45,9 +46,11 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
         syncTabVisibility()
 
         // ── Sync icon action view ─────────────────────────────────────────────
-        menu.findItem(R.id.action_sync)?.actionView?.let { syncView ->
-            activity.syncDotView  = syncView.findViewById(R.id.viewSyncDot)
-            activity.syncIconView = syncView.findViewById(R.id.ivSyncIcon)
+        menu.findItem(R.id.action_sync)?.let { item ->
+            val syncView = StatusActionView(activity, R.drawable.ic_sync, "Sync status")
+            item.actionView = syncView
+            activity.syncDotView  = syncView.dot
+            activity.syncIconView = syncView.icon
             syncView.setOnClickListener {
                 // Tap sync icon → ask for a full sync now (Topics.SYNC_NOW_REQUESTED)
                 activity.viewModel.requestSyncNow()
@@ -56,9 +59,11 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
         }
 
         // Action view supports both tap and long-press; a plain MenuItem only fires tap.
-        menu.findItem(R.id.action_schedule_next)?.actionView?.let { view ->
+        menu.findItem(R.id.action_schedule_next)?.let { item ->
+            val view = StatusActionView(activity, R.drawable.outline_skip_next_24, "Schedule Next")
+            item.actionView = view
             // Grab the status dot so timerCardAction observer can tint it.
-            activity.schedNextDotView = view.findViewById(R.id.viewScheduleNextDot)
+            activity.schedNextDotView = view.dot
 
             // Tap — two cases:
             //   Case 1: any non-interrupt leaf task is visible in the current tab

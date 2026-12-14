@@ -288,6 +288,19 @@ class CardSpecTest {
         assertTrue("a value item without a value was accepted", rejected)
     }
 
+    @Test fun `the main screen's dial, status buttons and tab menu are built by the design system with the same icons`() {
+        val dir = "capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen"
+        val main = repoFile("$dir/main-activity.kt").readText()
+        assertTrue("main-activity.kt does not build the speed dial", "SpeedDial.fill(" in main && "SpeedDial.styleMain(" in main && "TabMenu.adapter(" in main)
+        for (icon in listOf("ic_speed_dial_link", "ic_speed_dial_fork", "ic_speed_dial_clone", "ic_speed_dial_task"))
+            assertTrue("the speed dial lost its icon $icon", "R.drawable.$icon" in main)
+        val sync = repoFile("$dir/menu-sync-delegate.kt").readText()
+        assertTrue("the toolbar buttons lost their icons", "StatusActionView(activity, R.drawable.ic_sync," in sync && "R.drawable.outline_skip_next_24" in sync)
+        assertTrue("main_menu.xml still points at a deleted layout", "actionLayout" !in repoFile("capabilities/task-list-screen/src/main/res/menu/main_menu.xml").readText())
+        for (gone in listOf("section_main_speed_dial", "menu_action_sync", "menu_action_schedule_next", "item_tab_menu", "item_tab_menu_status"))
+            assertTrue("$gone.xml is still there", !File(root(), "capabilities/task-list-screen/src/main/res/layout/$gone.xml").exists())
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

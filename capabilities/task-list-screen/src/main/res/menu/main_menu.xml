@@ -6,15 +6,13 @@
         android:id="@+id/action_sync"
         android:title="Sync"
         android:icon="@drawable/ic_sync"
-        app:showAsAction="always"
-        app:actionLayout="@layout/menu_action_sync" />
+        app:showAsAction="always" />
 
     <item
         android:id="@+id/action_schedule_next"
         android:title="Schedule Next"
         android:icon="@android:drawable/ic_media_next"
-        app:showAsAction="always"
-        app:actionLayout="@layout/menu_action_schedule_next" />
+        app:showAsAction="always" />
 
     <!--
       Declaration order below IS display order for whichever of these are

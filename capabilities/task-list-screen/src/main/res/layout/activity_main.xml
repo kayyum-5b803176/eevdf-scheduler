@@ -233,7 +233,18 @@
         android:clipChildren="false"
         android:clipToPadding="false">
 
-        <include layout="@layout/section_main_speed_dial" />
+        <!-- The speed dial's rows are built into this stack by SpeedDial (design system); the stack hugs them and starts hidden. -->
+        <LinearLayout
+            android:id="@+id/speedDial"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="end"
+            android:layout_marginBottom="@dimen/app_spacing_md"
+            android:paddingEnd="@dimen/app_spacing_md"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:visibility="gone" />
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/fabAdd"

@@ -5,6 +5,19 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.21.0 — The main screen's speed dial, toolbar buttons and tab menu follow the look
+
+`versionName` 7.20.1 → 7.21.0, `versionCode` untouched. **Five files are deleted:** `capabilities/task-list-screen/src/main/res/layout/section_main_speed_dial.xml`, `menu_action_sync.xml`, `menu_action_schedule_next.xml`, `item_tab_menu.xml` and `item_tab_menu_status.xml`. Run `scripts/apply-7.21.0-deletions.sh` after unzipping; the layout ceiling drops 17 → 12. Not compiled here.
+
+- **No icon changed.** The speed dial still uses `ic_speed_dial_link`, `_fork`, `_clone` and `_task`; the toolbar still uses `ic_sync` and `outline_skip_next_24`; the add button keeps its plus. Only color, corners and shadow come from the look.
+- **Speed dial (`SpeedDial`):** the four rows (Links, Fork, Clone, Task) are built in code into the `speedDial` stack that stays in `activity_main.xml`. Labels take the look's card surface, corners and text color; the round buttons take its accent and the text color on it; Bootstrap draws its buttons as rounded squares. The add button itself follows the same accent (`SpeedDial.styleMain`). Material 2 keeps today's colors. Clone is still dimmed and only says it is not ready. The open and close animation, the scrim and Back are unchanged.
+- **Toolbar buttons (`StatusActionView`):** Sync and Schedule next are built in code with the same size, icon, ripple and corner dot (the dot is a circle drawn in code; the sync and timer colors that tint it are unchanged). Their ids are gone, `main_menu.xml` no longer names a layout and the delegate hands the views to the items.
+- **Tab menu (`TabMenu`):** the rows of the Queue, Schedule and Completed pop-ups are built in code, with the label colors and hairline from the look; the Schedule rows keep their status column.
+- New named sizes: `app_status_dot`, `app_status_dot_inset`, `app_status_dot_lift`, `app_fab_square_corner` and the dimmed alpha of a disabled dial row. Nothing is typed in code.
+- One new test (95 in all).
+
+---
+
 ## 7.20.1 — Fix: the fork screen crashed on open
 
 `versionName` 7.20.0 → 7.20.1, `versionCode` untouched. Nothing is deleted. Not compiled here.

@@ -268,6 +268,8 @@ A long single-choice list is a `ListSheet` (`designsystem/output/list-sheet.kt`)
 
 A panel's list is `screen.panel(id).rows(items, emptyText)`: `PanelRow(title, subtitle, onDelete)` rows drawn in the look (a close button at the end when `onDelete` is given), with the empty text shown while there are none. A `pick` has an error line like a `text` (`screen.pick(id).error = "…"`). The links and fork pages are screen files with the same frame as the task edit page: tabs (Create and a list tab), cards, and a bar with Cancel and the main action.
 
+The main screen's own pieces are design-system builders too: `SpeedDial.fill(stack, items, onTap)` (the add button's rows, with `SpeedDial.styleMain(fab)` for the button), `StatusActionView(context, icon, description)` (a toolbar button with a status dot: its `icon` and `dot`), and `TabMenu.adapter(context, labels, dots)` (the rows of a tab's pop-up). The icons are the app's own drawables, passed in; only the colors, corners and shadows follow the look.
+
 ## Themes
 
 Settings > Platform > Display > Theme picks one of four themes: Material, Bootstrap, Argon, Carbon (Material also has three versions, below). A theme is not only

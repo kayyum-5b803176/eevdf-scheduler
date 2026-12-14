@@ -15,6 +15,9 @@ import com.eevdf.capabilities.alarmringer.AlarmActivity
 import com.eevdf.capabilities.designsystem.R as DesignSystemR
 import com.eevdf.capabilities.designsystem.output.MainChrome
 import com.eevdf.capabilities.designsystem.output.MainChromeViews
+import com.eevdf.capabilities.designsystem.output.SpeedDial
+import com.eevdf.capabilities.designsystem.output.SpeedDialItem
+import com.eevdf.capabilities.designsystem.output.TabMenu
 import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.navigationroutes.AppRoutes
 import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
@@ -371,6 +374,7 @@ class MainActivity : AppCompatActivity() {
 
     /** The page, toolbar, tabs, stats bar and toolbar icons in the look on show (Material 2 gets the app's own colors back). */
     private fun applyLookChrome() {
+        SpeedDial.styleMain(fabAdd)
         MainChrome.apply(MainChromeViews(
             root     = findViewById<ViewGroup>(android.R.id.content).getChildAt(0),
             toolbar  = mainToolbar,
@@ -500,8 +504,16 @@ class MainActivity : AppCompatActivity() {
         fabQuickAction    = findViewById(R.id.fabQuickAction)
         speedDialScrim    = findViewById(R.id.speedDialScrim)
         speedDial         = findViewById(R.id.speedDial)
-        speedDialRows     = listOf(R.id.rowSpeedDialLinks, R.id.rowSpeedDialFork,
-                                   R.id.rowSpeedDialClone, R.id.rowSpeedDialTask).map { findViewById<View>(it) }
+        // The four actions, top to bottom; the design system draws the rows in the look (SpeedDial).
+        speedDialRows     = SpeedDial.fill(
+            findViewById<LinearLayout>(R.id.speedDial),
+            listOf(
+                SpeedDialItem("Links", R.drawable.ic_speed_dial_link),
+                SpeedDialItem("Fork",  R.drawable.ic_speed_dial_fork),
+                SpeedDialItem("Clone", R.drawable.ic_speed_dial_clone, enabled = false),   // shown, not wired yet
+                SpeedDialItem("Task",  R.drawable.ic_speed_dial_task),
+            ),
+        ) { index, view -> haptic(view); onSpeedDialAction(index) }
         cardTimer         = findViewById(R.id.cardTimer)
         tvStats           = findViewById(R.id.tvStats)
         tvFairness        = findViewById(R.id.tvFairness)
@@ -524,30 +536,6 @@ class MainActivity : AppCompatActivity() {
         }
         speedDialScrim.setOnClickListener { setSpeedDialOpen(false) }
 
-        // A row and its round button both trigger the action (the label is part of the row).
-        fun bindSpeedDialAction(rowId: Int, buttonId: Int, action: () -> Unit) {
-            val click = View.OnClickListener { haptic(it); action() }
-            findViewById<View>(rowId).setOnClickListener(click)
-            findViewById<View>(buttonId).setOnClickListener(click)
-        }
-        bindSpeedDialAction(R.id.rowSpeedDialLinks, R.id.fabSpeedDialLinks) {
-            setSpeedDialOpen(false, animated = false)       // closed already when the person comes back
-            startActivity(AppRoutes.links(this))
-        }
-        bindSpeedDialAction(R.id.rowSpeedDialTask, R.id.fabSpeedDialTask) {
-            setSpeedDialOpen(false, animated = false)
-            startActivity(Intent().setClassName(this, AppRoutes.ADD_TASK))
-        }
-        // Fork opens the Fork page (copy a task or group into the same group), like Links opens its page.
-        bindSpeedDialAction(R.id.rowSpeedDialFork, R.id.fabSpeedDialFork) {
-            setSpeedDialOpen(false, animated = false)
-            startActivity(AppRoutes.fork(this))
-        }
-        // Clone is shown but not wired yet.
-        bindSpeedDialAction(R.id.rowSpeedDialClone, R.id.fabSpeedDialClone) {
-            Toast.makeText(this, "Clone isn't available yet", Toast.LENGTH_SHORT).show()
-        }
-
         // Quick Action: jump to the active INT task (A or B) then start timer.
         // A small post-delay lets the ViewModel settle currentTask before startTimer
         // is called — without it, startTimer() may see currentTask==null and no-op.
@@ -555,6 +543,25 @@ class MainActivity : AppCompatActivity() {
             haptic(it)
             viewModel.jumpToInterrupt()
             fabQuickAction.postDelayed({ viewModel.startTimer() }, 80L)
+        }
+    }
+
+    /** What a tap on a speed dial row does; [index] is the row's position (Links, Fork, Clone, Task). */
+    private fun onSpeedDialAction(index: Int) {
+        when (index) {
+            0 -> {                                              // Links
+                setSpeedDialOpen(false, animated = false)       // closed already when the person comes back
+                startActivity(AppRoutes.links(this))
+            }
+            1 -> {                                              // Fork opens the Fork page (copy a task or group into the same group)
+                setSpeedDialOpen(false, animated = false)
+                startActivity(AppRoutes.fork(this))
+            }
+            2 -> Toast.makeText(this, "Clone isn't available yet", Toast.LENGTH_SHORT).show()   // shown, not wired yet
+            3 -> {                                              // Task opens the regular Add Task screen
+                setSpeedDialOpen(false, animated = false)
+                startActivity(Intent().setClassName(this, AppRoutes.ADD_TASK))
+            }
         }
     }
 
@@ -828,18 +835,7 @@ class MainActivity : AppCompatActivity() {
             resources.getDimensionPixelSize(DesignSystemR.dimen.app_spacing_xl) +
                 resources.getDimensionPixelSize(DesignSystemR.dimen.app_divider)
         else 0
-        val adapter = object : android.widget.ArrayAdapter<String>(
-            this,
-            if (withStatus) R.layout.item_tab_menu_status else R.layout.item_tab_menu,
-            R.id.tvTabMenuLabel,
-            labels,
-        ) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val row = super.getView(position, convertView, parent)
-                dots?.let { row.findViewById<android.widget.ImageView>(R.id.ivTabMenuDot).setImageDrawable(it[position]) }
-                return row
-            }
-        }
+        val adapter = TabMenu.adapter(this, labels, dots)
         val popup = androidx.appcompat.widget.ListPopupWindow(this)
         popup.anchorView       = anchor
         popup.width            = anchor.width + statusPx   // label cell = the tapped tab's own width
