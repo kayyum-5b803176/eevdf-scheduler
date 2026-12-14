@@ -132,8 +132,8 @@ class AlarmActivity : AppCompatActivity() {
 
         btnStop.setOnClickListener {
             // Tell the notification Stop receiver to cancel everything
-            val stopIntent = Intent(this, AlarmStopReceiver::class.java).apply {
-                action = AlarmStopReceiver.ACTION_TIMER_EXPIRED
+            val stopIntent = Intent(this, RingSwitch.STOP_RECEIVER).apply {
+                action = RingSwitch.ACTION_TIMER_EXPIRED
             }
             sendBroadcast(stopIntent)
             finish()
@@ -166,8 +166,8 @@ class AlarmActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         val filter = IntentFilter().apply {
-            addAction(AlarmStopReceiver.ACTION_STOP_ALARM)
-            addAction(AlarmForegroundService.ACTION_ALARM_DONE)
+            addAction(RingSwitch.ACTION_STOP_ALARM)
+            addAction(RingSwitch.ACTION_ALARM_DONE)
         }
         ContextCompat.registerReceiver(
             this,
@@ -237,8 +237,8 @@ class AlarmActivity : AppCompatActivity() {
         return when (com.eevdf.capabilities.settingsstorage.contract.HardwareKeyPrefs.actionForKey(this, keyId)) {
             com.eevdf.capabilities.settingsstorage.contract.HardwareKeyPrefs.ACTION_STOP -> {
                 sendBroadcast(
-                    Intent(this, AlarmStopReceiver::class.java).apply {
-                        action = AlarmStopReceiver.ACTION_TIMER_EXPIRED
+                    Intent(this, RingSwitch.STOP_RECEIVER).apply {
+                        action = RingSwitch.ACTION_TIMER_EXPIRED
                     }
                 )
                 finish()

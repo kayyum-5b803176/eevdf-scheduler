@@ -175,9 +175,9 @@ object AlarmScheduler {
     ): PendingIntent = PendingIntent.getBroadcast(
         context,
         REQUEST_CODE,
-        Intent(context, TimerAlarmReceiver::class.java).apply {
-            putExtra(AlarmForegroundService.EXTRA_TASK_NAME, taskName)
-            putExtra(AlarmForegroundService.EXTRA_TASK_TYPE, taskType)
+        Intent(context, RingSwitch.ALARM_RECEIVER).apply {
+            putExtra(RingSwitch.EXTRA_TASK_NAME, taskName)
+            putExtra(RingSwitch.EXTRA_TASK_TYPE, taskType)
         },
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )!! // FLAG_UPDATE_CURRENT never returns null
@@ -190,7 +190,7 @@ object AlarmScheduler {
         PendingIntent.getBroadcast(
             context,
             REQUEST_CODE,
-            Intent(context, TimerAlarmReceiver::class.java),
+            Intent(context, RingSwitch.ALARM_RECEIVER),
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         )
 

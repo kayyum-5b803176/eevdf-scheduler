@@ -351,11 +351,11 @@ class CoreRouterTest {
         val net = router()
         val inFolder = Address("multi-device-sync", "logic", "should-ring")
         net.serve(inFolder, "alarm-sync.kt", EndpointHandler<Unit, Boolean> { true })
-        val reply = net.port(Node("multi-device-sync", "logic", "sync-coordinator.kt")).call<Unit, Boolean>(inFolder, Unit)
+        val reply = net.port(Node("alarm-ringer", "ring", "alarm-expiry.kt")).call<Unit, Boolean>(inFolder, Unit)
         assertEquals(
             listOf(
-                "multi-device-sync/logic/logic-switch.kt", "multi-device-sync/manifest.kt", "core",
-                "multi-device-sync/manifest.kt", "multi-device-sync/logic/logic-switch.kt", "multi-device-sync/alarm-sync.kt",
+                "alarm-ringer/ring/ring-switch.kt", "alarm-ringer/manifest.kt", "core",
+                "multi-device-sync/manifest.kt", "multi-device-sync/logic/logic-switch.kt", "multi-device-sync/logic/alarm-sync.kt",
             ),
             reply.trace.hops.map { it.name },
         )
@@ -367,5 +367,71 @@ class CoreRouterTest {
         net.serve(Address("alarm-ringer", "ring-stop"), EndpointHandler<Unit, Boolean> { true })
         val reply = net.port(Node("a", "f.kt")).call<Unit, Boolean>(Address("alarm-ringer", "nothing"), Unit)
         assertEquals(Reply.NoRoute("alarm-ringer/manifest.kt"), reply)
+    }
+
+    @Test
+    fun `a packet between two folders of one capability goes switch to switch with no router and no core`() = runBlocking {
+        val net = router()
+        val stop = Address("alarm-ringer", "ring", "stop")
+        net.serve(stop, "alarm-stop-receiver.kt", EndpointHandler<Unit, Boolean> { true })
+        val reply = net.port(Node("alarm-ringer", "schedule", "alarm-scheduler.kt")).call<Unit, Boolean>(stop, Unit)
+        assertEquals(Reply.Ok(true), reply)
+        assertEquals(
+            listOf("alarm-ringer/schedule/schedule-switch.kt", "alarm-ringer/ring/ring-switch.kt", "alarm-ringer/ring/alarm-stop-receiver.kt"),
+            reply.trace.hops.map { it.name },
+        )
+        assertTrue(log.events.value.any { it.payload.contains("[from alarm-ringer/schedule/alarm-scheduler.kt,") && it.payload.contains(", local]") })
+        assertEquals(0L, net.levels().first { it.name == "core" }.received)
+        assertEquals(0L, net.levels().first { it.name == "alarm-ringer/manifest.kt" }.received)
+    }
+
+    @Test
+    fun `a top folder file reaches a sub-folder by its switch and a sub-folder file reaches the top folder straight`() = runBlocking {
+        val net = router()
+        val down = Address("alarm-ringer", "schedule", "set")
+        val up = Address("alarm-ringer", "start")
+        net.serve(down, "alarm-scheduler.kt", EndpointHandler<Unit, Boolean> { true })
+        net.serve(up, "alarm-command-handler.kt", EndpointHandler<Unit, Boolean> { true })
+        val fromTop = net.port(Node("alarm-ringer", "alarm-command-handler.kt")).call<Unit, Boolean>(down, Unit)
+        assertEquals(listOf("alarm-ringer/schedule/schedule-switch.kt", "alarm-ringer/schedule/alarm-scheduler.kt"), fromTop.trace.hops.map { it.name })
+        val fromFolder = net.port(Node("alarm-ringer", "ring", "alarm-expiry.kt")).call<Unit, Boolean>(up, Unit)
+        assertEquals(listOf("alarm-ringer/ring/ring-switch.kt", "alarm-ringer/alarm-command-handler.kt"), fromFolder.trace.hops.map { it.name })
+    }
+
+    @Test
+    fun `inside one capability the sender's switch still applies its rule, but the manifest calls list and quarantine do not`() = runBlocking {
+        val stop = Address("alarm-ringer", "ring", "stop")
+        val rules = AccessRules.fromManifests(listOf(
+            manifest("alarm-ringer", serves = setOf(stop), switchCalls = mapOf("schedule" to setOf(stop))),
+        ))
+        val net = router(rules)
+        net.serve(stop, "alarm-stop-receiver.kt", EndpointHandler<Unit, Boolean> { true })
+        supervisor.recordHang("alarm-ringer")
+        supervisor.recordHang("alarm-ringer")
+        supervisor.recordHang("alarm-ringer")
+        // schedule/ declares it (and the capability's calls is empty, the service is quarantined): still delivered.
+        assertEquals(Reply.Ok(true), net.port(Node("alarm-ringer", "schedule", "alarm-scheduler.kt")).call<Unit, Boolean>(stop, Unit))
+        // screen/ does not declare it: its own switch stops the packet.
+        val denied = net.port(Node("alarm-ringer", "screen", "alarm-activity.kt")).call<Unit, Boolean>(stop, Unit)
+        assertEquals(Reply.Denied("alarm-ringer/screen/screen-switch.kt"), denied)
+    }
+
+    @Test
+    fun `a local packet to a missing endpoint stops at the destination switch, and a local post is accepted at once`() = runBlocking {
+        val net = router()
+        net.serve(Address("alarm-ringer", "ring", "stop"), "alarm-stop-receiver.kt", EndpointHandler<Unit, Boolean> { true })
+        val missing = net.port(Node("alarm-ringer", "schedule", "alarm-scheduler.kt")).call<Unit, Boolean>(Address("alarm-ringer", "ring", "nothing"), Unit)
+        assertEquals(Reply.NoRoute("alarm-ringer/ring/ring-switch.kt"), missing)
+        val receipt = net.port(Node("alarm-ringer", "schedule", "alarm-scheduler.kt")).post(Address("alarm-ringer", "ring", "stop"), Unit)
+        assertEquals(Reply.Ok(true), receipt.await())
+        assertTrue(receipt.accepted && receipt.delivered)
+    }
+
+    @Test
+    fun `a packet that stays inside one folder passes that folder's switch once`() = runBlocking {
+        val net = router()
+        net.serve(Address("alarm-ringer", "ring", "stop"), "alarm-stop-receiver.kt", EndpointHandler<Unit, Boolean> { true })
+        val reply = net.port(Node("alarm-ringer", "ring", "alarm-expiry.kt")).call<Unit, Boolean>(Address("alarm-ringer", "ring", "stop"), Unit)
+        assertEquals(listOf("alarm-ringer/ring/ring-switch.kt", "alarm-ringer/ring/alarm-stop-receiver.kt"), reply.trace.hops.map { it.name })
     }
 }

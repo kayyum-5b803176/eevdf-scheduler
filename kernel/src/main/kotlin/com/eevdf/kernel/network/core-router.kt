@@ -33,6 +33,10 @@ const val GROUP_SERVICE = "group"
  *  4. the destination router checks the service is healthy (the supervisor: `Unavailable`);
  *  5. the destination switch finds the endpoint (`NoRoute`) and runs it under the bus's isolation (`Failed`, `TimedOut`).
  *
+ * A packet between two folders of ONE capability (7.40.0) never leaves it: it goes sender switch → destination switch → endpoint, with
+ * no router, no core and no quarantine check, so work that must not depend on the rest of the app (an alarm ringing) stays local.
+ * The sender's switch still applies its `switchCalls` rule; the trace says `local` in the log.
+ *
  * A hop that stops the packet says so in the reply (`Denied(by)`, `NoRoute(at)`, `Unavailable(at)`). Every packet has an id and a
  * [Trace]: each hop notes "entered" and "passed", so a packet that never came back (a timeout) is found at the last hop it entered.
  * The reply carries the trace and the log shows it. A node sends through its [Port]; `call` waits for the reply (sync, per-call timeout), `post` does not (async).
@@ -79,6 +83,13 @@ class CoreRouter(
     private val groups = ConcurrentHashMap<String, CopyOnWriteArrayList<Address>>()
     private val retained = ConcurrentHashMap<String, Box>()
 
+    /** The endpoint's real file: `service/file.kt` in the top folder, `service/folder/file.kt` in a sub-folder; the address when no file is named. */
+    private fun endpointHop(to: Address, served: Served): String = when {
+        served.file.isEmpty() -> "$to"
+        to.switch.isEmpty() -> "${to.service}/${served.file}"
+        else -> "${to.service}/${to.switch}/${served.file}"
+    }
+
     private fun newTrace() = Trace(nextPacket.incrementAndGet())
 
     private fun arrive(trace: Trace, hop: Counters) { hop.arrive(); trace.enter(hop.name) }
@@ -108,37 +119,47 @@ class CoreRouter(
     }
 
     /**
-     * Hops 3 to 6, for a packet that is already at the core: the core finds the destination service, its router checks it is healthy
-     * (unless the address is critical), its switch finds the endpoint, and the endpoint runs. The core hop must be the trace's last.
+     * The rest of the way, for a packet that has left the sender. [last] is the hop that still holds it: the core for a packet from
+     * another service (then the destination router checks it is healthy, unless the address is critical, and its switch finds the
+     * endpoint), or the sender's own folder switch for a packet inside one capability (7.40.0: no router, no core, no quarantine
+     * check; null when the sender is in the top folder, so the first hop is the destination's switch or its endpoint).
      */
-    private suspend fun <Req, Res> deliver(trace: Trace, to: Address, request: Req, timeoutMillis: Long): Outcome<Res> {
-        val inRouter = routers[to.service]
-        if (inRouter == null || inRouter.switches.values.none { it.endpoints.isNotEmpty() }) {
-            val at = stop(trace, core)
-            return Outcome(Reply.NoRoute(at), "(no route: nothing serves '${to.service}')")
+    private suspend fun <Req, Res> deliver(trace: Trace, to: Address, request: Req, timeoutMillis: Long, last: Counters?): Outcome<Res> {
+        val local = last !== core
+        val inRouter = if (local) router(to.service) else routers[to.service]
+        var at: Counters? = last
+        fun stopHere(): String {
+            val hop = at ?: inRouter!!.counters.also { arrive(trace, it) }
+            return stop(trace, hop)
         }
-        arrive(trace, inRouter.counters)
-        val critical = rules.isCritical(to)
-        if (!critical && !supervisor.isAvailable(to.service)) {
-            val at = stop(trace, inRouter.counters)
-            return Outcome(Reply.Unavailable(at), "(unavailable: '${to.service}' is quarantined)")
+        if (inRouter == null || inRouter.switches.values.none { it.endpoints.isNotEmpty() }) {
+            return Outcome(Reply.NoRoute(stopHere()), "(no route: nothing serves '${to.service}')")
+        }
+        if (!local) {
+            arrive(trace, inRouter.counters)
+            at = inRouter.counters
+            val critical = rules.isCritical(to)
+            if (!critical && !supervisor.isAvailable(to.service)) {
+                return Outcome(Reply.Unavailable(stopHere()), "(unavailable: '${to.service}' is quarantined)")
+            }
         }
         val inSwitch = inRouter.switches[to.switch]
         if (inSwitch == null) {
-            val at = stop(trace, inRouter.counters)
-            return Outcome(Reply.NoRoute(at), "(no route: '${to.service}' has no switch '${to.switch}')")
+            return Outcome(Reply.NoRoute(stopHere()), "(no route: '${to.service}' has no switch '${to.switch}')")
         }
         // A destination in the capability's top folder has no switch file: its endpoints are reached straight through the router.
-        val gate = if (to.switch.isEmpty()) inRouter.counters else inSwitch.counters
-        if (to.switch.isNotEmpty()) arrive(trace, inSwitch.counters)
+        // A packet that stays inside one folder is already at that folder's switch.
+        if (to.switch.isNotEmpty() && inSwitch.counters !== last) {
+            arrive(trace, inSwitch.counters)
+            at = inSwitch.counters
+        }
         val served = inSwitch.endpoints[to.endpoint]
         if (served == null) {
-            val at = stop(trace, gate)
-            return Outcome(Reply.NoRoute(at), "(no route: no endpoint '${to.endpoint}')")
+            return Outcome(Reply.NoRoute(stopHere()), "(no route: no endpoint '${to.endpoint}')")
         }
 
         // The packet is handed to the service's own code. If it never answers, this hop is where it was lost.
-        trace.enter(if (served.file.isEmpty()) "$to" else "${to.service}/${served.file}", endpoint = true)
+        trace.enter(endpointHop(to, served), endpoint = true)
         served.received.incrementAndGet()
         var answer: Any? = null
         var answered = false
@@ -174,7 +195,8 @@ class CoreRouter(
         from: Node, to: Address, request: Req, timeoutMillis: Long, trace: Trace = newTrace(),
     ): Reply<Res> {
         val topic = "net:$to"
-        eventLog.record(topic, from.service, "→ $request  [from $from, packet #${trace.packetId}]")
+        val local = from.service == to.service
+        eventLog.record(topic, from.service, "→ $request  [from $from, packet #${trace.packetId}${if (local) ", local" else ""}]")
 
         fun finish(outcome: Outcome<Res>): Reply<Res> {
             outcome.reply.trace = trace
@@ -182,9 +204,21 @@ class CoreRouter(
             return outcome.reply
         }
 
+        if (local) {
+            // Inside one capability the packet goes switch to switch and never leaves it: no router, no core, no quarantine check.
+            val outSwitch = if (from.switch.isEmpty()) null else router(from.service).switch(from.switch).counters
+            if (outSwitch != null) {
+                arrive(trace, outSwitch)
+                if (!rules.mayLeaveSwitch(from, to)) {
+                    val by = stop(trace, outSwitch)
+                    return finish(Outcome(Reply.Denied(by), "(denied by $by: the folder does not declare $to in switchCalls)"))
+                }
+            }
+            return finish(deliver(trace, to, request, timeoutMillis, outSwitch))
+        }
         egress(from, to, trace)?.let { return finish(it) }
         arrive(trace, core)
-        return finish(deliver(trace, to, request, timeoutMillis))
+        return finish(deliver(trace, to, request, timeoutMillis, core))
     }
 
     internal fun <Req> sendAsync(from: Node, to: Address, request: Req): Receipt<Any?> {
@@ -214,7 +248,7 @@ class CoreRouter(
             members.map { member ->
                 async {
                     val trace = head.fork()
-                    val outcome = deliver<Req, Unit>(trace, member, payload, timeoutMillis)
+                    val outcome = deliver<Req, Unit>(trace, member, payload, timeoutMillis, core)
                     outcome.reply.trace = trace
                     eventLog.record(topic, member.service, "← [to $member] ${outcome.note}\n${trace.render()}")
                     Delivery(member, outcome.reply)
@@ -241,7 +275,7 @@ class CoreRouter(
             scope.launch {
                 val trace = newTrace()
                 arrive(trace, core)
-                val outcome = deliver<Any?, Unit>(trace, member, last.value, defaultTimeoutMillis)
+                val outcome = deliver<Any?, Unit>(trace, member, last.value, defaultTimeoutMillis, core)
                 outcome.reply.trace = trace
                 eventLog.record("net:$group", member.service, "← [retained value to $member] ${outcome.note}\n${trace.render()}")
             }

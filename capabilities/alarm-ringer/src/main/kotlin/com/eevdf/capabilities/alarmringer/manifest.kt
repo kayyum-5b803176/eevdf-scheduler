@@ -37,12 +37,21 @@ object AlarmRingerManifest : CapabilityManifest {
     )
     override val critical: Set<Address> = serves
     // What it sends: the two ring-decision questions it asks when a timer expires (7.37.0) and its claims on `foreground-service`
-    // (7.38.0). Its files are in the top folder, so they leave straight through this router.
+    // (7.38.0). The command handler is in the top folder and leaves straight through this router; the expiry, the foreground
+    // service and the stop receiver are in `ring/` and leave by its switch file first (`switchCalls`).
     override val calls: Set<Address> = setOf(
         Address("app-foreground", "user-in-front"),
         Address("multi-device-sync", "logic", "should-ring"),
         Address("foreground-service", "claim-start"),
         Address("foreground-service", "claim-stop"),
+    )
+    override val switchCalls: Map<String, Set<Address>> = mapOf(
+        "ring" to setOf(
+            Address("app-foreground", "user-in-front"),
+            Address("multi-device-sync", "logic", "should-ring"),
+            Address("foreground-service", "claim-start"),
+            Address("foreground-service", "claim-stop"),
+        ),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

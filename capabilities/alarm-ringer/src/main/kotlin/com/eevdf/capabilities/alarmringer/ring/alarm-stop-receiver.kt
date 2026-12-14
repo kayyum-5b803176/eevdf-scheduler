@@ -50,7 +50,7 @@ class AlarmStopReceiver : BroadcastReceiver() {
         // stopped task's name per the known-topics table. Falls back to an
         // empty string rather than skipping the publish: sound/vibration's
         // subscribers only need to know an alarm stopped, not which one.
-        val ringingTaskName = (AlarmScheduler.currentState(context) as? AlarmState.Ringing)?.taskName.orEmpty()
+        val ringingTaskName = ScheduleSwitch.ringingTimer(context)?.taskName.orEmpty()
 
         // Stop the foreground service (releases WakeLock too)
         AlarmForegroundService.stopAlarm(context)
@@ -62,7 +62,7 @@ class AlarmStopReceiver : BroadcastReceiver() {
             bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, AlarmForegroundService.NOTIF_ID_EXPIRE, "alarm-ringer")
             // The expired notification is a claim on foreground-service: let go of it too, in case the
             // worker service is not running to do it. Safe if it is not held.
-            ClaimLine(net, "alarm-stop-receiver.kt").stop(AlarmNotificationContent.EXPIRE_OWNER)
+            ClaimLine(net, "ring", "alarm-stop-receiver.kt").stop(ScreenSwitch.EXPIRE_OWNER)
         }
     }
 

@@ -1,6 +1,5 @@
 package com.eevdf.capabilities.alarmringer
 
-import com.eevdf.capabilities.alarmringer.TimerRestorePlan.Action
 import com.eevdf.kernel.eventbus.RestoreReason
 import com.eevdf.kernel.eventbus.RestoreRequest
 import org.junit.Assert.assertEquals
@@ -17,35 +16,35 @@ class TimerRestorePlanTest {
 
     @Test
     fun `a timer still in the future is re-armed`() {
-        assertEquals(Action.REARM, TimerRestorePlan.decide(scheduled(now + 60_000L), request()))
+        assertEquals(RestoreAction.REARM, TimerRestorePlan.decide(scheduled(now + 60_000L), request()))
     }
 
     @Test
     fun `a timer due this very moment is rung, not re-armed`() {
-        assertEquals(Action.RING_LATE, TimerRestorePlan.decide(scheduled(now), request()))
+        assertEquals(RestoreAction.RING_LATE, TimerRestorePlan.decide(scheduled(now), request()))
     }
 
     @Test
     fun `a timer up to two minutes late rings as a normal expiry`() {
-        assertEquals(Action.RING_LATE, TimerRestorePlan.decide(scheduled(now - twoMinutes), request()))
+        assertEquals(RestoreAction.RING_LATE, TimerRestorePlan.decide(scheduled(now - twoMinutes), request()))
     }
 
     @Test
     fun `a timer more than two minutes late is missed`() {
-        assertEquals(Action.MISSED, TimerRestorePlan.decide(scheduled(now - twoMinutes - 1), request()))
+        assertEquals(RestoreAction.MISSED, TimerRestorePlan.decide(scheduled(now - twoMinutes - 1), request()))
     }
 
     @Test
     fun `nothing is restored when idle or already ringing`() {
-        assertEquals(Action.NONE, TimerRestorePlan.decide(AlarmState.Idle, request()))
-        assertEquals(Action.NONE, TimerRestorePlan.decide(AlarmState.Ringing("Write report", "DEFAULT", now - 5_000L), request()))
+        assertEquals(RestoreAction.NONE, TimerRestorePlan.decide(AlarmState.Idle, request()))
+        assertEquals(RestoreAction.NONE, TimerRestorePlan.decide(AlarmState.Ringing("Write report", "DEFAULT", now - 5_000L), request()))
     }
 
     @Test
     fun `the reason does not change the decision`() {
         for (reason in RestoreReason.values()) {
-            assertEquals(Action.REARM, TimerRestorePlan.decide(scheduled(now + 1_000L), request(reason)))
-            assertEquals(Action.MISSED, TimerRestorePlan.decide(scheduled(now - 10 * 60_000L), request(reason)))
+            assertEquals(RestoreAction.REARM, TimerRestorePlan.decide(scheduled(now + 1_000L), request(reason)))
+            assertEquals(RestoreAction.MISSED, TimerRestorePlan.decide(scheduled(now - 10 * 60_000L), request(reason)))
         }
     }
 }

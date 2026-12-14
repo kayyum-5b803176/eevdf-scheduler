@@ -34,9 +34,9 @@ class TimerAlarmReceiver : BroadcastReceiver() {
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (!AlarmScheduler.onAlarmFired(context)) return
+        if (!ScheduleSwitch.onAlarmFired(context)) return
 
-        val ringing = AlarmScheduler.currentState(context) as? AlarmState.Ringing ?: return
+        val ringing = ScheduleSwitch.ringingTimer(context) ?: return
 
         val pending = goAsync()
         scope.launch {

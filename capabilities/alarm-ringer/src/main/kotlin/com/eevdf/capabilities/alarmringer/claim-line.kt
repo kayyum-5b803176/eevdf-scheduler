@@ -6,15 +6,20 @@ import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.Port
 import com.eevdf.kernel.network.Reply
 
 /**
- * One file's way to `foreground-service`'s claims (7.38.0): a node, named by the file that sends, in this capability's top folder. The timer, expired and
+ * One file's way to `foreground-service`'s claims (7.38.0): a node, named by the file that sends (and its folder, when it is in a sub-folder). The timer, expired and
  * restore claims are made and released through it, so each shows in the event log as `net:foreground-service/claim-...` with the
  * file's name as the sender. A claim that does not get through is logged here and by the network; the AlarmManager path still fires.
  */
-internal class ClaimLine(net: CoreRouter, file: String) {
-    private val port = net.port(Node("alarm-ringer", file))
+internal class ClaimLine private constructor(private val port: Port) {
+    /** For a file in the top folder: its packets leave straight by this capability's router. */
+    constructor(net: CoreRouter, file: String) : this(net.port(Node("alarm-ringer", file)))
+
+    /** For a file in the sub-folder [folder]: its packets leave by that folder's switch file first. */
+    constructor(net: CoreRouter, folder: String, file: String) : this(net.port(Node("alarm-ringer", folder, file)))
 
     suspend fun start(request: ForegroundServiceRequest): Reply<ForegroundClaimResult> {
         val reply = port.call<ForegroundServiceRequest, ForegroundClaimResult>(START, request)

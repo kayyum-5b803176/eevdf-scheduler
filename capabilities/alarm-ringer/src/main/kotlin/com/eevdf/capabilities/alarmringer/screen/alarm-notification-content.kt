@@ -114,8 +114,8 @@ internal object AlarmNotificationContent {
         publicOnLockScreen = true,
         action = NotificationAction(
             label = "Stop",
-            receiverClassName = AlarmStopReceiver::class.java.name,
-            intentAction = AlarmStopReceiver.ACTION_TIMER_EXPIRED,
+            receiverClassName = RingSwitch.STOP_RECEIVER.name,
+            intentAction = RingSwitch.ACTION_TIMER_EXPIRED,
             requestCode = STOP_REQUEST_CODE,
         ),
         fullScreen = if (attachFullScreenIntent) {

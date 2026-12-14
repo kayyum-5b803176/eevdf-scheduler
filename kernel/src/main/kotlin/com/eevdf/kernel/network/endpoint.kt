@@ -119,8 +119,8 @@ fun interface EndpointHandler<Req, Res> {
  * can look at [accepted] (the core took it) and [delivered] (it reached the endpoint) without waiting, or [await] the ending.
  */
 class Receipt<Res> internal constructor(val trace: Trace, private val result: kotlinx.coroutines.Deferred<Reply<Res>>) {
-    /** The packet got through the sender's switch and router and reached the core. */
-    val accepted: Boolean get() = trace.hops.any { it.name == "core" }
+    /** The packet got out of the sender: it reached the core, or (inside one capability) the endpoint. */
+    val accepted: Boolean get() = trace.hops.any { it.name == "core" || it.isEndpoint }
 
     /** The packet reached the endpoint (it was handed to the service's code). */
     val delivered: Boolean get() = trace.hops.any { it.isEndpoint }

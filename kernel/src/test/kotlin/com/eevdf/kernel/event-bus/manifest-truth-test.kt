@@ -109,7 +109,7 @@ class ManifestTruthTest {
     }
 
     private val nodeLiteral = Regex("Node\\(\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"(?:\\s*,\\s*\"([^\"]+)\")?\\s*\\)")
-    private val lineFile = Regex("(?:AlarmLine|ClaimLine)\\(\\s*[\\w.]+\\s*,\\s*\"([^\"]+)\"")
+    private val lineFile = Regex("(?:AlarmLine|ClaimLine)\\(\\s*[\\w.]+\\s*,\\s*\"([^\"]+)\"(?:\\s*,\\s*\"([^\"]+)\")?")
     private val serveFile = Regex("\\.serve\\(\\s*\\w+\\s*,\\s*\"([^\"]+)\"")
 
     /** The folder holding the capability's `manifest.kt`: its router, and the top folder whose files have no switch. */
@@ -139,10 +139,13 @@ class ManifestTruthTest {
                 if (where == null) failures += "$name: node ${m.value} names $file, which is not a file of this capability"
                 else if (where != switch) failures += "$name: node ${m.value}: $file is in '${where.ifEmpty { "the top folder" }}', so its switch must be '$where'"
             }
-            for (file in lineFile.findAll(code).map { it.groupValues[1] }.toSet()) {
+            for (m in lineFile.findAll(code)) {
+                // `ClaimLine(net, "file.kt")` is a top folder file; `ClaimLine(net, "folder", "file.kt")` names its folder's switch.
+                val switch = m.groupValues[1].takeIf { m.groupValues[2].isNotEmpty() } ?: ""
+                val file = m.groupValues[2].ifEmpty { m.groupValues[1] }
                 val where = folderOf(capability, file)
                 if (where == null) failures += "$name: a node sends from $file, which is not a file of this capability"
-                else if (where != "") failures += "$name: $file is in '$where', so it needs a node that names that switch"
+                else if (where != switch) failures += "$name: $file is in '${where.ifEmpty { "the top folder" }}', so its switch must be '$where'"
             }
             for (file in serveFile.findAll(code).map { it.groupValues[1] }.toSet()) {
                 if (folderOf(capability, file) == null) failures += "$name: an endpoint names $file, which is not a file of this capability"
@@ -150,7 +153,9 @@ class ManifestTruthTest {
             for (key in Regex("\"([\\w-]+)\"\\s+to\\s+setOf").findAll(declaredText(manifest, "switchCalls")).map { it.groupValues[1] }) {
                 if (!File(top, "$key/$key-switch.kt").exists()) failures += "$name: switchCalls names '$key', but $key/$key-switch.kt does not exist"
             }
-            val missing = addresses(declaredText(manifest, "switchCalls")) - addresses(declaredText(manifest, "calls"))
+            // A packet inside one capability (7.40.0) never passes the router, so its own addresses need no `calls` entry.
+            val own = addresses(declaredText(manifest, "switchCalls")).filter { it.startsWith("${declaredId(manifest)}/") }.toSet()
+            val missing = addresses(declaredText(manifest, "switchCalls")) - addresses(declaredText(manifest, "calls")) - own
             for (a in missing) failures += "$name: switchCalls lists $a but calls does not"
         }
         // An address with a switch must name a real folder of the destination, with its switch file.

@@ -3,6 +3,33 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.41.0 — alarm-ringer is sorted into four folders, each reached only through its switch file
+
+`versionName` 7.39.0 → 7.41.0 (this zip holds 7.40.0 and 7.41.0 together), `versionCode` untouched. Not compiled here (79 kernel and rules tests ran on a JVM here; the architecture guard passes). **Files moved:** run `scripts/apply-7.41.0-deletions.sh` once to remove the 18 old flat copies (nothing else is deleted; the script is safe to run twice).
+
+The goal is containment: a wrong change in one part must not be able to reach the others. Folders are not Gradle modules, so a compile error still stops the module build; what the split limits is where wrong behaviour can spread and how much has to be re-tested.
+
+- **Four folders** under `capabilities/alarm-ringer/.../alarmringer/`, packages unchanged (so the Android manifest, Hilt and the YAML card are untouched):
+  - `schedule/` — `alarm-scheduler`, `alarm-state`, `timer-restore-plan`, `alarm-ringing-query-impl`, and `schedule-switch.kt`.
+  - `ring/` — `timer-alarm-receiver`, `alarm-expiry`, `alarm-foreground-service`, `alarm-stop-receiver`, `alarm-ring-handoff`, `alarm-wake-lock`, `alarm-delivery-log`, `timer-expiry-handler`, and `ring-switch.kt`.
+  - `screen/` — `alarm-activity`, `alarm-screen-host`, `alarm-overlay-tracker`, `alarm-notification-content`, and `screen-switch.kt`.
+  - `decide/` — `alarm-notification-policy`, `foreground-app-detector`, and `decide-switch.kt`.
+  - The top folder keeps `manifest.kt` (the router), `alarm-command-handler.kt` (the input) and `claim-line.kt`.
+- **Switch files.** `ScheduleSwitch`, `RingSwitch`, `ScreenSwitch` and `DecideSwitch` are the only files of their folder another folder may use; each holds the few functions and constants the others need (for example `ScheduleSwitch.ringingTimer(context)`, `RingSwitch.requestRing(...)`, `ScreenSwitch.expired(...)`, `DecideSwitch.decide(...)`). The cross-folder calls in the command handler, the expiry, the foreground service, the stop and alarm receivers, the scheduler, the alarm page and the notification content now go through them. They are plain in-process calls, not network packets: most callers are Android callbacks that need the answer at once, and the ring must never wait on a timeout.
+- **Restore** is decided in `schedule/` (`ScheduleSwitch.planRestore`); `RestoreAction` moved out of `TimerRestorePlan` into `schedule-switch.kt` (the unit test is updated).
+- **Real hops on the network.** The files of `ring/` that send (`alarm-expiry`, `alarm-foreground-service`, `alarm-stop-receiver`) are nodes of the `ring` folder, so their packets leave by `alarm-ringer/ring/ring-switch.kt` first, and the manifest declares `switchCalls` for `ring`. `ClaimLine(net, "ring", "alarm-expiry.kt")` takes the folder.
+- **New test** (`FolderSwitchTest`): no file may name a class, object or alias that lives inside another folder with a switch file, except what that switch file declares. `multi-device-sync` is on an explicit not-sorted-yet list (its `logic/` folder was made in 7.39.0 for one endpoint); the list may only shrink.
+
+## 7.40.0 — Packets inside one capability stay inside it
+
+Shipped together with 7.41.0.
+
+- **Local path in the kernel.** A send whose destination service equals the sender's service goes sender switch → destination switch → endpoint: no router, no core and no quarantine check, and the log says `local`. The sender's switch still applies its `switchCalls` rule; a file in the top folder leaves with no rule. Inside one folder the switch is passed once.
+- **Endpoint hop names** are the real path: `service/file.kt` in the top folder, `service/folder/file.kt` in a sub-folder.
+- **`Receipt.accepted`** is also true for a local packet that reached its endpoint.
+- **Truth test:** an address of the capability's own service needs no `calls` entry in `switchCalls`; `ClaimLine`/`AlarmLine` may name a folder.
+- **Tests:** five new core-router tests (switch to switch with no core, top folder to sub-folder and back, the sender's switch rule with quarantine ignored, a missing endpoint, one folder passed once).
+
 ## 7.39.0 — The network's hops are real files; senders name only the destination
 
 `versionName` 7.38.0 → 7.39.0, `versionCode` untouched. Not compiled here (73 kernel and rules tests ran on a JVM here, including the manifest truth test; the architecture guard passes). Nothing is deleted and no file is moved.

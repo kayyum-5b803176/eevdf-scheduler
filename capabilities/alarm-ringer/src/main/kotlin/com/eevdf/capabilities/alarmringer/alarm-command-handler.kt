@@ -24,13 +24,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * The countdown / delay notification is NOT posted here or in the service any
  * more: it is a claim on the shared `foreground-service` capability, sent over
- * the bus with plain-data content ([AlarmNotificationContent]). Starting a
+ * the bus with plain-data content ([ScreenSwitch.timer]). Starting a
  * timer sends the claim, pausing releases it, and a second start (or a delay
  * turning into a countdown) re-sends it, which updates the notification in
  * place. Every step is visible in the event log as `foreground-service.*`.
  *
- * AlarmManager scheduling stays with [AlarmScheduler]; the expiry (ring decision, the expired
- * notification as a claim) is [AlarmExpiry], and [AlarmForegroundService] is the worker that rings.
+ * AlarmManager scheduling stays in `schedule/`; the expiry (ring decision, the expired notification as a claim) and the worker that
+ * rings are in `ring/`. This file reaches them only through their switch files ([ScheduleSwitch], [RingSwitch], [ScreenSwitch], [DecideSwitch]).
  */
 class AlarmCommandHandler(
     private val context: Context,
@@ -46,7 +46,7 @@ class AlarmCommandHandler(
         // Any failure (no usage access, a failed read) is "no" — the banner then shows, as it does for the timer.
         net.serve(EXCLUDED_APP_IN_FRONT, "alarm-command-handler.kt", EndpointHandler<Unit, Boolean> { _ ->
             val pkg = try {
-                ForegroundAppDetector.getForegroundPackage(context)
+                DecideSwitch.foregroundPackage(context)
             } catch (e: Exception) {
                 Log.w(TAG, "getForegroundPackage failed, treating as no match", e)
                 null
@@ -55,11 +55,11 @@ class AlarmCommandHandler(
         })
         net.serve(SCHEDULE_START, "alarm-command-handler.kt", EndpointHandler<AlarmTimerStartRequest, Unit> { req ->
             cancelMissedNotice()
-            AlarmScheduler.schedule(context, req.taskName, req.alarmSecs, req.taskType)
-            claimTimerNotification(AlarmNotificationContent.timer(req.taskName, req.remainingSecs, clock.nowEpochMillis()))
+            ScheduleSwitch.schedule(context, req.taskName, req.alarmSecs, req.taskType)
+            claimTimerNotification(ScreenSwitch.timer(req.taskName, req.remainingSecs, clock.nowEpochMillis()))
         })
         net.serve(SCHEDULE_PAUSE, "alarm-command-handler.kt", EndpointHandler<Unit, Unit> { _ ->
-            AlarmForegroundService.timerPause(context)
+            RingSwitch.pauseTimer(context)
             releaseTimerNotification()
         })
         net.serve(RING_EXPIRE, "alarm-command-handler.kt", EndpointHandler<AlarmTimerExpireRequest, Unit> { req ->
@@ -69,23 +69,22 @@ class AlarmCommandHandler(
             releaseTimerNotification()
             // The in-app expiry — also the recovery that finishes a run which ran out while the app was closed — ends this
             // timer. A saved "Scheduled" left behind would be restored or announced as missed again at the next restore.
-            val saved = AlarmScheduler.currentState(context)
-            if (saved is AlarmState.Scheduled && saved.taskName == req.taskName) AlarmScheduler.cancel(context)
+            if (ScheduleSwitch.scheduledTimer(context)?.taskName == req.taskName) ScheduleSwitch.cancel(context)
             cancelMissedNotice()
-            AlarmExpiry.requestRing(context, bus, net, clock, req.taskName, req.taskType)
+            RingSwitch.requestRing(context, bus, net, clock, req.taskName, req.taskType)
         })
         net.serve(RING_STOP, "alarm-command-handler.kt", EndpointHandler<Unit, Unit> { _ ->
             cancelMissedNotice()
-            AlarmForegroundService.stopAlarm(context)
+            RingSwitch.stopRing(context)
             // Also when the worker service is not running (stopped before it started): the
             // notification is a claim, so let go of it here too. Safe if it is not held.
-            claims.stop(AlarmNotificationContent.EXPIRE_OWNER)
+            claims.stop(ScreenSwitch.EXPIRE_OWNER)
         })
         net.serve(SCHEDULE_CANCEL, "alarm-command-handler.kt", EndpointHandler<Unit, Unit> { _ ->
-            AlarmForegroundService.cancelScheduledAlarm(context)
+            RingSwitch.cancelScheduledAlarm(context)
         })
         net.serve(SCHEDULE_DELAY_START, "alarm-command-handler.kt", EndpointHandler<AlarmDelayStartRequest, Unit> { req ->
-            claimTimerNotification(AlarmNotificationContent.delay(req.taskName, req.delaySecs, clock.nowEpochMillis()))
+            claimTimerNotification(ScreenSwitch.delay(req.taskName, req.delaySecs, clock.nowEpochMillis()))
         })
         // boot-receiver: the system may have forgotten the timer alarm (a boot after the first unlock, an app update, a
         // force-stop). The saved AlarmState is rebuilt into AlarmManager. Idempotent; kept inside the bus's 5 s limit.
@@ -94,14 +93,13 @@ class AlarmCommandHandler(
             when (owner) {
                 // Android refused to keep the countdown alive in the background. The timer and its
                 // AlarmManager alarm are unaffected; only the ongoing notification is missing.
-                AlarmNotificationContent.TIMER_OWNER ->
+                ScreenSwitch.TIMER_OWNER ->
                     Log.w(TAG, "Countdown notification refused by Android (foreground-service.refused)")
                 // The expired alarm could not be shown or its worker started. Do not leave the
                 // "already ringing" guard set or the wake lock held; a later expiry must still ring.
-                AlarmNotificationContent.EXPIRE_OWNER -> {
+                ScreenSwitch.EXPIRE_OWNER -> {
                     Log.e(TAG, "Expired alarm refused by Android (foreground-service.refused)")
-                    AlarmRingHandoff.clear()
-                    AlarmWakeLock.release()
+                    RingSwitch.abandonRing()
                 }
             }
         }
@@ -110,7 +108,7 @@ class AlarmCommandHandler(
     private suspend fun claimTimerNotification(content: NotificationContent) {
         claims.start(
             ForegroundServiceRequest(
-                ownerId = AlarmNotificationContent.TIMER_OWNER,
+                ownerId = ScreenSwitch.TIMER_OWNER,
                 type = ForegroundServiceType.SPECIAL_USE,
                 content = content,
             ),
@@ -118,7 +116,7 @@ class AlarmCommandHandler(
     }
 
     /**
-     * What the saved timer alarm needs after a restore ([TimerRestorePlan] decides; [AlarmState] is the source of truth):
+     * What the saved timer alarm needs after a restore ([ScheduleSwitch.planRestore] decides; the saved alarm state is the source of truth):
      *
      *  • Still in the future: back into AlarmManager with the same trigger time; the countdown notification is posted again
      *    when something was actually lost (a boot or update, or the alarm was gone from AlarmManager).
@@ -129,58 +127,58 @@ class AlarmCommandHandler(
      * With the app on screen a late timer is left to the screen, which finishes it itself.
      */
     private suspend fun onRestore(req: RestoreRequest) {
-        val state = AlarmState.read(context, req.nowEpochMs)
+        val plan = ScheduleSwitch.planRestore(context, req)
         val appOnScreen = bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true
-        val line = when (TimerRestorePlan.decide(state, req)) {
-            TimerRestorePlan.Action.NONE -> "no timer to restore"
-            TimerRestorePlan.Action.REARM -> {
-                state as AlarmState.Scheduled
-                val lost = !AlarmScheduler.isArmedInSystem(context)
-                AlarmScheduler.rearm(context, state)
+        val line = when (plan.action) {
+            RestoreAction.NONE -> "no timer to restore"
+            RestoreAction.REARM -> {
+                val state = plan.timer!!
+                val lost = !ScheduleSwitch.isArmedInSystem(context)
+                ScheduleSwitch.rearm(context, state)
                 if (lost || req.reason != RestoreReason.PROCESS_START) {
                     val remainingSecs = ((state.triggerEpoch - req.nowEpochMs) / 1000L).coerceAtLeast(1L)
-                    claimTimerNotification(AlarmNotificationContent.timer(state.taskName, remainingSecs, req.nowEpochMs))
+                    claimTimerNotification(ScreenSwitch.timer(state.taskName, remainingSecs, req.nowEpochMs))
                 }
-                "timer re-armed, due ${AlarmNotificationContent.formatDue(state.triggerEpoch)}"
+                "timer re-armed, due ${ScreenSwitch.formatDue(state.triggerEpoch)}"
             }
-            TimerRestorePlan.Action.RING_LATE -> {
-                state as AlarmState.Scheduled
+            RestoreAction.RING_LATE -> {
+                val state = plan.timer!!
                 if (appOnScreen) {
-                    "timer due ${AlarmNotificationContent.formatDue(state.triggerEpoch)}: app open, left to the screen"
+                    "timer due ${ScreenSwitch.formatDue(state.triggerEpoch)}: app open, left to the screen"
                 } else {
                     // The same steps as the alarm broadcast: Scheduled → Ringing (once), then ask for the ring.
-                    if (AlarmScheduler.onAlarmFired(context)) {
-                        val ringing = AlarmScheduler.currentState(context) as? AlarmState.Ringing
+                    if (ScheduleSwitch.onAlarmFired(context)) {
+                        val ringing = ScheduleSwitch.ringingTimer(context)
                         if (ringing != null) {
                             withTimeoutOrNull(RING_BUDGET_MS) {
-                                AlarmExpiry.requestRing(context, bus, net, clock, ringing.taskName, ringing.taskType)
+                                RingSwitch.requestRing(context, bus, net, clock, ringing.taskName, ringing.taskType)
                             }
                         }
                     }
-                    "timer was due ${AlarmNotificationContent.formatDue(state.triggerEpoch)}: rung as a late alarm"
+                    "timer was due ${ScreenSwitch.formatDue(state.triggerEpoch)}: rung as a late alarm"
                 }
             }
-            TimerRestorePlan.Action.MISSED -> {
-                state as AlarmState.Scheduled
+            RestoreAction.MISSED -> {
+                val state = plan.timer!!
                 if (!appOnScreen) {
                     bus.publish(
                         Topics.NOTIFICATION_POST_REQUESTED,
-                        AlarmNotificationContent.missed(state.taskName, state.triggerEpoch),
+                        ScreenSwitch.missed(state.taskName, state.triggerEpoch),
                         CAPABILITY_ID,
                     )
                 }
-                "timer missed (was due ${AlarmNotificationContent.formatDue(state.triggerEpoch)}): silent notice, waits for the app"
+                "timer missed (was due ${ScreenSwitch.formatDue(state.triggerEpoch)}): silent notice, waits for the app"
             }
         }
         bus.publish(Topics.SYSTEM_RESTORE_REPORTED, "alarm-ringer (${req.reason}): $line", CAPABILITY_ID)
     }
 
     private suspend fun cancelMissedNotice() {
-        bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, AlarmNotificationContent.ID_MISSED, CAPABILITY_ID)
+        bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, ScreenSwitch.ID_MISSED, CAPABILITY_ID)
     }
 
     private suspend fun releaseTimerNotification() {
-        claims.stop(AlarmNotificationContent.TIMER_OWNER)
+        claims.stop(ScreenSwitch.TIMER_OWNER)
     }
 
     private companion object {

@@ -96,7 +96,7 @@ class AlarmForegroundService : Service() {
         // The channels and notification ids now live with the notification content
         // ([AlarmNotificationContent]); the ids are kept here only as the public names
         // other classes already use.
-        const val NOTIF_ID_EXPIRE = AlarmNotificationContent.ID_EXPIRE   // AlarmStopReceiver publishes a cancel for it
+        const val NOTIF_ID_EXPIRE = ScreenSwitch.ID_EXPIRE   // AlarmStopReceiver publishes a cancel for it
 
         /** True from onCreate to onDestroy. A plain command must never create an instance (it would owe Android a startForeground()). */
         @Volatile var running: Boolean = false
@@ -112,12 +112,12 @@ class AlarmForegroundService : Service() {
 
         /** The countdown pause. The AlarmManager alarm is cancelled here; the countdown notification is released by the command handler (foreground-service). */
         fun timerPause(context: Context) {
-            AlarmScheduler.cancel(context)
+            ScheduleSwitch.cancel(context)
             sendIfRunning(context, ACTION_TIMER_PAUSE)
         }
 
         fun stopAlarm(context: Context) {
-            AlarmScheduler.stop(context)
+            ScheduleSwitch.stop(context)
             // The next expiry may ring (this is also the path a stop that arrives before the
             // service has started takes).
             AlarmRingHandoff.clear()
@@ -125,7 +125,7 @@ class AlarmForegroundService : Service() {
         }
 
         fun cancelScheduledAlarm(context: Context) {
-            AlarmScheduler.cancel(context)
+            ScheduleSwitch.cancel(context)
         }
 
         /**
@@ -219,10 +219,10 @@ class AlarmForegroundService : Service() {
                     // startActivity() is attempted once, best-effort.
                     if (pending.attachFullScreenIntent) {
                         Handler(Looper.getMainLooper()).postDelayed({
-                            if (isAlarmRinging && !AlarmActivity.isShowing) {
-                                Log.d(TAG, "Fallback: AlarmActivity never appeared, attempting direct launch")
+                            if (isAlarmRinging && !ScreenSwitch.activityShowing) {
+                                Log.d(TAG, "Fallback: the alarm page never appeared, attempting direct launch")
                                 try {
-                                    startActivity(AlarmActivity.createIntent(this, pending.taskName))
+                                    startActivity(ScreenSwitch.activityIntent(this, pending.taskName))
                                 } catch (e: Exception) {
                                     Log.w(TAG, "Fallback direct launch failed", e)
                                 }
@@ -289,7 +289,7 @@ class AlarmForegroundService : Service() {
 
     private fun releaseExpiredClaim() {
         runBlocking {
-            ClaimLine(net, "alarm-foreground-service.kt").stop(AlarmNotificationContent.EXPIRE_OWNER)
+            ClaimLine(net, "ring", "alarm-foreground-service.kt").stop(ScreenSwitch.EXPIRE_OWNER)
         }
     }
 
@@ -315,7 +315,7 @@ class AlarmForegroundService : Service() {
             // persisted state and this service's own isAlarmRinging flag
             // have drifted — sound/vibration's stop() takes no taskName
             // argument at all, so an empty name here costs nothing.
-            val ringingTaskName = (AlarmScheduler.currentState(this) as? AlarmState.Ringing)?.taskName.orEmpty()
+            val ringingTaskName = ScheduleSwitch.ringingTimer(this)?.taskName.orEmpty()
 
             // sound/vibration (rule 3): a BLOCKING publish, not a direct call —
             // this capability has zero import of `sound`/`vibration` at all.

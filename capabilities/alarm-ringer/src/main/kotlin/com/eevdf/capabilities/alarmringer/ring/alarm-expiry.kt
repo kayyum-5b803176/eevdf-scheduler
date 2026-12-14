@@ -41,7 +41,7 @@ internal object AlarmExpiry {
     private const val CAPABILITY_ID = "alarm-ringer"
 
     /** This file's way to the ring-decision answers: from this file, to the destination only (7.37.0). */
-    private val NODE = Node("alarm-ringer", "alarm-expiry.kt")
+    private val NODE = Node("alarm-ringer", "ring", "alarm-expiry.kt")
     private val USER_IN_FRONT = Address("app-foreground", "user-in-front")
     private val SHOULD_RING = Address("multi-device-sync", "logic", "should-ring")
 
@@ -65,12 +65,12 @@ internal object AlarmExpiry {
             // import. AND-ed with our own overlay signal so the alarm screen itself cannot count as
             // "the user is using the app" (see AlarmOverlayTracker's KDoc).
             val appForeground = (bus.getLast(Topics.APP_FOREGROUND_CHANGED) ?: false) &&
-                !AlarmOverlayTracker.isShowing
+                !ScreenSwitch.overlayShowing
 
             // Best-effort UsageStatsManager read for the Exclude App feature only; any failure
             // degrades to "no match" and must never take down the alarm itself.
             val foregroundPkg = if (appForeground) null else try {
-                ForegroundAppDetector.getForegroundPackage(context)
+                DecideSwitch.foregroundPackage(context)
             } catch (e: Exception) {
                 Log.w(TAG, "getForegroundPackage failed, treating as no match", e)
                 null
@@ -85,7 +85,7 @@ internal object AlarmExpiry {
             val quiet = ForegroundUserPrefs.isEnabled(context) && !isUserInFront(net)
             val silent = quiet || shouldStaySilent(net, taskName)
 
-            val policy = AlarmNotificationPolicy.decide(
+            val policy = DecideSwitch.decide(
                 appForeground = appForeground,
                 excludeAppMatch = excludeAppMatch,
                 lockScreenOverlayEnabled = NotificationPrefs.isLockScreenOverlayEnabled(context),
@@ -104,11 +104,11 @@ internal object AlarmExpiry {
             AlarmRingHandoff.put(
                 AlarmRingHandoff.Pending(taskName, taskType, silent, decision.attachFullScreenIntent)
             )
-            ClaimLine(net, "alarm-expiry.kt").start(
+            ClaimLine(net, "ring", "alarm-expiry.kt").start(
                 ForegroundServiceRequest(
-                    ownerId = AlarmNotificationContent.EXPIRE_OWNER,
+                    ownerId = ScreenSwitch.EXPIRE_OWNER,
                     type = ForegroundServiceType.SPECIAL_USE,
-                    content = AlarmNotificationContent.expired(
+                    content = ScreenSwitch.expired(
                         taskName, clock.nowEpochMillis(), decision.suppressBanner, decision.attachFullScreenIntent,
                     ),
                     launch = ServiceLaunch(AlarmForegroundService::class.java.name, AlarmForegroundService.ACTION_TIMER_EXPIRE),
