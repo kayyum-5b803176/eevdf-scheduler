@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.17.3 — The topic sheet: search back on top, and it no longer slides off the Close button
+
+`versionName` 7.17.2 → 7.17.3, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- **The search is on top again**, under the drag handle (handle, search, rows, Close). It is still the same size as Close (height, text size, corner and border width taken from it).
+- **A swipe down no longer slides the sheet down and cuts off Close.** 7.17.2 made the sheet not hideable, but a drag still settled it at the short collapsed height, so Close went out of view and the search was stuck at the edge. The sheet now cannot be dragged at all (`isDraggable = false`); it stays at full height, the rows still scroll inside it, and the tap outside still does nothing. Back still closes it.
+- The test now checks the search is the header and the sheet is not draggable (91 in all).
+
+---
+
 ## 7.17.2 — The event log's topic sheet: search above Close, same size, closes only with Close
 
 `versionName` 7.17.1 → 7.17.2, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

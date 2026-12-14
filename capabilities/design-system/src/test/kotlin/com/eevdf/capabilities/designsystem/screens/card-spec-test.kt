@@ -236,12 +236,12 @@ class CardSpecTest {
             assertTrue("$gone is still there", !File(root(), "capabilities/event-log/src/main/res/layout/$gone").exists())
     }
 
-    @Test fun `the searchable sheet has its search above Close, the same size, and only Close dismisses it`() {
+    @Test fun `the searchable sheet has its search on top, the same size as Close, cannot be dragged, and only Close dismisses it`() {
         val sheet = repoFile("capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/option-sheet.kt").readText()
         val searchable = sheet.substring(sheet.indexOf("fun showManySearchable("), sheet.indexOf("/** One profile row of [showActions]. */"))
-        assertTrue("the search is not a footer above Close", "footer = {" in searchable && "addSearch(" in searchable)
+        assertTrue("the search is not the sheet's header", "header = {" in searchable && "addSearch(" in searchable)
         assertTrue("the sheet is not locked open", "lockedOpen = true" in searchable)
-        assertTrue("a locked sheet can still be swiped away", "isHideable = false" in sheet && "setCanceledOnTouchOutside(false)" in sheet)
+        assertTrue("a locked sheet can still be swiped away or dragged", "isHideable = false" in sheet && "isDraggable = false" in sheet && "setCanceledOnTouchOutside(false)" in sheet)
         for (fromClose in listOf("close.textSize", "close.strokeWidth", "close.cornerRadius", "visibleHeight(close)"))
             assertTrue("the search box does not take $fromClose from the Close button", fromClose in sheet)
     }

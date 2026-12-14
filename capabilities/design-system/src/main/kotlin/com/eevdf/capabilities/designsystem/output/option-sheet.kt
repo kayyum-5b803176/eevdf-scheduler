@@ -65,9 +65,9 @@ object OptionSheet {
     }
 
     /**
-     * [showMany] with a search field fixed at the bottom, just above the Close button and the same size as it: typing narrows the rows to
+     * [showMany] with a search field fixed at the top, under the drag handle and the same size as the Close button: typing narrows the rows to
      * the options that contain the text, and a clear button empties it. The sheet closes only with the Close button (not by a swipe or a
-     * tap outside; Back still works). A mark is kept when its row is hidden by the search, and [onChange] always gets the whole
+     * tap outside; Back still works), and it cannot be dragged, so the Close button always stays in view. A mark is kept when its row is hidden by the search, and [onChange] always gets the whole
      * chosen set. The sheet takes the look's surface, corner and colors (Material 2 keeps the stock sheet).
      */
     fun showManySearchable(
@@ -91,7 +91,7 @@ object OptionSheet {
                 onChange(chosen.toSet())
             }
         }
-        return present(context, look, footer = { root, close ->
+        return present(context, look, header = { root, close ->
             addSearch(root, look, hint, close) { text -> query = text; render() }
         }, lockedOpen = true) { rows, _ -> rowsView = rows; render() }
     }
@@ -347,7 +347,7 @@ object OptionSheet {
             addView(clear, LinearLayout.LayoutParams(iconSize, iconSize))
         }
         root.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, visibleHeight(close)).apply {
-            setMargins(padding, padding, padding, 0)
+            setMargins(padding, 0, padding, res.getDimensionPixelSize(R.dimen.app_spacing_sm))
         })
     }
 
@@ -390,14 +390,14 @@ object OptionSheet {
         present(context, null, null, false, addRows)
 
     /**
-     * The sheet itself. [look] (null for the stock sheet) gives it the look's surface, corner, handle and Close button; [footer] adds fixed
-     * content between the scrolling rows and the Close button (it gets the sheet's column and the Close button, to take its size from).
-     * [lockedOpen] makes the Close button the only way out: no swipe down and no tap outside (Back still closes it).
+     * The sheet itself. [look] (null for the stock sheet) gives it the look's surface, corner, handle and Close button; [header] adds fixed
+     * content between the drag handle and the scrolling rows (it gets the sheet's column and the Close button, to take its size from).
+     * [lockedOpen] makes the Close button the only way out: no drag, so no swipe down and no sheet sliding off the Close button, and no tap outside (Back still closes it).
      */
     internal fun present(
         context: Context,
         look: Look?,
-        footer: ((LinearLayout, MaterialButton) -> Unit)?,
+        header: ((LinearLayout, MaterialButton) -> Unit)?,
         lockedOpen: Boolean,
         addRows: (LinearLayout, BottomSheetDialog) -> Unit,
     ): BottomSheetDialog {
@@ -405,8 +405,9 @@ object OptionSheet {
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
         val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
         val dialog = BottomSheetDialog(context)
+        val close = closeButton(context, dialog, look)
 
-        // Drag handle, then the rows (the only part that scrolls), then the Close button (fixed).
+        // Drag handle, then the header (a search, when there is one), then the rows (the only part that scrolls), then the Close button (fixed).
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, gap, 0, padding)
@@ -428,13 +429,12 @@ object OptionSheet {
             }
         })
 
+        header?.invoke(root, close)
         val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         addRows(rows, dialog)
         val scroll = CappedScroll(context, (res.displayMetrics.heightPixels * 0.6f).toInt())
         scroll.addView(rows)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val close = closeButton(context, dialog, look)
-        footer?.invoke(root, close)
         addClose(root, close)
 
         dialog.setContentView(root)
@@ -443,11 +443,15 @@ object OptionSheet {
         dialog.behavior.apply {
             skipCollapsed = true
             state = BottomSheetBehavior.STATE_EXPANDED
-            if (lockedOpen) isHideable = false
+            if (lockedOpen) {
+                // Not hideable alone still lets a drag settle at the short collapsed height, which slid Close out of view.
+                isHideable = false
+                isDraggable = false
+            }
         }
         if (lockedOpen) dialog.setCanceledOnTouchOutside(false)
         // A field in the sheet lifts it above the keyboard.
-        if (footer != null) dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        if (header != null) dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.show()
         return dialog
     }
