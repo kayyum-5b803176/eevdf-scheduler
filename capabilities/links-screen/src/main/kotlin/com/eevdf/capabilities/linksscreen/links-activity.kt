@@ -1,30 +1,19 @@
 package com.eevdf.capabilities.linksscreen
 
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.AutoCompleteTextView
-import android.widget.ImageButton
-import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import com.eevdf.capabilities.taskstorage.Task
-import com.eevdf.capabilities.taskstorage.TaskLink
-import com.eevdf.capabilities.linksscreen.R
+import com.eevdf.capabilities.designsystem.screens.PanelRow
+import com.eevdf.capabilities.designsystem.screens.ScreenActivity
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.grouppicker.output.PickerDialog
 import com.eevdf.capabilities.taskstorage.PickerDrill
+import com.eevdf.capabilities.taskstorage.Task
+import com.eevdf.capabilities.taskstorage.TaskLink
+import com.eevdf.capabilities.taskstorage.TaskMembership
 import com.eevdf.capabilities.taskstorage.TaskRepository
-import javax.inject.Inject
 import com.eevdf.capabilities.taskstorage.logic.SortHelper
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.switchmaterial.SwitchMaterial
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /**
  * Dedicated screen for creating and managing symlinks and hardlinks.
@@ -43,154 +32,125 @@ import kotlinx.coroutines.launch
  *            [com.eevdf.capabilities.taskstorage.TaskMembership]).
  */
 @AndroidEntryPoint
-class LinksActivity : AppCompatActivity() {
+class LinksActivity : ScreenActivity() {
 
     @Inject lateinit var repository: TaskRepository
 
-    private lateinit var toggleLinkType: MaterialButtonToggleGroup
-    private lateinit var tvLinkTypeDesc: TextView
-    private lateinit var actvLinkTarget: AutoCompleteTextView
-    private lateinit var actvLinkHost:   AutoCompleteTextView
-    private lateinit var tvLinkError:    TextView
-    private lateinit var layoutHideNewChildren: View
-    private lateinit var switchHideNewChildren: SwitchMaterial
-    private lateinit var btnCreateLink:  MaterialButton
-    private lateinit var tvNoLinks:      TextView
-    private lateinit var rvExistingLinks: RecyclerView
+    /** The page is `assets/screens/links.screen.yaml`; this class binds its data and actions only. */
+    override val screenName = "links"
+
+    private lateinit var screen: ScreenHandle
 
     /** Every non-completed task/group — the source list for both pickers. */
     private var allTasksSnapshot: List<Task> = emptyList()
-    private var allMembershipsSnapshot: List<com.eevdf.capabilities.taskstorage.TaskMembership> = emptyList()
+    private var allMembershipsSnapshot: List<TaskMembership> = emptyList()
+    private var allLinks: List<TaskLink> = emptyList()
 
     private var selectedTargetId: String? = null
     private var selectedHostId:   String? = null
+    private var hardlink = false
+    private var hideNew = false
 
-    private val existingLinksAdapter = ExistingLinksAdapter { link -> lifecycleScope.launch { repository.deleteSymlink(link.id) } }
+    override fun onScreen(screen: ScreenHandle) {
+        this.screen = screen
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_links)
-
-        val toolbar = findViewById<Toolbar>(R.id.toolbar)
-        setSupportActionBar(toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "Links"
-
-        toggleLinkType   = findViewById(R.id.toggleLinkType)
-        tvLinkTypeDesc   = findViewById(R.id.tvLinkTypeDesc)
-        actvLinkTarget   = findViewById(R.id.actvLinkTarget)
-        actvLinkHost     = findViewById(R.id.actvLinkHost)
-        tvLinkError      = findViewById(R.id.tvLinkError)
-        layoutHideNewChildren = findViewById(R.id.layoutHideNewChildren)
-        switchHideNewChildren = findViewById(R.id.switchHideNewChildren)
-        btnCreateLink    = findViewById(R.id.btnCreateLink)
-        tvNoLinks        = findViewById(R.id.tvNoLinks)
-        rvExistingLinks  = findViewById(R.id.rvExistingLinks)
-
-        rvExistingLinks.layoutManager = LinearLayoutManager(this)
-        rvExistingLinks.adapter = existingLinksAdapter
-
-        toggleLinkType.check(R.id.btnTypeSymlink)
-        updateTypeDescription()
-        toggleLinkType.addOnButtonCheckedListener { _, _, isChecked ->
-            if (isChecked) updateTypeDescription()
+        screen.choice("link-type").bind({ if (hardlink) HARDLINK else SYMLINK }) { picked ->
+            hardlink = picked == HARDLINK
+            showType()
         }
+        screen.toggle("hide-new").bind({ hideNew }) { hideNew = it }
+        showType()
 
-        actvLinkTarget.setOnClickListener {
-            val candidates = allTasksSnapshot.sortedWith(SortHelper.taskNameComparator)
-            val byId       = allTasksSnapshot.associateBy { it.id }
-            val dialog = PickerDialog().apply {
-                title          = "Select link target"
-                showNoneOption = false
-                allGroups      = candidates
-                pathContext    = allTasksSnapshot
-                currentGroupId = selectedTargetId
-                onGroupSelected = { chosen ->
-                    selectedTargetId = chosen?.id
-                    actvLinkTarget.setText(chosen?.let { PickerDrill.label(it, candidates, byId) } ?: "", false)
-                    tvLinkError.visibility = View.GONE
-                }
-            }
-            dialog.show(supportFragmentManager, "link_target_picker")
-        }
-
-        actvLinkHost.setOnClickListener {
-            val candidates = allTasksSnapshot.filter { it.isGroup }
-                .sortedWith(SortHelper.taskNameComparator)
-            val byId       = allTasksSnapshot.associateBy { it.id }
-            val dialog = PickerDialog().apply {
-                title          = "Place inside"
-                showNoneOption = false
-                allGroups      = candidates
-                pathContext    = allTasksSnapshot
-                currentGroupId = selectedHostId
-                onGroupSelected = { chosen ->
-                    selectedHostId = chosen?.id
-                    actvLinkHost.setText(chosen?.let { PickerDrill.label(it, candidates, byId) } ?: "", false)
-                    tvLinkError.visibility = View.GONE
-                }
-            }
-            dialog.show(supportFragmentManager, "link_host_picker")
-        }
-
-        btnCreateLink.setOnClickListener { createLink() }
+        screen.pick("target").onTap { pickTarget() }
+        screen.pick("host").onTap { pickHost() }
+        screen.button("cancel").onClick { finish() }
+        screen.button("create").onClick { createLink() }
 
         repository.activeTasks.observe(this) { tasks ->
             allTasksSnapshot = tasks
-            existingLinksAdapter.setTasks(tasks)
+            showExisting()
         }
         repository.allTaskLinks.observe(this) { links ->
-            tvNoLinks.visibility = if (links.isEmpty()) View.VISIBLE else View.GONE
-            existingLinksAdapter.setLinks(links)
+            allLinks = links
+            showExisting()
         }
         repository.allTaskMemberships.observe(this) { memberships ->
             allMembershipsSnapshot = memberships
         }
     }
 
-    private fun updateTypeDescription() {
-        // The default-visibility switch only means something for a hardlink.
-        layoutHideNewChildren.visibility =
-            if (toggleLinkType.checkedButtonId == R.id.btnTypeHardlink) View.VISIBLE else View.GONE
-        tvLinkTypeDesc.text = if (toggleLinkType.checkedButtonId == R.id.btnTypeHardlink)
-            "A real, extra placement of the target inside the host group. Fully independent " +
-                "scheduling/runtime there; every other setting is shared with the original."
-        else
-            "A pointer only. Always shows the target's live data; tapping it jumps to the " +
-                "target's real location instead of running anything from here."
+    private fun pickTarget() {
+        val candidates = allTasksSnapshot.sortedWith(SortHelper.taskNameComparator)
+        val byId       = allTasksSnapshot.associateBy { it.id }
+        PickerDialog().apply {
+            title          = "Select link target"
+            showNoneOption = false
+            allGroups      = candidates
+            pathContext    = allTasksSnapshot
+            currentGroupId = selectedTargetId
+            onGroupSelected = { chosen ->
+                selectedTargetId = chosen?.id
+                screen.pick("target").text = chosen?.let { PickerDrill.label(it, candidates, byId) } ?: ""
+                clearErrors()
+            }
+        }.show(supportFragmentManager, "link_target_picker")
+    }
+
+    private fun pickHost() {
+        val candidates = allTasksSnapshot.filter { it.isGroup }.sortedWith(SortHelper.taskNameComparator)
+        val byId       = allTasksSnapshot.associateBy { it.id }
+        PickerDialog().apply {
+            title          = "Place inside"
+            showNoneOption = false
+            allGroups      = candidates
+            pathContext    = allTasksSnapshot
+            currentGroupId = selectedHostId
+            onGroupSelected = { chosen ->
+                selectedHostId = chosen?.id
+                screen.pick("host").text = chosen?.let { PickerDrill.label(it, candidates, byId) } ?: ""
+                clearErrors()
+            }
+        }.show(supportFragmentManager, "link_host_picker")
+    }
+
+    /** The default-visibility switch only means something for a hardlink. */
+    private fun showType() = screen.visible("hide-new", hardlink)
+
+    private fun clearErrors() {
+        screen.pick("target").error = null
+        screen.pick("host").error = null
     }
 
     private fun createLink() {
+        clearErrors()
         val targetId = selectedTargetId
         val hostId   = selectedHostId
         if (targetId == null || hostId == null) {
-            tvLinkError.text = "Pick both a link target and a group to place it inside"
-            tvLinkError.visibility = View.VISIBLE
+            if (targetId == null) screen.pick("target").error = "Pick a link target"
+            if (hostId == null) screen.pick("host").error = "Pick a group to place it inside"
             return
         }
         if (targetId == hostId) {
-            tvLinkError.text = "A link can't target the group it would live inside"
-            tvLinkError.visibility = View.VISIBLE
+            screen.pick("host").error = "A link can't target the group it would live inside"
             return
         }
         if (wouldCreateCycle(targetId, hostId)) {
-            tvLinkError.text = "That would nest the group inside itself"
-            tvLinkError.visibility = View.VISIBLE
+            screen.pick("host").error = "That would nest the group inside itself"
             return
         }
-        tvLinkError.visibility = View.GONE
 
-        if (toggleLinkType.checkedButtonId == R.id.btnTypeHardlink) {
-            val hideNew = switchHideNewChildren.isChecked
-            lifecycleScope.launch { repository.createHardlink(targetId, hostId, newChildrenHidden = hideNew) }
+        if (hardlink) {
+            val hide = hideNew
+            lifecycleScope.launch { repository.createHardlink(targetId, hostId, newChildrenHidden = hide) }
         } else {
             lifecycleScope.launch { repository.createSymlink(targetId, hostId) }
         }
         selectedTargetId = null
         selectedHostId   = null
-        actvLinkTarget.setText("", false)
-        actvLinkHost.setText("", false)
-        switchHideNewChildren.isChecked = false
+        screen.pick("target").text = ""
+        screen.pick("host").text = ""
+        hideNew = false
+        screen.toggle("hide-new").checked = false
     }
 
     /**
@@ -231,38 +191,19 @@ class LinksActivity : AppCompatActivity() {
         return false
     }
 
-    override fun onSupportNavigateUp(): Boolean { finish(); return true }
+    /** The Existing tab: every link, with a button to delete it. */
+    private fun showExisting() {
+        val byId = allTasksSnapshot.associateBy { it.id }
+        screen.panel("existing").rows(allLinks.map { link ->
+            PanelRow(
+                title = byId[link.targetTaskId]?.name ?: "(deleted task)",
+                subtitle = "→ ${byId[link.hostGroupId]?.name ?: "(deleted group)"}",
+            ) { lifecycleScope.launch { repository.deleteSymlink(link.id) } }
+        }, "No links yet.")
+    }
 
-    // ── Existing links list ─────────────────────────────────────────────────
-
-    private class ExistingLinksAdapter(
-        private val onDelete: (TaskLink) -> Unit,
-    ) : RecyclerView.Adapter<ExistingLinksAdapter.VH>() {
-
-        private var links: List<TaskLink> = emptyList()
-        private var tasksById: Map<String, Task> = emptyMap()
-
-        fun setLinks(newLinks: List<TaskLink>) { links = newLinks; notifyDataSetChanged() }
-        fun setTasks(tasks: List<Task>) { tasksById = tasks.associateBy { it.id }; notifyDataSetChanged() }
-
-        override fun getItemCount() = links.size
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
-            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_link_entry, parent, false))
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val link   = links[position]
-            val target = tasksById[link.targetTaskId]
-            val host   = tasksById[link.hostGroupId]
-            holder.title.text = target?.name ?: "(deleted task)"
-            holder.subtitle.text = "→ ${host?.name ?: "(deleted group)"}"
-            holder.delete.setOnClickListener { onDelete(link) }
-        }
-
-        class VH(v: View) : RecyclerView.ViewHolder(v) {
-            val title:    TextView    = v.findViewById(R.id.tvLinkEntryTitle)
-            val subtitle: TextView    = v.findViewById(R.id.tvLinkEntrySubtitle)
-            val delete:   ImageButton = v.findViewById(R.id.btnLinkEntryDelete)
-        }
+    private companion object {
+        const val SYMLINK = "Symlink"
+        const val HARDLINK = "Hardlink"
     }
 }

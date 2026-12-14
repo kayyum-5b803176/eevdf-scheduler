@@ -424,6 +424,12 @@ class PanelHandle internal constructor(
         return chart
     }
 
+    /** Replaces the card's content with [items] as rows; with none, shows [emptyText] instead. */
+    fun rows(items: List<PanelRow>, emptyText: String) {
+        PanelRows.fill(container, items)
+        showEmpty(if (items.isEmpty()) emptyText else null)
+    }
+
     /** Shows [message] under the container, or hides the note when it is null. */
     fun showEmpty(message: String?) {
         empty.text = message ?: ""
@@ -636,6 +642,11 @@ class PickHandle internal constructor(private val control: PickControl) {
 
     /** What a tap on the field does. */
     fun onTap(action: () -> Unit) = control.onTap(action)
+
+    /** An error line under the field; null clears it. */
+    var error: String?
+        get() = control.entry.error
+        set(v) { control.entry.error = v }
 }
 
 /** A pick-one drop-down box inside a card (a `select` item). */

@@ -1,0 +1,21 @@
+# Fork: copy one task or group into a new sibling. Same frame as the task edit and links pages.
+screen: fork
+title: Fork
+tabs:
+  - label: Create
+    items:
+      - menu:
+          id: source-card
+          label: Fork of
+          help: >-
+            A new task or group made as a copy of the one you pick. It lands in the same group as the original,
+            as a forked process starts in its parent's group. Its settings are copied; its run history is not.
+      - pick: { id: source, label: Any task or group, of: source-card }
+      - menu: { id: name-card, label: Name, entry: Name }
+      - value: { id: preview, label: Will get }
+  - label: Recent
+    items:
+      - panel: { id: recent, label: Recent forks }
+bar:
+  - button: { id: cancel, label: Cancel }
+  - button: { id: create, label: Create fork }

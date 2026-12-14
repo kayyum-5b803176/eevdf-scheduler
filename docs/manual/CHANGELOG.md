@@ -5,6 +5,21 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.20.0 — Links and fork are screen files, in the task edit frame
+
+`versionName` 7.19.0 → 7.20.0, `versionCode` untouched. **Four files are deleted:** `capabilities/links-screen/src/main/res/layout/activity_links.xml`, `item_link_entry.xml`, `capabilities/links-screen/src/main/res/drawable/ic_close_modern.xml` and, from 7.19.0, `capabilities/design-system/.../output/form-page.kt`. Run `scripts/apply-7.20.0-deletions.sh` after unzipping; the layout ceiling drops 19 → 17. Not compiled here.
+
+- **The 7.19.0 code builder is gone.** `FormPage` built the fork page in code, which broke the rule that a page is defined in a file. Links and fork are now `links.screen.yaml` and `fork.screen.yaml`, run by `ScreenActivity`, with the same frame as the task edit page: toolbar, tab bar, cards, and a fixed bar with Cancel and the main action.
+- **Fork:** a Create tab (a "Fork of" card holding the picker field with the description behind its `i`, a Name card, and a "Will get" preview card shown once a source is picked) and a Recent tab listing the last forks (at most 50). Bar: Cancel, Create fork. Errors show under the field they belong to.
+- **Links:** a Create tab (a Type choice, a Target card, a Place inside card, and "Hide new children by default" for a hardlink only) and an Existing tab with a delete button per link. Bar: Cancel, Create link. The two descriptions of symlink and hardlink moved into the Type card's `i`.
+- **Tabs** read "Create" and "Recent" / "Existing" without a count.
+- **Design system:** `screen.panel(id).rows(items, emptyText)` with `PanelRow`; `screen.pick(id).error`. Nothing else in the catalog changed.
+- **Behaviour unchanged:** the picker is the group picker sheet; the fork name is suggested as "name (fork)" and never over a typed one; links still refuse a target that would nest a group inside itself.
+- **Differs from the mock:** the bar is the same on both tabs, so the Recent and Existing tabs also show Cancel and the main action.
+- One test replaces 7.19.0's (93 in all).
+
+---
+
 ## 7.19.0 — The fork screen is built by the design system
 
 `versionName` 7.18.0 → 7.19.0, `versionCode` untouched. **Two files are deleted:** `capabilities/fork-screen/src/main/res/layout/activity_fork.xml` and `item_fork_entry.xml`. Run `scripts/apply-7.19.0-deletions.sh` after unzipping; the layout ceiling drops 21 → 19. Not compiled here.

@@ -1,15 +1,10 @@
 package com.eevdf.capabilities.forkscreen
 
-import android.os.Bundle
-import android.view.View
-import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import com.eevdf.capabilities.designsystem.output.FormField
-import com.eevdf.capabilities.designsystem.output.FormPage
-import com.eevdf.capabilities.designsystem.output.FormRows
-import com.eevdf.capabilities.designsystem.output.LineKind
+import com.eevdf.capabilities.designsystem.screens.PanelRow
+import com.eevdf.capabilities.designsystem.screens.ScreenActivity
+import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.grouppicker.output.PickerDialog
 import com.eevdf.capabilities.taskstorage.ForkRepository
 import com.eevdf.capabilities.taskstorage.ForkRules
@@ -19,7 +14,6 @@ import com.eevdf.capabilities.taskstorage.PickerDrill
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskFork
 import com.eevdf.capabilities.taskstorage.TaskRepository
-import com.google.android.material.button.MaterialButton
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -27,9 +21,9 @@ import javax.inject.Inject
 /**
  * FORK: copy one task or group into a new sibling, the way Linux `fork()` copies a process.
  *
- * Opened from the add button's speed dial (MainActivity). The page is built in code by the design system's [FormPage], in the
- * saved look: a "Create a fork" card (a field that opens the list picker, a name field, a preview line, an error line and a
- * Create button) and a "Recent forks" card listing what has been made.
+ * Opened from the add button's speed dial (MainActivity). The page is `assets/screens/fork.screen.yaml`, with the same frame as the
+ * task edit and links pages: a Create tab (a card whose field opens the list picker, a name card, a preview card) and a Recent
+ * tab listing what has been made, with Cancel and Create fork in the fixed bar. This class binds its data and actions only.
  *
  * The person picks ONE thing — any task or group, the one to copy. The copy always lands in the SAME group as
  * the original (a forked process starts in its parent's cgroup), so there is deliberately no "place inside"
@@ -37,18 +31,14 @@ import javax.inject.Inject
  * queueing behind a full semaphore and the "forked from" record are [ForkRepository]'s.
  */
 @AndroidEntryPoint
-class ForkActivity : AppCompatActivity() {
+class ForkActivity : ScreenActivity() {
 
     @Inject lateinit var repository: TaskRepository
     @Inject lateinit var forks: ForkRepository
 
-    private lateinit var page:          FormPage
-    private lateinit var sourceField:   FormField
-    private lateinit var name:          FormField
-    private lateinit var tvForkPreview: TextView
-    private lateinit var tvForkError:   TextView
-    private lateinit var btnCreateFork: MaterialButton
-    private lateinit var recent:        FormRows
+    override val screenName = "fork"
+
+    private lateinit var screen: ScreenHandle
 
     /** Every task and group, completed ones included — how the recent-forks list names things. */
     private var everyTask: List<Task> = emptyList()
@@ -60,43 +50,28 @@ class ForkActivity : AppCompatActivity() {
 
     private val entries = ForkEntries()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        page = FormPage.build(this)
-        setContentView(page.root)
-        setSupportActionBar(page.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "Fork"
-
-        val create = page.addCard(
-            "Create a fork",
-            info = "A new task or group made as a copy of the one you pick. It lands in the same group as the original, " +
-                "as a forked process starts in its parent's group. Its settings are copied; its run history is not.",
-        )
-        sourceField   = create.pickerField("Fork of (any task or group)") { showSourcePicker() }
-        name          = create.field("Name")
-        tvForkPreview = create.line(LineKind.NOTE)
-        tvForkError   = create.line(LineKind.ERROR)
-        btnCreateFork = create.button("Create fork") { createFork() }
-        recent        = page.addCard("Recent forks").rows("No forks yet.")
+    override fun onScreen(screen: ScreenHandle) {
+        this.screen = screen
+        screen.visible("preview", false)
+        screen.pick("source").onTap { showSourcePicker() }
+        screen.menu("name-card").entry.onChange { screen.menu("name-card").entry.error = null }
+        screen.button("cancel").onClick { finish() }
+        screen.button("create").onClick { createFork() }
 
         repository.allTasks.observe(this) { tasks ->
             everyTask = tasks
             entries.setTasks(tasks)
-            recent.setRows(entries.rows())
+            showRecent()
             refreshPreview()
         }
         forks.allForks.observe(this) { list ->
             entries.setForks(list)
-            recent.setRows(entries.rows())
+            showRecent()
         }
         lifecycleScope.launch { forks.cleanUp() }      // forget the records of forks that were deleted
     }
 
-    override fun onResume() {
-        super.onResume()
-        page.applyLook()
-    }
+    private fun showRecent() = screen.panel("recent").rows(entries.rows(), "No forks yet.")
 
     private fun showSourcePicker() {
         val dialog = PickerDialog().apply {
@@ -112,11 +87,12 @@ class ForkActivity : AppCompatActivity() {
 
     private fun onSourcePicked(chosen: Task?) {
         selectedSourceId = chosen?.id
-        sourceField.set(chosen?.let {
+        screen.pick("source").text = chosen?.let {
             PickerDrill.label(it, ForkRules.forkable(everyTask), everyTask.associateBy { t -> t.id })
-        } ?: "")
-        tvForkError.visibility = View.GONE
+        } ?: ""
+        screen.pick("source").error = null
         if (chosen != null) {
+            val name = screen.menu("name-card").entry
             val typed = name.text
             // Suggest "name (fork)" — but never over a name the person has typed themselves.
             if (typed.isBlank() || typed == lastSuggestedName) {
@@ -131,7 +107,7 @@ class ForkActivity : AppCompatActivity() {
     private fun refreshPreview() {
         val sourceId = selectedSourceId
         val source   = sourceId?.let { id -> everyTask.firstOrNull { it.id == id } }
-        if (source == null) { tvForkPreview.visibility = View.GONE; return }
+        if (source == null) { screen.visible("preview", false); return }
 
         val kind  = ForkRules.childKind(source.identity)
         val group = source.parentId?.let { pid -> everyTask.firstOrNull { it.id == pid }?.name } ?: "the top level"
@@ -139,44 +115,41 @@ class ForkActivity : AppCompatActivity() {
             val next = repository.nextIdentityId(kind, null)
             if (selectedSourceId != sourceId) return@launch     // another source was picked while this ran
             val will = if (next != null) IdentityRules.format(kind, next) else "no free ID left for ${kind.label}"
-            tvForkPreview.text = "Will get  $will\n" +
-                "Forked from  ${IdentityRules.display(source.identity)}\n" +
-                "Placed in  $group  (the same group as the original)"
-            tvForkPreview.visibility = View.VISIBLE
+            screen.value("preview").value = will
+            screen.value("preview").note = "Forked from ${IdentityRules.display(source.identity)}\n" +
+                "Placed in $group (the same group as the original)"
+            screen.visible("preview", true)
         }
     }
 
-    private fun showError(message: String) {
-        tvForkError.text = message
-        tvForkError.visibility = View.VISIBLE
-    }
-
     private fun createFork() {
+        val name = screen.menu("name-card").entry
+        screen.pick("source").error = null
+        name.error = null
         val sourceId = selectedSourceId
-        if (sourceId == null) { showError("Pick the task or group to fork"); return }
+        if (sourceId == null) { screen.pick("source").error = "Pick the task or group to fork"; return }
         val forkName = name.text.trim()
-        if (forkName.isEmpty()) { showError("Give the fork a name"); return }
-        tvForkError.visibility = View.GONE
+        if (forkName.isEmpty()) { name.error = "Give the fork a name"; return }
 
-        btnCreateFork.isEnabled = false
+        screen.button("create").enabled = false
         lifecycleScope.launch {
             try {
                 val child = forks.fork(sourceId, forkName)
                 if (child == null) {
-                    showError("That task no longer exists")
+                    screen.pick("source").error = "That task no longer exists"
                 } else {
                     Toast.makeText(this@ForkActivity,
                         "Forked as ${IdentityRules.display(child.identity)}", Toast.LENGTH_SHORT).show()
                     selectedSourceId = null
                     lastSuggestedName = ""
-                    sourceField.set("")
+                    screen.pick("source").text = ""
                     name.set("")
-                    tvForkPreview.visibility = View.GONE
+                    screen.visible("preview", false)
                 }
             } catch (e: IdentityPoolFullException) {
-                showError("No free ID left for ${e.kind.label}")
+                screen.pick("source").error = "No free ID left for ${e.kind.label}"
             } finally {
-                btnCreateFork.isEnabled = true
+                screen.button("create").enabled = true
             }
         }
     }
@@ -194,12 +167,12 @@ class ForkActivity : AppCompatActivity() {
         fun setForks(newForks: List<TaskFork>) { forks = newForks }
         fun setTasks(tasks: List<Task>)        { tasksById = tasks.associateBy { it.id } }
 
-        fun rows(): List<FormRows.Row> = forks.filter { it.taskId in tasksById }.take(MAX_ROWS).map { fork ->
+        fun rows(): List<PanelRow> = forks.filter { it.taskId in tasksById }.take(MAX_ROWS).map { fork ->
             val child  = tasksById.getValue(fork.taskId)
             val parent = tasksById[fork.parentTaskId]
             val from   = parent?.let { IdentityRules.display(it.identity) } ?: "removed"
             val group  = child.parentId?.let { tasksById[it]?.name } ?: "top level"
-            FormRows.Row("${child.name}  ·  ${IdentityRules.display(child.identity)}", "forked from $from  ·  in $group")
+            PanelRow("${child.name}  ·  ${IdentityRules.display(child.identity)}", "forked from $from  ·  in $group")
         }
 
         private companion object { const val MAX_ROWS = 50 }

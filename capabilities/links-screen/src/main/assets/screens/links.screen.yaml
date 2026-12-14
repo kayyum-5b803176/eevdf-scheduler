@@ -1,0 +1,36 @@
+# Create a symlink or a hardlink, and see the ones that exist. It has the same frame as the task edit page:
+# the toolbar, the tab bar, cards, and a fixed bar with Cancel and the main action.
+screen: links
+title: Links
+tabs:
+  - label: Create
+    items:
+      - choice:
+          id: link-type
+          label: Type
+          options: [Symlink, Hardlink]
+          help: |-
+            Symlink: a pointer only. It always shows the target's live data; tapping it jumps to the target's real location instead of running anything from here.
+
+            Hardlink: a real, extra placement of the target inside the host group. Its scheduling and run state there are its own; every other setting is shared with the original.
+      - menu:
+          id: target-card
+          label: Target
+          help: The task or group the link points to.
+      - pick: { id: target, label: Link target (any task or group), of: target-card }
+      - menu:
+          id: host-card
+          label: Place inside
+          help: The group the link is placed in.
+      - pick: { id: host, label: Place inside, of: host-card }
+      - toggle:
+          id: hide-new
+          label: Hide new children by default
+          help: >-
+            Only for a hardlink. New tasks added to the group through this placement start hidden.
+  - label: Existing
+    items:
+      - panel: { id: existing, label: Existing links }
+bar:
+  - button: { id: cancel, label: Cancel }
+  - button: { id: create, label: Create link }

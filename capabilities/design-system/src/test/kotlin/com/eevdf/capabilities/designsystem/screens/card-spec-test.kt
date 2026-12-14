@@ -259,15 +259,25 @@ class CardSpecTest {
             assertTrue("$gone is still there", !File(root(), "capabilities/group-picker/src/main/res/layout/$gone").exists())
     }
 
-    @Test fun `the fork screen is built by FormPage and its layouts are gone`() {
-        val fork = repoFile("capabilities/fork-screen/src/main/kotlin/com/eevdf/capabilities/forkscreen/fork-activity.kt").readText()
-        assertTrue("the fork screen does not build a FormPage", "FormPage.build(this)" in fork && "page.applyLook()" in fork)
-        assertTrue("the fork screen still uses a layout", "R.layout" !in fork && "R.id" !in fork && "RecyclerView" !in fork)
-        assertTrue("the fork screen still picks through PickerDialog", "PickerDialog()" in fork)
-        val page = repoFile("capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/form-page.kt").readText()
-        assertTrue("the form page has no info icon for a card's description", "InfoIconView" in page)
-        for (gone in listOf("activity_fork.xml", "item_fork_entry.xml"))
-            assertTrue("$gone is still there", !File(root(), "capabilities/fork-screen/src/main/res/layout/$gone").exists())
+    @Test fun `links and fork are screen files with the task edit frame`() {
+        for ((name, activity, bar) in listOf(
+            Triple("links", "capabilities/links-screen/src/main/kotlin/com/eevdf/capabilities/linksscreen/links-activity.kt", "Create link"),
+            Triple("fork", "capabilities/fork-screen/src/main/kotlin/com/eevdf/capabilities/forkscreen/fork-activity.kt", "Create fork"),
+        )) {
+            val yaml = repoFile("capabilities/$name-screen/src/main/assets/screens/$name.screen.yaml").readText()
+            assertTrue("$name has no tabs", "tabs:" in yaml && "label: Create" in yaml)
+            assertTrue("$name has no Cancel and main action bar", "bar:" in yaml && "label: Cancel" in yaml && "label: $bar" in yaml)
+            val code = repoFile(activity).readText()
+            assertTrue("$name is not a ScreenActivity", ": ScreenActivity()" in code && "screenName = \"$name\"" in code)
+            assertTrue("$name still builds views", "R.layout" !in code && "R.id" !in code && "RecyclerView" !in code && "setContentView" !in code)
+            assertTrue("$name does not pick through PickerDialog", "PickerDialog()" in code)
+        }
+        assertTrue("the tab shows a count", "Recent (" !in repoFile("capabilities/fork-screen/src/main/assets/screens/fork.screen.yaml").readText() &&
+            "setLabel" !in repoFile("capabilities/fork-screen/src/main/kotlin/com/eevdf/capabilities/forkscreen/fork-activity.kt").readText())
+        for (gone in listOf(
+            "capabilities/links-screen/src/main/res/layout/activity_links.xml", "capabilities/links-screen/src/main/res/layout/item_link_entry.xml",
+            "capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/form-page.kt",
+        )) assertTrue("$gone is still there", !File(root(), gone).exists())
     }
 
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
