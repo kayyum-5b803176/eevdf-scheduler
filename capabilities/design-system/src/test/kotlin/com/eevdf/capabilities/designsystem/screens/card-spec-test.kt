@@ -209,6 +209,17 @@ class CardSpecTest {
         }
     }
 
+    @Test fun `the wake prompt is drawn by the number grid builder and its ids are declared`() {
+        val dialog = repoFile("capabilities/task-wake/src/main/kotlin/com/eevdf/capabilities/taskwake/wake-prompt-dialog.kt").readText()
+        assertTrue("the wake prompt does not use the builder", "NumberGridBuilder.build(" in dialog && "NumberGridBuilder.paint(" in dialog)
+        assertTrue("the wake prompt still inflates a layout", "R.layout" !in dialog)
+        val ids = repoFile("capabilities/task-wake/src/main/res/values/ids.xml").readText()
+        for (id in listOf("tvWakeTitle", "wakeInfoIcon", "wakeModeGroup", "btnWakeModeAlarm", "btnWakeModeTimer", "etWakeDay", "etWakeMonth", "etWakeYear", "etWakeHour", "etWakeMinute", "etWakeSecond"))
+            assertTrue("ids.xml does not declare $id", "name=\"$id\"" in ids)
+        for (gone in listOf("dialog_wake_prompt.xml", "dialog_wake_title.xml"))
+            assertTrue("$gone is still there", !File(root(), "capabilities/task-wake/src/main/res/layout/$gone").exists())
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

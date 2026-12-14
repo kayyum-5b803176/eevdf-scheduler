@@ -201,7 +201,7 @@ internal object ThemedInputs {
 
     // ── Text, number: one arrangement function for both ───────────────────────
 
-    private enum class Arrange { LEFT_GROUP, ABOVE_UNDERLINE, ABOVE_SHADOW, UNDERLINE_ACCENT, TONAL_BOX }
+    private enum class Arrange { LEFT_GROUP, ABOVE_UNDERLINE, ABOVE_SHADOW, UNDERLINE_ACCENT, TONAL_BOX, ABOVE_OUTLINE }
 
     private class Built(val view: View, val edit: EditText)
 
@@ -263,6 +263,16 @@ internal object ThemedInputs {
                     orientation = LinearLayout.VERTICAL
                     addView(label(look, hint), lp(MATCH, WRAP).apply { bottomMargin = look.px(R.dimen.app_spacing_sm) })
                     addView(shell, lp(MATCH, WRAP))
+                }
+                Built(col, edit)
+            }
+            Arrange.ABOVE_OUTLINE -> {
+                // A compact box for a row of several: the label above, a bordered field below. Used by number boxes in a grid.
+                val edit = editText(look, numeric, Box.OUTLINE)
+                val col = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(label(look, hint, muted = true), lp(MATCH, WRAP).apply { bottomMargin = look.px(R.dimen.app_spacing_sm) })
+                    addView(edit, lp(MATCH, WRAP))
                 }
                 Built(col, edit)
             }
@@ -380,6 +390,23 @@ internal object ThemedInputs {
         control.write = { typed.write(it?.toString().orEmpty()) }
         control.showError = showErrorOn(error)
         return column(look, built.view, error)
+    }
+
+    // ── A number box for a grid ───────────────────────────────────────────────
+
+    /**
+     * One compact number box (label above) for a row of several, such as the date and time of the wake prompt. Returns the
+     * view and its real [EditText], so the caller keeps its own focus, length and validation rules. The look's own
+     * arrangement is used where it fits three across; a label-beside or icon-prefixed one falls back to a bordered box.
+     */
+    fun numberBox(look: Look, hint: String): Pair<View, EditText> {
+        if (look.spec.number == NumberLayout.FLOATING_OUTLINE) {
+            val (view, typed, _) = outlined(look, hint, numeric = true, unit = null)
+            return view to typed.edit
+        }
+        val arrange = arrangeFor(look.spec.number).let { if (it == Arrange.LEFT_GROUP || it == Arrange.ABOVE_SHADOW) Arrange.ABOVE_OUTLINE else it }
+        val built = field(look, arrange, hint, true, null, null, R.drawable.outline_tune_24)
+        return built.view to built.edit
     }
 
     // ── A length of time ──────────────────────────────────────────────────────

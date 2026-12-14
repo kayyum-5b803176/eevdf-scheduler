@@ -1,15 +1,13 @@
 package com.eevdf.capabilities.taskwake
 
 import android.content.Context
-import android.view.LayoutInflater
 import android.widget.EditText
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import com.eevdf.capabilities.designsystem.output.InfoIconView
+import com.eevdf.capabilities.designsystem.output.NumberBoxSpec
+import com.eevdf.capabilities.designsystem.output.NumberGridBuilder
+import com.eevdf.capabilities.designsystem.output.NumberGridSpec
 import com.eevdf.capabilities.taskstorage.TaskWake
-import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.textfield.TextInputEditText
 
 /**
  * The wake prompt: a mode row (Alarm | Timer) over a 2 × 3 grid of number-only boxes. What each
@@ -50,25 +48,33 @@ object WakePromptDialog {
         onClear: (() -> Unit)?,
         onDismiss: () -> Unit = {},
     ) {
-        val view = LayoutInflater.from(context).inflate(R.layout.dialog_wake_prompt, null)
-        val group = view.findViewById<MaterialButtonToggleGroup>(R.id.wakeModeGroup)
-        val day    = view.findViewById<TextInputEditText>(R.id.etWakeDay)
-        val month  = view.findViewById<TextInputEditText>(R.id.etWakeMonth)
-        val year   = view.findViewById<TextInputEditText>(R.id.etWakeYear)
-        val hour   = view.findViewById<TextInputEditText>(R.id.etWakeHour)
-        val minute = view.findViewById<TextInputEditText>(R.id.etWakeMinute)
-        val second = view.findViewById<TextInputEditText>(R.id.etWakeSecond)
+        // The dialog is drawn in code by the design system, so the look decides how the boxes, the switch and the surface are drawn.
+        val form = NumberGridBuilder.build(context, NumberGridSpec(
+            titleId = R.id.tvWakeTitle, infoId = R.id.wakeInfoIcon, groupId = R.id.wakeModeGroup,
+            firstId = R.id.btnWakeModeAlarm, firstLabel = "Alarm", secondId = R.id.btnWakeModeTimer, secondLabel = "Timer",
+            rows = listOf(
+                listOf(NumberBoxSpec(R.id.etWakeDay, "Day", 5), NumberBoxSpec(R.id.etWakeMonth, "Month", 5), NumberBoxSpec(R.id.etWakeYear, "Year", 4)),
+                listOf(NumberBoxSpec(R.id.etWakeHour, "Hour", 6), NumberBoxSpec(R.id.etWakeMinute, "Min", 7), NumberBoxSpec(R.id.etWakeSecond, "Sec", 9, last = true)),
+            ),
+        ))
+        val group = form.group
+        val day = form.boxes[0]; val month = form.boxes[1]; val year = form.boxes[2]
+        val hour = form.boxes[3]; val minute = form.boxes[4]; val second = form.boxes[5]
 
         // Select-all on arrival, for each box on its own.
         val boxes = listOf(day, month, year, hour, minute, second)
         boxes.forEach { box ->
-            box.setOnFocusChangeListener { v, hasFocus -> if (hasFocus) (v as EditText).selectAllSoon() }
+            // A look may already listen for focus (the underline field's accent line): keep that, then select.
+            val drawn = box.onFocusChangeListener
+            box.setOnFocusChangeListener { v, hasFocus ->
+                drawn?.onFocusChange(v, hasFocus)
+                if (hasFocus) (v as EditText).selectAllSoon()
+            }
         }
 
         // Title row with the universal info icon; its text follows the selected mode.
-        val titleRow = LayoutInflater.from(context).inflate(R.layout.dialog_wake_title, null)
-        titleRow.findViewById<TextView>(R.id.tvWakeTitle).text = "Wake · $taskName"
-        val info = titleRow.findViewById<InfoIconView>(R.id.wakeInfoIcon)
+        form.titleText.text = "Wake · $taskName"
+        val info = form.info
 
         val armed = existing?.takeIf { it.isArmed }
         // Always the mode THIS task's wake was last set with (remembered per task, even after the wake
@@ -94,7 +100,7 @@ object WakePromptDialog {
             boxes.firstOrNull { it.isFocused }?.selectAllSoon()
         }
 
-        fun number(box: TextInputEditText): Int? = box.text?.toString().orEmpty().trim().let { if (it.isEmpty()) null else it.toIntOrNull() }
+        fun number(box: EditText): Int? = box.text?.toString().orEmpty().trim().let { if (it.isEmpty()) null else it.toIntOrNull() }
 
         group.check(if (mode == TaskWake.MODE_ALARM) R.id.btnWakeModeAlarm else R.id.btnWakeModeTimer)
         fillFor(mode)
@@ -105,12 +111,13 @@ object WakePromptDialog {
         }
 
         val builder = AlertDialog.Builder(context)
-            .setCustomTitle(titleRow)
-            .setView(view)
+            .setCustomTitle(form.title)
+            .setView(form.content)
             .setPositiveButton("Set", null)          // wired below, so an invalid entry does not close it
             .setNegativeButton("Cancel", null)
         if (onClear != null && armed != null) builder.setNeutralButton("Clear", null)
         val dialog = builder.create()
+        NumberGridBuilder.paint(dialog)
 
         dialog.setOnDismissListener { onDismiss() }
         dialog.setOnShowListener {

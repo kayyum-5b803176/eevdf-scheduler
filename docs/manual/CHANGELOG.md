@@ -5,6 +5,17 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.16.0 — The wake prompt dialog follows the look
+
+`versionName` 7.15.2 → 7.16.0, `versionCode` untouched. **Two files are deleted:** `capabilities/task-wake/src/main/res/layout/dialog_wake_prompt.xml` and `dialog_wake_title.xml`. Run `scripts/apply-7.16.0-deletions.sh` after unzipping; the layout ceiling drops 29 → 27. Not compiled here.
+
+- **The wake prompt** (the dialog that sets a task's wake: the Alarm | Timer switch over Day, Month, Year, Hour, Min, Sec) was stock Material in every look. It is now built in code by a new design-system builder, `NumberGridBuilder`, so the six boxes are drawn the way the look draws number fields (label above, floating outline, accent underline or tonal box), the Alarm | Timer switch takes the look's button corner and colours, and the dialog takes the look's surface and corner. Material 2 keeps the stock dialog and the app's own colours.
+- **Unchanged:** what the dialog does. The same ids, the same limits (5, 5, 4, 6, 7, 9 digits), Next on every box and Done on Sec, select-all when a box gets focus, the prefill, the validation messages, the info icon in the title and the Clear button. `WakePromptDialog` keeps all its rules; it only asks the builder for the views.
+- **Not changed:** the Cancel, Set and Clear buttons at the bottom are still the dialog's own, in the app's colours.
+- A label-beside or icon-prefixed number field (which would be too narrow three across) falls back to a bordered box with the label above. One new test (89 in all).
+
+---
+
 ## 7.15.2 — No file types a size into its code any more
 
 `versionName` 7.15.1 → 7.15.2, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

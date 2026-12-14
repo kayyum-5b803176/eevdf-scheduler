@@ -260,6 +260,8 @@ The main screen itself follows the look's page and bar (`MainChrome`, `designsys
 the stats bar and the toolbar icons take the look's `page`, `bar` and `onBar` colors (every look but Material 2, which has none and gets the app's own colors back),
 set every time the screen comes to the front and again after the menu is inflated.
 
+A small form dialog is built in code too: `NumberGridBuilder` (`designsystem/output/number-grid-builder.kt`) draws a title with an info icon, a two-way switch and rows of number boxes, the way the look draws number fields, buttons and surfaces. The host gives it ids and labels and keeps all behaviour (the wake prompt, `WakePromptDialog`, is the first user); `NumberGridBuilder.paint(dialog)` gives a themed look its dialog surface and corner.
+
 ## Themes
 
 Settings > Platform > Display > Theme picks one of four themes: Material, Bootstrap, Argon, Carbon (Material also has three versions, below). A theme is not only

@@ -6,4 +6,16 @@
     <item name="tvWakeAlertSubtitle" type="id" />
     <item name="btnWakeAlertDismiss" type="id" />
     <item name="btnWakeAlertPause" type="id" />
+    <!-- The wake prompt dialog (wake-prompt-dialog.kt), drawn in code by NumberGridBuilder. -->
+    <item name="tvWakeTitle" type="id" />
+    <item name="wakeInfoIcon" type="id" />
+    <item name="wakeModeGroup" type="id" />
+    <item name="btnWakeModeAlarm" type="id" />
+    <item name="btnWakeModeTimer" type="id" />
+    <item name="etWakeDay" type="id" />
+    <item name="etWakeMonth" type="id" />
+    <item name="etWakeYear" type="id" />
+    <item name="etWakeHour" type="id" />
+    <item name="etWakeMinute" type="id" />
+    <item name="etWakeSecond" type="id" />
 </resources>
