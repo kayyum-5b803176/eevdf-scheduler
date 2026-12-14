@@ -30,6 +30,12 @@ interface CapabilityManifest {
     /** Addresses this capability sends to over the packet network (7.32.0); the sender must declare each one. */
     val calls: Set<com.eevdf.kernel.network.Address> get() = emptySet()
 
+    /**
+     * The same addresses by the folder (switch) that sends them: a packet leaves its folder's switch only if the folder lists the
+     * address here, and the capability's router only if it is also in [calls] (7.33.0). Keys are the folder's switch names.
+     */
+    val switchCalls: Map<String, Set<com.eevdf.kernel.network.Address>> get() = emptyMap()
+
     /** Addresses this capability registers as endpoints on the packet network; it may serve only what it declares. */
     val serves: Set<com.eevdf.kernel.network.Address> get() = emptySet()
 

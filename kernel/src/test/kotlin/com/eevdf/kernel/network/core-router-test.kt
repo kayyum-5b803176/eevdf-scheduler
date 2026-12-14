@@ -9,55 +9,76 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/** The packet network's core: routing by address, every way a call can end, the access rules and the counters. */
+/** The packet network: a packet passes the sender's switch, the sender's router, the core, the destination router and switch. */
 class CoreRouterTest {
 
     private val mode = Address("storage", "call-switch", "mode")
+    private val sender = Node("autoswitch", "calls", "Handler")
     private val supervisor = Supervisor()
     private val log = BusEventLog()
 
     private fun router(rules: AccessRules = AccessRules.OPEN) = CoreRouter(supervisor, log, rules)
 
-    private fun manifest(id: String, calls: Set<Address> = emptySet(), serves: Set<Address> = emptySet()) = object : CapabilityManifest {
+    private fun manifest(
+        id: String, calls: Set<Address> = emptySet(), serves: Set<Address> = emptySet(),
+        switchCalls: Map<String, Set<Address>> = emptyMap(),
+    ) = object : CapabilityManifest {
         override val capabilityId = id
         override val publishes: Set<Topic<*>> = emptySet()
         override val subscribes: Set<Topic<*>> = emptySet()
         override val calls = calls
         override val serves = serves
+        override val switchCalls = switchCalls
         override fun fallbackWhenUnavailable(topic: Topic<*>) {}
     }
 
     private fun lastNote() = log.events.value.first().payload
 
+    private suspend fun CoreRouter.ask(to: Address = mode, from: Node = sender, timeoutMillis: Long = 5_000): Reply<Boolean> =
+        port(from).call(to, Unit, timeoutMillis)
+
     @Test
     fun `a call reaches the endpoint by address and returns its answer`() = runBlocking {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
-        val reply: Reply<Boolean> = net.call(mode, Unit, "caller")
-        assertEquals(Reply.Ok(true), reply)
-        assertEquals("← true", lastNote())
+        assertEquals(Reply.Ok(true), net.ask())
+        assertTrue(lastNote().startsWith("← true"))
     }
 
     @Test
-    fun `no service, or no endpoint in a service, is NoRoute`() = runBlocking {
+    fun `a packet passes five hops in order and each hop counts it`() = runBlocking {
         val net = router()
-        assertEquals(Reply.NoRoute, net.call<Unit, Boolean>(mode, Unit, "caller"))
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
-        assertEquals(Reply.NoRoute, net.call<Unit, Boolean>(Address("storage", "call-switch", "other"), Unit, "caller"))
-        assertEquals(Reply.NoRoute, net.call<Unit, Boolean>(Address("storage", "elsewhere", "mode"), Unit, "caller"))
+        net.ask()
+        assertEquals(
+            "← true  [switch:autoswitch/calls > router:autoswitch > core > router:storage > switch:storage/call-switch]",
+            lastNote(),
+        )
+        val levels = net.levels().associate { it.name to it.received }
+        for (hop in listOf("core", "router:autoswitch", "router:storage", "switch:autoswitch/calls", "switch:storage/call-switch")) {
+            assertEquals("hop $hop", 1L, levels[hop])
+        }
+    }
+
+    @Test
+    fun `no service is NoRoute at the core, an unknown switch at the router, an unknown endpoint at the switch`() = runBlocking {
+        val net = router()
+        assertEquals(Reply.NoRoute("core"), net.ask())
+        net.serve(mode, EndpointHandler<Unit, Boolean> { true })
+        assertEquals(Reply.NoRoute("router:storage"), net.ask(Address("storage", "elsewhere", "mode")))
+        assertEquals(Reply.NoRoute("switch:storage/call-switch"), net.ask(Address("storage", "call-switch", "other")))
     }
 
     @Test
     fun `an endpoint that throws gives Failed with its message and is logged as failed`() = runBlocking {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { error("disk full") })
-        assertEquals(Reply.Failed("disk full"), net.call<Unit, Boolean>(mode, Unit, "caller"))
-        assertEquals("← (failed: disk full)", lastNote())
+        assertEquals(Reply.Failed("disk full"), net.ask())
+        assertTrue(lastNote().startsWith("← (failed: disk full)"))
         assertEquals(1L, net.stats().single().failed)
     }
 
@@ -65,30 +86,54 @@ class CoreRouterTest {
     fun `an endpoint slower than the timeout gives TimedOut`() = runBlocking {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { delay(2_000); true })
-        assertEquals(Reply.TimedOut, net.call<Unit, Boolean>(mode, Unit, "caller", timeoutMillis = 50))
+        assertEquals(Reply.TimedOut, net.ask(timeoutMillis = 50))
         assertTrue(lastNote().startsWith("← (timed out"))
     }
 
     @Test
-    fun `a quarantined service is Unavailable`() = runBlocking {
+    fun `a quarantined service is Unavailable at its router`() = runBlocking {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
         repeat(3) { supervisor.recordHang("storage") }
-        assertEquals(Reply.Unavailable, net.call<Unit, Boolean>(mode, Unit, "caller"))
+        assertEquals(Reply.Unavailable("router:storage"), net.ask())
     }
 
     @Test
-    fun `the rules deny a sender that does not declare the address, and refuse a service that does not declare it`() = runBlocking {
+    fun `the sender's switch refuses an address its folder does not declare, before the router sees it`() = runBlocking {
         val rules = AccessRules.fromManifests(listOf(
             manifest("storage", serves = setOf(mode)),
-            manifest("autoswitch", calls = setOf(mode)),
-            manifest("stranger"),
+            manifest("autoswitch", calls = setOf(mode), switchCalls = mapOf("other-folder" to setOf(mode))),
         ))
         val net = router(rules)
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
-        assertEquals(Reply.Ok(true), net.call<Unit, Boolean>(mode, Unit, "autoswitch"))
-        assertEquals(Reply.Denied, net.call<Unit, Boolean>(mode, Unit, "stranger"))
-        assertEquals(Reply.Denied, net.call<Unit, Boolean>(mode, Unit, "unknown-sender"))
+        assertEquals(Reply.Denied("switch:autoswitch/calls"), net.ask())
+        val levels = net.levels().associate { it.name to it }
+        assertEquals(1L, levels.getValue("switch:autoswitch/calls").dropped)
+        assertEquals(null, levels["core"]?.received?.takeIf { it > 0 })
+    }
+
+    @Test
+    fun `the sender's router refuses an address the capability does not declare, after its switch let it out`() = runBlocking {
+        val rules = AccessRules.fromManifests(listOf(
+            manifest("storage", serves = setOf(mode)),
+            manifest("autoswitch", switchCalls = mapOf("calls" to setOf(mode))),
+        ))
+        val net = router(rules)
+        net.serve(mode, EndpointHandler<Unit, Boolean> { true })
+        assertEquals(Reply.Denied("router:autoswitch"), net.ask())
+        assertTrue(lastNote().contains("denied by router:autoswitch"))
+    }
+
+    @Test
+    fun `a declared sender gets through, an unknown sender and an undeclared service are refused`() = runBlocking {
+        val rules = AccessRules.fromManifests(listOf(
+            manifest("storage", serves = setOf(mode)),
+            manifest("autoswitch", calls = setOf(mode), switchCalls = mapOf("calls" to setOf(mode))),
+        ))
+        val net = router(rules)
+        net.serve(mode, EndpointHandler<Unit, Boolean> { true })
+        assertEquals(Reply.Ok(true), net.ask())
+        assertEquals(Reply.Denied("switch:stranger/x"), net.ask(from = Node("stranger", "x", "F")))
         try {
             net.serve(Address("autoswitch", "x", "y"), EndpointHandler<Unit, Unit> { })
             fail("a service may serve only what its manifest declares")
@@ -110,22 +155,19 @@ class CoreRouterTest {
         val net = router()
         val ran = CompletableDeferred<String>()
         net.serve(mode, EndpointHandler<String, Unit> { ran.complete(it) })
-        net.post(mode, "hello", "caller")
+        net.port(sender).post(mode, "hello")
         assertEquals("hello", withTimeout(2_000) { ran.await() })
     }
 
     @Test
-    fun `stats count each endpoint and the log shows the request then the ending`() = runBlocking {
+    fun `endpoint stats and the log show the request then the ending`() = runBlocking {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
-        net.call<Unit, Boolean>(mode, Unit, "caller")
-        net.call<Unit, Boolean>(mode, Unit, "caller")
+        net.ask(); net.ask()
         assertEquals(listOf(RouteStats("storage/call-switch/mode", 2, 0)), net.stats())
         assertEquals(listOf("storage/call-switch/mode"), net.addresses())
-        val topics = log.events.value.map { it.topicName }.toSet()
-        assertEquals(setOf("net:storage/call-switch/mode"), topics)
+        assertEquals(setOf("net:storage/call-switch/mode"), log.events.value.map { it.topicName }.toSet())
         assertEquals(4, log.events.value.size)
-        assertFalse(log.events.value.any { it.publisherId.isEmpty() })
     }
 
     @Test

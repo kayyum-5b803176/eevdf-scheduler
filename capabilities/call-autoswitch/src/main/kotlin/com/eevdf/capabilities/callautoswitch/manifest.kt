@@ -40,6 +40,13 @@ object CallAutoswitchManifest : CapabilityManifest {
         Address("task-storage", "call-switch", "mode"),
         Address("task-storage", "call-switch", "mode-set"),
     )
+    // The folder (switch) that sends them: a packet leaves the `call-switch` switch only if it is listed here (7.33.0).
+    override val switchCalls: Map<String, Set<Address>> = mapOf(
+        "call-switch" to setOf(
+            Address("task-storage", "call-switch", "mode"),
+            Address("task-storage", "call-switch", "mode-set"),
+        ),
+    )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // If unavailable, no floating bubble appears and no automatic

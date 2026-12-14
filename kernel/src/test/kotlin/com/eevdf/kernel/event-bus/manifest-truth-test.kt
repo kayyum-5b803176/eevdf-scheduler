@@ -108,6 +108,31 @@ class ManifestTruthTest {
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
+    private val nodeLiteral = Regex("Node\\(\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*\\)")
+
+    @Test
+    fun `a sending folder declares its switch, and every switchCalls address is also in calls`() {
+        val failures = mutableListOf<String>()
+        for (capability in File(root(), "capabilities").listFiles { f -> f.isDirectory }!!.sortedBy { it.name }) {
+            val manifestFile = File(capability, "src/main").walkTopDown().firstOrNull { it.name == "manifest.kt" } ?: continue
+            val manifest = stripComments(manifestFile.readText())
+            val code = sources(capability).joinToString("\n") { stripComments(it.readText()) }
+            val switchText = declaredText(manifest, "switchCalls")
+            for (m in nodeLiteral.findAll(code)) {
+                if (m.groupValues[1] != declaredId(manifest)) failures += "${capability.name}: node ${m.value} names another capability's service"
+                if (!switchText.contains("\"${m.groupValues[2]}\"")) {
+                    failures += "${capability.name}: node ${m.value} sends from switch '${m.groupValues[2]}', which switchCalls does not declare"
+                }
+            }
+            val missing = addresses(switchText) - addresses(declaredText(manifest, "calls"))
+            for (a in missing) failures += "${capability.name}: switchCalls lists $a but calls does not"
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    private fun declaredId(manifest: String): String =
+        Regex("override val capabilityId\\s*=\\s*\"([^\"]+)\"").find(manifest)?.groupValues?.get(1) ?: ""
+
     @Test
     fun `a request topic is never declared as an event and an event never as a request`() {
         val problems = mutableListOf<String>()

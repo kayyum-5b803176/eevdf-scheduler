@@ -6,6 +6,7 @@ import com.eevdf.kernel.eventbus.CallState
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Node
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,13 +29,16 @@ class CallSwitchHandler @Inject constructor(
 
     private val lock = Mutex()
 
+    /** This file's way onto the packet network: out through the `call-switch` switch of this capability's router. */
+    private val port = net.port(NODE)
+
     private val flow = CallSwitchFlow(
         bus = bus,
         store = PrefsCallReturnStore(context),
         callSlot = { AutoSwitchPrefs.getCallSlot(context) },
         detectionEnabled = { AutoSwitchPrefs.isCallDetectionEnabled(context) },
         switchOn = { isSwitchOn() },
-        saveSwitchOn = { on -> net.call<Boolean, Boolean>(MODE_SET, on, CAPABILITY_ID) },
+        saveSwitchOn = { on -> port.call<Boolean, Boolean>(MODE_SET, on) },
     )
 
     /**
@@ -44,7 +48,7 @@ class CallSwitchHandler @Inject constructor(
      */
     suspend fun isSwitchOn(): Boolean {
         if (!AutoSwitchPrefs.isBubbleEnabled(context)) return true
-        return net.call<Unit, Boolean>(MODE, Unit, CAPABILITY_ID).orNull() ?: true
+        return port.call<Unit, Boolean>(MODE, Unit).orNull() ?: true
     }
 
     /** A tap on the hover bubble. Runs under the same lock as the call events, so a tap never overlaps a switch in progress. */
@@ -60,6 +64,7 @@ class CallSwitchHandler @Inject constructor(
 
     private companion object {
         const val CAPABILITY_ID = "call-autoswitch"
+        val NODE = Node("call-autoswitch", "call-switch", "CallSwitchHandler")
         val MODE = Address("task-storage", "call-switch", "mode")
         val MODE_SET = Address("task-storage", "call-switch", "mode-set")
     }
