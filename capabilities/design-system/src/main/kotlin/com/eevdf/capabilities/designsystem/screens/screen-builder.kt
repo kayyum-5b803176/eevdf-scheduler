@@ -160,6 +160,7 @@ class ScreenBuilder(
                 "chips" -> chips(node)
                 "multichoice" -> multichoice(node)
                 "status" -> status(node)
+                "color" -> colorCard(node)
                 "menu" -> menu(node)
                 "button" -> bodyButton(node)
                 "value" -> value(node)
@@ -312,6 +313,12 @@ class ScreenBuilder(
     private fun status(node: Node): View {
         val card = renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help")))
         handle.statuses[node.id!!] = StatusHandle(card)
+        return card
+    }
+
+    private fun colorCard(node: Node): View {
+        val card = renderSkeletonCard(context, SkeletonCardEntity(title = node.text("label") ?: "", info = node.text("help")))
+        handle.colors[node.id!!] = ColorHandle(card)
         return card
     }
 

@@ -86,23 +86,34 @@ internal object ThemedChrome {
      */
     fun page(column: View, scroll: View, toolbar: Toolbar, look: Look, tabs: TabLayout? = null) {
         val p = look.p
-        if (p.page == 0) return
-        column.setBackgroundColor(p.page)
-        scroll.setBackgroundColor(p.page)
-        toolbar.setBackgroundColor(p.bar)
-        toolbar.setTitleTextColor(p.onBar)
-        tabs?.apply {
-            // The tab strip is part of the bar: same color, the bar's text (dimmed when not picked), an accent line under the pick.
-            setBackgroundColor(p.bar)
-            setTabTextColors((p.onBar and 0x00FFFFFF) or 0x99000000.toInt(), p.onBar)
-            setSelectedTabIndicatorColor(if (look.spec.version == MaterialVersion.M1) p.onBar else p.accent)
+        val context = toolbar.context
+        val ownPage = p.page != 0
+        val pickedBar = ThemeColors.hasBar(context)
+        if (ownPage || ThemeColors.hasPage(context)) {
+            val page = ThemeColors.page(context, p.page)
+            column.setBackgroundColor(page)
+            scroll.setBackgroundColor(page)
+        }
+        // A look with no bar of its own keeps the plain one, unless the person picked a colour for it.
+        if (ownPage || pickedBar) {
+            val bar = ThemeColors.bar(context, p.bar)
+            val onBar = ThemeColors.onBar(context, p.onBar, bar)
+            toolbar.setBackgroundColor(bar)
+            toolbar.setTitleTextColor(onBar)
+            tabs?.apply {
+                // The tab strip is part of the bar: same color, the bar's text (dimmed when not picked), an accent line under the pick.
+                setBackgroundColor(bar)
+                setTabTextColors((onBar and 0x00FFFFFF) or 0x99000000.toInt(), onBar)
+                setSelectedTabIndicatorColor(if (!ownPage || look.spec.version == MaterialVersion.M1) onBar else p.accent)
+            }
         }
     }
 
     /** The toolbar's back arrow takes the bar's text color. Call after the action bar has set the arrow up. */
     fun tintNavigation(toolbar: Toolbar, look: Look) {
-        if (look.p.page == 0) return
-        toolbar.navigationIcon?.mutate()?.setTint(look.p.onBar)
+        val context = toolbar.context
+        if (look.p.page == 0 && !ThemeColors.hasBar(context)) return
+        toolbar.navigationIcon?.mutate()?.setTint(ThemeColors.onBar(context, look.p.onBar, ThemeColors.bar(context, look.p.bar)))
     }
 
     /** A button of the bar or the body, drawn as the look wants it. [main] is the screen's main action. */

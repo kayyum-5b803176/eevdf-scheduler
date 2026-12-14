@@ -114,6 +114,12 @@ sealed class SkeletonSmallInput {
         // Last, so a call can end with a trailing lambda: IconButton(icon) { … }.
         val onClick: () -> Unit,
     ) : SkeletonSmallInput()
+
+    /** A button that shows a colour (an ARGB value) instead of an icon; a tap runs [onClick]. */
+    data class ColorButton(
+        val color: Int,
+        val onClick: () -> Unit,
+    ) : SkeletonSmallInput()
 }
 
 /**

@@ -34,7 +34,7 @@
             android:parentActivityName="com.eevdf.capabilities.settingsscreens.DisplaySettingsActivity" />
 
         <activity
-            android:name="com.eevdf.capabilities.settingsscreens.ColorMatrixActivity"
+            android:name="com.eevdf.capabilities.settingsscreens.ColorActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
             android:parentActivityName="com.eevdf.capabilities.settingsscreens.DisplaySettingsActivity" />

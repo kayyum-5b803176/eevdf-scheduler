@@ -201,6 +201,15 @@ object Catalog {
             ),
         ),
         ComponentSpec(
+            "color", "A colour setting: a card with the title, a line naming the colour now chosen (code writes it) and a button showing that colour, which code makes open the palette. An explanation sits behind the info icon.",
+            listOf(
+                Field("id", Kind.ID, required = true),
+                Field("label", Kind.TEXT, required = true),
+                Field("help", Kind.TEXT, about = "the explanation behind the info icon; \\n\\n separates paragraphs"),
+                SHOW_IF,
+            ),
+        ),
+        ComponentSpec(
             "menu", "A card with a line that code writes and icon buttons that code adds, each opening its own sheet. With 'entry' it also has a one-line text field.",
             listOf(
                 Field("id", Kind.ID, required = true),

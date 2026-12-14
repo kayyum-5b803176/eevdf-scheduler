@@ -1,0 +1,42 @@
+# Display > Render > Color: the colours of the app's own parts (tab "UI") and the palette they are picked from (tab "Palette").
+# A colour card names the colour now chosen and shows it on a button; the button opens the palette. Only a swatch of the
+# palette can be picked, never a free colour. ColorActivity binds the cards, the bar and the palette tab; this file says what is on the screen.
+screen: color
+title: Color
+tabs:
+  - label: UI
+    items:
+      - color:
+          id: toolbar
+          label: Toolbar and tabs
+          help: |-
+            The bar at the top of every screen and the tab strip under it, with the stats bar of the main screen. The Quick Action button follows this colour too.
+
+            The text and icons on it turn white or dark by themselves, so they stay readable on any swatch.
+      - color:
+          id: accent
+          label: Accent
+          help: |-
+            The colour of the main buttons, the add button and its speed dial, switches, sliders and the line under the picked tab.
+
+            The text on it turns white or dark by itself.
+      - color:
+          id: page
+          label: Page background
+          help: |-
+            The colour behind the cards.
+
+            Pick a light swatch in light mode and a dark one in dark mode: the text on the cards keeps the look's own colours, and the line under the swatches in the palette shows how readable the choice is.
+      - color:
+          id: timer
+          label: Timer card
+          help: |-
+            The card above the task list, for all three of its faces: the running timer, the expired timer and the wake that asks to preempt.
+
+            The text on it turns white or dark by itself.
+  - label: Palette
+    items:
+      - custom: palette
+bar:
+  - button: { id: reset, label: Reset all }
+  - button: { id: apply, label: Apply }

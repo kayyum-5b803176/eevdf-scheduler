@@ -36,8 +36,8 @@ object SpeedDial {
         val look = Look(context)
         val res = context.resources
         val themed = isThemed(look)
-        val accent = if (themed) look.p.accent else ContextCompat.getColor(context, R.color.colorAccent)
-        val onAccent = if (themed) look.p.onAccent else ContextCompat.getColor(context, R.color.app_white)
+        val accent = ThemeColors.accent(context, if (themed) look.p.accent else ContextCompat.getColor(context, R.color.colorAccent))
+        val onAccent = ThemeColors.onAccent(context, if (themed) look.p.onAccent else ContextCompat.getColor(context, R.color.app_white), accent)
         val labelColor = if (themed) look.p.text else ContextCompat.getColor(context, R.color.app_text_body)
         val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)          // between the label and its button
         val cardGap = TaskCardStyler.gapPx(context)                          // the gap every card has, whatever the density setting
@@ -100,8 +100,9 @@ object SpeedDial {
         val context = fab.context
         val look = Look(context)
         val themed = isThemed(look)
-        fab.backgroundTintList = ColorStateList.valueOf(if (themed) look.p.accent else ContextCompat.getColor(context, R.color.colorAccent))
-        fab.imageTintList = ColorStateList.valueOf(if (themed) look.p.onAccent else ContextCompat.getColor(context, android.R.color.white))
+        val accent = ThemeColors.accent(context, if (themed) look.p.accent else ContextCompat.getColor(context, R.color.colorAccent))
+        fab.backgroundTintList = ColorStateList.valueOf(accent)
+        fab.imageTintList = ColorStateList.valueOf(ThemeColors.onAccent(context, if (themed) look.p.onAccent else ContextCompat.getColor(context, android.R.color.white), accent))
         squareIfLook(fab, look)
     }
 
@@ -110,8 +111,10 @@ object SpeedDial {
         val context = fab.context
         val look = Look(context)
         val themed = isThemed(look)
-        fab.backgroundTintList = ColorStateList.valueOf(if (themed) look.p.bar else ContextCompat.getColor(context, R.color.colorPrimary))
-        fab.imageTintList = ColorStateList.valueOf(if (themed) look.p.onBar else ContextCompat.getColor(context, android.R.color.white))
+        val own = if (themed) look.p.bar else ContextCompat.getColor(context, R.color.colorPrimary)
+        val quick = ThemeColors.quick(context, own)
+        fab.backgroundTintList = ColorStateList.valueOf(quick)
+        fab.imageTintList = ColorStateList.valueOf(ThemeColors.onQuick(context, if (themed) look.p.onBar else ContextCompat.getColor(context, android.R.color.white), quick))
         squareIfLook(fab, look)
     }
 

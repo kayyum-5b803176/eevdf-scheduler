@@ -35,6 +35,7 @@ class ScreenHandle internal constructor() {
     internal val sliders = HashMap<String, SliderHandle>()
     internal val multichoices = HashMap<String, MultiChoiceHandle>()
     internal val statuses = HashMap<String, StatusHandle>()
+    internal val colors = HashMap<String, ColorHandle>()
     internal val menus = HashMap<String, MenuHandle>()
     internal val buttons = HashMap<String, ButtonHandle>()
     internal val numbers = HashMap<String, NumberHandle>()
@@ -63,6 +64,7 @@ class ScreenHandle internal constructor() {
     fun slider(id: String): SliderHandle = sliders[id] ?: missing("slider", id)
     fun multichoice(id: String): MultiChoiceHandle = multichoices[id] ?: missing("multichoice", id)
     fun status(id: String): StatusHandle = statuses[id] ?: missing("status", id)
+    fun color(id: String): ColorHandle = colors[id] ?: missing("color", id)
     fun menu(id: String): MenuHandle = menus[id] ?: missing("menu", id)
     fun button(id: String): ButtonHandle = buttons[id] ?: missing("button", id)
     fun number(id: String): NumberHandle = numbers[id] ?: missing("number", id)
@@ -405,6 +407,28 @@ class StatusHandle internal constructor(private val card: SkeletonCardView) {
     private fun draw() {
         val run = action ?: return
         card.smallInputs = listOf(SkeletonSmallInput.IconButton(icon, enabled = enabled) { run() })
+    }
+}
+
+/** A colour setting: the line under the title names the colour, and the button beside it shows the colour and opens the palette. */
+class ColorHandle internal constructor(private val card: SkeletonCardView) {
+    /** The line under the title ("Azure · 800", "Look's own"). */
+    var state: String?
+        get() = card.metric
+        set(v) { card.metric = v }
+
+    private var color = 0
+    private var action: (() -> Unit)? = null
+
+    /** The colour the button shows. */
+    fun show(argb: Int) { color = argb; draw() }
+
+    /** What a tap on the button does; the button shows once this is set. */
+    fun onClick(action: () -> Unit) { this.action = action; draw() }
+
+    private fun draw() {
+        val run = action ?: return
+        card.smallInputs = listOf(SkeletonSmallInput.ColorButton(color) { run() })
     }
 }
 

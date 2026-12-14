@@ -44,7 +44,7 @@ import kotlin.math.roundToInt
 internal class Look(val context: Context) {
     private val version = CardThemePrefs.materialVersion(context)
     val spec: CardThemeSpec = CardThemes.spec(CardThemePrefs.get(context), version)
-    val p: CardPalette = CardPalettes.of(spec.theme, ThemedInputs.isNight(context), version)
+    val p: CardPalette = ThemeColors.tint(context, CardPalettes.of(spec.theme, ThemedInputs.isNight(context), version))
     /** The colors the statistics draw with: series, tones, heat, row text. */
     val chart: ChartColors = ChartPalettes.of(spec.theme, ThemedInputs.isNight(context), version)
     fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).roundToInt()

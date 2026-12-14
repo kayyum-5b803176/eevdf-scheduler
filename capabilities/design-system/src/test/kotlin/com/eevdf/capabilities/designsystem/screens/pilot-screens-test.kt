@@ -166,7 +166,7 @@ class PilotScreensTest {
         val preview = s.tabs[1].items[2].items
         assertEquals(listOf("menu", "duration", "toggle", "duration", "toggle", "number"), preview.map { it.type })
         assertEquals(listOf("preview-quota", "preview-realtime"), preview.filter { it.text("of") != null }.map { it.text("of") })
-        assertEquals(listOf("LayoutDemoActivity", "ColorMatrixActivity"), s.tabs[2].items.map { it.text("to") })
+        assertEquals(listOf("LayoutDemoActivity", "ColorActivity"), s.tabs[2].items.map { it.text("to") })
         assertEquals(true, s.tabs.flatMap { it.items }.all { it.text("subtitle") == null && it.text("description") == null })
     }
 

@@ -5,6 +5,19 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.23.0 — Theme colors: Display > Render > Color
+
+`versionName` 7.22.1 → 7.23.0, `versionCode` untouched. Not compiled here. Deletions: `color-matrix-activity.kt` and `activity_color_matrix.xml` (run `scripts/apply-7.23.0-deletions.sh`); the layout ceiling stays 12 (one layout replaced by another).
+
+- **The Color screen has two tabs.** "UI" holds one colour card for each part of the app a person can colour: Toolbar and tabs, Accent, Page background and Timer card. Each card is a skeleton card: the title with its info icon, a line naming the colour ("Azure · 800" or "Look's own") and a button showing the colour. The page is `color.screen.yaml`, bound by `ColorActivity`. "Palette" is the colour matrix, moved over from the old screen with its grid, swatch tap and detail line unchanged (its layout is now `section_color_palette.xml`, inflated into the tab's custom slot by `ColorPaletteTab`, a class apart from the activity: a deliberate, temporary exception to "activities never inflate views", until the matrix is converted).
+- **Palette only.** The button opens a sheet with the 13 x 7 palette, Light / Dark / Both chips, "Use look's color" and a line with the pick's name and text contrast. There is no free colour, no hex field. Text on a picked toolbar, accent or timer card turns white or dark by itself (WCAG 4.5 : 1 or the better of the two); the page's pick shows its contrast against the look's own text and says "hard to read" below 4.5.
+- **Apply and Reset all.** Picks are staged; Apply saves them (light and dark) and builds the screen again in the new colours; Reset all clears every role. Quick Action has no card: it follows the toolbar colour.
+- **Where the colours show.** The main screen's toolbar, tabs, stats bar and page; every screen file's toolbar, tab bar and page; the accent in the add button and its speed dial, the look's switches, sliders, buttons and tab line; the running, expired and wake faces of the timer card; Quick Action. All read `ThemeColors` through the same few places each look already used, so a look still decides everything a pick does not touch.
+- **New in the design system:** `PaletteColors` (the 91 swatches, written out so a missing colour is a compile error), `ThemeColors` and `ThemeRole`/`ThemeMode`, `ColorSheet`, `SkeletonSmallInput.ColorButton`, the `color` screen component with `ColorHandle`. New dimens: `app_swatch_height`, `app_swatch_label_width`, `app_swatch_gap`, `app_swatch_corner`, `app_swatch_picked_stroke`.
+- **Not covered yet:** a view whose colour the XML fixes (the main screen's text colours on the page, the old layouts that still read `colorPrimary`) keeps it. Material 2's buttons and cards keep the app's own styles; the accent shows in M2 on the add button, speed dial and Quick Action but not on its outlined buttons.
+
+---
+
 ## 7.22.1 — Fix: Quick Action takes the look
 
 `versionName` 7.22.0 → 7.22.1, `versionCode` untouched. Nothing is deleted. Not compiled here.

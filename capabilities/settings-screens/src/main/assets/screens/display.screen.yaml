@@ -85,4 +85,4 @@ tabs:
   - label: render
     items:
       - nav: { label: layout, to: LayoutDemoActivity }
-      - nav: { label: color, to: ColorMatrixActivity }
+      - nav: { label: color, to: ColorActivity }

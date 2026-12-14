@@ -462,6 +462,22 @@ class SkeletonCardView @JvmOverloads constructor(
                 setOnClickListener { input.onClick() }
             }
         }
+        is SkeletonSmallInput.ColorButton -> {
+            val (refWidth, refHeight) = referenceSwitchSize
+            val lp = LinearLayout.LayoutParams(refWidth, refHeight)
+            if (smallInputRow.childCount > 0) lp.marginStart = resources.getDimensionPixelSize(R.dimen.app_spacing_sm)
+            View(context).apply {
+                layoutParams = lp
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(input.color)
+                    cornerRadius = resources.getDimension(R.dimen.app_spacing_sm)
+                    setStroke(resources.getDimensionPixelSize(R.dimen.app_hairline), look.p.divider.takeIf { it != 0 } ?: androidx.core.content.ContextCompat.getColor(context, R.color.divider))
+                }
+                contentDescription = "Colour"
+                isClickable = true
+                setOnClickListener { input.onClick() }
+            }
+        }
     }
 
     private fun forEachEditText(v: View, action: (EditText) -> Unit) {

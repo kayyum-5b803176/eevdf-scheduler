@@ -83,6 +83,6 @@ object TaskCardStyler {
     /** Changes when the person picks another look, so the list knows its cards must be built again. */
     fun signature(context: Context): String {
         val look = Look(context)
-        return "${look.spec.theme}-${look.spec.version}-${ThemedInputs.isNight(context)}"
+        return "${look.spec.theme}-${look.spec.version}-${ThemedInputs.isNight(context)}-${ThemeColors.color(context, ThemeRole.ACCENT)}-${ThemeColors.color(context, ThemeRole.PAGE)}"
     }
 }

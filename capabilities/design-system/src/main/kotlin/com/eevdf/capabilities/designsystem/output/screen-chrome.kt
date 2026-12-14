@@ -24,7 +24,7 @@ object ScreenChrome {
         val look = Look(context)
         val p = look.p
         fun app(res: Int) = ContextCompat.getColor(context, res)
-        return if (p.page != 0) {
+        val own = if (p.page != 0) {
             ScreenColors(p.page, p.bar, p.onBar, p.surface, p.divider, p.text, p.text, p.muted, p.accent)
         } else {
             ScreenColors(
@@ -33,6 +33,12 @@ object ScreenChrome {
                 app(R.color.app_text_title), app(R.color.app_text_body), app(R.color.app_text_hint), app(R.color.app_text_label),
             )
         }
+        // The colours the person picked (Display > Render > Color) take the look's.
+        val bar = ThemeColors.bar(context, own.bar)
+        return ScreenColors(
+            ThemeColors.page(context, own.page), bar, ThemeColors.onBar(context, own.onBar, bar),
+            own.row, own.divider, own.title, own.body, own.hint, ThemeColors.accent(context, own.accent),
+        )
     }
 
     /** Colors the page behind [root], the [toolbar] and its title, back arrow and menu icons. Call again after the menu is inflated. */

@@ -37,9 +37,11 @@ object MainChrome {
         val p = look.p
         val themed = p.page != 0
         fun app(res: Int) = ContextCompat.getColor(context, res)
-        val page = if (themed) p.page else app(R.color.screenBackground)
-        val bar = if (themed) p.bar else app(R.color.headerBackground)
-        val onBar = if (themed) p.onBar else app(android.R.color.white)
+        val custom = ThemeColors.hasBar(context)
+        val page = ThemeColors.page(context, if (themed) p.page else app(R.color.screenBackground))
+        val bar = ThemeColors.bar(context, if (themed) p.bar else app(R.color.headerBackground))
+        val onBar = ThemeColors.onBar(context, if (themed) p.onBar else app(android.R.color.white), bar)
+        val soft = themed || custom   // the bar's own text colour, dimmed, rather than the app's fixed whites
         fun alpha(a: Int) = (onBar and 0x00FFFFFF) or (a shl 24)
 
         v.root.setBackgroundColor(page)
@@ -48,11 +50,11 @@ object MainChrome {
         v.toolbar.navigationIcon?.mutate()?.setTint(onBar)
         v.toolbar.overflowIcon?.mutate()?.setTint(onBar)
         v.tabs.setBackgroundColor(bar)
-        v.tabs.setTabTextColors(if (themed) alpha(TAB_DIM) else app(R.color.app_white_67), onBar)
+        v.tabs.setTabTextColors(if (soft) alpha(TAB_DIM) else app(R.color.app_white_67), onBar)
         v.tabs.setSelectedTabIndicatorColor(if (themed && look.spec.version != MaterialVersion.M1) p.accent else onBar)
-        v.statsBar.setBackgroundColor(if (themed) p.bar else app(R.color.statsBarBackground))
-        v.stats.setTextColor(if (themed) alpha(STATS_STRONG) else app(R.color.app_white_80))
-        v.fairness.setTextColor(if (themed) alpha(STATS_SOFT) else app(R.color.app_white_67))
+        v.statsBar.setBackgroundColor(if (themed || custom) bar else app(R.color.statsBarBackground))
+        v.stats.setTextColor(if (soft) alpha(STATS_STRONG) else app(R.color.app_white_80))
+        v.fairness.setTextColor(if (soft) alpha(STATS_SOFT) else app(R.color.app_white_67))
         v.rank.setTextColor(onBar)
         tintMenu(v.toolbar)
     }
@@ -61,7 +63,8 @@ object MainChrome {
     fun tintMenu(toolbar: Toolbar) {
         val context = toolbar.context
         val look = Look(context)
-        val onBar = if (look.p.page != 0) look.p.onBar else ContextCompat.getColor(context, android.R.color.white)
+        val ownBar = if (look.p.page != 0) look.p.bar else ContextCompat.getColor(context, R.color.headerBackground)
+        val onBar = ThemeColors.onBar(context, if (look.p.page != 0) look.p.onBar else ContextCompat.getColor(context, android.R.color.white), ThemeColors.bar(context, ownBar))
         val menu: Menu = toolbar.menu
         for (i in 0 until menu.size()) {
             val item = menu.getItem(i)

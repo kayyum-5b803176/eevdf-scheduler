@@ -160,6 +160,16 @@ Code: `screen.status(id).state`, `.onClick { }` or `.onClick(icon) { }` (another
 the button while the card's work is running).
 Code: `screen.status(id).state = "enabled"`, `screen.status(id).onClick { … }` (the arrow shows once this is set).
 
+### color
+A colour setting. A card with the title, an info icon (the `help` text), a line under the title that code writes (the name of the
+colour now chosen, "Azure · 800", or "Look's own") and a button that shows that colour and opens the palette. Use it where a
+person picks one of the app's palette colours for a part of the app (Display > Render > Color). Fields: `id` (required), `label`
+(required), `help`.
+Code: `screen.color(id).state`, `.show(argb)` (the colour on the button), `.onClick { }` (the button shows once this is set).
+The palette sheet is `ColorSheet.show(context, role, current) { mode, token -> }`: the 13 x 7 swatches of `PaletteColors`, Light / Dark /
+Both chips and "Use look's color"; no free colour. The choices live in `ThemeColors` (a swatch token per `ThemeRole` and mode), and the
+toolbar, accent, page, timer card and Quick Action read them through `ThemeColors` when they are drawn.
+
 ### menu
 A card whose line code writes and whose icon buttons code adds, each opening its own sheet. With `entry` the card also holds a
 one-line text field (the text of `entry` says what to type). Use it for one feature with several settings: the card says

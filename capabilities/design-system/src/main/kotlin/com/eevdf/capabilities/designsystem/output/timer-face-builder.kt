@@ -100,18 +100,21 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost, pri
 
     private fun color(context: Context, @ColorRes id: Int) = ContextCompat.getColor(context, id)
 
+    /** The text colour on a timer card colour the person picked (white or dark, by contrast), or null when the card keeps its own. */
+    private fun ink(context: Context): Int? = ThemeColors.timer(context)?.let { ThemeColors.on(context, it) }
+
     private fun textView(n: CardNode, context: Context, look: Look, themed: Boolean): TextView = TextView(context).apply {
         when (n.role) {
             "title" -> {
                 look.size(this, R.dimen.app_text_size_lg)
-                setTextColor(if (themed) look.p.text else color(context, android.R.color.white))
+                setTextColor(ink(context) ?: if (themed) look.p.text else color(context, android.R.color.white))
                 typeface = Typeface.create(MEDIUM, Typeface.NORMAL)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
             "priority" -> {
                 look.size(this, R.dimen.app_text_size_sm)
-                setTextColor(if (themed) look.p.muted else color(context, R.color.app_white_67))
+                setTextColor(ink(context)?.let { (it and 0x00FFFFFF) or INK_SOFT } ?: if (themed) look.p.muted else color(context, R.color.app_white_67))
             }
             "alert", "notes" -> {   // the red face's second line: one line for an alert, two for the wake's notes
                 look.size(this, R.dimen.app_text_size_sm)
@@ -121,7 +124,7 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost, pri
             }
             else -> {   // clock
                 look.size(this, R.dimen.app_text_size_cl)
-                setTextColor(if (themed) look.p.text else color(context, android.R.color.white))
+                setTextColor(ink(context) ?: if (themed) look.p.text else color(context, android.R.color.white))
                 typeface = Typeface.MONOSPACE
             }
         }
@@ -134,8 +137,8 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost, pri
         when (n.role) {
             "outlined" -> {
                 b.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-                b.setTextColor(if (themed) look.p.text else white)
-                b.strokeColor = ColorStateList.valueOf(if (themed) look.p.divider else white)
+                b.setTextColor(ink(context) ?: if (themed) look.p.text else white)
+                b.strokeColor = ColorStateList.valueOf(ink(context) ?: if (themed) look.p.divider else white)
             }
             "filled" -> {
                 b.backgroundTintList = ColorStateList.valueOf(color(context, R.color.timerGreen))   // the card sets Start or Pause's own tint per render
@@ -196,8 +199,8 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost, pri
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         val padV = look.px(R.dimen.app_spacing_md)
-        val stripColor = if (onState) color(context, R.color.expiredStripBackground) else look.p.header
-        val ruleColor = if (onState) color(context, R.color.expiredRule) else look.p.divider
+        val stripColor = ThemeColors.timer(context) ?: if (onState) color(context, R.color.expiredStripBackground) else look.p.header
+        val ruleColor = ink(context)?.let { (it and 0x00FFFFFF) or INK_SOFT } ?: if (onState) color(context, R.color.expiredRule) else look.p.divider
         fun rule() = View(context).apply { setBackgroundColor(ruleColor) }
         fun ruleParams() = LinearLayout.LayoutParams(match, look.px(R.dimen.app_hairline))
         root.removeView(head)
@@ -224,6 +227,8 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost, pri
 
     private companion object {
         const val MEDIUM = "sans-serif-medium"
+        /** The alpha a picked card keeps for its secondary text and rules. */
+        const val INK_SOFT = 0xB3000000.toInt()
     }
 }
 
@@ -241,11 +246,11 @@ object TimerFaceStyler {
         if (look.spec.chrome == Chrome.PLAIN) {
             // As the other cards: the corner follows the density settings (square at the lowest level).
             card.radius = context.resources.displayMetrics.density * LayoutTokenPrefs.current(context).cornerRadiusDp
-            card.setCardBackgroundColor(ContextCompat.getColor(context, stateColor))
+            card.setCardBackgroundColor(ThemeColors.timer(context) ?: ContextCompat.getColor(context, stateColor))
             return
         }
         ThemedChrome.shape(card, look)
-        card.setCardBackgroundColor(if (timerFace) look.p.surface else ContextCompat.getColor(context, stateColor))
+        card.setCardBackgroundColor(ThemeColors.timer(context) ?: if (timerFace) look.p.surface else ContextCompat.getColor(context, stateColor))
     }
 
     /**
@@ -266,5 +271,5 @@ object TimerFaceStyler {
     }
 
     /** Changes when the person picks another look, so the card knows its face must be built again. */
-    fun signature(context: Context): String = TaskCardStyler.signature(context)
+    fun signature(context: Context): String = TaskCardStyler.signature(context) + "-" + ThemeColors.timer(context)
 }

@@ -368,6 +368,11 @@
     <dimen name="app_fab_size">56dp</dimen>   <!-- the add and Quick Action buttons (normal size) -->
     <dimen name="app_fab_gap">8dp</dimen>   <!-- between the Quick Action button and the add button, side by side -->
     <dimen name="app_fab_clearance">80dp</dimen>   <!-- bottom room the task list keeps so its last card clears the buttons -->
+    <dimen name="app_swatch_height">28dp</dimen>   <!-- one colour of the palette in the colour sheet -->
+    <dimen name="app_swatch_label_width">64dp</dimen>   <!-- the family name at the start of a palette row -->
+    <dimen name="app_swatch_gap">4dp</dimen>   <!-- between palette swatches, across and down -->
+    <dimen name="app_swatch_corner">4dp</dimen>
+    <dimen name="app_swatch_picked_stroke">3dp</dimen>   <!-- the ring round the swatch now chosen -->
 
     <!-- Status dot on a toolbar button -->
     <dimen name="app_status_dot">9dp</dimen>

@@ -382,4 +382,51 @@ class CardSpecTest {
         assertTrue("the look's bar colour is not used", "look.p.bar" in dial.substringAfter("fun styleSecondary"))
         assertTrue("Quick Action is not styled with the look", "SpeedDial.styleSecondary(fabQuickAction)" in main.substringAfter("fun applyLookChrome"))
     }
+
+    private val dsMain = "capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/"
+
+    @Test fun paletteListsEverySwatchOfTheColourMatrixAndNothingElse() {
+        val palette = repoFile(dsMain + "palette-colors.kt").readText()
+        val colors = repoFile("capabilities/design-system/src/main/res/values/colors.xml").readText()
+        val section = repoFile("capabilities/settings-screens/src/main/res/layout/section_color_palette.xml").readText()
+        val tokens = Regex("Swatch\\(\"(app_[a-z]+_[a-z]+)\"").findAll(palette).map { it.groupValues[1] }.toList()
+        assertEquals("the palette is 13 families by 7 codes", 91, tokens.size)
+        for (token in tokens) {
+            assertTrue("$token is not in colors.xml", "name=\"$token\"" in colors)
+            assertTrue("$token is not a swatch of the colour matrix", "android:tag=\"" in section && "|$token\"" in section)
+        }
+    }
+
+    @Test fun themeColorsStoreOnlyPaletteTokensAndNeverAFreeColour() {
+        val theme = repoFile(dsMain + "theme-colors.kt").readText()
+        val sheet = repoFile(dsMain + "color-sheet.kt").readText()
+        assertTrue("a saved token is not checked against the palette", "PaletteColors.swatch(it) != null" in theme)
+        assertTrue("an ARGB value is stored", "putInt" !in theme && "putLong" !in theme)
+        assertTrue("the sheet has a hex field or a colour picker", "EditText" !in sheet && "Hue" !in sheet)
+        assertTrue("Quick Action has a role of its own", "QUICK" !in theme)
+    }
+
+    @Test fun colorScreenHasUiAndPaletteTabsAndOneCardPerRole() {
+        val yaml = repoFile("capabilities/settings-screens/src/main/assets/screens/color.screen.yaml").readText()
+        val s = Screens.parse(yaml)
+        assertEquals(listOf("UI", "Palette"), s.tabs.map { it.label })
+        assertEquals(listOf("toolbar", "accent", "page", "timer"), s.tabs[0].items.map { it.id })
+        assertTrue("every UI item is a colour card", s.tabs[0].items.all { it.type == "color" })
+        assertEquals(listOf("palette"), s.tabs[1].items.map { it.id })
+        assertEquals(listOf("reset", "apply"), s.bar.map { it.id })
+        val theme = repoFile(dsMain + "theme-colors.kt").readText()
+        for (role in listOf("toolbar", "accent", "page", "timer")) assertTrue("no ThemeRole for $role", "\"$role\"" in theme)
+    }
+
+    @Test fun everySurfaceReadsThePickedColours() {
+        fun read(path: String) = repoFile(dsMain + path).readText()
+        assertTrue("main chrome ignores the toolbar colour", "ThemeColors.bar(" in read("main-chrome.kt"))
+        assertTrue("page chrome ignores the toolbar colour", "ThemeColors.bar(" in read("themed-chrome.kt"))
+        assertTrue("screen chrome ignores the page colour", "ThemeColors.page(" in read("screen-chrome.kt"))
+        assertTrue("the speed dial ignores the accent", "ThemeColors.accent(" in read("speed-dial.kt"))
+        assertTrue("Quick Action ignores the toolbar colour", "ThemeColors.quick(" in read("speed-dial.kt"))
+        assertTrue("the timer card ignores its colour", "ThemeColors.timer(" in read("timer-face-builder.kt"))
+        assertTrue("the look's palette ignores the accent", "ThemeColors.tint(" in read("themed-inputs.kt"))
+        assertTrue("task cards are not rebuilt when the accent changes", "ThemeRole.ACCENT" in read("task-card-styler.kt"))
+    }
 }
