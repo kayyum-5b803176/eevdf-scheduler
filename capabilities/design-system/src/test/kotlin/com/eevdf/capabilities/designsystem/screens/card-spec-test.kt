@@ -199,6 +199,16 @@ class CardSpecTest {
         assertTrue("the delegate does not import ViewGroup", "import android.view.ViewGroup" in delegate)
     }
 
+    @Test fun `no file types a size into code, so the baseline is empty`() {
+        assertEquals("the literal-size baseline still lists files", "", repoFile("scripts/literal-size-baseline.txt").readText().trim())
+        val dir = File(root(), "capabilities/file-manager/src/main/kotlin/com/eevdf/capabilities/filemanager")
+        for (f in dir.listFiles { x -> x.name.endsWith(".kt") }!!) {
+            val t = f.readText()
+            assertTrue("${f.name} still has a dp helper", !Regex("""fun dp\(""").containsMatchIn(t))
+            assertTrue("${f.name} still types a text size", !Regex("""textSize = \d""").containsMatchIn(t))
+        }
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

@@ -22,6 +22,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.annotation.DimenRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SearchView
@@ -152,7 +153,7 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
     // ═════════════════════════════════════════════════════════════════════════
 
     private fun color(res: Int): Int = ContextCompat.getColor(this, res)
-    private fun dp(v: Int): Int = FileDialogs.dp(this, v)
+    private fun px(@DimenRes id: Int): Int = FileDialogs.px(this, id)
 
     private fun buildUi() {
         rootView = LinearLayout(this).apply {
@@ -165,14 +166,14 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
             popupTheme = androidx.appcompat.R.style.ThemeOverlay_AppCompat_Light
             title = baseTitle
         }
-        rootView.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
+        rootView.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(DesignSystemR.dimen.app_actionbar_height)))
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
         crumbRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(px(DesignSystemR.dimen.app_spacing_lg), px(DesignSystemR.dimen.app_spacing_md), px(DesignSystemR.dimen.app_spacing_lg), px(DesignSystemR.dimen.app_spacing_md))
         }
         crumbScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -190,7 +191,7 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
         }
         emptyView = TextView(this).apply {
             gravity = Gravity.CENTER
-            textSize = 16f
+            FileDialogs.size(this, DesignSystemR.dimen.app_text_size_lg)
             setTextColor(color(DesignSystemR.color.app_text_hint))
             visibility = View.GONE
         }
@@ -221,7 +222,7 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
 
     private fun divider(): View = View(this).apply {
         setBackgroundColor(color(DesignSystemR.color.divider))
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(DesignSystemR.dimen.app_fm_divider))
     }
 
     private fun textButton(label: String, onClick: () -> Unit): MaterialButton =
@@ -243,7 +244,7 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
     private fun buildGate(): LinearLayout {
         val message = TextView(this).apply {
             text = "To browse and change files this app needs \"All files access\". It is a one-time switch in Android's settings."
-            textSize = 15f
+            FileDialogs.size(this, DesignSystemR.dimen.app_fm_text_body)
             gravity = Gravity.CENTER
             setTextColor(color(DesignSystemR.color.app_text_body))
         }
@@ -251,17 +252,17 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setPadding(px(DesignSystemR.dimen.app_spacing_cl), px(DesignSystemR.dimen.app_spacing_cl), px(DesignSystemR.dimen.app_spacing_cl), px(DesignSystemR.dimen.app_spacing_cl))
             setBackgroundColor(color(DesignSystemR.color.screenBackground))
             visibility = View.GONE
             addView(message)
-            addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
+            addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(DesignSystemR.dimen.app_spacing_xl) })
         }
     }
 
     private fun buildJobBar(): LinearLayout {
         jobText = TextView(this).apply {
-            textSize = 13f
+            FileDialogs.size(this, DesignSystemR.dimen.app_fm_text_job)
             setTextColor(color(DesignSystemR.color.app_text_body))
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
@@ -275,7 +276,7 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(8), 0)
+            setPadding(px(DesignSystemR.dimen.app_spacing_xl), px(DesignSystemR.dimen.app_spacing_md), px(DesignSystemR.dimen.app_spacing_md), 0)
             visibility = View.GONE
             addView(jobText)
             addView(row)
@@ -284,13 +285,13 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
 
     private fun buildPasteBar(): LinearLayout {
         pasteText = TextView(this).apply {
-            textSize = 14f
+            FileDialogs.size(this, DesignSystemR.dimen.app_text_size_md)
             setTextColor(color(DesignSystemR.color.app_text_title))
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(4), dp(8), dp(4))
+            setPadding(px(DesignSystemR.dimen.app_spacing_xl), px(DesignSystemR.dimen.app_spacing_sm), px(DesignSystemR.dimen.app_spacing_md), px(DesignSystemR.dimen.app_spacing_sm))
             visibility = View.GONE
             addView(pasteText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(textButton("Cancel") { clipboard = emptyList(); updateBottom() })
@@ -302,13 +303,13 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(2), dp(4), dp(2))
+            setPadding(px(DesignSystemR.dimen.app_spacing_sm), px(DesignSystemR.dimen.app_spacing_cs), px(DesignSystemR.dimen.app_spacing_sm), px(DesignSystemR.dimen.app_spacing_cs))
             visibility = View.GONE
         }
         fun add(label: String, onClick: (View) -> Unit) {
             val b = textButton(label) { }
             b.setOnClickListener { onClick(b) }
-            b.textSize = 12f
+            FileDialogs.size(b, DesignSystemR.dimen.app_text_size_sm)
             bar.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         add("Copy") { setClipboard(selectedFiles(), move = false) }
@@ -324,7 +325,7 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
         val cancel = textButton("Cancel") { cancelAndFinish() }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setPadding(px(DesignSystemR.dimen.app_spacing_lg), px(DesignSystemR.dimen.app_fm_chip_pad), px(DesignSystemR.dimen.app_spacing_lg), px(DesignSystemR.dimen.app_fm_chip_pad))
         }
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -343,7 +344,7 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
             }
             FileManagerRoute.MODE_PICK_FOLDER -> {
                 folderText = TextView(this).apply {
-                    textSize = 12f
+                    FileDialogs.size(this, DesignSystemR.dimen.app_text_size_sm)
                     setTextColor(color(DesignSystemR.color.app_text_hint))
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
@@ -355,7 +356,7 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
             FileManagerRoute.MODE_PICK_FILE -> {
                 bar.addView(TextView(this).apply {
                     text = "Tap a file to choose it"
-                    textSize = 12f
+                    FileDialogs.size(this, DesignSystemR.dimen.app_text_size_sm)
                     setTextColor(color(DesignSystemR.color.app_text_hint))
                 })
                 buttons.addView(cancel)
@@ -535,7 +536,7 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
             crumbRow.addView(TextView(this).apply {
                 text = "›"
                 setTextColor(color(DesignSystemR.color.app_text_hint))
-                setPadding(dp(4), 0, dp(4), 0)
+                setPadding(px(DesignSystemR.dimen.app_spacing_sm), 0, px(DesignSystemR.dimen.app_spacing_sm), 0)
             })
             path = File(path, segment)
             val target = path
@@ -547,9 +548,9 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
     private fun addCrumb(label: String, onClick: () -> Unit) {
         crumbRow.addView(TextView(this).apply {
             text = label
-            textSize = 14f
+            FileDialogs.size(this, DesignSystemR.dimen.app_text_size_md)
             setTextColor(color(DesignSystemR.color.app_text_label))
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setPadding(px(DesignSystemR.dimen.app_fm_chip_pad), px(DesignSystemR.dimen.app_fm_chip_pad), px(DesignSystemR.dimen.app_fm_chip_pad), px(DesignSystemR.dimen.app_fm_chip_pad))
             setOnClickListener { onClick() }
         })
     }
@@ -1035,10 +1036,10 @@ class FileManagerActivity : AppCompatActivity(), FileJobs.Listener {
     private fun showProperties(files: List<File>) {
         if (files.isEmpty()) return
         val body = TextView(this).apply {
-            textSize = 14f
+            FileDialogs.size(this, DesignSystemR.dimen.app_text_size_md)
             setTextIsSelectable(true)
             setTextColor(color(DesignSystemR.color.app_text_title))
-            setPadding(dp(20), dp(12), dp(20), dp(4))
+            setPadding(px(DesignSystemR.dimen.app_fm_dialog_pad), px(DesignSystemR.dimen.app_spacing_lg), px(DesignSystemR.dimen.app_fm_dialog_pad), px(DesignSystemR.dimen.app_spacing_sm))
         }
         val single = files.singleOrNull()
         fun head(sizeText: String): String = if (single != null) {

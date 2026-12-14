@@ -5,6 +5,17 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.15.2 — No file types a size into its code any more
+
+`versionName` 7.15.1 → 7.15.2, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- **The file manager** (screen, row list and dialogs) reads every padding, height, divider and text size from `dimens.xml` instead of typing it in (28 places). It reuses the spacing and text-size dimens where the value matched (4, 8, 12, 16 and 24dp; 12, 14 and 16sp) and adds nine `app_fm_*` ones for the rest (20dp dialog padding, 10dp row padding, 6dp chip padding, 40dp icon width, 1dp divider, 24, 15 and 13sp text). Its toolbar uses the existing `app_actionbar_height`. Text sizes are read in pixels from the sp dimen, so they still follow the user's font scale. Nothing should look different.
+- **The main screen's last two typed-in sizes** (the speed dial's 24dp rise and the 10dp class-filter dot) are now `app_speed_dial_rise` and `app_filter_dot`.
+- **`scripts/literal-size-baseline.txt` is now empty**: no file may type a size into code. It still listed three files (`notice-segments`, `task-adapter`, `phase-strip`) that earlier releases had already cleaned.
+- One new test (88 in all).
+
+---
+
 ## 7.15.1 — The timer card's outer margin follows the density gap
 
 `versionName` 7.15.0 → 7.15.1, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

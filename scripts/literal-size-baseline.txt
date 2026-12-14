@@ -1,7 +1,0 @@
-6 capabilities/file-manager/src/main/kotlin/com/eevdf/capabilities/filemanager/file-adapter.kt
-1 capabilities/file-manager/src/main/kotlin/com/eevdf/capabilities/filemanager/file-dialogs.kt
-21 capabilities/file-manager/src/main/kotlin/com/eevdf/capabilities/filemanager/file-manager-activity.kt
-2 capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/main-activity.kt
-2 capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/output/notice-segments.kt
-2 capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/output/task-adapter.kt
-1 capabilities/timer-card/src/main/kotlin/com/eevdf/capabilities/timercard/phase-strip.kt

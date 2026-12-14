@@ -2,6 +2,7 @@ package com.eevdf.capabilities.filemanager
 
 import android.graphics.Typeface
 import android.util.TypedValue
+import androidx.annotation.DimenRes
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -51,30 +52,29 @@ class FileAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val ctx = parent.context
-        val density = ctx.resources.displayMetrics.density
-        fun dp(v: Int) = (v * density).toInt()
+        fun px(@DimenRes id: Int) = ctx.resources.getDimensionPixelSize(id)
 
         val icon = TextView(ctx).apply {
-            textSize = 24f
+            FileDialogs.size(this, DesignSystemR.dimen.app_fm_text_icon)
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(px(DesignSystemR.dimen.app_fm_icon_width), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         val name = TextView(ctx).apply {
-            textSize = 15f
+            FileDialogs.size(this, DesignSystemR.dimen.app_fm_text_body)
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(ContextCompat.getColor(ctx, DesignSystemR.color.app_text_title))
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
         }
         val sub = TextView(ctx).apply {
-            textSize = 12f
+            FileDialogs.size(this, DesignSystemR.dimen.app_text_size_sm)
             setTextColor(ContextCompat.getColor(ctx, DesignSystemR.color.app_text_hint))
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
         }
         val texts = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = px(DesignSystemR.dimen.app_spacing_md) }
             addView(name)
             addView(sub)
         }
@@ -82,7 +82,7 @@ class FileAdapter(
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(10), dp(12), dp(10))
+            setPadding(px(DesignSystemR.dimen.app_spacing_xl), px(DesignSystemR.dimen.app_fm_row_pad_v), px(DesignSystemR.dimen.app_spacing_lg), px(DesignSystemR.dimen.app_fm_row_pad_v))
             layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             isClickable = true
             isFocusable = true

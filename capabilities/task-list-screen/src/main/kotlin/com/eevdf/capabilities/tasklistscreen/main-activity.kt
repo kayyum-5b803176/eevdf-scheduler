@@ -577,7 +577,7 @@ class MainActivity : AppCompatActivity() {
         fabQuickAction.isClickable = !open
 
         val dur  = if (animated) 160L else 0L
-        val rise = 24f * resources.displayMetrics.density
+        val rise = resources.getDimension(DesignSystemR.dimen.app_speed_dial_rise)
         fabAdd.animate().cancel()
         fabAdd.animate().rotation(if (open) 45f else 0f).setDuration(dur).start()
 
@@ -928,7 +928,7 @@ class MainActivity : AppCompatActivity() {
 
     /** A small solid circle for [showScheduleClassFilterMenu]'s per-row status dot. */
     private fun classFilterDot(colorRes: Int): android.graphics.drawable.Drawable {
-        val sizePx = (10 * resources.displayMetrics.density).toInt()
+        val sizePx = resources.getDimensionPixelSize(DesignSystemR.dimen.app_filter_dot)
         return android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.OVAL
             setColor(ContextCompat.getColor(this@MainActivity, colorRes))

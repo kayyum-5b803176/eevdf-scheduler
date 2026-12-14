@@ -344,4 +344,18 @@
     <dimen name="app_diagram_card_top">40dp</dimen>
     <dimen name="app_diagram_label_offset">6dp</dimen>
     <dimen name="app_diagram_content_min">80dp</dimen>
+
+    <!-- File manager (built in code by capabilities/file-manager; the numbers live here with the others) -->
+    <dimen name="app_fm_divider">1dp</dimen>
+    <dimen name="app_fm_chip_pad">6dp</dimen>
+    <dimen name="app_fm_dialog_pad">20dp</dimen>
+    <dimen name="app_fm_row_pad_v">10dp</dimen>
+    <dimen name="app_fm_icon_width">40dp</dimen>
+    <dimen name="app_fm_text_icon">24sp</dimen>
+    <dimen name="app_fm_text_body">15sp</dimen>
+    <dimen name="app_fm_text_job">13sp</dimen>
+
+    <!-- Main screen (speed dial and class filter) -->
+    <dimen name="app_speed_dial_rise">24dp</dimen>
+    <dimen name="app_filter_dot">10dp</dimen>
 </resources>

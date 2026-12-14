@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.text.InputType
+import android.util.TypedValue
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.CheckBox
@@ -14,14 +15,22 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.annotation.DimenRes
 import androidx.appcompat.app.AlertDialog
+import com.eevdf.capabilities.designsystem.R as DesignSystemR
 import java.io.File
 import java.io.IOException
 
 /** The file manager's small dialogs and viewers. No state: each takes the Activity to show itself in. */
 object FileDialogs {
 
-    fun dp(activity: Activity, v: Int): Int = (v * activity.resources.displayMetrics.density).toInt()
+    /** A size from the design system's dimens.xml, in pixels. No size is typed into this capability's code. */
+    fun px(activity: Activity, @DimenRes id: Int): Int = activity.resources.getDimensionPixelSize(id)
+
+    /** Gives [view] the text size of the dimen [id] (a sp value, read in pixels so it follows the user's font scale). */
+    fun size(view: TextView, @DimenRes id: Int) {
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, view.resources.getDimension(id))
+    }
 
     /**
      * Asks for one line of text. The dialog stays open, with the message under the field, until [validate] accepts it
@@ -45,7 +54,7 @@ object FileDialogs {
             inputType = InputType.TYPE_CLASS_TEXT
         }
         val box = FrameLayout(activity).apply {
-            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), 0)
+            setPadding(px(activity, DesignSystemR.dimen.app_fm_dialog_pad), px(activity, DesignSystemR.dimen.app_spacing_md), px(activity, DesignSystemR.dimen.app_fm_dialog_pad), 0)
             addView(edit, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         val dialog = AlertDialog.Builder(activity)
@@ -78,7 +87,7 @@ object FileDialogs {
         val all = CheckBox(activity).apply { text = "Do this for all conflicts" }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 20), dp(activity, 4), dp(activity, 20), 0)
+            setPadding(px(activity, DesignSystemR.dimen.app_fm_dialog_pad), px(activity, DesignSystemR.dimen.app_spacing_sm), px(activity, DesignSystemR.dimen.app_fm_dialog_pad), 0)
             addView(all)
         }
         var answered = false
@@ -107,9 +116,9 @@ object FileDialogs {
         val view = TextView(activity).apply {
             text = body
             typeface = Typeface.MONOSPACE
-            textSize = 12f
+            FileDialogs.size(this, DesignSystemR.dimen.app_text_size_sm)
             setTextIsSelectable(true)
-            setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 8))
+            setPadding(px(activity, DesignSystemR.dimen.app_spacing_xl), px(activity, DesignSystemR.dimen.app_spacing_md), px(activity, DesignSystemR.dimen.app_spacing_xl), px(activity, DesignSystemR.dimen.app_spacing_md))
         }
         val scroll = ScrollView(activity).apply { addView(view) }
         AlertDialog.Builder(activity).setTitle(title).setView(scroll).setPositiveButton("Close", null).show()
@@ -120,7 +129,7 @@ object FileDialogs {
             setImageBitmap(bitmap)
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(activity, 8), dp(activity, 8), dp(activity, 8), dp(activity, 8))
+            setPadding(px(activity, DesignSystemR.dimen.app_spacing_md), px(activity, DesignSystemR.dimen.app_spacing_md), px(activity, DesignSystemR.dimen.app_spacing_md), px(activity, DesignSystemR.dimen.app_spacing_md))
         }
         AlertDialog.Builder(activity).setTitle(title).setView(view).setPositiveButton("Close", null).show()
     }
