@@ -24,29 +24,32 @@ internal class Counters(val name: String) {
 }
 
 /** An endpoint a service has registered, with its own counters. */
-internal class Served(val handler: EndpointHandler<Any?, Any?>) {
+internal class Served(val handler: EndpointHandler<Any?, Any?>, val file: String = "") {
     val received = AtomicLong()
     val failed = AtomicLong()
     val lost = AtomicLong()
 }
 
-/** A folder's switch inside a service: its endpoints by name. Packets leave a node and reach an endpoint through it. */
+/**
+ * A folder's switch inside a service: its endpoints by name. Its hop is named by its real file, `<service>/<folder>/<folder>-switch.kt`.
+ * The capability's top folder has the switch named "": no hop of its own, its endpoints are reached straight through the router.
+ */
 internal class Switch(service: String, val name: String) {
-    val counters = Counters("switch:$service/$name")
+    val counters = Counters("$service/$name/$name-switch.kt")
     val endpoints = ConcurrentHashMap<String, Served>()
 }
 
 /** A capability's router: its switches by name. A packet leaves a service and enters another through its router. */
 internal class Router(val service: String) {
-    val counters = Counters("router:$service")
+    val counters = Counters("$service/manifest.kt")
     val switches = ConcurrentHashMap<String, Switch>()
 
     /** The switch called [name], made on first use (a sender's folder gets a switch even when it serves nothing). */
     fun switch(name: String): Switch = switches.getOrPut(name) { Switch(service, name) }
 
     fun stats(): List<RouteStats> = switches.values.flatMap { sw ->
-        sw.endpoints.map { (name, served) -> RouteStats("$service/${sw.name}/$name", served.received.get(), served.failed.get(), served.lost.get()) }
+        sw.endpoints.map { (name, served) -> RouteStats(Address(service, sw.name, name).toString(), served.received.get(), served.failed.get(), served.lost.get()) }
     }
 
-    fun levels(): List<LevelStats> = listOf(counters.stats()) + switches.values.map { it.counters.stats() }
+    fun levels(): List<LevelStats> = listOf(counters.stats()) + switches.values.filter { it.name.isNotEmpty() }.map { it.counters.stats() }
 }

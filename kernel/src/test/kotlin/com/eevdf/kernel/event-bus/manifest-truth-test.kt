@@ -90,10 +90,10 @@ class ManifestTruthTest {
         assertTrue("Manifests that disagree with their code:\n" + failures.joinToString("\n"), failures.isEmpty())
     }
 
-    private val addressLiteral = Regex("Address\\(\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*\\)")
+    private val addressLiteral = Regex("Address\\(\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"(?:\\s*,\\s*\"([^\"]+)\")?\\s*\\)")
 
     private fun addresses(text: String): Set<String> =
-        addressLiteral.findAll(text).map { "${it.groupValues[1]}/${it.groupValues[2]}/${it.groupValues[3]}" }.toSet()
+        addressLiteral.findAll(text).map { m -> m.groupValues.drop(1).filter { it.isNotEmpty() }.joinToString("/") }.toSet()
 
     @Test
     fun `every packet-network address a capability uses is declared in its manifest as calls, serves or joins`() {
@@ -108,24 +108,63 @@ class ManifestTruthTest {
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
-    private val nodeLiteral = Regex("Node\\(\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*\\)")
+    private val nodeLiteral = Regex("Node\\(\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"(?:\\s*,\\s*\"([^\"]+)\")?\\s*\\)")
+    private val lineFile = Regex("(?:AlarmLine|ClaimLine)\\(\\s*[\\w.]+\\s*,\\s*\"([^\"]+)\"")
+    private val serveFile = Regex("\\.serve\\(\\s*\\w+\\s*,\\s*\"([^\"]+)\"")
+
+    /** The folder holding the capability's `manifest.kt`: its router, and the top folder whose files have no switch. */
+    private fun routerDir(capability: File): File? =
+        File(capability, "src/main").walkTopDown().firstOrNull { it.name == "manifest.kt" }?.parentFile
+
+    /** Where [fileName] sits relative to the router folder: "" for the top folder, "logic" for `logic/`, null when there is no such file. */
+    private fun folderOf(capability: File, fileName: String): String? {
+        val top = routerDir(capability) ?: return null
+        val found = sources(capability).firstOrNull { it.name == fileName } ?: return null
+        return found.parentFile.relativeTo(top).path.replace(File.separatorChar, '/')
+    }
 
     @Test
-    fun `a sending folder declares its switch, and every switchCalls address is also in calls`() {
+    fun `every node, endpoint file and switch is a real file or folder, and a sender in a sub-folder names that folder's switch`() {
         val failures = mutableListOf<String>()
         for (capability in File(root(), "capabilities").listFiles { f -> f.isDirectory }!!.sortedBy { it.name }) {
-            val manifestFile = File(capability, "src/main").walkTopDown().firstOrNull { it.name == "manifest.kt" } ?: continue
-            val manifest = stripComments(manifestFile.readText())
+            val top = routerDir(capability) ?: continue
+            val manifest = stripComments(File(top, "manifest.kt").readText())
             val code = sources(capability).joinToString("\n") { stripComments(it.readText()) }
-            val switchText = declaredText(manifest, "switchCalls")
+            val name = capability.name
             for (m in nodeLiteral.findAll(code)) {
-                if (m.groupValues[1] != declaredId(manifest)) failures += "${capability.name}: node ${m.value} names another capability's service"
-                if (!switchText.contains("\"${m.groupValues[2]}\"")) {
-                    failures += "${capability.name}: node ${m.value} sends from switch '${m.groupValues[2]}', which switchCalls does not declare"
+                if (m.groupValues[1] != declaredId(manifest)) failures += "$name: node ${m.value} names another capability's service"
+                val switch = m.groupValues[2].takeIf { m.groupValues[3].isNotEmpty() } ?: ""
+                val file = m.groupValues[3].ifEmpty { m.groupValues[2] }
+                val where = folderOf(capability, file)
+                if (where == null) failures += "$name: node ${m.value} names $file, which is not a file of this capability"
+                else if (where != switch) failures += "$name: node ${m.value}: $file is in '${where.ifEmpty { "the top folder" }}', so its switch must be '$where'"
+            }
+            for (file in lineFile.findAll(code).map { it.groupValues[1] }.toSet()) {
+                val where = folderOf(capability, file)
+                if (where == null) failures += "$name: a node sends from $file, which is not a file of this capability"
+                else if (where != "") failures += "$name: $file is in '$where', so it needs a node that names that switch"
+            }
+            for (file in serveFile.findAll(code).map { it.groupValues[1] }.toSet()) {
+                if (folderOf(capability, file) == null) failures += "$name: an endpoint names $file, which is not a file of this capability"
+            }
+            for (key in Regex("\"([\\w-]+)\"\\s+to\\s+setOf").findAll(declaredText(manifest, "switchCalls")).map { it.groupValues[1] }) {
+                if (!File(top, "$key/$key-switch.kt").exists()) failures += "$name: switchCalls names '$key', but $key/$key-switch.kt does not exist"
+            }
+            val missing = addresses(declaredText(manifest, "switchCalls")) - addresses(declaredText(manifest, "calls"))
+            for (a in missing) failures += "$name: switchCalls lists $a but calls does not"
+        }
+        // An address with a switch must name a real folder of the destination, with its switch file.
+        for (capability in File(root(), "capabilities").listFiles { f -> f.isDirectory }!!) {
+            val code = sources(capability).joinToString("\n") { stripComments(it.readText()) }
+            for (address in addresses(code)) {
+                val parts = address.split("/")
+                if (parts.size != 3 || parts[0] == "group") continue
+                val destination = File(root(), "capabilities/${parts[0]}")
+                val top = routerDir(destination)
+                if (top == null || !File(top, "${parts[1]}/${parts[1]}-switch.kt").exists()) {
+                    failures += "${capability.name}: $address names switch '${parts[1]}', but ${parts[0]} has no ${parts[1]}/${parts[1]}-switch.kt"
                 }
             }
-            val missing = addresses(switchText) - addresses(declaredText(manifest, "calls"))
-            for (a in missing) failures += "${capability.name}: switchCalls lists $a but calls does not"
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }

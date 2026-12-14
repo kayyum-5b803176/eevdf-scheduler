@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
  */
 internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
 
-    private val alarm by lazy { AlarmLine(vm.net, "TimerLifecycleDelegate") }
+    private val alarm by lazy { AlarmLine(vm.net, "timer-lifecycle-delegate.kt") }
 
     fun startTimer() {
         if (vm._timerRunning.value == true ||

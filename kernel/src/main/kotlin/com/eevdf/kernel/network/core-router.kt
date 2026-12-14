@@ -25,7 +25,7 @@ const val GROUP_SERVICE = "group"
  * The packet network (7.32.0, hops made real in 7.33.0). A packet goes through five hops, each a real step with its own rule and
  * its own counters:
  *
- *   node → sender's switch → sender's router → CORE → destination router → destination switch → endpoint
+ *   sender → its folder's switch file (if it is in a sub-folder) → its capability's manifest.kt → CORE → destination manifest.kt → destination switch file (if any) → endpoint file
  *
  *  1. the sender's switch lets it out only if the folder declares the address (`switchCalls`);
  *  2. the sender's router lets it out only if the capability declares it (`calls`);
@@ -57,11 +57,14 @@ class CoreRouter(
      * Registers [handler] as the one thing at [address]. A second handler for the same address, or an address the service's manifest
      * does not declare in `serves`, fails at once (at start-up), never later at call time.
      */
-    fun <Req, Res> serve(address: Address, handler: EndpointHandler<Req, Res>) {
+    fun <Req, Res> serve(address: Address, handler: EndpointHandler<Req, Res>) = serve(address, "", handler)
+
+    /** As above, naming the real [file] of the capability whose code answers: a packet that stops or is lost there is reported by it. */
+    fun <Req, Res> serve(address: Address, file: String, handler: EndpointHandler<Req, Res>) {
         check(rules.mayServe(address)) { "$address is not declared in the manifest of '${address.service}' (serves)." }
         val switch = router(address.service).switch(address.switch)
         @Suppress("UNCHECKED_CAST")
-        val previous = switch.endpoints.putIfAbsent(address.endpoint, Served(handler as EndpointHandler<Any?, Any?>))
+        val previous = switch.endpoints.putIfAbsent(address.endpoint, Served(handler as EndpointHandler<Any?, Any?>, file))
         check(previous == null) { "$address already has a handler; an endpoint has exactly one." }
     }
 
@@ -87,11 +90,13 @@ class CoreRouter(
      * refusal (the hop that stopped it, and the log note).
      */
     private fun egress(from: Node, to: Address, trace: Trace): Outcome<Nothing>? {
-        val outSwitch = router(from.service).switch(from.switch)
-        arrive(trace, outSwitch.counters)
-        if (!rules.mayLeaveSwitch(from, to)) {
-            val by = stop(trace, outSwitch.counters)
-            return Outcome(Reply.Denied(by), "(denied by $by: the folder does not declare $to in switchCalls)")
+        if (from.switch.isNotEmpty()) {
+            val outSwitch = router(from.service).switch(from.switch)
+            arrive(trace, outSwitch.counters)
+            if (!rules.mayLeaveSwitch(from, to)) {
+                val by = stop(trace, outSwitch.counters)
+                return Outcome(Reply.Denied(by), "(denied by $by: the folder does not declare $to in switchCalls)")
+            }
         }
         val outRouter = router(from.service)
         arrive(trace, outRouter.counters)
@@ -123,15 +128,17 @@ class CoreRouter(
             val at = stop(trace, inRouter.counters)
             return Outcome(Reply.NoRoute(at), "(no route: '${to.service}' has no switch '${to.switch}')")
         }
-        arrive(trace, inSwitch.counters)
+        // A destination in the capability's top folder has no switch file: its endpoints are reached straight through the router.
+        val gate = if (to.switch.isEmpty()) inRouter.counters else inSwitch.counters
+        if (to.switch.isNotEmpty()) arrive(trace, inSwitch.counters)
         val served = inSwitch.endpoints[to.endpoint]
         if (served == null) {
-            val at = stop(trace, inSwitch.counters)
+            val at = stop(trace, gate)
             return Outcome(Reply.NoRoute(at), "(no route: no endpoint '${to.endpoint}')")
         }
 
         // The packet is handed to the service's own code. If it never answers, this hop is where it was lost.
-        trace.enter("endpoint:$to")
+        trace.enter(if (served.file.isEmpty()) "$to" else "${to.service}/${served.file}", endpoint = true)
         served.received.incrementAndGet()
         var answer: Any? = null
         var answered = false
@@ -167,7 +174,7 @@ class CoreRouter(
         from: Node, to: Address, request: Req, timeoutMillis: Long, trace: Trace = newTrace(),
     ): Reply<Res> {
         val topic = "net:$to"
-        eventLog.record(topic, from.service, "→ $request  [from ${from.switch}/${from.name}, packet #${trace.packetId}]")
+        eventLog.record(topic, from.service, "→ $request  [from $from, packet #${trace.packetId}]")
 
         fun finish(outcome: Outcome<Res>): Reply<Res> {
             outcome.reply.trace = trace
@@ -193,7 +200,7 @@ class CoreRouter(
         val topic = "net:$group"
         val head = newTrace()
         val members = groups[group.toString()]?.toList().orEmpty()
-        eventLog.record(topic, from.service, "→ $payload  [from ${from.switch}/${from.name}, packet #${head.packetId}, ${members.size} members]")
+        eventLog.record(topic, from.service, "→ $payload  [from $from, packet #${head.packetId}, ${members.size} members]")
 
         egress(from, group, head)?.let { refusal ->
             refusal.reply.trace = head

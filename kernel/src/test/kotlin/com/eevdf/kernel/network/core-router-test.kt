@@ -59,8 +59,8 @@ class CoreRouterTest {
         val reply = net.ask()
         assertEquals(
             listOf(
-                "switch:autoswitch/calls", "router:autoswitch", "core", "router:storage",
-                "switch:storage/call-switch", "endpoint:storage/call-switch/mode",
+                "autoswitch/calls/calls-switch.kt", "autoswitch/manifest.kt", "core", "storage/manifest.kt",
+                "storage/call-switch/call-switch-switch.kt", "storage/call-switch/mode",
             ),
             reply.trace.hops.map { it.name },
         )
@@ -68,7 +68,7 @@ class CoreRouterTest {
         assertEquals(null, reply.trace.lostAt)
         assertTrue(lastNote().contains("packet #1  all 6 hops passed"))
         val levels = net.levels().associate { it.name to it.received }
-        for (hop in listOf("core", "router:autoswitch", "router:storage", "switch:autoswitch/calls", "switch:storage/call-switch")) {
+        for (hop in listOf("core", "autoswitch/manifest.kt", "storage/manifest.kt", "autoswitch/calls/calls-switch.kt", "storage/call-switch/call-switch-switch.kt")) {
             assertEquals("hop $hop", 1L, levels[hop])
         }
     }
@@ -86,8 +86,8 @@ class CoreRouterTest {
         val net = router()
         assertEquals(Reply.NoRoute("core"), net.ask())
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
-        assertEquals(Reply.NoRoute("router:storage"), net.ask(Address("storage", "elsewhere", "mode")))
-        assertEquals(Reply.NoRoute("switch:storage/call-switch"), net.ask(Address("storage", "call-switch", "other")))
+        assertEquals(Reply.NoRoute("storage/manifest.kt"), net.ask(Address("storage", "elsewhere", "mode")))
+        assertEquals(Reply.NoRoute("storage/call-switch/call-switch-switch.kt"), net.ask(Address("storage", "call-switch", "other")))
     }
 
     @Test
@@ -113,11 +113,11 @@ class CoreRouterTest {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { delay(2_000); true })
         val reply = net.ask(timeoutMillis = 50)
-        assertEquals("endpoint:storage/call-switch/mode", reply.trace.lostAt)
+        assertEquals("storage/call-switch/mode", reply.trace.lostAt)
         assertEquals(6, reply.trace.hops.size)
         assertTrue(reply.trace.hops.dropLast(1).all { it.state == HopState.PASSED })
         val note = lastNote()
-        assertTrue(note, note.contains("  ● endpoint:storage/call-switch/mode  LOST"))
+        assertTrue(note, note.contains("  ● storage/call-switch/mode  LOST"))
         assertTrue(note, note.contains("  ✓ core"))
         assertEquals(1L, net.stats().single().lost)
         assertEquals(0L, net.stats().single().failed)
@@ -149,7 +149,7 @@ class CoreRouterTest {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
         repeat(3) { supervisor.recordHang("storage") }
-        assertEquals(Reply.Unavailable("router:storage"), net.ask())
+        assertEquals(Reply.Unavailable("storage/manifest.kt"), net.ask())
     }
 
     @Test
@@ -160,9 +160,9 @@ class CoreRouterTest {
         ))
         val net = router(rules)
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
-        assertEquals(Reply.Denied("switch:autoswitch/calls"), net.ask())
+        assertEquals(Reply.Denied("autoswitch/calls/calls-switch.kt"), net.ask())
         val levels = net.levels().associate { it.name to it }
-        assertEquals(1L, levels.getValue("switch:autoswitch/calls").dropped)
+        assertEquals(1L, levels.getValue("autoswitch/calls/calls-switch.kt").dropped)
         assertEquals(null, levels["core"]?.received?.takeIf { it > 0 })
     }
 
@@ -174,8 +174,8 @@ class CoreRouterTest {
         ))
         val net = router(rules)
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
-        assertEquals(Reply.Denied("router:autoswitch"), net.ask())
-        assertTrue(lastNote().contains("denied by router:autoswitch"))
+        assertEquals(Reply.Denied("autoswitch/manifest.kt"), net.ask())
+        assertTrue(lastNote().contains("denied by autoswitch/manifest.kt"))
     }
 
     @Test
@@ -187,7 +187,7 @@ class CoreRouterTest {
         val net = router(rules)
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
         assertEquals(Reply.Ok(true), net.ask())
-        assertEquals(Reply.Denied("switch:stranger/x"), net.ask(from = Node("stranger", "x", "F")))
+        assertEquals(Reply.Denied("stranger/x/x-switch.kt"), net.ask(from = Node("stranger", "x", "F")))
         try {
             net.serve(Address("autoswitch", "x", "y"), EndpointHandler<Unit, Unit> { })
             fail("a service may serve only what its manifest declares")
@@ -250,7 +250,7 @@ class CoreRouterTest {
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
         net.serve(other, EndpointHandler<Unit, Boolean> { true })
         repeat(3) { supervisor.recordHang("storage") }
-        assertEquals(Reply.Unavailable("router:storage"), net.ask(other))   // asked first: a success would clear the quarantine
+        assertEquals(Reply.Unavailable("storage/manifest.kt"), net.ask(other))   // asked first: a success would clear the quarantine
         assertEquals(Reply.Ok(true), net.ask(mode))
     }
 
@@ -277,12 +277,12 @@ class CoreRouterTest {
         assertEquals(2, result.deliveries.size)
         assertEquals(listOf(vibrationCue), result.handled.map { it.member })
         assertEquals(listOf(soundCue), result.missed.map { it.member })
-        assertEquals("endpoint:sound/cue/ring", result.missed.single().reply.trace.lostAt)
+        assertEquals("sound/cue/ring", result.missed.single().reply.trace.lostAt)
         assertEquals(null, result.handled.single().reply.trace.lostAt)
         assertEquals(false, result.allHandled)
         // each member's trace shares the sender's first hops
         val hops = result.handled.single().reply.trace.hops.map { it.name }
-        assertEquals(listOf("switch:alarm-ringer/ring", "router:alarm-ringer", "core", "router:vibration"), hops.take(4))
+        assertEquals(listOf("alarm-ringer/ring/ring-switch.kt", "alarm-ringer/manifest.kt", "core", "vibration/manifest.kt"), hops.take(4))
         assertTrue(log.events.value.any { it.payload.startsWith("← handled by 1 of 2") })
     }
 
@@ -293,7 +293,7 @@ class CoreRouterTest {
         net.serve(soundCue, EndpointHandler<String, Unit> { ran = true })
         net.join(ringing, soundCue)
         val result = net.port(alarm).broadcast(ringing, "task")
-        assertEquals(Reply.Denied("switch:alarm-ringer/ring"), result.refused)
+        assertEquals(Reply.Denied("alarm-ringer/ring/ring-switch.kt"), result.refused)
         assertTrue(result.deliveries.isEmpty())
         assertEquals(false, result.allHandled)
         assertEquals(false, ran)
@@ -329,5 +329,43 @@ class CoreRouterTest {
         val result = net.port(alarm).broadcast(ringing, "x")
         assertTrue(result.allHandled)
         assertEquals(null, net.lastValue(ringing))
+    }
+
+    @Test
+    fun `a flat sender and a flat destination pass only the two manifest files and the core, and the endpoint is named by its file`() = runBlocking {
+        val net = router()
+        val flat = Address("alarm-ringer", "schedule-start")
+        net.serve(flat, "alarm-command-handler.kt", EndpointHandler<Unit, Boolean> { true })
+        val reply = net.port(Node("task-list-screen", "alarm-line.kt")).call<Unit, Boolean>(flat, Unit)
+        assertEquals(Reply.Ok(true), reply)
+        assertEquals(
+            listOf("task-list-screen/manifest.kt", "core", "alarm-ringer/manifest.kt", "alarm-ringer/alarm-command-handler.kt"),
+            reply.trace.hops.map { it.name },
+        )
+        assertEquals("alarm-ringer/schedule-start", flat.toString())
+        assertTrue(log.events.value.any { it.payload.contains("[from task-list-screen/alarm-line.kt,") })
+    }
+
+    @Test
+    fun `a sender in a real sub-folder leaves by that folder's switch file first, and a destination in one is entered through its switch file`() = runBlocking {
+        val net = router()
+        val inFolder = Address("multi-device-sync", "logic", "should-ring")
+        net.serve(inFolder, "alarm-sync.kt", EndpointHandler<Unit, Boolean> { true })
+        val reply = net.port(Node("multi-device-sync", "logic", "sync-coordinator.kt")).call<Unit, Boolean>(inFolder, Unit)
+        assertEquals(
+            listOf(
+                "multi-device-sync/logic/logic-switch.kt", "multi-device-sync/manifest.kt", "core",
+                "multi-device-sync/manifest.kt", "multi-device-sync/logic/logic-switch.kt", "multi-device-sync/alarm-sync.kt",
+            ),
+            reply.trace.hops.map { it.name },
+        )
+    }
+
+    @Test
+    fun `a flat destination with nothing at that name stops at its manifest file`() = runBlocking {
+        val net = router()
+        net.serve(Address("alarm-ringer", "ring-stop"), EndpointHandler<Unit, Boolean> { true })
+        val reply = net.port(Node("a", "f.kt")).call<Unit, Boolean>(Address("alarm-ringer", "nothing"), Unit)
+        assertEquals(Reply.NoRoute("alarm-ringer/manifest.kt"), reply)
     }
 }

@@ -40,10 +40,10 @@ internal object AlarmExpiry {
     private const val TAG = "SchedulerAlarm"
     private const val CAPABILITY_ID = "alarm-ringer"
 
-    /** This file's way to the ring-decision answers: out through `alarm-ringer`'s `ring-decision` switch (7.37.0). */
-    private val NODE = Node("alarm-ringer", "ring-decision", "AlarmExpiry")
-    private val USER_IN_FRONT = Address("app-foreground", "state", "user-in-front")
-    private val SHOULD_RING = Address("multi-device-sync", "handover", "should-ring")
+    /** This file's way to the ring-decision answers: from this file, to the destination only (7.37.0). */
+    private val NODE = Node("alarm-ringer", "alarm-expiry.kt")
+    private val USER_IN_FRONT = Address("app-foreground", "user-in-front")
+    private val SHOULD_RING = Address("multi-device-sync", "logic", "should-ring")
 
     /** How long to wait for the multi-device ring decision before ringing anyway. */
     private const val SHOULD_RING_TIMEOUT_MS = 1_000L
@@ -104,7 +104,7 @@ internal object AlarmExpiry {
             AlarmRingHandoff.put(
                 AlarmRingHandoff.Pending(taskName, taskType, silent, decision.attachFullScreenIntent)
             )
-            ClaimLine(net, "AlarmExpiry").start(
+            ClaimLine(net, "alarm-expiry.kt").start(
                 ForegroundServiceRequest(
                     ownerId = AlarmNotificationContent.EXPIRE_OWNER,
                     type = ForegroundServiceType.SPECIAL_USE,

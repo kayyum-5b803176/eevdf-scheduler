@@ -39,12 +39,12 @@ class AlarmCommandHandler(
     private val clock: Clock,
 ) {
     /** The timer and expired claims on `foreground-service`, over the network (7.38.0). */
-    private val claims = ClaimLine(net, "AlarmCommandHandler")
+    private val claims = ClaimLine(net, "alarm-command-handler.kt")
 
     init {
         // Answers task-wake's "is an excluded app in front?": the same detector and Exclude App list an expired timer uses.
         // Any failure (no usage access, a failed read) is "no" — the banner then shows, as it does for the timer.
-        net.serve(EXCLUDED_APP_IN_FRONT, EndpointHandler<Unit, Boolean> { _ ->
+        net.serve(EXCLUDED_APP_IN_FRONT, "alarm-command-handler.kt", EndpointHandler<Unit, Boolean> { _ ->
             val pkg = try {
                 ForegroundAppDetector.getForegroundPackage(context)
             } catch (e: Exception) {
@@ -53,16 +53,16 @@ class AlarmCommandHandler(
             }
             NotificationPrefs.isAppExcluded(context, pkg)
         })
-        net.serve(SCHEDULE_START, EndpointHandler<AlarmTimerStartRequest, Unit> { req ->
+        net.serve(SCHEDULE_START, "alarm-command-handler.kt", EndpointHandler<AlarmTimerStartRequest, Unit> { req ->
             cancelMissedNotice()
             AlarmScheduler.schedule(context, req.taskName, req.alarmSecs, req.taskType)
             claimTimerNotification(AlarmNotificationContent.timer(req.taskName, req.remainingSecs, clock.nowEpochMillis()))
         })
-        net.serve(SCHEDULE_PAUSE, EndpointHandler<Unit, Unit> { _ ->
+        net.serve(SCHEDULE_PAUSE, "alarm-command-handler.kt", EndpointHandler<Unit, Unit> { _ ->
             AlarmForegroundService.timerPause(context)
             releaseTimerNotification()
         })
-        net.serve(RING_EXPIRE, EndpointHandler<AlarmTimerExpireRequest, Unit> { req ->
+        net.serve(RING_EXPIRE, "alarm-command-handler.kt", EndpointHandler<AlarmTimerExpireRequest, Unit> { req ->
             // Release the countdown first, in the same main-thread step as the expired alarm's
             // claim below, so the expired notification becomes the foreground service's own at
             // once instead of first appearing as a second, plain notification and being updated.
@@ -74,17 +74,17 @@ class AlarmCommandHandler(
             cancelMissedNotice()
             AlarmExpiry.requestRing(context, bus, net, clock, req.taskName, req.taskType)
         })
-        net.serve(RING_STOP, EndpointHandler<Unit, Unit> { _ ->
+        net.serve(RING_STOP, "alarm-command-handler.kt", EndpointHandler<Unit, Unit> { _ ->
             cancelMissedNotice()
             AlarmForegroundService.stopAlarm(context)
             // Also when the worker service is not running (stopped before it started): the
             // notification is a claim, so let go of it here too. Safe if it is not held.
             claims.stop(AlarmNotificationContent.EXPIRE_OWNER)
         })
-        net.serve(SCHEDULE_CANCEL, EndpointHandler<Unit, Unit> { _ ->
+        net.serve(SCHEDULE_CANCEL, "alarm-command-handler.kt", EndpointHandler<Unit, Unit> { _ ->
             AlarmForegroundService.cancelScheduledAlarm(context)
         })
-        net.serve(SCHEDULE_DELAY_START, EndpointHandler<AlarmDelayStartRequest, Unit> { req ->
+        net.serve(SCHEDULE_DELAY_START, "alarm-command-handler.kt", EndpointHandler<AlarmDelayStartRequest, Unit> { req ->
             claimTimerNotification(AlarmNotificationContent.delay(req.taskName, req.delaySecs, clock.nowEpochMillis()))
         })
         // boot-receiver: the system may have forgotten the timer alarm (a boot after the first unlock, an app update, a
@@ -188,13 +188,13 @@ class AlarmCommandHandler(
         const val TAG = "SchedulerAlarm"
 
         // The alarm commands, served on the packet network (7.36.0). Senders: task-list-screen (the timer owner) and multi-device-sync.
-        val SCHEDULE_START = Address("alarm-ringer", "schedule", "start")
-        val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule", "pause")
-        val SCHEDULE_CANCEL = Address("alarm-ringer", "schedule", "cancel")
-        val SCHEDULE_DELAY_START = Address("alarm-ringer", "schedule", "delay-start")
-        val RING_EXPIRE = Address("alarm-ringer", "ring", "expire")
-        val RING_STOP = Address("alarm-ringer", "ring", "stop")
-        val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "state", "excluded-app-in-front")
+        val SCHEDULE_START = Address("alarm-ringer", "schedule-start")
+        val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule-pause")
+        val SCHEDULE_CANCEL = Address("alarm-ringer", "schedule-cancel")
+        val SCHEDULE_DELAY_START = Address("alarm-ringer", "schedule-delay-start")
+        val RING_EXPIRE = Address("alarm-ringer", "ring-expire")
+        val RING_STOP = Address("alarm-ringer", "ring-stop")
+        val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app-in-front")
         /** The late ring of a restore, kept inside the bus's 5 s limit. */
         const val RING_BUDGET_MS = 4_000L
     }

@@ -36,25 +36,24 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     // The alarm commands it sends to alarm-ringer over the packet network (7.36.0): keep this phone's alarm in step with the other one.
     // The alarm commands it sends to alarm-ringer (7.36.0) and its claim on `foreground-service` for the background link (7.38.0).
     override val calls: Set<Address> = setOf(
-        Address("alarm-ringer", "schedule", "start"),
-        Address("alarm-ringer", "schedule", "pause"),
-        Address("alarm-ringer", "ring", "stop"),
-        Address("foreground-service", "claim", "start"),
-        Address("foreground-service", "claim", "stop"),
+        Address("alarm-ringer", "schedule-start"),
+        Address("alarm-ringer", "schedule-pause"),
+        Address("alarm-ringer", "ring-stop"),
+        Address("foreground-service", "claim-start"),
+        Address("foreground-service", "claim-stop"),
     )
+    // The folder `logic/` has a switch file (`logic/logic-switch.kt`); what its files may send is everything this capability calls.
     override val switchCalls: Map<String, Set<Address>> = mapOf(
-        "alarm" to setOf(
-            Address("alarm-ringer", "schedule", "start"),
-            Address("alarm-ringer", "schedule", "pause"),
-            Address("alarm-ringer", "ring", "stop"),
-        ),
-        "claim" to setOf(
-            Address("foreground-service", "claim", "start"),
-            Address("foreground-service", "claim", "stop"),
+        "logic" to setOf(
+            Address("alarm-ringer", "schedule-start"),
+            Address("alarm-ringer", "schedule-pause"),
+            Address("alarm-ringer", "ring-stop"),
+            Address("foreground-service", "claim-start"),
+            Address("foreground-service", "claim-stop"),
         ),
     )
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
-    override val serves: Set<Address> = setOf(Address("multi-device-sync", "handover", "should-ring"))
+    override val serves: Set<Address> = setOf(Address("multi-device-sync", "logic", "should-ring"))
     override val critical: Set<Address> = serves
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.SAFETY_COPIES_REQUESTED,
@@ -79,7 +78,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
 }
 
 /**
- * ALSO ANSWERS the `multi-device-sync/handover/should-ring` endpoint (v6.42.0): asked by
+ * ALSO ANSWERS the `multi-device-sync/logic/should-ring` endpoint (v6.42.0): asked by
  * alarm-ringer at expiry; answered from memory by AlarmSync (Swarm / Handover).
  * If this capability is unavailable the asker gets no answer and rings —
  * the safe default.

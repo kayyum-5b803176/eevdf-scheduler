@@ -289,7 +289,7 @@ class AlarmForegroundService : Service() {
 
     private fun releaseExpiredClaim() {
         runBlocking {
-            ClaimLine(net, "AlarmForegroundService").stop(AlarmNotificationContent.EXPIRE_OWNER)
+            ClaimLine(net, "alarm-foreground-service.kt").stop(AlarmNotificationContent.EXPIRE_OWNER)
         }
     }
 

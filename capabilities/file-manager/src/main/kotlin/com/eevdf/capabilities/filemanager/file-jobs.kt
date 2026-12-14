@@ -35,8 +35,8 @@ object FileJobs {
 
     private const val CAPABILITY_ID = "file-manager"
     private const val OWNER = "file-job"
-    private val CLAIM_START = Address("foreground-service", "claim", "start")
-    private val CLAIM_STOP = Address("foreground-service", "claim", "stop")
+    private val CLAIM_START = Address("foreground-service", "claim-start")
+    private val CLAIM_STOP = Address("foreground-service", "claim-stop")
     private const val NOTIFICATION_ID = 7431
     private const val CHANNEL_ID = "eevdf_file_job"
     private const val SERVICE_FROM_BYTES = 16L * 1024L * 1024L
@@ -57,7 +57,7 @@ object FileJobs {
     /** Starts [work] unless a job is already running. False when it did not start. */
     fun start(jobTitle: String, net: CoreRouter, work: (JobControl, ProgressSink, ConflictResolver) -> OpResult): Boolean {
         val ctl = JobControl()
-        val port = net.port(Node("file-manager", "claim", "FileJobs"))
+        val port = net.port(Node("file-manager", "file-jobs.kt"))
         synchronized(this) {
             if (control != null) return false
             control = ctl

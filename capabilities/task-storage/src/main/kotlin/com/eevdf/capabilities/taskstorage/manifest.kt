@@ -11,8 +11,8 @@ object TaskStorageManifest : CapabilityManifest {
     override val subscribes = setOf(Topics.BACKUP_EXPORT_REQUESTED)
     override val serves: Set<Address> = setOf(
         // The saved call-switch mode, asked by call-autoswitch (packet network, 7.32.0).
-        Address("task-storage", "call-switch", "mode"),
-        Address("task-storage", "call-switch", "mode-set"),
+        Address("task-storage", "call-switch-mode"),
+        Address("task-storage", "call-switch-mode-set"),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

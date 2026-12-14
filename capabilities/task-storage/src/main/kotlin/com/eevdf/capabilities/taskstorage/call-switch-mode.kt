@@ -40,7 +40,7 @@ interface CallSwitchModeDao {
 
 /**
  * Serves the saved call-switch mode on the packet network, so call-autoswitch never touches the database: it calls
- * `task-storage/call-switch/mode` (read) and `task-storage/call-switch/mode-set` (write). Built when the process starts.
+ * `task-storage/call-switch-mode` (read) and `task-storage/call-switch-mode-set` (write). Built when the process starts.
  *
  * A mode that cannot be read counts as GREEN — the behaviour before this existed — so a database problem can never leave call
  * switching silently off.
@@ -50,17 +50,17 @@ class CallSwitchModeResponder(
     net: CoreRouter,
 ) {
     init {
-        net.serve(MODE, EndpointHandler<Unit, Boolean> {
+        net.serve(MODE, "call-switch-mode.kt", EndpointHandler<Unit, Boolean> {
             try { dao.get() ?: true } catch (e: Exception) { true }
         })
-        net.serve(MODE_SET, EndpointHandler<Boolean, Boolean> { enabled ->
+        net.serve(MODE_SET, "call-switch-mode.kt", EndpointHandler<Boolean, Boolean> { enabled ->
             dao.put(CallSwitchMode(enabled = enabled))
             enabled
         })
     }
 
     private companion object {
-        val MODE = Address("task-storage", "call-switch", "mode")
-        val MODE_SET = Address("task-storage", "call-switch", "mode-set")
+        val MODE = Address("task-storage", "call-switch-mode")
+        val MODE_SET = Address("task-storage", "call-switch-mode-set")
     }
 }

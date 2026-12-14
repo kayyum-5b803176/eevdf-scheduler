@@ -26,34 +26,23 @@ object AlarmRingerManifest : CapabilityManifest {
     // The alarm commands are packet-network endpoints since 7.36.0, and critical: they are tried even while the supervisor has
     // quarantined this capability, because a timer that cannot be scheduled is a missed alarm.
     override val serves: Set<Address> = setOf(
-        Address("alarm-ringer", "schedule", "start"),
-        Address("alarm-ringer", "schedule", "pause"),
-        Address("alarm-ringer", "schedule", "cancel"),
-        Address("alarm-ringer", "schedule", "delay-start"),
-        Address("alarm-ringer", "ring", "expire"),
-        Address("alarm-ringer", "ring", "stop"),
+        Address("alarm-ringer", "schedule-start"),
+        Address("alarm-ringer", "schedule-pause"),
+        Address("alarm-ringer", "schedule-cancel"),
+        Address("alarm-ringer", "schedule-delay-start"),
+        Address("alarm-ringer", "ring-expire"),
+        Address("alarm-ringer", "ring-stop"),
         // 7.37.0: answers task-wake's "is an Exclude App list app in front?".
-        Address("alarm-ringer", "state", "excluded-app-in-front"),
+        Address("alarm-ringer", "excluded-app-in-front"),
     )
     override val critical: Set<Address> = serves
-    // The two ring-decision questions it asks when a timer expires (7.37.0), out through its `ring-decision` switch.
-    // The two ring-decision questions it asks when a timer expires (7.37.0) and its claims on `foreground-service` (7.38.0), each out
-    // through its own switch.
+    // What it sends: the two ring-decision questions it asks when a timer expires (7.37.0) and its claims on `foreground-service`
+    // (7.38.0). Its files are in the top folder, so they leave straight through this router.
     override val calls: Set<Address> = setOf(
-        Address("app-foreground", "state", "user-in-front"),
-        Address("multi-device-sync", "handover", "should-ring"),
-        Address("foreground-service", "claim", "start"),
-        Address("foreground-service", "claim", "stop"),
-    )
-    override val switchCalls: Map<String, Set<Address>> = mapOf(
-        "ring-decision" to setOf(
-            Address("app-foreground", "state", "user-in-front"),
-            Address("multi-device-sync", "handover", "should-ring"),
-        ),
-        "claim" to setOf(
-            Address("foreground-service", "claim", "start"),
-            Address("foreground-service", "claim", "stop"),
-        ),
+        Address("app-foreground", "user-in-front"),
+        Address("multi-device-sync", "logic", "should-ring"),
+        Address("foreground-service", "claim-start"),
+        Address("foreground-service", "claim-stop"),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
@@ -70,14 +59,14 @@ object AlarmRingerManifest : CapabilityManifest {
  * dead) now have real, deliberately diagnostic-only subscribers; see
  * [TimerExpiryHandler]'s KDoc for why neither re-triggers or stops the
  * alarm — `TIMER_EXPIRED` would double-fire against the already-real
- * the `alarm-ringer/ring/expire` endpoint, and `REALTIME_WINDOW_EXPIRED`'s
+ * the `alarm-ringer/ring-expire` endpoint, and `REALTIME_WINDOW_EXPIRED`'s
  * task-id payload can't be safely matched against this capability's
  * name-only `AlarmState` without a task-storage dependency this capability
  * deliberately doesn't have.
  */
 
 /**
- * ALSO ANSWERS the `alarm-ringer/state/excluded-app-in-front` endpoint (v6.79.0), asked by task-wake before it posts a wake alert with the
+ * ALSO ANSWERS the `alarm-ringer/excluded-app-in-front` endpoint (v6.79.0), asked by task-wake before it posts a wake alert with the
  * app closed: is an app on the Exclude App list in front? (`bus.respondTo`, so it is not in the sets above.) It is the same
  * foreground-app read and list the expired timer uses; any failure answers no.
  *
@@ -85,11 +74,11 @@ object AlarmRingerManifest : CapabilityManifest {
  * AlarmManager with its original trigger time ([TimerRestorePlan]); a timer more than 2 minutes late gets a silent "Missed
  * timer" notice and finishes, with one ring, when the app is opened; 2 minutes late or less rings as a normal expiry.
  *
- * ALSO ASKS the `app-foreground/state/user-in-front` endpoint (v6.81.0, answered by app-foreground) when a timer expires and the
+ * ALSO ASKS the `app-foreground/user-in-front` endpoint (v6.81.0, answered by app-foreground) when a timer expires and the
  * "Foreground user" setting is on: a user that is not in front takes the same silent path as below. No answer within 1 s
  * means in front: the alarm rings.
  *
- * ALSO ASKS the `multi-device-sync/handover/should-ring` endpoint (v6.42.0) when a timer
+ * ALSO ASKS the `multi-device-sync/logic/should-ring` endpoint (v6.42.0) when a timer
  * expires: multi-device-sync answers whether THIS phone should make a sound
  * (Handover mode keeps the other phones silent). No answer within 1 s means
  * ring. A silent alarm still posts its notification (no banner, no

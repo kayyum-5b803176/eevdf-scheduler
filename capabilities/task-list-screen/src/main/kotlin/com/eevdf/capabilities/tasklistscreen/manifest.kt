@@ -52,16 +52,15 @@ object TaskListScreenManifest : CapabilityManifest {
         Topics.CARD_ACTION,
         Topics.WAKE_ARMED_CHANGED,
     )
-    // The alarm commands it sends to alarm-ringer over the packet network (7.36.0), from the `alarm` switch.
+    // The alarm commands it sends to alarm-ringer over the packet network (7.36.0), straight through this router.
     override val calls: Set<Address> = setOf(
-        Address("alarm-ringer", "schedule", "start"),
-        Address("alarm-ringer", "schedule", "pause"),
-        Address("alarm-ringer", "schedule", "cancel"),
-        Address("alarm-ringer", "schedule", "delay-start"),
-        Address("alarm-ringer", "ring", "expire"),
-        Address("alarm-ringer", "ring", "stop"),
+        Address("alarm-ringer", "schedule-start"),
+        Address("alarm-ringer", "schedule-pause"),
+        Address("alarm-ringer", "schedule-cancel"),
+        Address("alarm-ringer", "schedule-delay-start"),
+        Address("alarm-ringer", "ring-expire"),
+        Address("alarm-ringer", "ring-stop"),
     )
-    override val switchCalls: Map<String, Set<Address>> = mapOf("alarm" to calls)
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.TIMER_STATE_REQUESTED,
     )

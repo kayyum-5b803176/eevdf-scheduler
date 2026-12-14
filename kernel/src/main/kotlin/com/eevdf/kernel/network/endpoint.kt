@@ -1,26 +1,33 @@
 package com.eevdf.kernel.network
 
 /**
- * Where a packet goes: a service (a capability's id, the router), a switch inside it (a folder of the capability) and an endpoint
- * (one named thing that service does). Names, never file paths or class names, so a sender depends on a name and not on a file.
+ * Where a packet goes (7.39.0): a service (a capability's folder, its router, whose file is `manifest.kt`), an optional switch (a real
+ * sub-folder of that capability, whose file is `<switch>-switch.kt`) and an endpoint (one named thing that service does). The two-part
+ * form is for a destination in the capability's own top folder, which has no switch. The sender writes only this address; the hops in
+ * between are the network's job, and a stopped packet is reported by the real files it reached.
  */
 data class Address(val service: String, val switch: String, val endpoint: String) {
-    override fun toString() = "$service/$switch/$endpoint"
+    constructor(service: String, endpoint: String) : this(service, "", endpoint)
+
+    override fun toString() = if (switch.isEmpty()) "$service/$endpoint" else "$service/$switch/$endpoint"
 }
 
 /**
- * A sender: the file (a [name]) inside a folder's switch inside a capability's router. A packet leaves the node through its
- * switch, then its router, then the core. The names are the sender's own and are declared in its manifest (`switchCalls`).
+ * A sender (7.39.0): the source file ([name], for example `alarm-sync.kt`) of a capability. A file in a real sub-folder names that
+ * folder as its [switch] and its packets leave by that folder's switch file first; a file in the capability's top folder has none and
+ * leaves straight by the capability's router. Either way the file only says where it is; where the packet goes is the address.
  */
 data class Node(val service: String, val switch: String, val name: String) {
-    override fun toString() = "$service/$switch/$name"
+    constructor(service: String, name: String) : this(service, "", name)
+
+    override fun toString() = if (switch.isEmpty()) "$service/$name" else "$service/$switch/$name"
 }
 
 /** Where a packet stands at one hop. [ENTERED] on the last hop means it went in and never came out: lost there. */
 enum class HopState { ENTERED, PASSED, STOPPED, FAILED }
 
 /** One hop a packet reached. */
-class Hop(val name: String, @Volatile var state: HopState = HopState.ENTERED)
+class Hop(val name: String, @Volatile var state: HopState = HopState.ENTERED, val isEndpoint: Boolean = false)
 
 /**
  * Every hop one packet reached, in order, with how it left each (7.34.0). Each hop notes "entered" when the packet arrives and
@@ -32,13 +39,13 @@ class Trace(val packetId: Long) {
     val hops: List<Hop> get() = steps
 
     /** The packet arrives at [name]; the hop before it, if it was still holding the packet, has handed it on. */
-    internal fun enter(name: String) {
+    internal fun enter(name: String, endpoint: Boolean = false) {
         steps.lastOrNull()?.takeIf { it.state == HopState.ENTERED }?.state = HopState.PASSED
-        steps.add(Hop(name))
+        steps.add(Hop(name, isEndpoint = endpoint))
     }
 
     /** A copy of the hops so far, for one receiver of a group send: they share the sender's first hops and then go their own ways. */
-    internal fun fork(): Trace = Trace(packetId).also { copy -> steps.forEach { copy.steps.add(Hop(it.name, it.state)) } }
+    internal fun fork(): Trace = Trace(packetId).also { copy -> steps.forEach { copy.steps.add(Hop(it.name, it.state, it.isEndpoint)) } }
 
     internal fun passed() = mark(HopState.PASSED)
     internal fun stopped() = mark(HopState.STOPPED)
@@ -116,7 +123,7 @@ class Receipt<Res> internal constructor(val trace: Trace, private val result: ko
     val accepted: Boolean get() = trace.hops.any { it.name == "core" }
 
     /** The packet reached the endpoint (it was handed to the service's code). */
-    val delivered: Boolean get() = trace.hops.any { it.name.startsWith("endpoint:") }
+    val delivered: Boolean get() = trace.hops.any { it.isEndpoint }
 
     /** The packet has ended, one way or another. */
     val done: Boolean get() = result.isCompleted

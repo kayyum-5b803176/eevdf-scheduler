@@ -150,8 +150,8 @@ class SyncCoordinator(
     /** When the oldest save that has not been written to the card yet happened; 0 = none waiting. */
     @Volatile private var pendingSince: Long = 0L
 
-    /** Its claim on `foreground-service` for the Bluetooth link: out through its `claim` switch (7.38.0). */
-    private val claimPort = net.port(Node("multi-device-sync", "claim", "SyncCoordinator"))
+    /** Its claim on `foreground-service` for the Bluetooth link: from this file in `logic/`, so out through `logic/logic-switch.kt` first (7.38.0). */
+    private val claimPort = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "sync-coordinator.kt"))
 
     /** One alarm across the synced phones: shared stop, ring modes, alarms kept in step while closed. */
     private val alarms: AlarmSync by lazy {
@@ -1139,8 +1139,8 @@ class SyncCoordinator(
         // The background link's claim on the foreground service. Ids kept from the old
         // SyncLinkService so the user's notification-channel settings carry over.
         private const val LINK_OWNER = "sync-link"
-        private val CLAIM_START = Address("foreground-service", "claim", "start")
-        private val CLAIM_STOP = Address("foreground-service", "claim", "stop")
+        private val CLAIM_START = Address("foreground-service", "claim-start")
+        private val CLAIM_STOP = Address("foreground-service", "claim-stop")
         private const val LINK_NOTIFICATION_ID = 7421
         private const val LINK_CHANNEL_ID = "eevdf_sync_link"
 

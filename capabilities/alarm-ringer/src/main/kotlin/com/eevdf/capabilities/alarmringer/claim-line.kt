@@ -9,12 +9,12 @@ import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.Reply
 
 /**
- * One file's way to `foreground-service`'s claims (7.38.0): a node on this capability's `claim` switch. The timer, expired and
- * restore claims are made and released through it, so each shows in the event log as `net:foreground-service/claim/...` with the
+ * One file's way to `foreground-service`'s claims (7.38.0): a node, named by the file that sends, in this capability's top folder. The timer, expired and
+ * restore claims are made and released through it, so each shows in the event log as `net:foreground-service/claim-...` with the
  * file's name as the sender. A claim that does not get through is logged here and by the network; the AlarmManager path still fires.
  */
 internal class ClaimLine(net: CoreRouter, file: String) {
-    private val port = net.port(Node("alarm-ringer", "claim", file))
+    private val port = net.port(Node("alarm-ringer", file))
 
     suspend fun start(request: ForegroundServiceRequest): Reply<ForegroundClaimResult> {
         val reply = port.call<ForegroundServiceRequest, ForegroundClaimResult>(START, request)
@@ -30,7 +30,7 @@ internal class ClaimLine(net: CoreRouter, file: String) {
 
     private companion object {
         const val TAG = "ClaimLine"
-        val START = Address("foreground-service", "claim", "start")
-        val STOP = Address("foreground-service", "claim", "stop")
+        val START = Address("foreground-service", "claim-start")
+        val STOP = Address("foreground-service", "claim-stop")
     }
 }

@@ -64,8 +64,8 @@ class CallSwitchHandler @Inject constructor(
 
     private companion object {
         const val CAPABILITY_ID = "call-autoswitch"
-        val NODE = Node("call-autoswitch", "call-switch", "CallSwitchHandler")
-        val MODE = Address("task-storage", "call-switch", "mode")
-        val MODE_SET = Address("task-storage", "call-switch", "mode-set")
+        val NODE = Node("call-autoswitch", "call-switch-handler.kt")
+        val MODE = Address("task-storage", "call-switch-mode")
+        val MODE_SET = Address("task-storage", "call-switch-mode-set")
     }
 }

@@ -80,9 +80,9 @@ class AlarmSyncTest {
                 sendSoon = { }, report = { },
             )
             alarms.start()
-            net.serve(Address("alarm-ringer", "ring", "stop"), EndpointHandler<Unit, Unit> { stopRequests.add(Unit) })
-            net.serve(Address("alarm-ringer", "schedule", "start"), EndpointHandler<AlarmTimerStartRequest, Unit> { starts.add(it) })
-            net.serve(Address("alarm-ringer", "schedule", "pause"), EndpointHandler<Unit, Unit> { pauses.add(Unit) })
+            net.serve(Address("alarm-ringer", "ring-stop"), EndpointHandler<Unit, Unit> { stopRequests.add(Unit) })
+            net.serve(Address("alarm-ringer", "schedule-start"), EndpointHandler<AlarmTimerStartRequest, Unit> { starts.add(it) })
+            net.serve(Address("alarm-ringer", "schedule-pause"), EndpointHandler<Unit, Unit> { pauses.add(Unit) })
         }
 
         // Under the member's sync lock, exactly as the app's coordinator runs them.

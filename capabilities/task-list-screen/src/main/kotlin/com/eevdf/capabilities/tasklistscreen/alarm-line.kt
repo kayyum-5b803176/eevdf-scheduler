@@ -11,12 +11,12 @@ import com.eevdf.kernel.network.Reply
 
 /**
  * The timer owner's line to `alarm-ringer` on the packet network (7.36.0): one named node per file (so the Traffic tab says which file
- * sent a command), out through this capability's `alarm` switch. Each command waits for the reply, as the bus did, and a command that
+ * sent a command), from the named file, straight through this capability's router. Each command waits for the reply, as the bus did, and a command that
  * did not get through is logged with where the packet stopped or was lost, so a timer that never armed its alarm leaves a trace.
  */
 internal class AlarmLine(net: CoreRouter, file: String) {
 
-    private val port = net.port(Node("task-list-screen", "alarm", file))
+    private val port = net.port(Node("task-list-screen", file))
 
     suspend fun start(request: AlarmTimerStartRequest) = send(START, request)
     suspend fun pause() = send(PAUSE, Unit)
@@ -36,11 +36,11 @@ internal class AlarmLine(net: CoreRouter, file: String) {
 
     private companion object {
         const val TAG = "AlarmLine"
-        val START = Address("alarm-ringer", "schedule", "start")
-        val PAUSE = Address("alarm-ringer", "schedule", "pause")
-        val CANCEL = Address("alarm-ringer", "schedule", "cancel")
-        val DELAY_START = Address("alarm-ringer", "schedule", "delay-start")
-        val EXPIRE = Address("alarm-ringer", "ring", "expire")
-        val STOP = Address("alarm-ringer", "ring", "stop")
+        val START = Address("alarm-ringer", "schedule-start")
+        val PAUSE = Address("alarm-ringer", "schedule-pause")
+        val CANCEL = Address("alarm-ringer", "schedule-cancel")
+        val DELAY_START = Address("alarm-ringer", "schedule-delay-start")
+        val EXPIRE = Address("alarm-ringer", "ring-expire")
+        val STOP = Address("alarm-ringer", "ring-stop")
     }
 }

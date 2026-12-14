@@ -8,7 +8,7 @@ import com.eevdf.kernel.eventbus.Topics
 /**
  * Owns the Android foreground service and every startForeground()/stopForeground()
  * call, so features never write their own service for "stay alive". A feature
- * sends a claim (the `foreground-service/claim/start` endpoint) with plain-data
+ * sends a claim (the `foreground-service/claim-start` endpoint) with plain-data
  * notification content and hears the outcome back (started / refused / stopped).
  *
  * A claim can also name a worker service to start once it is showing
@@ -38,8 +38,8 @@ object ForegroundServiceManifest : CapabilityManifest {
     override val subscribes: Set<Topic<*>> = emptySet()
     // Claims are packet-network endpoints since 7.38.0, and critical: the alarm's expiry rides on them.
     override val serves: Set<Address> = setOf(
-        Address("foreground-service", "claim", "start"),
-        Address("foreground-service", "claim", "stop"),
+        Address("foreground-service", "claim-start"),
+        Address("foreground-service", "claim-stop"),
     )
     override val critical: Set<Address> = serves
 

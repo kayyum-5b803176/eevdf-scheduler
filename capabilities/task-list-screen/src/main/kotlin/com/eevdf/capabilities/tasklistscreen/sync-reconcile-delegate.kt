@@ -47,7 +47,7 @@ import kotlinx.coroutines.withContext
  */
 internal class SyncReconcileDelegate(private val vm: TaskViewModel) {
 
-    private val alarm by lazy { AlarmLine(vm.net, "SyncReconcileDelegate") }
+    private val alarm by lazy { AlarmLine(vm.net, "sync-reconcile-delegate.kt") }
 
     suspend fun onRemoteApplied(event: SyncRemoteApplied) {
         if (TASKS_TABLE in event.tables) {

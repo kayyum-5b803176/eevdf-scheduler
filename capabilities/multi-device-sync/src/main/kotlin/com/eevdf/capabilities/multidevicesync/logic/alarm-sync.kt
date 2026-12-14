@@ -25,9 +25,9 @@ import kotlinx.coroutines.sync.withLock
  *                   1-hour limit), it writes "stopped" to the shared alarm
  *                   record and sends it at once. When a merge brings in
  *                   "stopped" for the alarm ringing here, it stops it here
- *                   exactly as the Stop button would (the `alarm-ringer/ring/stop` endpoint).
+ *                   exactly as the Stop button would (the `alarm-ringer/ring-stop` endpoint).
  *
- *  RING MODES       Answers the `multi-device-sync/handover/should-ring` endpoint from memory
+ *  RING MODES       Answers the `multi-device-sync/logic/should-ring` endpoint from memory
  *                   (see [RingPolicy]). Handover keeps track of the phone that
  *                   last started, paused or changed a timer.
  *
@@ -60,8 +60,8 @@ internal class AlarmSync(
     private val sendSoon: () -> Unit,
     private val report: suspend (String) -> Unit,
 ) {
-    /** This file's way to `alarm-ringer`'s commands: out through this capability's `alarm` switch (7.36.0). */
-    private val port = net.port(Node("multi-device-sync", "alarm", "AlarmSync"))
+    /** This file's way to `alarm-ringer`'s commands: from this file in `logic/`, so out through `logic/logic-switch.kt` first (7.36.0). */
+    private val port = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "alarm-sync.kt"))
 
     private data class Ringing(val alarmId: String, val taskId: String, val name: String)
 
@@ -83,7 +83,7 @@ internal class AlarmSync(
     val mode: RingMode get() = ringMode
 
     fun start() {
-        net.serve(SHOULD_RING, EndpointHandler<String, Boolean> { taskName -> shouldRing(taskName) })
+        net.serve(SHOULD_RING, "alarm-sync.kt", EndpointHandler<String, Boolean> { taskName -> shouldRing(taskName) })
         bus.subscribe(Topics.ALARM_RINGING, CAPABILITY_ID) { event ->
             scope.launch { onRinging(event.taskName) }
         }
@@ -230,10 +230,10 @@ internal class AlarmSync(
 
     private companion object {
         const val CAPABILITY_ID = "multi-device-sync"
-        val SCHEDULE_START = Address("alarm-ringer", "schedule", "start")
-        val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule", "pause")
-        val RING_STOP = Address("alarm-ringer", "ring", "stop")
-        val SHOULD_RING = Address("multi-device-sync", "handover", "should-ring")
+        val SCHEDULE_START = Address("alarm-ringer", "schedule-start")
+        val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule-pause")
+        val RING_STOP = Address("alarm-ringer", "ring-stop")
+        val SHOULD_RING = Address("multi-device-sync", "logic", "should-ring")
         const val OWNER_DEBOUNCE_MS = 1_000L
         const val PRUNE_EVERY_MS = 24L * 60L * 60L * 1000L
         const val KEEP_ALARMS_MS = 7L * 24L * 60L * 60L * 1000L

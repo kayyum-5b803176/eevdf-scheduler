@@ -14,7 +14,7 @@ import com.eevdf.kernel.eventbus.Topics
  * `timer.expired` (published unconditionally by countdown-timer's
  * `TimerEngine` for every task type, including NOTIFICATION) looks, at
  * first glance, like it should do what this capability's own
- * `AlarmCommandHandler` already does for the `alarm-ringer/ring/expire` endpoint
+ * `AlarmCommandHandler` already does for the `alarm-ringer/ring-expire` endpoint
  * — start ringing. It must NOT: the expire command is published
  * conditionally by task-list-screen's `TimerLifecycleDelegate`, skipped
  * specifically for NOTIFICATION-type tasks (those route through

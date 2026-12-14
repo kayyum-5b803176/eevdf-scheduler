@@ -48,7 +48,7 @@ class TimerEngine(
      * on every genuine expiry (see [attachTicker]'s `onFinish` and
      * [restoreFromDb]) — the one real publish site for the topic this
      * capability's manifest.kt declares. It is deliberately UNCONDITIONAL,
-     * unlike the `alarm-ringer/ring/expire` command (published by
+     * unlike the `alarm-ringer/ring-expire` command (published by
      * task-list-screen's `TimerLifecycleDelegate`, and skipped for
      * NOTIFICATION-type tasks) — so `TIMER_EXPIRED` is the one signal that
      * fires for every task type's slice hitting zero, regardless of what

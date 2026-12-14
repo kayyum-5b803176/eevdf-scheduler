@@ -3,6 +3,21 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.39.0 — The network's hops are real files; senders name only the destination
+
+`versionName` 7.38.0 → 7.39.0, `versionCode` untouched. Not compiled here (73 kernel and rules tests ran on a JVM here, including the manifest truth test; the architecture guard passes). Nothing is deleted and no file is moved.
+
+The protocol had become overhead at the call sites: every sender carried a node with a made-up switch name, and every manifest a `switchCalls` map. Now the route follows the folder tree and the sender writes the source file and the destination, nothing else.
+
+- **Hops are real files.** A packet's trace names `<service>/manifest.kt` for a router, `<service>/<folder>/<folder>-switch.kt` for a switch, and the endpoint's file. A stop reads, for example, `STOPPED alarm-ringer/manifest.kt`.
+- **A switch exists only for a real sub-folder.** A file in a capability's top folder has no switch and leaves straight through its router; a destination in the top folder is reached the same way. Only `multi-device-sync/logic/` has one today, and `logic/logic-switch.kt` is the new file for it.
+- **Addresses** are `Address(service, endpoint)`, or `Address(service, folder, endpoint)` for a real folder. Renamed: `alarm-ringer/schedule-start`, `-pause`, `-cancel`, `-delay-start`, `ring-expire`, `ring-stop`, `excluded-app-in-front`; `app-foreground/user-in-front`; `foreground-service/claim-start`, `claim-stop`; `task-storage/call-switch-mode`, `call-switch-mode-set`; and `multi-device-sync/logic/should-ring`.
+- **Senders** are `Node(service, file)`, or `Node(service, folder, file)` for a file in a sub-folder. `task-wake` has one port instead of two.
+- **Endpoints** name the file whose code answers: `net.serve(address, "alarm-command-handler.kt", handler)`.
+- **`switchCalls`** is gone from every manifest except `multi-device-sync`'s `logic`.
+- **Truth test:** every node, endpoint file and switch must be a real file or folder, a sender in a sub-folder must name that folder, and an address with a switch needs the destination's `<folder>/<folder>-switch.kt`.
+- **Kernel:** `Hop` knows whether it is the endpoint (`Receipt.delivered` no longer reads a name prefix). Three new tests.
+
 ## 7.38.0 — Foreground-service claims move onto the packet network
 
 `versionName` 7.37.1 → 7.38.0, `versionCode` untouched. Not compiled here (the kernel and rules tests, 70, ran on a JVM here, including the manifest truth test; the architecture guard passes). Nothing is deleted.

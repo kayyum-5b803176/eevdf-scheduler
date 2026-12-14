@@ -89,11 +89,8 @@ class WakeCoordinator(
     private val dao: TaskWakeDao,
     net: CoreRouter,
 ) {
-    /** This file's way to the ring-decision answers: out through `task-wake`'s `ring-decision` switch (7.37.0). */
-    private val port = net.port(Node("task-wake", "ring-decision", "WakeCoordinator"))
-
-    /** Its claim on `foreground-service` while an alert is up with the app closed: out through its `claim` switch (7.38.0). */
-    private val claimPort = net.port(Node("task-wake", "claim", "WakeCoordinator"))
+    /** This file's way onto the network: it names only the destination of each send (ring decisions, 7.37.0; claims, 7.38.0). */
+    private val port = net.port(Node("task-wake", "wake-coordinator.kt"))
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Mutex()
@@ -502,7 +499,7 @@ class WakeCoordinator(
         }
         if (bgAlert) {
             bgAlert = false
-            claimPort.call<String, Unit>(CLAIM_STOP, ALERT_OWNER)
+            port.call<String, Unit>(CLAIM_STOP, ALERT_OWNER)
             WakeAlertWakeLock.release()
             appContext.sendBroadcast(Intent(WakeAlertActivity.ACTION_ALERT_ENDED).setPackage(appContext.packageName))
         }
@@ -1102,7 +1099,7 @@ class WakeCoordinator(
             // How the notification is posted: as an expired timer's — banner off for another phone or an excluded app in front,
             // full-screen page on with the Lock Screen Overlay setting (see WakeAlertPolicy).
             val style = WakeAlertPolicy.decide(silent, isExcludedAppInFront(), NotificationPrefs.isLockScreenOverlayEnabled(appContext))
-            claimPort.call<ForegroundServiceRequest, ForegroundClaimResult>(
+            port.call<ForegroundServiceRequest, ForegroundClaimResult>(
                 CLAIM_START,
                 ForegroundServiceRequest(
                     ownerId = ALERT_OWNER,
@@ -1155,11 +1152,11 @@ class WakeCoordinator(
         const val ALERT_OWNER = "task-wake-alert"          // its claim on foreground-service while an alert is up with the app closed
         const val CURRENT_WAIT_MS = 4_000L                 // under the bus's 5 s limit
         const val SHOULD_RING_TIMEOUT_MS = 1_000L
-        val SHOULD_RING = Address("multi-device-sync", "handover", "should-ring")
-        val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "state", "excluded-app-in-front")
-        val USER_IN_FRONT = Address("app-foreground", "state", "user-in-front")
-        val CLAIM_START = Address("foreground-service", "claim", "start")
-        val CLAIM_STOP = Address("foreground-service", "claim", "stop")
+        val SHOULD_RING = Address("multi-device-sync", "logic", "should-ring")
+        val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app-in-front")
+        val USER_IN_FRONT = Address("app-foreground", "user-in-front")
+        val CLAIM_START = Address("foreground-service", "claim-start")
+        val CLAIM_STOP = Address("foreground-service", "claim-stop")
         const val EXCLUDED_APP_TIMEOUT_MS = 1_000L
         const val USER_FOREGROUND_TIMEOUT_MS = 1_000L
         const val REPLAN_DEBOUNCE_MS = 1_500L

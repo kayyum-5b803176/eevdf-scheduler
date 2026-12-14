@@ -19,9 +19,9 @@ import kotlinx.coroutines.launch
 /**
  * This capability's bus wiring. Features ask; the answer comes back as an event:
  *
- *   foreground-service/claim/start (ForegroundServiceRequest) → reply HELD | REFUSED; later the event started (owner, notification)
+ *   foreground-service/claim-start (ForegroundServiceRequest) → reply HELD | REFUSED; later the event started (owner, notification)
  *                                                               or refused (owner)
- *   foreground-service/claim/stop  (owner)                    → reply Unit; the event stopped (owner)
+ *   foreground-service/claim-stop  (owner)                    → reply Unit; the event stopped (owner)
  *
  * A claim for an owner that is already held replaces its content — that is how
  * a feature updates what its notification says. Notifications of claims that
@@ -126,14 +126,14 @@ class ForegroundServiceController(
     init {
         ForegroundServiceHub.notificationFactory = notificationFactory
         ForegroundServiceHub.listener = serviceListener
-        net.serve(CLAIM_START, EndpointHandler<ForegroundServiceRequest, ForegroundClaimResult> { start(it) })
-        net.serve(CLAIM_STOP, EndpointHandler<String, Unit> { stop(it) })
+        net.serve(CLAIM_START, "foreground-service-controller.kt", EndpointHandler<ForegroundServiceRequest, ForegroundClaimResult> { start(it) })
+        net.serve(CLAIM_STOP, "foreground-service-controller.kt", EndpointHandler<String, Unit> { stop(it) })
     }
 
     private companion object {
         const val CAPABILITY_ID = "foreground-service"
         const val TAG = "ForegroundService"
-        val CLAIM_START = Address("foreground-service", "claim", "start")
-        val CLAIM_STOP = Address("foreground-service", "claim", "stop")
+        val CLAIM_START = Address("foreground-service", "claim-start")
+        val CLAIM_STOP = Address("foreground-service", "claim-stop")
     }
 }

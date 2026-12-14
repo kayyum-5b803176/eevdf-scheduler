@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
  * not wanting its own full-screen alarm overlay counted) handles that
  * locally instead of this class growing an exception per caller.
  *
- * It also answers the `app-foreground/state/user-in-front` endpoint — "is this Android user the one in front?" — through
+ * It also answers the `app-foreground/user-in-front` endpoint — "is this Android user the one in front?" — through
  * [ForegroundUserProbe]. That is the same generic question one level up (no caller gets a special case): the app on screen
  * is one of the probe's inputs, read like every other consumer does, from the retained [Topics.APP_FOREGROUND_CHANGED].
  *
@@ -82,7 +82,7 @@ class AppForegroundTracker(
     private fun installUserForegroundAnswer(application: Application) {
         val probe = ForegroundUserProbe(application) { bus.getLast(Topics.APP_FOREGROUND_CHANGED) ?: false }
         probe.start()
-        net.serve(USER_IN_FRONT, EndpointHandler<Unit, Boolean> { _ ->
+        net.serve(USER_IN_FRONT, "app-foreground-tracker.kt", EndpointHandler<Unit, Boolean> { _ ->
             val answer = probe.check()
             Log.d(TAG, "user in front: ${answer.inFront} (via ${answer.via})")
             answer.inFront
@@ -95,7 +95,7 @@ class AppForegroundTracker(
 
     private companion object {
         const val CAPABILITY_ID = "app-foreground"
-        val USER_IN_FRONT = Address("app-foreground", "state", "user-in-front")
+        val USER_IN_FRONT = Address("app-foreground", "user-in-front")
         const val TAG = "AppForeground"
     }
 }

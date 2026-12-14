@@ -36,7 +36,7 @@ import com.eevdf.capabilities.tasklistscreen.TaskViewModel
  */
 internal class NoticeStateMachine(private val vm: TaskViewModel) {
 
-    private val alarm by lazy { AlarmLine(vm.net, "NoticeStateMachine") }
+    private val alarm by lazy { AlarmLine(vm.net, "notice-state-machine.kt") }
 
     // ── Phase LiveData ─────────────────────────────────────────────────────────
 

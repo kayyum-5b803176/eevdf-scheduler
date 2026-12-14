@@ -18,12 +18,11 @@ object FileManagerManifest : CapabilityManifest {
     override val capabilityId = "file-manager"
     override val publishes: Set<Topic<*>> = emptySet()
     override val subscribes: Set<Topic<*>> = emptySet()
-    // Its claim on `foreground-service` (7.38.0): packet-network calls out through its `claim` switch.
+    // Its claim on `foreground-service` (7.38.0): packet-network calls from its top folder, straight through this router.
     override val calls: Set<Address> = setOf(
-        Address("foreground-service", "claim", "start"),
-        Address("foreground-service", "claim", "stop"),
+        Address("foreground-service", "claim-start"),
+        Address("foreground-service", "claim-stop"),
     )
-    override val switchCalls: Map<String, Set<Address>> = mapOf("claim" to calls)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // foreground-service not attached: a large job still runs, only while the app stays on screen.
