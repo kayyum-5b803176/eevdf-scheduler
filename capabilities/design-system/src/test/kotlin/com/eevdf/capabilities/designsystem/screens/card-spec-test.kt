@@ -305,6 +305,7 @@ class CardSpecTest {
         val dial = repoFile("capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/speed-dial.kt").readText()
         assertTrue("the button does not take the row height", "customSize = rowHeight" in dial)
         assertTrue("the label card does not take the row height", "WRAP_CONTENT, rowHeight)" in dial)
+        assertTrue("the label card keeps the theme's default content padding", "setContentPadding(0, 0, 0, 0)" in dial)
         assertTrue("the rows are not spaced by the card gap", "topMargin = cardGap; bottomMargin = cardGap" in dial && "TaskCardStyler.gapPx(context)" in dial)
     }
 

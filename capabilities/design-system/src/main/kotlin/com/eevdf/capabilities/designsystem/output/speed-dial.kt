@@ -47,6 +47,8 @@ object SpeedDial {
         stack.removeAllViews()
         return items.mapIndexed { index, item ->
             val card = MaterialCardView(context).apply {
+                // The app theme's default card style pads the content on every side; the label has its own side padding only.
+                setContentPadding(0, 0, 0, 0)
                 if (look.spec.chrome != Chrome.PLAIN) {
                     ThemedChrome.shape(this, look)
                 } else {

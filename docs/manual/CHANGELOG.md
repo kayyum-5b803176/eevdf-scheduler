@@ -5,6 +5,15 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.21.2 — Fix: speed dial labels were not showing
+
+`versionName` 7.21.1 → 7.21.2, `versionCode` untouched. Nothing is deleted. Not compiled here.
+
+- **Cause:** the label card was made with the default `MaterialCardView(context)`. The app theme's default card style (`App.Card.Md`) pads the content on every side, unlike the `App.Card` style the old layout used. That padding made the label taller than its button before 7.21.1 and, with the height fixed at 40dp, pushed the text down and sideways until it was clipped.
+- **Fix:** the label card sets its content padding to zero; the text keeps its own side padding and is centred in the 40dp height.
+
+---
+
 ## 7.21.1 — Speed dial: label as tall as its button, rows spaced like cards
 
 `versionName` 7.21.0 → 7.21.1, `versionCode` untouched. Nothing is deleted. Not compiled here.
