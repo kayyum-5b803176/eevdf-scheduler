@@ -361,4 +361,17 @@ class CardSpecTest {
         assertNotNull(d.parts[0].role)
         assertTrue(d.parts[0].fill)
     }
+
+    @Test fun quickActionSitsLeftOfTheAddButton() {
+        val delegate = repoFile("capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/display-scale-delegate.kt").readText()
+        val layout = repoFile("capabilities/task-list-screen/src/main/res/layout/activity_main.xml").readText()
+        val dimens = repoFile("capabilities/design-system/src/main/res/values/dimens.xml").readText()
+        for (name in listOf("app_fab_size", "app_fab_gap", "app_fab_clearance")) {
+            assertTrue("$name is not a named dimen", "name=\"$name\"" in dimens)
+            assertTrue("$name is not used by the delegate", "dimen.$name" in delegate)
+        }
+        assertTrue("Quick Action is not moved beside the add button", "marginEnd = end" in delegate)
+        assertTrue("Quick Action is not on the add button's row", "android:layout_marginBottom=\"@dimen/app_card_padding_md\"" in layout.substringAfter("@+id/fabQuickAction").substringBefore("/>"))
+        assertTrue("the old 152dp stacked padding is back", "152" !in delegate)
+    }
 }

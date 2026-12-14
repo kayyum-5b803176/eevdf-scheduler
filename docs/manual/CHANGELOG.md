@@ -5,6 +5,17 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.22.0 — Quick Action moves to the left of the add button
+
+`versionName` 7.21.2 → 7.22.0, `versionCode` untouched. Nothing is deleted. Not compiled here.
+
+- The Quick Action button now sits on the add button's row, to its left, instead of stacked above it. The speed dial opens above the add button and has that column to itself, so nothing overlaps.
+- With no add button (Allow Edit off, or a compact window) Quick Action takes the right corner where the add button would be.
+- The list's bottom room is one named value (`app_fab_clearance`, 80dp) whether one or both buttons show; the old 152dp stacked padding is gone. New dimens: `app_fab_size` 56dp, `app_fab_gap` 8dp, `app_fab_clearance` 80dp.
+- Icon, colour and tap behaviour are unchanged; Quick Action still hides while the speed dial is open.
+
+---
+
 ## 7.21.2 — Fix: speed dial labels were not showing
 
 `versionName` 7.21.1 → 7.21.2, `versionCode` untouched. Nothing is deleted. Not compiled here.

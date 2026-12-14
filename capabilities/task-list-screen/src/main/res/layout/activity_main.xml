@@ -182,17 +182,17 @@
 
     </LinearLayout>
 
-    <!-- Quick Action FAB — sits above the Add Task FAB.
+    <!-- Quick Action FAB: on the add button's row, to its LEFT (the end margin is set by
+         DisplayScaleDelegate.applyFabVisibility: it takes the add button's corner when that is hidden).
          Visible only when Quick Action is enabled in Button Action settings.
-         Taps the currently active INT button (A or B) and immediately starts
-         the timer. Uses layout_anchor to stack it 8dp above fabAdd. -->
+         Taps the currently active INT button (A or B) and immediately starts the timer. -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fabQuickAction"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="@dimen/app_spacing_xl"
-        android:layout_marginBottom="@dimen/app_spacing_cl"
+        android:layout_marginEnd="@dimen/app_card_padding_md"
+        android:layout_marginBottom="@dimen/app_card_padding_md"
         android:src="@drawable/outline_autopause_24"
         app:backgroundTint="@color/colorPrimary"
         app:tint="@android:color/white"

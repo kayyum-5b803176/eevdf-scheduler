@@ -9,6 +9,7 @@ import com.eevdf.capabilities.designsystem.output.DesignTokens
 import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.designsystem.output.TimerFaceStyler
 import com.eevdf.capabilities.designsystem.output.LayoutTokenPrefs
+import com.eevdf.capabilities.designsystem.R as DesignSystemR
 
 /**
  * Reads Display-settings prefs and card-scale/compact-mode/FAB-visibility rules,
@@ -187,25 +188,25 @@ internal class DisplayScaleDelegate(private val activity: MainActivity) {
         activity.fabQuickAction.visibility =
             if (!suppressForCompactProfile && quickEnabled) View.VISIBLE else View.GONE
 
-        // Keep RecyclerView bottom padding in sync with the VISIBLE FAB stack so
-        // the last card can always scroll clear of any FAB and its buttons stay
-        // tappable. The two FABs are stacked at bottom|end (FAB height ≈ 56dp):
-        //   • fabAdd          — margin 16dp        → top edge ≈ 72dp from bottom
-        //   • fabQuickAction  — marginBottom 88dp  → top edge ≈ 144dp from bottom
-        //
-        // The add-only case uses 80dp padding = its 72dp top edge + an 8dp gap of
-        // breathing room above the FAB. To make the Quick Action FAB behave
-        // IDENTICALLY, we pad to its top edge plus the SAME 8dp gap:
-        //   88 (margin) + 56 (height) + 8 (gap) = 152dp.
-        val density        = activity.resources.displayMetrics.density
-        val addVisible     = activity.fabAdd.visibility == View.VISIBLE
-        val quickVisible   = activity.fabQuickAction.visibility == View.VISIBLE
-        val fabPadDp = when {
-            quickVisible -> 152   // quick-action sits highest; match add-only's 8dp gap
-            addVisible   -> 80    // only the add FAB is present
-            else         -> 0     // no FABs — no extra padding
+        // Quick Action sits on the add button's row, to its left, so the two never overlap and the speed dial
+        // (which opens above the add button) has the column to itself. With no add button it takes that corner.
+        val res = activity.resources
+        val addVisible = activity.fabAdd.visibility == View.VISIBLE
+        val quickVisible = activity.fabQuickAction.visibility == View.VISIBLE
+        val cornerPx = res.getDimensionPixelSize(DesignSystemR.dimen.app_card_padding_md)
+        val sidePx = res.getDimensionPixelSize(DesignSystemR.dimen.app_fab_size) +
+            res.getDimensionPixelSize(DesignSystemR.dimen.app_fab_gap)
+        (activity.fabQuickAction.layoutParams as ViewGroup.MarginLayoutParams).let { lp ->
+            val end = cornerPx + if (addVisible) sidePx else 0
+            if (lp.marginEnd != end) {
+                lp.marginEnd = end
+                activity.fabQuickAction.layoutParams = lp
+            }
         }
-        val fabPadPx = (fabPadDp * density).toInt()
+
+        // Keep RecyclerView bottom padding in sync with the VISIBLE buttons so the last card can always scroll clear
+        // of them. They share one row now, so the room is the same for one button or two.
+        val fabPadPx = if (addVisible || quickVisible) res.getDimensionPixelSize(DesignSystemR.dimen.app_fab_clearance) else 0
         activity.recyclerView.setPadding(
             activity.recyclerView.paddingLeft,
             activity.recyclerView.paddingTop,
