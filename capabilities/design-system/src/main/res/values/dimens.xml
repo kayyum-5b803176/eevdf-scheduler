@@ -362,6 +362,7 @@
     <!-- Main screen (speed dial and class filter) -->
     <dimen name="app_speed_dial_rise">24dp</dimen>
     <dimen name="app_filter_dot">10dp</dimen>
+    <dimen name="app_speed_dial_size">40dp</dimen>   <!-- height of a dial row: its round button and its label card -->
     <dimen name="app_fab_square_corner">8dp</dimen>   <!-- the speed dial's buttons in a square-cornered look -->
     <item name="app_speed_dial_disabled_alpha" format="float" type="dimen">0.45</item>   <!-- a speed dial row that is shown but not wired -->
 

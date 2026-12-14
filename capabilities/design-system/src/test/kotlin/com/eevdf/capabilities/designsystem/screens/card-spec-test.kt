@@ -301,6 +301,13 @@ class CardSpecTest {
             assertTrue("$gone.xml is still there", !File(root(), "capabilities/task-list-screen/src/main/res/layout/$gone.xml").exists())
     }
 
+    @Test fun `a speed dial row is one height and spaced like cards`() {
+        val dial = repoFile("capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/speed-dial.kt").readText()
+        assertTrue("the button does not take the row height", "customSize = rowHeight" in dial)
+        assertTrue("the label card does not take the row height", "WRAP_CONTENT, rowHeight)" in dial)
+        assertTrue("the rows are not spaced by the card gap", "topMargin = cardGap; bottomMargin = cardGap" in dial && "TaskCardStyler.gapPx(context)" in dial)
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

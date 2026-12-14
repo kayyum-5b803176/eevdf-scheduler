@@ -21,8 +21,9 @@ class SpeedDialItem(val label: String, @DrawableRes val icon: Int, val enabled: 
 
 /**
  * The add button's speed dial: a stack of rows, each a small round button with its label on the left, in the look's colors and
- * corners (a square-cornered look gets rounded-square buttons). The screen gives the items and what a tap does; it keeps the
- * stack, shows and hides it, and animates the rows.
+ * corners (a square-cornered look gets rounded-square buttons). The label card and the button are the same height (one named size),
+ * and the rows are spaced like any two cards: each has the card gap above and below it. The screen gives the items and what a tap
+ * does; it keeps the stack, shows and hides it, and animates the rows.
  */
 object SpeedDial {
 
@@ -38,7 +39,9 @@ object SpeedDial {
         val accent = if (themed) look.p.accent else ContextCompat.getColor(context, R.color.colorAccent)
         val onAccent = if (themed) look.p.onAccent else ContextCompat.getColor(context, R.color.app_white)
         val labelColor = if (themed) look.p.text else ContextCompat.getColor(context, R.color.app_text_body)
-        val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
+        val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)          // between the label and its button
+        val cardGap = TaskCardStyler.gapPx(context)                          // the gap every card has, whatever the density setting
+        val rowHeight = res.getDimensionPixelSize(R.dimen.app_speed_dial_size)
         val disabledAlpha = ResourcesCompat.getFloat(res, R.dimen.app_speed_dial_disabled_alpha)
 
         stack.removeAllViews()
@@ -54,17 +57,17 @@ object SpeedDial {
                 }
             }
             card.addView(TextView(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
                 text = item.label
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_md))
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 setTextColor(labelColor)
                 val h = res.getDimensionPixelSize(R.dimen.app_card_padding_xs)
-                val v = res.getDimensionPixelSize(R.dimen.app_card_padding_cs)
-                setPadding(h, v, h, v)
-            })
+                setPadding(h, 0, h, 0)
+            }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
             val button = FloatingActionButton(context).apply {
-                size = FloatingActionButton.SIZE_MINI
+                customSize = rowHeight
                 setImageResource(item.icon)
                 backgroundTintList = ColorStateList.valueOf(accent)
                 imageTintList = ColorStateList.valueOf(onAccent)
@@ -79,13 +82,13 @@ object SpeedDial {
                 clipToPadding = false
                 isClickable = true
                 isFocusable = true
-                addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = gap })
+                addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, rowHeight).apply { marginEnd = gap })
                 addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 if (!item.enabled) { card.alpha = disabledAlpha; button.alpha = disabledAlpha }
                 val click = View.OnClickListener { onTap(index, it) }
                 setOnClickListener(click)
                 button.setOnClickListener(click)
-                stack.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = gap })
+                stack.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = cardGap; bottomMargin = cardGap })
             }
         }
     }

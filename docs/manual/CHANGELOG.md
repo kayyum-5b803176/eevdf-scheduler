@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.21.1 — Speed dial: label as tall as its button, rows spaced like cards
+
+`versionName` 7.21.0 → 7.21.1, `versionCode` untouched. Nothing is deleted. Not compiled here.
+
+- **Same height:** the label card and the round button of a speed dial row now take their height from one named size (`app_speed_dial_size`, 40dp, the mini button's own size). The label's text is centred vertically and it has no vertical padding, so it can no longer grow taller than its button.
+- **Spacing:** the rows are spaced as two cards are: each row has the card gap (`TaskCardStyler.gapPx`, which follows the density setting) above and below it, instead of a fixed 8dp. The label-to-button gap is unchanged.
+- Icons, colors, the dimmed Clone row and the animation are unchanged.
+
+---
+
 ## 7.21.0 — The main screen's speed dial, toolbar buttons and tab menu follow the look
 
 `versionName` 7.20.1 → 7.21.0, `versionCode` untouched. **Five files are deleted:** `capabilities/task-list-screen/src/main/res/layout/section_main_speed_dial.xml`, `menu_action_sync.xml`, `menu_action_schedule_next.xml`, `item_tab_menu.xml` and `item_tab_menu_status.xml`. Run `scripts/apply-7.21.0-deletions.sh` after unzipping; the layout ceiling drops 17 → 12. Not compiled here.
