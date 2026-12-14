@@ -5,6 +5,14 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.28.1 — Compile fix for 7.28.0
+
+`versionName` 7.28.0 → 7.28.1, `versionCode` untouched. Not compiled here. Nothing is deleted.
+
+- **`list-rows.kt`:** the row's Copy button was given its gravity as the third argument of `LinearLayout.LayoutParams`, which is a weight (a Float); the gravity is now set on the params instead. This was the one compile error reported for 7.28.0 (`list-rows.kt:178`).
+
+---
+
 ## 7.28.0 — Screen engine: `toolbar` and `list`; the Event log back in its old style
 
 `versionName` 7.27.0 → 7.28.0, `versionCode` untouched. Not compiled here. Nothing is deleted. One new drawable (`ic_copy_24`) and one new dependency (`androidx.recyclerview` in design-system).

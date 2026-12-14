@@ -175,8 +175,8 @@ internal class ListRowAdapter(private val colors: ScreenColors) : RecyclerView.A
             action.setPadding(touch, res.getDimensionPixelSize(R.dimen.app_spacing_cs), touch, res.getDimensionPixelSize(R.dimen.app_spacing_cs))
             val ripple = TypedValue()
             if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) action.setBackgroundResource(ripple.resourceId)
-            column.addView(action, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END)
-                .apply { topMargin = res.getDimensionPixelSize(R.dimen.app_spacing_sm) })
+            column.addView(action, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { gravity = Gravity.END; topMargin = res.getDimensionPixelSize(R.dimen.app_spacing_sm) })
 
             val divider = View(context).apply { setBackgroundColor(colors.divider) }
             column.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, res.getDimensionPixelSize(R.dimen.app_hairline))
