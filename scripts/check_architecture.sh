@@ -37,7 +37,11 @@ fi
 # should ever be raised casually — raising it is the reviewed decision rule 1
 # asks for.
 KERNEL_FILES=$(find kernel/src/main -name '*.kt' | wc -l | tr -d ' ')
-KERNEL_CEILING=9
+# Ceiling 10 (was 9, raised in v7.26.1): the 10 shipped files are the bus (bus, topics, bus-event-log), the
+# supervisor (supervisor, health-monitor), the clock, crash isolation (2 files), the alarm-ringing contract and
+# LatestValue, the sanctioned replacement for state shared between capabilities. FakeBus is a test fixture and no
+# longer counts: it moved to kernel/src/testFixtures.
+KERNEL_CEILING=10
 if [ "$KERNEL_FILES" -gt "$KERNEL_CEILING" ]; then
   fail "kernel has $KERNEL_FILES files, ceiling is $KERNEL_CEILING. Adding to the kernel needs a deliberate, reviewed decision (rule 1)."
 else

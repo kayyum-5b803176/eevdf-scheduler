@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.26.1 — Kernel size decided: FakeBus out of the kernel, ceiling 10
+
+`versionName` 7.26.0 → 7.26.1, `versionCode` untouched. Not compiled here. No screen or behaviour change. One file moves (old copy deleted by `scripts/apply-7.26.1-deletions.sh`: `kernel/src/main/.../testing/fake-bus.kt`); nothing else is deleted.
+
+- **`FakeBus` moved** from `kernel/src/main` to `kernel/src/testFixtures` (same package, `com.eevdf.kernel.testing`). It is a test helper nothing in the app uses, so it no longer ships in the kernel. It stays available to any capability's tests as `testImplementation(testFixtures(project(":kernel")))`; `kernel/build.gradle.kts` adds the `java-test-fixtures` plugin and the coroutines dependency for it.
+- **Kernel ceiling 9 → 10, decided.** What stays in the 10 shipped files: the bus (`bus`, `topics`, `bus-event-log`), the supervisor (`supervisor`, `health-monitor`), `clock`, crash isolation (`crash-isolation`, `run-isolated`), the alarm-ringing contract, and `LatestValue`. `LatestValue` stays because it is the replacement for state shared between capabilities (a capability's own copy of a topic's latest value), which is a kernel-level rule, not one capability's helper. The reason is written beside `KERNEL_CEILING` in the guard.
+- **Guard:** `bash scripts/check_architecture.sh` should now PASS with no failures.
+
+---
+
 ## 7.26.0 — Boundary clean-up: no capability imports another's logic or state
 
 `versionName` 7.25.0 → 7.26.0, `versionCode` untouched. Not compiled here. No screen changes. Two files move (old copies deleted by `scripts/apply-7.26.0-deletions.sh`: `taskstorage/logic/sort-tasks.kt`, `settingsstorage/state/app-preferences.kt`); nothing else is deleted.

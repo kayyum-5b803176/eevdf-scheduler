@@ -1,5 +1,8 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    // FakeBus lives in src/testFixtures: still a shared fixture any capability can use in its tests
+    // (testImplementation(testFixtures(project(":kernel")))), but it is no longer part of the shipped kernel.
+    `java-test-fixtures`
 }
 
 // Kernel stays a pure Kotlin/JVM module, same as :core — no Android import is
@@ -16,6 +19,8 @@ kotlin {
 
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
+
+    testFixturesImplementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
