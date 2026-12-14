@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.alarmringer
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
+import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 
@@ -28,6 +29,13 @@ object AlarmRingerManifest : CapabilityManifest {
         Topics.FOREGROUND_SERVICE_REFUSED,
         // boot-receiver: the system may have forgotten the timer alarm (boot, update, process start): put it back (v6.82.0).
         Topics.SYSTEM_RESTORE_REQUESTED,
+    )
+    override val asks: Set<RequestTopic<*, *>> = setOf(
+        Topics.ALARM_SHOULD_RING_REQUESTED,
+        Topics.USER_FOREGROUND_REQUESTED,
+    )
+    override val answers: Set<RequestTopic<*, *>> = setOf(
+        Topics.EXCLUDED_APP_IN_FRONT_REQUESTED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

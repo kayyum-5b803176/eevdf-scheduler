@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.29.0 — Manifests tell the truth
+
+`versionName` 7.28.1 → 7.29.0, `versionCode` untouched. Not compiled here (the new test and the kernel tests ran on a JVM here). Nothing is deleted.
+
+First step of addressing on the old bus: before senders name destinations, each capability's manifest has to say what its code really does.
+
+- **Contract (`bus.kt`):** `CapabilityManifest` gains `asks` and `answers` (sets of `RequestTopic`), both defaulting to empty, so no other manifest has to change. Request topics could not be declared before.
+- **Manifests:** 11 of the 31 `manifest.kt` files were missing topics their code uses: 15 publishes, 2 subscribes, 13 asks, 9 answers (accessibility, add-task-screen, alarm-ringer, app-foreground, backup-restore, call-autoswitch, multi-device-sync, settings-screens, task-list-screen, task-storage, task-wake). Declarations only; no behaviour changes.
+- **Test (`manifest-truth-test.kt`):** reads each capability's code (comments ignored) and fails when it publishes, subscribes, asks or answers a topic its manifest does not declare. `report(...)` counts as a publish and `trackedOn(bus, ...)` as a subscribe. A declared topic that is not used yet is allowed. A second test fails if a request topic is declared as an event or the reverse.
+- Kernel stays at 10 files; the architecture guard passes.
+
 ---
 
 ## 7.28.1 — Compile fix for 7.28.0

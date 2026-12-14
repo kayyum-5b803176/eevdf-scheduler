@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.backuprestore
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
+import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 
@@ -8,6 +9,9 @@ object BackupRestoreManifest : CapabilityManifest {
     override val capabilityId = "backup-restore"
     override val publishes: Set<Topic<*>> = setOf(Topics.BACKUP_EXPORT_REQUESTED, Topics.BACKUP_RESTORE_REQUESTED)
     override val subscribes: Set<Topic<*>> = setOf(Topics.BACKUP_RESTORE_FINISHED)
+    override val asks: Set<RequestTopic<*, *>> = setOf(
+        Topics.SAFETY_COPIES_REQUESTED,
+    )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // backup.restore-finished is only how the backup screen learns the

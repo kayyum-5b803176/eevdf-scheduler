@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.appforeground
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
+import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 
@@ -25,6 +26,9 @@ object AppForegroundManifest : CapabilityManifest {
     override val capabilityId = "app-foreground"
     override val publishes: Set<Topic<*>> = setOf(Topics.APP_FOREGROUND_CHANGED)
     override val subscribes: Set<Topic<*>> = emptySet()
+    override val answers: Set<RequestTopic<*, *>> = setOf(
+        Topics.USER_FOREGROUND_REQUESTED,
+    )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // If unavailable, Topics.APP_FOREGROUND_CHANGED simply never updates

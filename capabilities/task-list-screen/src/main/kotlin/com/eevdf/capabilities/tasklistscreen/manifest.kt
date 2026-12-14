@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.tasklistscreen
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
+import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 
@@ -20,6 +21,19 @@ object TaskListScreenManifest : CapabilityManifest {
         // The toolbar sync icon (v6.38.0 — replaces the direct
         // MultiUserSyncManager.scheduleExport() call).
         Topics.SYNC_NOW_REQUESTED,
+        // Declared by the manifest truth test (7.29.0): used in this capability's code.
+        Topics.ALARM_CANCEL_SCHEDULED_REQUESTED,
+        Topics.ALARM_DELAY_START_REQUESTED,
+        Topics.ALARM_STOP_REQUESTED,
+        Topics.ALARM_TIMER_EXPIRE_REQUESTED,
+        Topics.ALARM_TIMER_PAUSE_REQUESTED,
+        Topics.ALARM_TIMER_START_REQUESTED,
+        Topics.CARD_HIDE,
+        Topics.CARD_SHOW,
+        Topics.CARD_USER_HIDE,
+        Topics.SOUND_CUE_REQUESTED,
+        Topics.WAKE_EDIT_REQUESTED,
+        Topics.WAKE_STATE_REQUESTED,
     )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.TIMER_RUNNING_CHANGED,
@@ -39,6 +53,12 @@ object TaskListScreenManifest : CapabilityManifest {
         // the timer" (TaskViewModel.subscribeToSync / SyncReconcileDelegate).
         Topics.SYNC_STATUS_CHANGED,
         Topics.SYNC_REMOTE_APPLIED,
+        // Declared by the manifest truth test (7.29.0): used in this capability's code.
+        Topics.CARD_ACTION,
+        Topics.WAKE_ARMED_CHANGED,
+    )
+    override val answers: Set<RequestTopic<*, *>> = setOf(
+        Topics.TIMER_STATE_REQUESTED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

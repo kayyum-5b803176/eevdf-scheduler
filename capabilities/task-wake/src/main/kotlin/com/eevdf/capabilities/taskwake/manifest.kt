@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.taskwake
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
+import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 
@@ -62,6 +63,15 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.TIMER_RUNNING_CHANGED, // the timer started / paused: which class END could come has changed
         // boot-receiver: the system may have forgotten the alarms (boot, update, process start): put them back (v6.82.0).
         Topics.SYSTEM_RESTORE_REQUESTED,
+    )
+    override val asks: Set<RequestTopic<*, *>> = setOf(
+        Topics.ALARM_SHOULD_RING_REQUESTED,
+        Topics.EXCLUDED_APP_IN_FRONT_REQUESTED,
+        Topics.TIMER_STATE_REQUESTED,
+        Topics.USER_FOREGROUND_REQUESTED,
+    )
+    override val answers: Set<RequestTopic<*, *>> = setOf(
+        Topics.WAKE_PROFILE_QUERY,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

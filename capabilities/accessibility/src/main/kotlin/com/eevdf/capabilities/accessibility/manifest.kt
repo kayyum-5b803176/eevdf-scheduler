@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.accessibility
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
+import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 
@@ -32,6 +33,9 @@ object AccessibilityManifest : CapabilityManifest {
     )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.ACCESSIBILITY_BUBBLE_WANTED,
+    )
+    override val answers: Set<RequestTopic<*, *>> = setOf(
+        Topics.ACCESSIBILITY_STATUS_REQUESTED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.callautoswitch
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
+import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 
@@ -28,6 +29,12 @@ object CallAutoswitchManifest : CapabilityManifest {
         // From `accessibility`: the bubble was tapped / really appeared.
         Topics.ACCESSIBILITY_BUBBLE_TAPPED,
         Topics.ACCESSIBILITY_BUBBLE_VISIBLE_CHANGED,
+    )
+    override val asks: Set<RequestTopic<*, *>> = setOf(
+        Topics.ACCESSIBILITY_STATUS_REQUESTED,
+        Topics.CALL_SWITCH_MODE_REQUESTED,
+        Topics.CALL_SWITCH_MODE_SET_REQUESTED,
+        Topics.TIMER_STATE_REQUESTED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

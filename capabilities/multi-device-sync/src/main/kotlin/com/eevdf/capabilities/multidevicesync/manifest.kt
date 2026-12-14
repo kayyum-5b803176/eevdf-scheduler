@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.multidevicesync
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
+import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 
@@ -35,6 +36,10 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Topics.ALARM_RINGING,
         Topics.ALARM_STOPPED,
         Topics.FOREGROUND_SERVICE_REFUSED,
+    )
+    override val answers: Set<RequestTopic<*, *>> = setOf(
+        Topics.ALARM_SHOULD_RING_REQUESTED,
+        Topics.SAFETY_COPIES_REQUESTED,
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

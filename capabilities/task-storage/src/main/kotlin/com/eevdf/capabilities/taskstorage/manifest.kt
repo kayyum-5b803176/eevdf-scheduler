@@ -1,13 +1,18 @@
 package com.eevdf.capabilities.taskstorage
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
+import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 
 object TaskStorageManifest : CapabilityManifest {
     override val capabilityId = "task-storage"
-    override val publishes = setOf(Topics.TASK_SAVED, Topics.CLASS_TASK_WOKE)
+    override val publishes = setOf(Topics.TASK_SAVED, Topics.CLASS_TASK_WOKE, Topics.WAKE_PROFILE_SET)
     override val subscribes = setOf(Topics.BACKUP_EXPORT_REQUESTED)
+    override val answers: Set<RequestTopic<*, *>> = setOf(
+        Topics.CALL_SWITCH_MODE_REQUESTED,
+        Topics.CALL_SWITCH_MODE_SET_REQUESTED,
+    )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // FLAGGED, not yet resolved: task-storage is still reached by direct

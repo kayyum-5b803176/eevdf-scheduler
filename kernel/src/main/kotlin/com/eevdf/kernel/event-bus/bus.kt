@@ -21,6 +21,12 @@ interface CapabilityManifest {
     /** Topics this capability subscribes to. */
     val subscribes: Set<Topic<*>>
 
+    /** Request topics this capability sends with `bus.request` (7.29.0). Empty unless it asks something. */
+    val asks: Set<RequestTopic<*, *>> get() = emptySet()
+
+    /** Request topics this capability answers with `bus.respondTo` (7.29.0). Empty unless it answers something. */
+    val answers: Set<RequestTopic<*, *>> get() = emptySet()
+
     /**
      * Called (by the caller, or by the bus on a dead-letter) when this
      * capability is unavailable and something depended on it. Must not
