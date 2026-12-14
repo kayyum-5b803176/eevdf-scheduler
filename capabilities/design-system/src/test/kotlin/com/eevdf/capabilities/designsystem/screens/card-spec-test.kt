@@ -429,4 +429,28 @@ class CardSpecTest {
         assertTrue("the look's palette ignores the accent", "ThemeColors.tint(" in read("themed-inputs.kt"))
         assertTrue("task cards are not rebuilt when the accent changes", "ThemeRole.ACCENT" in read("task-card-styler.kt"))
     }
+
+    @Test fun colorPresetsUsePaletteTokensOnlyAndStartWithTheThemeDefault() {
+        val presets = repoFile(dsMain + "color-presets.kt").readText()
+        val palette = repoFile(dsMain + "palette-colors.kt").readText()
+        val tokens = Regex("\"(app_[a-z]+_[a-z]+)\"").findAll(presets).map { it.groupValues[1] }.toSet()
+        assertTrue("a preset names no colour", tokens.isNotEmpty())
+        for (token in tokens) assertTrue("$token is not a palette swatch", "Swatch(\"$token\"" in palette)
+        val ids = Regex("ColorPreset\\(\"([a-z]+)\"").findAll(presets).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("default", "material", "forest", "ocean", "sunset", "graphite"), ids)
+        assertTrue("Material native is not the app's own colours", "set(\"app_azure_xd\", \"app_orange_nd\", \"app_grey_xl\", \"app_azure_xd\")" in presets)
+        assertTrue("the page is set for dark mode too", "ThemeRole.PAGE to RolePick(page, null)" in presets)
+    }
+
+    @Test fun colorPresetCardAndIconsAreWiredOnTheThemeTab() {
+        val yaml = repoFile("capabilities/settings-screens/src/main/assets/screens/display.screen.yaml").readText()
+        val s = Screens.parse(yaml)
+        val theme = s.tabs.first { it.label == "theme" }
+        assertEquals(listOf("theme", "color-preset", "variant"), theme.items.take(3).map { it.id })
+        assertEquals("status", theme.items[1].type)
+        val activity = repoFile("capabilities/settings-screens/src/main/kotlin/com/eevdf/capabilities/settingsscreens/display-settings-activity.kt").readText()
+        assertTrue("the version icon is not the layers icon", "themeCard.onExtra(SkeletonIcon.LAYERS)" in activity)
+        assertTrue("the colour presets do not use the palette icon", "presetCard.onClick(SkeletonIcon.PALETTE)" in activity)
+        assertTrue("the screen is not rebuilt after a preset", "onClosed" in activity && "recreate()" in activity)
+    }
 }

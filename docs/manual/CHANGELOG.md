@@ -5,6 +5,18 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.24.0 — Color presets on the Theme tab
+
+`versionName` 7.23.0 → 7.24.0, `versionCode` untouched. Nothing is deleted. Not compiled here.
+
+- **New card "Color preset"** on Display > Theme, under the Theme card (a `status` card: title, info icon, a line naming the active preset, a palette icon button). The button opens a sheet of radio-marked rows, each with a strip of four swatches (toolbar, accent, page, timer card). A tap applies the preset at once and the sheet stays open, so presets can be tried one after another; the screen is built again when the sheet closes, in the new colours, on the Theme tab.
+- **Presets, in order:** Theme default (clears every colour, so the look's own apply), Material native (the app's own colours: Azure 800 toolbar, Orange 500 accent, Grey 100 page, Azure 800 timer card, usable by any look), then Forest, Ocean, Sunset and Graphite. Every swatch is a palette token. A preset sets the page for light mode only, so dark mode keeps the look's own dark page.
+- **What a preset writes** is the same storage the Color screen uses, so the Color screen's UI tab shows the preset's swatches afterwards and each can be changed by hand; the card then reads "Custom" until a preset is tapped again.
+- **Icons:** the Material version button on the Theme card now uses the layers icon (it was the palette icon); the palette icon belongs to the Color preset card. No new drawables.
+- **New in the design system:** `ColorPresets` (the list, `apply`, `active`, `activeLabel`), `PresetSheet`, dimen `app_preset_chip`.
+
+---
+
 ## 7.23.0 — Theme colors: Display > Render > Color
 
 `versionName` 7.22.1 → 7.23.0, `versionCode` untouched. Not compiled here. Deletions: `color-matrix-activity.kt` and `activity_color_matrix.xml` (run `scripts/apply-7.23.0-deletions.sh`); the layout ceiling stays 12 (one layout replaced by another).

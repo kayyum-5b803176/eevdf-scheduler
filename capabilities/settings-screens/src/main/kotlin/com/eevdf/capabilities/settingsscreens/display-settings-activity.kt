@@ -5,6 +5,8 @@ import com.eevdf.capabilities.designsystem.entities.CardTheme
 import com.eevdf.capabilities.designsystem.entities.EditVariant
 import com.eevdf.capabilities.designsystem.entities.MaterialVersion
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
+import com.eevdf.capabilities.designsystem.output.ColorPresets
+import com.eevdf.capabilities.designsystem.output.PresetSheet
 import com.eevdf.capabilities.designsystem.output.CardThemePrefs
 import com.eevdf.capabilities.designsystem.output.OptionSheet
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
@@ -51,8 +53,8 @@ class DisplaySettingsActivity : ScreenActivity() {
                 window.decorView.post { recreate() }
             },
         )
-        // The palette icon beside the hamburger: only the Material theme has versions (Material 1, 2 and 3).
-        themeCard.onExtra(SkeletonIcon.PALETTE) {
+        // The layers icon beside the hamburger: only the Material theme has versions (Material 1, 2 and 3).
+        themeCard.onExtra(SkeletonIcon.LAYERS) {
             OptionSheet.show(this, MaterialVersion.labels, CardThemePrefs.materialVersion(this).label, { label ->
                 CardThemePrefs.setMaterialVersion(this, MaterialVersion.fromLabel(label))
                 intent.putExtra(EXTRA_TAB, THEME_TAB)
@@ -62,6 +64,20 @@ class DisplaySettingsActivity : ScreenActivity() {
         val onMaterial = CardThemePrefs.get(this) == CardTheme.MATERIAL
         themeCard.extraVisible = onMaterial
         themeCard.note = if (onMaterial) "version " + CardThemePrefs.materialVersion(this).id else null
+        // The colour presets: the palette icon opens the sheet; a tap applies a preset at once and the screen is built again when it closes.
+        val presetCard = screen.status("color-preset")
+        var presetChanged = false
+        presetCard.state = ColorPresets.activeLabel(this)
+        presetCard.onClick(SkeletonIcon.PALETTE) {
+            PresetSheet.show(this,
+                onApplied = { presetChanged = true; presetCard.state = ColorPresets.activeLabel(this) },
+                onClosed = {
+                    if (presetChanged) {
+                        intent.putExtra(EXTRA_TAB, THEME_TAB)
+                        window.decorView.post { recreate() }
+                    }
+                })
+        }
         screen.choice("variant").bind(
             get = { CardThemePrefs.variant(this).label },
             set = { label -> CardThemePrefs.setVariant(this, EditVariant.fromLabel(label)) },   // read when the editor opens

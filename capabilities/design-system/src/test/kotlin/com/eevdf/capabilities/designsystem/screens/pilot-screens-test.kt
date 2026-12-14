@@ -158,12 +158,13 @@ class PilotScreensTest {
         assertEquals(listOf("Light", "Dark", "System"), s.tabs[0].items[0].list("options"))
         assertEquals(true, s.tabs[0].items.all { !it.text("help").isNullOrBlank() })
         // The theme tab: the picker lists every theme, then a preview section with each kind of field, two of them inside a toggle's card.
-        assertEquals(listOf("choice", "choice", "section"), s.tabs[1].items.map { it.type })
+        assertEquals(listOf("choice", "status", "choice", "section"), s.tabs[1].items.map { it.type })
         assertEquals(com.eevdf.capabilities.designsystem.entities.CardTheme.labels, s.tabs[1].items[0].list("options"))
-        // Then the variant of the task editor, Isolated first (the default).
-        assertEquals("variant", s.tabs[1].items[1].id)
-        assertEquals(com.eevdf.capabilities.designsystem.entities.EditVariant.labels, s.tabs[1].items[1].list("options"))
-        val preview = s.tabs[1].items[2].items
+        // Then the colour presets (a status card whose palette icon opens the sheet), then the variant of the task editor, Isolated first (the default).
+        assertEquals("color-preset", s.tabs[1].items[1].id)
+        assertEquals("variant", s.tabs[1].items[2].id)
+        assertEquals(com.eevdf.capabilities.designsystem.entities.EditVariant.labels, s.tabs[1].items[2].list("options"))
+        val preview = s.tabs[1].items[3].items
         assertEquals(listOf("menu", "duration", "toggle", "duration", "toggle", "number"), preview.map { it.type })
         assertEquals(listOf("preview-quota", "preview-realtime"), preview.filter { it.text("of") != null }.map { it.text("of") })
         assertEquals(listOf("LayoutDemoActivity", "ColorActivity"), s.tabs[2].items.map { it.text("to") })

@@ -31,7 +31,7 @@ enum class CardTheme(val id: String, val label: String) {
 
 /**
  * The generations of Material Design the [CardTheme.MATERIAL] theme can be drawn in (Settings > Platform > Display > Theme, the
- * palette icon on the Theme card). [M2] is the app's own look and the default. A version changes the whole arrangement: card
+ * layers icon on the Theme card). [M2] is the app's own look and the default. A version changes the whole arrangement: card
  * surface, how a field and a switch are drawn, the buttons, the sliders, the page and the toolbar.
  */
 enum class MaterialVersion(val id: String, val label: String) {

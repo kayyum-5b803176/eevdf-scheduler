@@ -297,7 +297,7 @@ them are `output/themed-inputs.kt` (fields and switches) and `output/themed-chro
 - **Material has three versions** (`MaterialVersion`): Material 1 (2014: shadowed 2 dp cards, accent-labelled underlined fields, a raised
   switch, flat and raised buttons, a thin slider, a grey page and a colored bar), Material 2 (the default, exactly what the app drew
   before 7.3.0) and Material 3 (tonal cards, filled fields, a 52 dp switch with a check mark, pill buttons, a thick slider, a tinted
-  page). A palette icon in row 3 of the Theme card, beside the hamburger, opens the "Material version" sheet; it shows only while
+  page). A layers icon in row 3 of the Theme card, beside the hamburger, opens the "Material version" sheet; it shows only while
   Material is selected, and row 2 reads "Material · version 2". The version is saved as `material_version` next to `card_theme`.
   `CardThemes.spec(theme, version)` and `CardPalettes.of(theme, night, version)` take it; other themes ignore it.
   Not restyled in any version: the drop-down boxes, the day chips and the tab strip colors.

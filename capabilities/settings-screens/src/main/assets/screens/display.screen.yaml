@@ -38,7 +38,14 @@ tabs:
           help: |-
             How cards and their fields are arranged, not only their colors: where a label sits, whether a number has a stepper or a suffix, whether time is fields or a wheel, how a switch looks.
 
-            Material is the app's own look. When Material is picked, the palette icon next to the hamburger chooses its version: Material 1 (2014: shadowed cards, underlined fields, a colored bar), Material 2 (the default: flat outlined cards and fields) or Material 3 (tonal cards, filled fields, a large switch, pill buttons). The preview below shows the chosen theme. Screens that are not drawn from a screen file keep the Material look.
+            Material is the app's own look. When Material is picked, the layers icon next to the hamburger chooses its version: Material 1 (2014: shadowed cards, underlined fields, a colored bar), Material 2 (the default: flat outlined cards and fields) or Material 3 (tonal cards, filled fields, a large switch, pill buttons). The preview below shows the chosen theme. Screens that are not drawn from a screen file keep the Material look.
+      - status:
+          id: color-preset
+          label: Color preset
+          help: |-
+            A set of colors for the toolbar and tabs, the accent, the page and the timer card, applied at once when you tap it. The palette icon opens the list.
+
+            Theme default clears them, so the look's own colors apply. Material native is the app's own colors, so any look can use them. The Color screen (Render tab) shows what a preset set, and each color can still be changed there; the line then reads Custom.
       - choice:
           id: variant
           label: Variant

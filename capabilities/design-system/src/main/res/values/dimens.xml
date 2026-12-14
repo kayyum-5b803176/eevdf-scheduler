@@ -373,6 +373,7 @@
     <dimen name="app_swatch_gap">4dp</dimen>   <!-- between palette swatches, across and down -->
     <dimen name="app_swatch_corner">4dp</dimen>
     <dimen name="app_swatch_picked_stroke">3dp</dimen>   <!-- the ring round the swatch now chosen -->
+    <dimen name="app_preset_chip">18dp</dimen>   <!-- one colour of a preset's preview strip -->
 
     <!-- Status dot on a toolbar button -->
     <dimen name="app_status_dot">9dp</dimen>
