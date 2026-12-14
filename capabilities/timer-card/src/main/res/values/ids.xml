@@ -11,4 +11,11 @@
     <item name="btnScheduleNext" type="id" />
     <item name="btnStartPause" type="id" />
     <item name="btnInt" type="id" />
+    <!-- The views of the alarm face built from alarm.card.yaml. -->
+    <item name="layoutAlarmContent" type="id" />
+    <item name="tvAlarmTaskName" type="id" />
+    <item name="tvAlarmSubtitle" type="id" />
+    <item name="tvAlarmElapsed" type="id" />
+    <item name="viewAlarmSpace" type="id" />
+    <item name="btnStopAlarm" type="id" />
 </resources>

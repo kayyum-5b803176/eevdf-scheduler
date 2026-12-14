@@ -278,6 +278,7 @@
     <dimen name="app_bar_track">4dp</dimen>
     <dimen name="app_bar_segment_gap">1.5dp</dimen>  <!-- gap between the parts of a notice bar -->
     <dimen name="app_phase_strip">5dp</dimen>  <!-- the timer card's status strip in Material 2 -->
+    <dimen name="app_stop_button_corner">8dp</dimen>  <!-- the alarm face's Stop button in Material 2 -->
     <dimen name="app_depth_indent">10dp</dimen>  <!-- start margin one nesting level adds to a task card -->
     <dimen name="app_running_bar">5dp</dimen>  <!-- the bar on the left edge of the running task's card -->
     <dimen name="app_bar_thick">10dp</dimen>  <!-- the task bar in the Bootstrap look -->

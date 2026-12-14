@@ -225,6 +225,8 @@
     <color name="timerRed">@color/app_red_nd</color>
     <color name="timerCardBackground">@color/app_azure_xd</color>
     <color name="expiredCardBackground">@color/app_red_dk</color>
+    <color name="expiredStripBackground">#7A1717</color>   <!-- the alarm face's head strip in Bootstrap, a step darker than the card -->
+    <color name="expiredRule">#B04040</color>              <!-- the hairlines of that face -->
     <color name="intButtonBackground">@color/app_white</color>
     <color name="stopButtonBackground">@color/app_white</color>
     <color name="stopButtonText">@color/app_red_xd</color>

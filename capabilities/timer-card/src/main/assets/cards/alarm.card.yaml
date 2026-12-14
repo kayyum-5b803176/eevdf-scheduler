@@ -1,0 +1,23 @@
+# The expired-timer face of the card above the task list: which parts it has and in what order.
+# How big, what colour and how far apart is the design system's (TimerFaceBuilder, on the card's red); this file never says it.
+# Every id is a view TimerCardView binds by name. The wake face is still in view_timer_card.xml.
+card: alarm
+id: layoutAlarmContent
+parts:
+  # Name and what to do on the left, the overrun counter on the right
+  - type: row
+    role: head
+    items:
+      - type: stack
+        role: names
+        fill: true
+        items:
+          - { type: text, id: tvAlarmTaskName, role: title }
+          - { type: text, id: tvAlarmSubtitle, role: alert }
+      - { type: text, id: tvAlarmElapsed, role: clock }
+  # The space the timer face's status strip takes, so the card does not change height when the faces swap
+  - { type: strip, id: viewAlarmSpace, start: invisible }
+  - type: row
+    role: buttons
+    items:
+      - { type: button, id: btnStopAlarm, role: light, label: Stop }

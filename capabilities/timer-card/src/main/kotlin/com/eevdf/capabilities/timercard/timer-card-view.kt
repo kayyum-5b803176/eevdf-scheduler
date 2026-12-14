@@ -46,7 +46,8 @@ class TimerCardView @JvmOverloads constructor(
     /** The three faces, exposed so the host's display scaling can pad them, as it always has. */
     lateinit var timerContent: LinearLayout
         private set
-    val alarmContent: LinearLayout
+    lateinit var alarmContent: LinearLayout
+        private set
     val wakeContent:  LinearLayout
 
     private lateinit var tvTimerName:     TextView
@@ -59,10 +60,10 @@ class TimerCardView @JvmOverloads constructor(
     private val facesRoot: FrameLayout
     private var faceLook: String
 
-    private val tvAlarmName:     TextView
-    private val tvAlarmSubtitle: TextView
-    private val tvAlarmElapsed:  TextView
-    private val btnStop:         MaterialButton
+    private lateinit var tvAlarmName:     TextView
+    private lateinit var tvAlarmSubtitle: TextView
+    private lateinit var tvAlarmElapsed:  TextView
+    private lateinit var btnStop:         MaterialButton
 
     private val tvWakeName:      TextView
     private val tvWakeSubtitle:  TextView
@@ -95,12 +96,7 @@ class TimerCardView @JvmOverloads constructor(
     init {
         LayoutInflater.from(context).inflate(R.layout.view_timer_card, this, true)
         facesRoot       = findViewById(R.id.timerFaces)
-        alarmContent    = findViewById(R.id.layoutAlarmContent)
         wakeContent     = findViewById(R.id.layoutWakeContent)
-        tvAlarmName     = findViewById(R.id.tvAlarmTaskName)
-        tvAlarmSubtitle = findViewById(R.id.tvAlarmSubtitle)
-        tvAlarmElapsed  = findViewById(R.id.tvAlarmElapsed)
-        btnStop         = findViewById(R.id.btnStopAlarm)
         tvWakeName      = findViewById(R.id.tvWakeTaskName)
         tvWakeSubtitle  = findViewById(R.id.tvWakeSubtitle)
         btnWakeDismiss  = findViewById(R.id.btnWakeDismiss)
@@ -109,7 +105,18 @@ class TimerCardView @JvmOverloads constructor(
         // The running-timer face is built from assets/cards/timer.card.yaml, dressed for the look on show.
         faceLook = TimerFaceStyler.signature(context)
         attachTimerFace(TimerCardHost.builder(context).build(context))
+        attachAlarmFace(TimerCardHost.alarm(context).build(context).also { it.visibility = View.GONE })
         visibility = View.GONE
+    }
+
+    /** Puts [face] in front of the wake face and finds the views the card writes to. */
+    private fun attachAlarmFace(face: LinearLayout) {
+        alarmContent = face
+        facesRoot.addView(face, 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        tvAlarmName     = face.findViewById(R.id.tvAlarmTaskName)
+        tvAlarmSubtitle = face.findViewById(R.id.tvAlarmSubtitle)
+        tvAlarmElapsed  = face.findViewById(R.id.tvAlarmElapsed)
+        btnStop         = face.findViewById(R.id.btnStopAlarm)
     }
 
     /** Puts [face] in front of the alarm and wake faces and finds the views the card writes to. */
@@ -130,7 +137,7 @@ class TimerCardView @JvmOverloads constructor(
     }
 
     /**
-     * Builds the running-timer face again when the person has picked another look since it was built, and draws the card that is
+     * Builds the running-timer and alarm faces again when the person has picked another look since it was built, and draws the card that is
      * on show. The screen calls this when it comes back to the front. The new face keeps the old one's padding (the density settings).
      */
     fun refreshLook() {
@@ -145,6 +152,13 @@ class TimerCardView @JvmOverloads constructor(
         face.visibility = old.visibility
         facesRoot.removeView(old)
         attachTimerFace(face)
+        val oldAlarm = alarmContent
+        val alarm = TimerCardHost.alarm(context).build(context)
+        alarm.setPadding(oldAlarm.paddingLeft, oldAlarm.paddingTop, oldAlarm.paddingRight, oldAlarm.paddingBottom)
+        TimerFaceStyler.alignEdges(alarm, alarm.paddingLeft)
+        alarm.visibility = oldAlarm.visibility
+        facesRoot.removeView(oldAlarm)
+        attachAlarmFace(alarm)
         shown?.let { render(it) }
     }
 

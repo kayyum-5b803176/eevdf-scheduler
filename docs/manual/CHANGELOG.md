@@ -5,6 +5,16 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.12.0 — Timer card, phase B: the alarm face from a card file, in every look
+
+`versionName` 7.11.0 → 7.12.0, `versionCode` untouched. **No file is deleted in this release** (the alarm face is removed from `view_timer_card.xml`; only the wake face stays there for phase C). Not compiled here.
+
+- **The expired-timer face is built from `assets/cards/alarm.card.yaml`** by the same `TimerFaceBuilder` (name and "Time slice complete" on the left, the overrun counter on the right, Stop), with the same view ids as the XML face. New in the vocabulary: the text role `alert` (the pink subtitle) and the button role `light` (the white Stop button); the elapsed counter reuses `clock`.
+- **The card stays red in every look**; its text and Stop button keep the app's colors. The look gives it its corner, stroke and lift, the Stop button's corner (a typed-in 8 dp in the XML; Material 2 now reads the named dimen `app_stop_button_corner`, the other looks their own corner) and the thickness of the strip space that keeps the card's height equal to the timer face's. **Bootstrap** puts the head in a darker red strip and Stop in a footer, edge to edge (new colors `expiredStripBackground` and `expiredRule`).
+- `TimerCardView.refreshLook()` now builds both faces again when another look was picked. Two new tests (80 in all).
+
+---
+
 ## 7.11.0 — Timer card, phase A: the running-timer face from a card file, in every look
 
 `versionName` 7.10.4 → 7.11.0, `versionCode` untouched. **No file is deleted in this release** (the timer face is removed from `view_timer_card.xml`; the alarm and wake faces stay there for phases B and C). Not compiled here.

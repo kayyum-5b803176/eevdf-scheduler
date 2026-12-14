@@ -38,13 +38,16 @@ internal class FaceEdges(val strips: List<View>, val rules: List<View>, val head
  * face on their own surface, in their own text colors, with the strip as thick as their task bars; Bootstrap also puts the head in a
  * tinted strip and the buttons in a footer. The views keep the ids the XML face had, so TimerCardView binds them as before.
  *
+ * [onState] is true for a face that sits on the card's state color (the red alarm face): its text stays white and its colors stay
+ * the app's in every look; only its shape, strip and arrangement come from the look.
+ *
  * Built once per look, by TimerCardView, never per tick.
  */
-class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost) {
+class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost, private val onState: Boolean = false) {
 
     fun build(context: Context): LinearLayout {
         val look = Look(context)
-        val themed = look.spec.chrome != Chrome.PLAIN
+        val themed = look.spec.chrome != Chrome.PLAIN && !onState   // whether the colors are the look's
         val root = LinearLayout(context).apply {
             id = host.id(def.id)
             orientation = LinearLayout.VERTICAL
@@ -110,6 +113,12 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost) {
                 look.size(this, R.dimen.app_text_size_sm)
                 setTextColor(if (themed) look.p.muted else color(context, R.color.app_white_67))
             }
+            "alert" -> {
+                look.size(this, R.dimen.app_text_size_sm)
+                setTextColor(color(context, R.color.app_red_lt))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
             else -> {   // clock
                 look.size(this, R.dimen.app_text_size_cl)
                 setTextColor(if (themed) look.p.text else color(context, android.R.color.white))
@@ -138,7 +147,17 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost) {
                 b.backgroundTintList = ColorStateList.valueOf(if (themed) look.p.fieldFill else color(context, R.color.intButtonBackground))
             }
         }
-        if (themed) b.cornerRadius = look.dp(look.spec.cornerDp ?: 0)
+        if (n.role == "light") {
+            b.backgroundTintList = ColorStateList.valueOf(color(context, R.color.stopButtonBackground))
+            b.setTextColor(color(context, R.color.stopButtonText))
+            look.size(b, R.dimen.app_text_size_lg)
+            b.typeface = Typeface.create(MEDIUM, Typeface.NORMAL)
+        }
+        b.cornerRadius = when {
+            look.spec.chrome != Chrome.PLAIN -> look.dp(look.spec.cornerDp ?: 0)
+            n.role == "light" -> look.px(R.dimen.app_stop_button_corner)
+            else -> b.cornerRadius
+        }
         return b
     }
 
@@ -154,6 +173,7 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost) {
             n.fill -> LinearLayout.LayoutParams(0, wrap, 1f).apply {
                 if (n.type == "button") { marginStart = gap(R.dimen.app_spacing_sm); marginEnd = gap(R.dimen.app_spacing_sm) }
             }
+            n.type == "button" && n.role == "light" -> LinearLayout.LayoutParams(match, wrap)
             n.type == "button" && n.role == "outlined" -> LinearLayout.LayoutParams(wrap, wrap).apply { marginEnd = gap(R.dimen.app_spacing_md) }
             n.type == "button" -> LinearLayout.LayoutParams(wrap, wrap).apply { marginStart = gap(R.dimen.app_spacing_md) }
             n.role == "clock" -> LinearLayout.LayoutParams(wrap, wrap).apply { marginStart = gap(R.dimen.app_spacing_xl) }
@@ -175,13 +195,15 @@ class TimerFaceBuilder(private val def: CardDef, private val host: FaceHost) {
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         val padV = look.px(R.dimen.app_spacing_md)
-        fun rule() = View(context).apply { setBackgroundColor(look.p.divider) }
+        val stripColor = if (onState) color(context, R.color.expiredStripBackground) else look.p.header
+        val ruleColor = if (onState) color(context, R.color.expiredRule) else look.p.divider
+        fun rule() = View(context).apply { setBackgroundColor(ruleColor) }
         fun ruleParams() = LinearLayout.LayoutParams(match, look.px(R.dimen.app_hairline))
         root.removeView(head)
         root.removeView(buttons)
         val headStrip = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(look.p.header)
+            setBackgroundColor(stripColor)
             setPadding(0, padV, 0, padV)
             addView(head, LinearLayout.LayoutParams(match, wrap))
         }

@@ -223,14 +223,14 @@ The kinds of part:
 - `content`: the column that holds the rows.
 - `row`: parts side by side. Its `role` says which row it is: `head`, `status`, `stats`, `actions` or `buttons`.
 - `stack`: parts one above the other (`role`: `names` or `figures`).
-- `text`: a line of text. `role`: `rank`, `title`, `category`, `priority`, `pill-dl`, `pill-rt`, `pill-link`, `quota`, `slice`, `remaining`, `metric`, `clock`.
+- `text`: a line of text. `role`: `rank`, `title`, `category`, `priority`, `pill-dl`, `pill-rt`, `pill-link`, `quota`, `slice`, `remaining`, `metric`, `clock`, `alert`.
 - `bar`: a progress bar (`role`: `task` or `quota`).
 - `notice`: the segmented bar for a notification; the adapter fills it.
 - `action`: an icon button. Needs `icon` (sleep, wake, revert, reset, toggle, run, complete, delete), `tone` (blue, violet, orange, green,
   primary, error) and `label` (what a screen reader says), and sits in the `actions` row.
 - `spacer`: the flexible gap in a row.
-- `button`: a text button (the timer card's Next, Start/Pause and INT). Needs `label` (its first text) and `role` (`outlined`, `filled` or
-  `tonal`), and sits in the `buttons` row. The card writes its text and tint afterwards.
+- `button`: a text button (the timer card's Next, Start/Pause and INT). Needs `label` (its first text) and `role` (`outlined`, `filled`, `tonal` or
+  `light`, the alarm's white Stop button), and sits in the `buttons` row. The card writes its text and tint afterwards.
 - `strip`: the 7-segment status strip of the timer card; the card fills it (`phase-strip.kt`).
 
 To add a part to the card: a line in the file, its name in `ids.xml` and `task-card-host.kt`, a field in `TaskViewHolder`, and the
@@ -245,8 +245,10 @@ The second card file is the running-timer face of the card above the task list (
 drawn by `TimerFaceBuilder` and mapped in `timer-card-host.kt`. Material 2 keeps the dark card with white text; every other look draws the face on
 its own surface in its own text colors, with the strip as thick as the look's task bars (round looks round the strip's two outer ends only),
 and Bootstrap puts the head in a tinted strip and the buttons in a footer, both edge to edge (`TimerFaceStyler.alignEdges`, called when the
-density code sets the face's padding). The alarm and wake faces are still in `view_timer_card.xml` and are converted later. `TimerCardView.refreshLook`
-builds the face again when the person picks another look.
+density code sets the face's padding). The expired-timer face is the third card file (`alarm.card.yaml`), drawn by the same builder on the card's red: its text and Stop
+button keep the app's colors in every look and only its corner, strip thickness and arrangement come from the look (Bootstrap: a darker
+red head strip and a footer). Its invisible strip keeps the card's height equal to the timer face's. The wake face is still in
+`view_timer_card.xml` and is converted later. `TimerCardView.refreshLook` builds both faces again when the person picks another look.
 
 ## Themes
 
