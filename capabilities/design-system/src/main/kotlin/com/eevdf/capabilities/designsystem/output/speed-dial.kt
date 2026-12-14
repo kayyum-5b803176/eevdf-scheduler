@@ -105,6 +105,16 @@ object SpeedDial {
         squareIfLook(fab, look)
     }
 
+    /** The Quick Action button, in the look's bar colour (the app's primary in Material 2), so it reads as the add button's partner, with the same corners. */
+    fun styleSecondary(fab: FloatingActionButton) {
+        val context = fab.context
+        val look = Look(context)
+        val themed = isThemed(look)
+        fab.backgroundTintList = ColorStateList.valueOf(if (themed) look.p.bar else ContextCompat.getColor(context, R.color.colorPrimary))
+        fab.imageTintList = ColorStateList.valueOf(if (themed) look.p.onBar else ContextCompat.getColor(context, android.R.color.white))
+        squareIfLook(fab, look)
+    }
+
     private fun isThemed(look: Look) = look.spec.chrome != Chrome.PLAIN || look.p.page != 0
 
     /** Bootstrap's square-cornered look draws its buttons as rounded squares; every other look keeps the round button. */

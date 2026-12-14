@@ -5,6 +5,14 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.22.1 — Fix: Quick Action takes the look
+
+`versionName` 7.22.0 → 7.22.1, `versionCode` untouched. Nothing is deleted. Not compiled here.
+
+- The Quick Action button kept its layout colour in every look; only the add button was styled. It now takes the look's bar colour and its corners (rounded square in Bootstrap) each time the screen comes to the front, through a new `SpeedDial.styleSecondary`. In Material 2 it keeps the app's primary colour as before.
+
+---
+
 ## 7.22.0 — Quick Action moves to the left of the add button
 
 `versionName` 7.21.2 → 7.22.0, `versionCode` untouched. Nothing is deleted. Not compiled here.

@@ -374,4 +374,12 @@ class CardSpecTest {
         assertTrue("Quick Action is not on the add button's row", "android:layout_marginBottom=\"@dimen/app_card_padding_md\"" in layout.substringAfter("@+id/fabQuickAction").substringBefore("/>"))
         assertTrue("the old 152dp stacked padding is back", "152" !in delegate)
     }
+
+    @Test fun quickActionTakesTheLook() {
+        val dial = repoFile("capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/speed-dial.kt").readText()
+        val main = repoFile("capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/main-activity.kt").readText()
+        assertTrue("styleSecondary is missing", "fun styleSecondary(fab: FloatingActionButton)" in dial)
+        assertTrue("the look's bar colour is not used", "look.p.bar" in dial.substringAfter("fun styleSecondary"))
+        assertTrue("Quick Action is not styled with the look", "SpeedDial.styleSecondary(fabQuickAction)" in main.substringAfter("fun applyLookChrome"))
+    }
 }

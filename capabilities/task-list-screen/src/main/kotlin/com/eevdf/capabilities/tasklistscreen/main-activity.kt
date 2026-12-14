@@ -375,6 +375,7 @@ class MainActivity : AppCompatActivity() {
     /** The page, toolbar, tabs, stats bar and toolbar icons in the look on show (Material 2 gets the app's own colors back). */
     private fun applyLookChrome() {
         SpeedDial.styleMain(fabAdd)
+        SpeedDial.styleSecondary(fabQuickAction)
         MainChrome.apply(MainChromeViews(
             root     = findViewById<ViewGroup>(android.R.id.content).getChildAt(0),
             toolbar  = mainToolbar,
