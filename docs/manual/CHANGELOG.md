@@ -5,6 +5,19 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.17.0 — The event log's topic filter is a searchable bottom sheet with a badge button
+
+`versionName` 7.16.0 → 7.17.0, `versionCode` untouched. **Two files are deleted:** `capabilities/event-log/src/main/res/layout/dialog_event_log_filter.xml` and `item_event_log_filter_topic.xml`. Run `scripts/apply-7.17.0-deletions.sh` after unzipping; the layout ceiling drops 27 → 25. Not compiled here.
+
+- **The filter moved to the toolbar.** A filter icon sits next to the overflow menu (`BadgeActionView`, built in code). Its badge shows how many topics are marked, and is hidden when none is marked or every topic is (nothing is left out). The "Topic: All" bar under the toolbar is gone, and with it its typed 20dp icon and its own height.
+- **The topic list is a bottom sheet** (the one the Exclude App v2 card opens, `OptionSheet`) with a search field fixed under the drag handle: typing narrows the rows, an X clears it, "No match" shows when nothing fits. A mark on a row hidden by the search is kept. Every tap applies at once; Close, a swipe down or Back closes it. The old dialog's separate "All" row is gone: no mark means All, so unmark everything to show everything again (the "Clear filter" link in the empty state still works).
+- **The event log follows the look** (`ScreenChrome`): the page, toolbar, title, back arrow and menu icons, the rows' surface and text, the dividers and the Copy link take the look's colors; Material 2 keeps the app's own. The badge is drawn inverted (the bar's text color with the bar's own color as the number) so it reads on every bar.
+- **The sheet follows the look too, but only where asked:** `OptionSheet.showManySearchable` takes the look's surface, corner, handle, marks and Close button. The other option sheets are unchanged (they still use the app's own colors in every look); making them follow the look is one more argument away.
+- Two icons (`ic_filter_24`, `ic_search_24`) and two dimens (`app_badge_size`, `app_badge_offset`) are new. The row divider's typed 1dp in the layout is now `app_hairline`. `ic_circle_checked`, `ic_circle_unchecked` and `ic_arrow_drop_down` were only used by the old dialog and bar; they are left in place.
+- One new test (90 in all).
+
+---
+
 ## 7.16.0 — The wake prompt dialog follows the look
 
 `versionName` 7.15.2 → 7.16.0, `versionCode` untouched. **Two files are deleted:** `capabilities/task-wake/src/main/res/layout/dialog_wake_prompt.xml` and `dialog_wake_title.xml`. Run `scripts/apply-7.16.0-deletions.sh` after unzipping; the layout ceiling drops 29 → 27. Not compiled here.

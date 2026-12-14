@@ -220,6 +220,22 @@ class CardSpecTest {
             assertTrue("$gone is still there", !File(root(), "capabilities/task-wake/src/main/res/layout/$gone").exists())
     }
 
+    @Test fun `the event log filter is a searchable sheet opened from a toolbar badge button`() {
+        val act = repoFile("capabilities/event-log/src/main/kotlin/com/eevdf/capabilities/eventlog/event-log-activity.kt").readText()
+        assertTrue("the event log does not open the searchable sheet", "OptionSheet.showManySearchable(" in act)
+        assertTrue("the event log does not build the badge button", "BadgeActionView(" in act && "R.id.action_filter" in act)
+        assertTrue("the event log still has the filter dialog", "dialog_event_log_filter" !in act && "FilterTopicAdapter" !in act)
+        assertTrue("the event log does not take the look's colors", "ScreenChrome.apply(" in act && "ScreenChrome.colors(" in act)
+        val menu = repoFile("capabilities/event-log/src/main/res/menu/menu_event_log.xml").readText()
+        assertTrue("the menu has no filter item", "@+id/action_filter" in menu)
+        val layout = repoFile("capabilities/event-log/src/main/res/layout/activity_event_log.xml").readText()
+        assertTrue("the old filter bar is still in the layout", "rowEventLogFilter" !in layout)
+        val item = repoFile("capabilities/event-log/src/main/res/layout/item_event_log_entry.xml").readText()
+        assertTrue("the row divider has no id", "@+id/viewEventLogDivider" in item)
+        for (gone in listOf("dialog_event_log_filter.xml", "item_event_log_filter_topic.xml"))
+            assertTrue("$gone is still there", !File(root(), "capabilities/event-log/src/main/res/layout/$gone").exists())
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

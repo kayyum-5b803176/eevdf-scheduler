@@ -98,8 +98,9 @@
     </LinearLayout>
 
     <View
+        android:id="@+id/viewEventLogDivider"
         android:layout_width="match_parent"
-        android:layout_height="1dp"
+        android:layout_height="@dimen/app_hairline"
         android:layout_marginTop="@dimen/app_spacing_md"
         android:background="@color/divider" />
 

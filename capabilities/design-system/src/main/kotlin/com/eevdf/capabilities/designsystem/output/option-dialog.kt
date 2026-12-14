@@ -126,10 +126,10 @@ internal object OptionRows {
      * Rows for choosing SEVERAL: tapping a row flips that option's mark and calls [onChange] with the whole new set at
      * once — there is no Save to press. [selected] is read once; the rows keep their own state after that.
      */
-    fun addMarks(column: LinearLayout, options: List<String>, selected: Set<String>, onChange: (Set<String>) -> Unit) {
+    fun addMarks(column: LinearLayout, options: List<String>, selected: Set<String>, look: Look? = null, onChange: (Set<String>) -> Unit) {
         val now = selected.toMutableSet()
         for (option in options) {
-            addRow(column, option, option in now) { mark ->
+            addRow(column, option, option in now, look = look) { mark ->
                 mark.isChecked = !mark.isChecked
                 if (mark.isChecked) now.add(option) else now.remove(option)
                 onChange(now.toSet())
@@ -137,7 +137,7 @@ internal object OptionRows {
         }
     }
 
-    private fun addRow(column: LinearLayout, label: String, checked: Boolean, enabled: Boolean = true, onTap: (RadioButton) -> Unit) {
+    private fun addRow(column: LinearLayout, label: String, checked: Boolean, enabled: Boolean = true, look: Look? = null, onTap: (RadioButton) -> Unit) {
         val context = column.context
         val res = context.resources
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
@@ -146,6 +146,9 @@ internal object OptionRows {
             isChecked = checked
             isClickable = false     // the whole row is the target
             isFocusable = false
+            if (look != null) buttonTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(look.p.accent, look.p.muted),
+            )
         }
         column.addView(
             LinearLayout(context).apply {
@@ -158,11 +161,26 @@ internal object OptionRows {
                 addView(mark)
                 addView(TextView(context).apply {
                     text = label
-                    setTextColor(ContextCompat.getColor(context, R.color.app_text_body))
+                    setTextColor(look?.p?.text ?: ContextCompat.getColor(context, R.color.app_text_body))
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_lg))
                     setPadding(gap, 0, 0, 0)
                 })
                 setOnClickListener { onTap(mark) }
+            },
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+    }
+
+    /** A line of muted text where the rows would be (for a search with no match). */
+    fun addNote(column: LinearLayout, text: String, look: Look? = null) {
+        val context = column.context
+        val res = context.resources
+        column.addView(
+            TextView(context).apply {
+                this.text = text
+                setTextColor(look?.p?.muted ?: ContextCompat.getColor(context, R.color.app_text_hint))
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_md))
+                setPadding(res.getDimensionPixelSize(R.dimen.app_card_padding_md), res.getDimensionPixelSize(R.dimen.app_spacing_md), 0, res.getDimensionPixelSize(R.dimen.app_spacing_md))
             },
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )

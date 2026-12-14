@@ -355,6 +355,10 @@
     <dimen name="app_fm_text_body">15sp</dimen>
     <dimen name="app_fm_text_job">13sp</dimen>
 
+    <!-- Count badge on a toolbar button -->
+    <dimen name="app_badge_size">16dp</dimen>
+    <dimen name="app_badge_offset">4dp</dimen>
+
     <!-- Main screen (speed dial and class filter) -->
     <dimen name="app_speed_dial_rise">24dp</dimen>
     <dimen name="app_filter_dot">10dp</dimen>

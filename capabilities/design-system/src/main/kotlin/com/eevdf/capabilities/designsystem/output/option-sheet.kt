@@ -16,6 +16,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.widget.NestedScrollView
 import com.eevdf.capabilities.designsystem.R
+import com.eevdf.capabilities.designsystem.entities.Chrome
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -59,7 +60,39 @@ object OptionSheet {
         selected: Set<String>,
         onChange: (Set<String>) -> Unit,
     ) = present(context) { column, dialog ->
-        OptionRows.addMarks(column, options, selected, onChange)
+        OptionRows.addMarks(column, options, selected, onChange = onChange)
+    }
+
+    /**
+     * [showMany] with a search field fixed at the top, under the drag handle: typing narrows the rows to the options that contain the
+     * text, and a clear button empties it. A mark is kept when its row is hidden by the search, and [onChange] always gets the whole
+     * chosen set. The sheet takes the look's surface, corner and colors (Material 2 keeps the stock sheet).
+     */
+    fun showManySearchable(
+        context: Context,
+        options: List<String>,
+        selected: Set<String>,
+        hint: String = "Search",
+        onChange: (Set<String>) -> Unit,
+    ): BottomSheetDialog {
+        val look = Look(context).takeIf { it.spec.chrome != Chrome.PLAIN }
+        val chosen = selected.toMutableSet()
+        var query = ""
+        lateinit var rowsView: LinearLayout
+        fun render() {
+            rowsView.removeAllViews()
+            val shown = options.filter { it.contains(query, ignoreCase = true) }
+            if (shown.isEmpty()) OptionRows.addNote(rowsView, "No match", look)
+            OptionRows.addMarks(rowsView, shown, chosen.toSet(), look) { now ->
+                chosen.clear()
+                chosen.addAll(now)
+                onChange(chosen.toSet())
+            }
+        }
+        return present(context, look, header = { root, rows ->
+            rowsView = rows
+            addSearch(root, look, hint) { text -> query = text; render() }
+        }) { _, _ -> render() }
     }
 
     /** One profile row of [showActions]. */
@@ -255,14 +288,78 @@ object OptionSheet {
         )
     }
 
+    /** The search field of [showManySearchable]: a bordered box with a search icon, the text and a clear button. */
+    private fun addSearch(root: LinearLayout, look: Look?, hint: String, onQuery: (String) -> Unit) {
+        val context = root.context
+        val res = context.resources
+        val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
+        val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
+        val iconSize = res.getDimensionPixelSize(R.dimen.app_icon_sm)
+        val text = look?.p?.text ?: ContextCompat.getColor(context, R.color.app_text_body)
+        val muted = look?.p?.muted ?: ContextCompat.getColor(context, R.color.app_text_hint)
+        val line = look?.p?.fieldLine ?: ContextCompat.getColor(context, R.color.divider)
+        val fill = look?.p?.fieldFill ?: ContextCompat.getColor(context, R.color.app_white)
+
+        val edit = android.widget.EditText(context).apply {
+            this.hint = hint
+            setSingleLine(true)
+            background = null
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setTextColor(text)
+            setHintTextColor(muted)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_md))
+            setPadding(gap, gap, gap, gap)
+        }
+        val clear = android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.outline_close_24)
+            imageTintList = ColorStateList.valueOf(muted)
+            contentDescription = "Clear search"
+            visibility = View.GONE
+            setOnClickListener { edit.setText("") }
+        }
+        edit.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val q = s?.toString().orEmpty()
+                clear.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
+                onQuery(q)
+            }
+        })
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(gap, 0, gap, 0)
+            background = GradientDrawable().apply {
+                setColor(fill)
+                setStroke(res.getDimensionPixelSize(R.dimen.app_hairline), line)
+                cornerRadius = res.getDimension(R.dimen.app_spacing_sm)
+            }
+            addView(android.widget.ImageView(context).apply {
+                setImageResource(R.drawable.ic_search_24)
+                imageTintList = ColorStateList.valueOf(muted)
+            }, LinearLayout.LayoutParams(iconSize, iconSize))
+            addView(edit, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(clear, LinearLayout.LayoutParams(iconSize, iconSize))
+        }
+        root.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(padding, 0, padding, res.getDimensionPixelSize(R.dimen.app_spacing_sm))
+        })
+    }
+
     /** The Close button at the bottom of every option sheet. It sits outside the scrolling rows, so it stays put. */
-    private fun addClose(root: LinearLayout, dialog: BottomSheetDialog) {
+    private fun addClose(root: LinearLayout, dialog: BottomSheetDialog, look: Look? = null) {
         val context = root.context
         val padding = context.resources.getDimensionPixelSize(R.dimen.app_card_padding_md)
         root.addView(
             MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 text = "Close"
                 setOnClickListener { dialog.dismiss() }
+                if (look != null) {
+                    setTextColor(look.p.accent)
+                    strokeColor = ColorStateList.valueOf(look.p.accent)
+                    ThemedChrome.button(this, false, look)
+                }
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(padding, padding, padding, 0)
@@ -277,7 +374,19 @@ object OptionSheet {
         }
     }
 
-    internal fun present(context: Context, addRows: (LinearLayout, BottomSheetDialog) -> Unit): BottomSheetDialog {
+    internal fun present(context: Context, addRows: (LinearLayout, BottomSheetDialog) -> Unit): BottomSheetDialog =
+        present(context, null, null, addRows)
+
+    /**
+     * The sheet itself. [look] (null for the stock sheet) gives it the look's surface, corner, handle and Close button; [header] adds
+     * fixed content between the drag handle and the scrolling rows (it gets the sheet's column and the rows' container).
+     */
+    internal fun present(
+        context: Context,
+        look: Look?,
+        header: ((LinearLayout, LinearLayout) -> Unit)?,
+        addRows: (LinearLayout, BottomSheetDialog) -> Unit,
+    ): BottomSheetDialog {
         val res = context.resources
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
         val gap = res.getDimensionPixelSize(R.dimen.app_spacing_md)
@@ -289,14 +398,14 @@ object OptionSheet {
             setPadding(0, gap, 0, padding)
             // Rounded top corners in the card colour.
             background = GradientDrawable().apply {
-                setColor(ContextCompat.getColor(context, R.color.cardBackground))
-                val r = res.getDimension(R.dimen.app_card_corner_radius)
+                setColor(look?.p?.surface ?: ContextCompat.getColor(context, R.color.cardBackground))
+                val r = look?.spec?.cornerDp?.let { look.dp(it).toFloat() } ?: res.getDimension(R.dimen.app_card_corner_radius)
                 cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
         }
         root.addView(View(context).apply {
             background = GradientDrawable().apply {
-                setColor(ContextCompat.getColor(context, R.color.divider))
+                setColor(look?.p?.divider ?: ContextCompat.getColor(context, R.color.divider))
                 cornerRadius = res.getDimension(R.dimen.app_sheet_handle_height)
             }
             layoutParams = LinearLayout.LayoutParams(res.getDimensionPixelSize(R.dimen.app_sheet_handle_width), res.getDimensionPixelSize(R.dimen.app_sheet_handle_height)).apply {
@@ -306,11 +415,12 @@ object OptionSheet {
         })
 
         val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        header?.invoke(root, rows)
         addRows(rows, dialog)
         val scroll = CappedScroll(context, (res.displayMetrics.heightPixels * 0.6f).toInt())
         scroll.addView(rows)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addClose(root, dialog)
+        addClose(root, dialog, look)
 
         dialog.setContentView(root)
         // The dialog's own sheet container paints a background of its own; ours is the one to show.

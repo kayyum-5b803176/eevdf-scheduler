@@ -4,25 +4,30 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
-import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
-import androidx.core.widget.addTextChangedListener
+import androidx.core.widget.TextViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.eevdf.capabilities.designsystem.output.BadgeActionView
+import com.eevdf.capabilities.designsystem.output.OptionSheet
+import com.eevdf.capabilities.designsystem.output.ScreenChrome
+import com.eevdf.capabilities.designsystem.output.ScreenColors
 import com.eevdf.kernel.eventbus.BusEventRecord
 import com.eevdf.kernel.eventbus.EventBus
 import dagger.hilt.android.AndroidEntryPoint
@@ -62,7 +67,8 @@ class EventLogActivity : AppCompatActivity() {
     private lateinit var recyclerView: RecyclerView
     private lateinit var emptyView: TextView
     private lateinit var clearFilterView: TextView
-    private lateinit var filterLabel: TextView
+    private var filterBadge: BadgeActionView? = null
+    private lateinit var rootView: View
     private val adapter = EventLogAdapter(
         onRowClicked = { id -> toggleExpanded(id) },
         onCopyClicked = { payload -> copyToClipboard(payload) },
@@ -73,7 +79,7 @@ class EventLogActivity : AppCompatActivity() {
 
     /**
      * Empty means "All". Deliberately a distinct state rather than "every
-     * known topic individually checked" — see [showFilterDialog] for how
+     * known topic individually checked" — see [showFilterSheet] for how
      * the two get reconciled when they'd otherwise mean the same thing.
      */
     private val selectedTopics = mutableSetOf<String>()
@@ -92,11 +98,10 @@ class EventLogActivity : AppCompatActivity() {
         recyclerView    = findViewById(R.id.rvEventLog)
         emptyView       = findViewById(R.id.tvEventLogEmpty)
         clearFilterView = findViewById(R.id.tvEventLogClearFilter)
-        filterLabel     = findViewById(R.id.tvEventLogFilterLabel)
+        rootView        = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
         recyclerView.layoutManager = LinearLayoutManager(this)
         recyclerView.adapter = adapter
 
-        findViewById<View>(R.id.rowEventLogFilter).setOnClickListener { showFilterDialog() }
         clearFilterView.setOnClickListener {
             selectedTopics.clear()
             refresh()
@@ -124,7 +129,28 @@ class EventLogActivity : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_event_log, menu)
+        // The filter button is built in code: the filter icon with a count badge, in the look's bar colors.
+        val badge = BadgeActionView(this).also { it.setOnClickListener { showFilterSheet() } }
+        menu.findItem(R.id.action_filter).actionView = badge
+        filterBadge = badge
+        updateBadge()
+        ScreenChrome.apply(rootView, findViewById(R.id.toolbar))
         return true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyLook()
+    }
+
+    /** The page, toolbar and rows take the look's colors; runs each time the screen comes to the front, so a look picked in Settings shows on return. */
+    private fun applyLook() {
+        val colors = ScreenChrome.colors(this)
+        ScreenChrome.apply(rootView, findViewById(R.id.toolbar))
+        emptyView.setTextColor(colors.hint)
+        clearFilterView.setTextColor(colors.accent)
+        adapter.setColors(colors)
+        invalidateOptionsMenu()
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
@@ -167,74 +193,25 @@ class EventLogActivity : AppCompatActivity() {
         Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
     }
 
-    // ── Filter dialog ────────────────────────────────────────────────────────
+    // ── Filter sheet ─────────────────────────────────────────────────────────
 
     /**
-     * Topics offered here come from [allRecords] — what the log currently
-     * holds, not a permanently-accumulating history — so a topic that
-     * scrolled out of the (capacity-bounded) log stops being offered as a
-     * filter option. This matches "Clear log" resetting the filter list to
-     * empty too, since both read the same source.
+     * The topic filter: a bottom sheet from the toolbar's filter icon, with a search field on top and a mark on each chosen topic
+     * (the same sheet the Exclude App v2 card opens). Every tap applies at once, so there is no Apply step.
      *
-     * Selection semantics: "All" and the individual topic checks are
-     * mutually exclusive states, not one implying the other — picking "All"
-     * clears every individual pick, and picking any individual topic while
-     * "All" is active replaces it with just that one topic (not "every
-     * topic except this one"). If individually picking topics ever reaches
-     * every known topic, that's collapsed back to the "All" state, since
-     * the two are then visually and functionally identical.
+     * Topics offered come from [allRecords] (what the log currently holds, not an ever-growing history), so a topic that scrolled out
+     * of the capacity-bounded log stops being offered, and "Clear log" empties the list too.
+     *
+     * No mark means "All": [selectedTopics] stays empty, the badge is hidden and every event shows. Marking topics shows only those;
+     * marking every topic shows everything too, and the badge is hidden then as well, since nothing is left out.
      */
-    private fun showFilterDialog() {
+    private fun showFilterSheet() {
         val known = allRecords.map { it.topicName }.distinct().sorted()
-        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_event_log_filter, null)
-        val searchBox   = dialogView.findViewById<EditText>(R.id.etFilterSearch)
-        val searchClear = dialogView.findViewById<ImageView>(R.id.ivFilterSearchClear)
-        val list        = dialogView.findViewById<RecyclerView>(R.id.rvFilterTopics)
-
-        lateinit var filterAdapter: FilterTopicAdapter
-        filterAdapter = FilterTopicAdapter(
-            allTopics = known,
-            isAllSelected = { selectedTopics.isEmpty() },
-            isTopicSelected = { topic -> topic in selectedTopics },
-            onAllClicked = {
-                selectedTopics.clear()
-                filterAdapter.notifyDataSetChanged()
-                refresh()
-            },
-            onTopicClicked = { topic ->
-                if (selectedTopics.isEmpty()) {
-                    // Coming from "All": tapping one topic means "just this
-                    // one", not "every topic except this one".
-                    selectedTopics.add(topic)
-                } else if (!selectedTopics.remove(topic)) {
-                    selectedTopics.add(topic)
-                }
-                if (selectedTopics.size == known.size && known.isNotEmpty()) {
-                    selectedTopics.clear()
-                }
-                filterAdapter.notifyDataSetChanged()
-                refresh()
-            },
-        )
-        list.layoutManager = LinearLayoutManager(this)
-        list.adapter = filterAdapter
-
-        searchBox.addTextChangedListener { text ->
-            val query = text?.toString().orEmpty()
-            searchClear.visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
-            filterAdapter.setQuery(query)
+        OptionSheet.showManySearchable(this, known, selectedTopics.toSet(), hint = "Search topics") { now ->
+            selectedTopics.clear()
+            selectedTopics.addAll(now)
+            refresh()
         }
-        searchClear.setOnClickListener { searchBox.setText("") }
-
-        // Selection applies live as each row is tapped (see onAllClicked /
-        // onTopicClicked above) rather than needing a separate Apply step —
-        // simpler state to reason about than tracking pending vs. applied
-        // selections, and the list underneath re-filtering immediately is
-        // itself useful feedback while picking.
-        AlertDialog.Builder(this)
-            .setView(dialogView)
-            .setPositiveButton("Done", null)
-            .show()
     }
 
     // ── Rendering ────────────────────────────────────────────────────────────
@@ -247,11 +224,7 @@ class EventLogActivity : AppCompatActivity() {
         }
         adapter.submit(visible.map { EventLogRow(it, expanded = it.id in expandedIds) })
 
-        filterLabel.text = when {
-            selectedTopics.isEmpty() -> "Topic: All"
-            selectedTopics.size == 1 -> "Topic: ${selectedTopics.first()}"
-            else                     -> "Topic: ${selectedTopics.size} selected"
-        }
+        updateBadge()
 
         val noneAtAll     = allRecords.isEmpty()
         val filteredEmpty = visible.isEmpty() && !noneAtAll
@@ -259,11 +232,21 @@ class EventLogActivity : AppCompatActivity() {
         emptyView.text = if (noneAtAll) "No events yet" else "No events for this topic"
         clearFilterView.visibility = if (filteredEmpty) View.VISIBLE else View.GONE
     }
+
+    /** How many topics the filter leaves in: zero (badge hidden) when nothing is marked or every known topic is. */
+    private fun updateBadge() {
+        val known = allRecords.map { it.topicName }.toHashSet()
+        val count = if (selectedTopics.isEmpty() || selectedTopics.containsAll(known)) 0 else selectedTopics.size
+        filterBadge?.setCount(count)
+    }
 }
 
 // ── Event list ───────────────────────────────────────────────────────────────
 
 private data class EventLogRow(val record: BusEventRecord, val expanded: Boolean)
+
+/** How much of the row's text color the touch ripple keeps. */
+private const val RIPPLE_ALPHA = 0x22000000
 
 private class EventLogAdapter(
     private val onRowClicked: (Long) -> Unit,
@@ -272,6 +255,13 @@ private class EventLogAdapter(
 
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     private var rows: List<EventLogRow> = emptyList()
+    private var colors: ScreenColors? = null
+
+    /** The look's colors for the rows; the rows are redrawn with them. */
+    fun setColors(c: ScreenColors) {
+        colors = c
+        notifyDataSetChanged()
+    }
 
     fun submit(newRows: List<EventLogRow>) {
         val diff = DiffUtil.calculateDiff(RowDiff(rows, newRows))
@@ -295,6 +285,18 @@ private class EventLogAdapter(
         holder.copyRow.visibility = if (row.expanded) View.VISIBLE else View.GONE
         holder.itemView.setOnClickListener { onRowClicked(row.record.id) }
         holder.copyText.setOnClickListener { onCopyClicked(row.record.payload) }
+        colors?.let { c ->
+            // The row keeps its touch ripple; only the surface under it and the text colors follow the look.
+            val ripple = ColorStateList.valueOf((c.body and 0x00FFFFFF) or RIPPLE_ALPHA)
+            holder.itemView.background = RippleDrawable(ripple, ColorDrawable(c.row), null)
+            holder.topic.setTextColor(c.title)
+            holder.timestamp.setTextColor(c.hint)
+            holder.publisher.setTextColor(c.hint)
+            holder.payload.setTextColor(c.body)
+            holder.copyText.setTextColor(c.accent)
+            TextViewCompat.setCompoundDrawableTintList(holder.copyText, ColorStateList.valueOf(c.accent))
+            holder.divider.setBackgroundColor(c.divider)
+        }
     }
 
     init { setHasStableIds(true) }
@@ -306,6 +308,7 @@ private class EventLogAdapter(
         val payload:   TextView = v.findViewById(R.id.tvEventLogPayload)
         val copyRow:   View     = v.findViewById(R.id.rowEventLogCopy)
         val copyText:  TextView = v.findViewById(R.id.tvEventLogCopy)
+        val divider:   View     = v.findViewById(R.id.viewEventLogDivider)
     }
 
     private class RowDiff(
@@ -318,56 +321,5 @@ private class EventLogAdapter(
             old[oldPos].record.id == new[newPos].record.id
         override fun areContentsTheSame(oldPos: Int, newPos: Int) =
             old[oldPos] == new[newPos]
-    }
-}
-
-// ── Filter dialog's topic list ────────────────────────────────────────────────
-
-private class FilterTopicAdapter(
-    private val allTopics: List<String>,
-    private val isAllSelected: () -> Boolean,
-    private val isTopicSelected: (String) -> Boolean,
-    private val onAllClicked: () -> Unit,
-    private val onTopicClicked: (String) -> Unit,
-) : RecyclerView.Adapter<FilterTopicAdapter.TopicVH>() {
-
-    private var visibleTopics: List<String> = allTopics
-
-    fun setQuery(query: String) {
-        visibleTopics = if (query.isBlank()) {
-            allTopics
-        } else {
-            allTopics.filter { it.contains(query, ignoreCase = true) }
-        }
-        notifyDataSetChanged()
-    }
-
-    // "All" is always shown, even mid-search — searching narrows individual
-    // topics, not the shortcut back to everything.
-    override fun getItemCount() = 1 + visibleTopics.size
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        TopicVH(LayoutInflater.from(parent.context).inflate(R.layout.item_event_log_filter_topic, parent, false))
-
-    override fun onBindViewHolder(holder: TopicVH, position: Int) {
-        if (position == 0) {
-            holder.name.text = "All"
-            holder.indicator.setImageResource(
-                if (isAllSelected()) R.drawable.ic_circle_checked else R.drawable.ic_circle_unchecked
-            )
-            holder.itemView.setOnClickListener { onAllClicked() }
-        } else {
-            val topic = visibleTopics[position - 1]
-            holder.name.text = topic
-            holder.indicator.setImageResource(
-                if (isTopicSelected(topic)) R.drawable.ic_circle_checked else R.drawable.ic_circle_unchecked
-            )
-            holder.itemView.setOnClickListener { onTopicClicked(topic) }
-        }
-    }
-
-    class TopicVH(v: View) : RecyclerView.ViewHolder(v) {
-        val indicator: ImageView = v.findViewById(R.id.ivFilterTopicIndicator)
-        val name:       TextView = v.findViewById(R.id.tvFilterTopicName)
     }
 }
