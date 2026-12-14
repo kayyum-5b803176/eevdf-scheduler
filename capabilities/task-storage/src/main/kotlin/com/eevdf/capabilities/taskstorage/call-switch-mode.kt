@@ -6,8 +6,9 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
-import com.eevdf.kernel.eventbus.EventBus
-import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.EndpointHandler
 
 /**
  * The saved mode of the phone-call task switch (v6.84.0) — the green / blue of the hover bubble.
@@ -38,27 +39,28 @@ interface CallSwitchModeDao {
 }
 
 /**
- * Answers `call-switch.mode-requested` and `call-switch.mode-set-requested`, so call-autoswitch never touches the database: it
- * asks over the bus. Built when the process starts (like the other responders).
+ * Serves the saved call-switch mode on the packet network, so call-autoswitch never touches the database: it calls
+ * `task-storage/call-switch/mode` (read) and `task-storage/call-switch/mode-set` (write). Built when the process starts.
  *
  * A mode that cannot be read counts as GREEN — the behaviour before this existed — so a database problem can never leave call
  * switching silently off.
  */
 class CallSwitchModeResponder(
     private val dao: CallSwitchModeDao,
-    bus: EventBus,
+    net: CoreRouter,
 ) {
     init {
-        bus.respondTo(Topics.CALL_SWITCH_MODE_REQUESTED, CAPABILITY_ID) { _ ->
+        net.serve(MODE, EndpointHandler<Unit, Boolean> {
             try { dao.get() ?: true } catch (e: Exception) { true }
-        }
-        bus.respondTo(Topics.CALL_SWITCH_MODE_SET_REQUESTED, CAPABILITY_ID) { enabled ->
+        })
+        net.serve(MODE_SET, EndpointHandler<Boolean, Boolean> { enabled ->
             dao.put(CallSwitchMode(enabled = enabled))
             enabled
-        }
+        })
     }
 
     private companion object {
-        const val CAPABILITY_ID = "task-storage"
+        val MODE = Address("task-storage", "call-switch", "mode")
+        val MODE_SET = Address("task-storage", "call-switch", "mode-set")
     }
 }

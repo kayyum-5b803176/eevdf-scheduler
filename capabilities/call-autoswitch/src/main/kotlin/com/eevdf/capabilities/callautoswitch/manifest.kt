@@ -4,6 +4,7 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
 
 object CallAutoswitchManifest : CapabilityManifest {
     override val capabilityId = "call-autoswitch"
@@ -20,7 +21,7 @@ object CallAutoswitchManifest : CapabilityManifest {
         Topics.TASK_SELECT_REQUESTED,
         Topics.TIMER_START_REQUESTED,
         Topics.TIMER_PAUSE_REQUESTED,
-        // (it also ASKS timer.state-requested, and — v6.84.0 — call-switch.mode-requested / -set-requested, which task-storage
+        // (it also ASKS timer.state-requested, and — v6.84.0 — the call-switch mode (now packet-network calls, see `calls`), which task-storage
         //  answers: the saved green / blue mode of the call switch; request topics)
     )
     override val subscribes: Set<Topic<*>> = setOf(
@@ -32,9 +33,12 @@ object CallAutoswitchManifest : CapabilityManifest {
     )
     override val asks: Set<RequestTopic<*, *>> = setOf(
         Topics.ACCESSIBILITY_STATUS_REQUESTED,
-        Topics.CALL_SWITCH_MODE_REQUESTED,
-        Topics.CALL_SWITCH_MODE_SET_REQUESTED,
         Topics.TIMER_STATE_REQUESTED,
+    )
+    override val calls: Set<Address> = setOf(
+        // The saved call-switch mode, answered by task-storage (packet network, 7.32.0).
+        Address("task-storage", "call-switch", "mode"),
+        Address("task-storage", "call-switch", "mode-set"),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

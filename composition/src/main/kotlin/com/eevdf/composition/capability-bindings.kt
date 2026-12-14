@@ -45,7 +45,10 @@ import com.eevdf.capabilities.taskstorage.TaskMembershipDao
 import com.eevdf.capabilities.taskstorage.logic.BackupCheckpointHandler
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.clock.SystemClock
+import com.eevdf.kernel.eventbus.BusEventLog
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.network.AccessRules
+import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.supervisor.HealthMonitor
 import com.eevdf.kernel.supervisor.Supervisor
 import dagger.Module
@@ -97,7 +100,18 @@ object CapabilityBindings {
 
     @Provides
     @Singleton
-    fun provideEventBus(supervisor: Supervisor): EventBus = EventBus(supervisor).also { it.declare(AllManifests.all) }
+    fun provideEventBus(supervisor: Supervisor, log: BusEventLog): EventBus = EventBus(supervisor, log).also { it.declare(AllManifests.all) }
+
+    /** The one event log the old bus and the packet network both write to, so the Traffic tab shows both. */
+    @Provides
+    @Singleton
+    fun provideBusEventLog(): BusEventLog = BusEventLog()
+
+    /** The packet network's core (7.32.0). Its access rules are the manifests' `calls` and `serves`. */
+    @Provides
+    @Singleton
+    fun provideCoreRouter(supervisor: Supervisor, log: BusEventLog): CoreRouter =
+        CoreRouter(supervisor, log, AccessRules.fromManifests(AllManifests.all))
 
     @Provides
     @Singleton
@@ -296,11 +310,11 @@ object CapabilityBindings {
     @Provides
     fun provideCallSwitchModeDao(db: TaskDatabase): CallSwitchModeDao = db.callSwitchModeDao()
 
-    /** task-storage: answers the call switch's green / blue mode requests. Built at process start. */
+    /** task-storage: serves the call switch's green / blue mode on the packet network. Built at process start. */
     @Provides
     @Singleton
-    fun provideCallSwitchModeResponder(dao: CallSwitchModeDao, bus: EventBus): CallSwitchModeResponder =
-        CallSwitchModeResponder(dao, bus)
+    fun provideCallSwitchModeResponder(dao: CallSwitchModeDao, net: CoreRouter): CallSwitchModeResponder =
+        CallSwitchModeResponder(dao, net)
 
     @Provides
     fun provideTaskForkDao(db: TaskDatabase): TaskForkDao = db.taskForkDao()

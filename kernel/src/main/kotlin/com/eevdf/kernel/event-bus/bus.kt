@@ -27,6 +27,12 @@ interface CapabilityManifest {
     /** Request topics this capability answers with `bus.respondTo` (7.29.0). Empty unless it answers something. */
     val answers: Set<RequestTopic<*, *>> get() = emptySet()
 
+    /** Addresses this capability sends to over the packet network (7.32.0); the sender must declare each one. */
+    val calls: Set<com.eevdf.kernel.network.Address> get() = emptySet()
+
+    /** Addresses this capability registers as endpoints on the packet network; it may serve only what it declares. */
+    val serves: Set<com.eevdf.kernel.network.Address> get() = emptySet()
+
     /**
      * Called (by the caller, or by the bus on a dead-letter) when this
      * capability is unavailable and something depended on it. Must not
@@ -152,6 +158,11 @@ class EventBus(private val supervisor: Supervisor, private val eventLog: BusEven
             for (t in m.subscribes) pair(events, t.name).second.add(m.capabilityId)
             for (t in m.asks) pair(requests, t.name).first.add(m.capabilityId)
             for (t in m.answers) pair(requests, t.name).second.add(m.capabilityId)
+        }
+        // The packet network's addresses (7.32.0), named "net:<address>" as in the log: callers are senders, serving services receivers.
+        for (m in all) {
+            for (a in m.calls) pair(requests, "net:$a").first.add(m.capabilityId)
+            for (a in m.serves) pair(requests, "net:$a").second.add(m.capabilityId)
         }
         val rows = events.map { (n, p) -> DeclaredRoute(n, p.first.sorted(), p.second.sorted(), isRequest = false) } +
             requests.map { (n, p) -> DeclaredRoute(n, p.first.sorted(), p.second.sorted(), isRequest = true) }

@@ -62,7 +62,7 @@ class ApplicationEntry : Application() {
      */
     @Inject lateinit var backupCheckpointHandler: BackupCheckpointHandler
     @Inject lateinit var alarmCommandHandler: AlarmCommandHandler
-    @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // answers call-switch.mode-requested / -set-requested
+    @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task-storage/call-switch/mode and /mode-set on the packet network
     @Inject lateinit var accessibilityStatus: AccessibilityStatus   // answers accessibility.status-requested
     @Inject lateinit var overlayCommandHandler: OverlayCommandHandler
     @Inject lateinit var syncCoordinator: SyncCoordinator

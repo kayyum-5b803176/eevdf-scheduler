@@ -15,6 +15,7 @@ import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.kernel.eventbus.BusEventRecord
 import com.eevdf.kernel.eventbus.BusRoute
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.supervisor.CapabilityHealth
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
@@ -44,6 +45,7 @@ import javax.inject.Inject
 class EventLogActivity : ScreenActivity() {
 
     @Inject lateinit var bus: EventBus
+    @Inject lateinit var net: CoreRouter
 
     override val screenName = "event-log"
 
@@ -153,7 +155,8 @@ class EventLogActivity : ScreenActivity() {
     // ── Rendering ────────────────────────────────────────────────────────────
 
     private fun refresh() {
-        val routes = bus.routes()
+        // The old bus's routes plus the packet network's: an endpoint is "received" by the service that serves it.
+        val routes = bus.routes() + net.addresses().map { BusRoute("net:$it", listOf(it.substringBefore('/')), isRequest = true) }
         showTraffic(routes)
         showMap(routes)
         showRules(routes)

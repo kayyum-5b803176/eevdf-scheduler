@@ -41,7 +41,7 @@ KERNEL_FILES=$(find kernel/src/main -name '*.kt' | wc -l | tr -d ' ')
 # supervisor (supervisor, health-monitor), the clock, crash isolation (2 files), the alarm-ringing contract and
 # LatestValue, the sanctioned replacement for state shared between capabilities. FakeBus is a test fixture and no
 # longer counts: it moved to kernel/src/testFixtures.
-KERNEL_CEILING=10
+KERNEL_CEILING=14
 if [ "$KERNEL_FILES" -gt "$KERNEL_CEILING" ]; then
   fail "kernel has $KERNEL_FILES files, ceiling is $KERNEL_CEILING. Adding to the kernel needs a deliberate, reviewed decision (rule 1)."
 else

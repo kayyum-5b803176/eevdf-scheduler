@@ -276,15 +276,8 @@ object Topics {
     /** Is the app's accessibility service switched on in Android's settings? (Enabled, not necessarily connected yet.) */
     val ACCESSIBILITY_STATUS_REQUESTED = RequestTopic<Unit, Boolean>("accessibility.status-requested")
 
-    // ── Call switching mode (v6.84.0): the hover bubble is a saved on / off switch for the phone-call task switch. ───
-    // GREEN (true, the default): a call switches to the call task and a call end switches back. BLUE (false): calls switch
-    // nothing. Saved in the database (task-storage, a device-local table), asked over the bus by call-autoswitch.
-
-    /** Is call switching on (green)? Answered with true when nothing is saved yet, or when it cannot be read. */
-    val CALL_SWITCH_MODE_REQUESTED = RequestTopic<Unit, Boolean>("call-switch.mode-requested")
-
-    /** Save the mode (true = green, false = blue). Answered with the value now stored, so the caller knows it was written. */
-    val CALL_SWITCH_MODE_SET_REQUESTED = RequestTopic<Boolean, Boolean>("call-switch.mode-set-requested")
+    // The saved call-switch mode (the hover bubble's green / blue, v6.84.0) is no longer a request topic: since 7.32.0 it is two
+    // endpoints on the packet network, task-storage/call-switch/mode and /mode-set (see capabilities/call-autoswitch and task-storage).
 
     // ── Sound / vibration (published+subscribed by capabilities/sound and ────
     // capabilities/vibration respectively — the two capabilities never call

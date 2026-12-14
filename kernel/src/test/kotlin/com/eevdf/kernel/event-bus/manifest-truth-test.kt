@@ -53,6 +53,14 @@ class ManifestTruthTest {
         return Regex("Topics\\.([A-Z_0-9]+)").findAll(region).map { it.groupValues[1] }.toSet()
     }
 
+    /** The text of the declaration `override val <name> … = setOf(…)`, comments removed (empty when there is none). */
+    private fun declaredText(manifest: String, name: String): String {
+        val start = Regex("override val $name\\b").find(manifest) ?: return ""
+        val rest = manifest.substring(start.range.first + 1)
+        val next = Regex("\\n\\s*(override |fun )").find(rest)
+        return if (next == null) rest else rest.substring(0, next.range.first)
+    }
+
     private fun sources(capability: File): List<File> =
         File(capability, "src/main").walkTopDown()
             .filter { it.isFile && it.extension == "kt" && it.name != "manifest.kt" }.toList()
@@ -80,6 +88,24 @@ class ManifestTruthTest {
         }
         assertTrue("no manifests found", manifests >= 25)
         assertTrue("Manifests that disagree with their code:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    private val addressLiteral = Regex("Address\\(\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*\\)")
+
+    private fun addresses(text: String): Set<String> =
+        addressLiteral.findAll(text).map { "${it.groupValues[1]}/${it.groupValues[2]}/${it.groupValues[3]}" }.toSet()
+
+    @Test
+    fun `every packet-network address a capability uses is declared in its manifest as calls or serves`() {
+        val failures = mutableListOf<String>()
+        for (capability in File(root(), "capabilities").listFiles { f -> f.isDirectory }!!.sortedBy { it.name }) {
+            val manifestFile = File(capability, "src/main").walkTopDown().firstOrNull { it.name == "manifest.kt" } ?: continue
+            val manifest = stripComments(manifestFile.readText())
+            val used = addresses(sources(capability).joinToString("\n") { stripComments(it.readText()) })
+            val declared = addresses(declaredText(manifest, "calls") + declaredText(manifest, "serves"))
+            for (a in used - declared) failures += "${capability.name}: uses $a but its manifest does not declare it in calls or serves"
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
     @Test

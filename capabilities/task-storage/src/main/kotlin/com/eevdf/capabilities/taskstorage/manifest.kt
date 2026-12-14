@@ -1,17 +1,18 @@
 package com.eevdf.capabilities.taskstorage
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
-import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
 
 object TaskStorageManifest : CapabilityManifest {
     override val capabilityId = "task-storage"
     override val publishes = setOf(Topics.TASK_SAVED, Topics.CLASS_TASK_WOKE, Topics.WAKE_PROFILE_SET)
     override val subscribes = setOf(Topics.BACKUP_EXPORT_REQUESTED)
-    override val answers: Set<RequestTopic<*, *>> = setOf(
-        Topics.CALL_SWITCH_MODE_REQUESTED,
-        Topics.CALL_SWITCH_MODE_SET_REQUESTED,
+    override val serves: Set<Address> = setOf(
+        // The saved call-switch mode, asked by call-autoswitch (packet network, 7.32.0).
+        Address("task-storage", "call-switch", "mode"),
+        Address("task-storage", "call-switch", "mode-set"),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

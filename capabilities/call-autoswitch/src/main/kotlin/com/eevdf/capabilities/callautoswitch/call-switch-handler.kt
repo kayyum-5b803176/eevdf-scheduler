@@ -4,7 +4,8 @@ import android.content.Context
 import com.eevdf.capabilities.settingsstorage.contract.AutoSwitchPrefs
 import com.eevdf.kernel.eventbus.CallState
 import com.eevdf.kernel.eventbus.EventBus
-import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.CoreRouter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -22,6 +23,7 @@ import javax.inject.Singleton
 class CallSwitchHandler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val bus: EventBus,
+    private val net: CoreRouter,
 ) {
 
     private val lock = Mutex()
@@ -32,17 +34,17 @@ class CallSwitchHandler @Inject constructor(
         callSlot = { AutoSwitchPrefs.getCallSlot(context) },
         detectionEnabled = { AutoSwitchPrefs.isCallDetectionEnabled(context) },
         switchOn = { isSwitchOn() },
-        saveSwitchOn = { on -> bus.request(Topics.CALL_SWITCH_MODE_SET_REQUESTED, on, CAPABILITY_ID) },
+        saveSwitchOn = { on -> net.call<Boolean, Boolean>(MODE_SET, on, CAPABILITY_ID) },
     )
 
     /**
-     * Is call switching on (the bubble's green)? The mode is saved in the database and asked over the bus; a missing answer
-     * counts as on. With the bubble feature switched OFF the mode is ignored and calls switch as they always did — otherwise
+     * Is call switching on (the bubble's green)? The mode is saved in the database and asked over the packet network; a missing
+     * answer (no route, failed, timed out) counts as on. With the bubble feature switched OFF the mode is ignored and calls switch as they always did — otherwise
      * a blue left behind would turn switching off with no bubble to turn it back on.
      */
     suspend fun isSwitchOn(): Boolean {
         if (!AutoSwitchPrefs.isBubbleEnabled(context)) return true
-        return bus.request(Topics.CALL_SWITCH_MODE_REQUESTED, Unit, CAPABILITY_ID) ?: true
+        return net.call<Unit, Boolean>(MODE, Unit, CAPABILITY_ID).orNull() ?: true
     }
 
     /** A tap on the hover bubble. Runs under the same lock as the call events, so a tap never overlaps a switch in progress. */
@@ -58,5 +60,7 @@ class CallSwitchHandler @Inject constructor(
 
     private companion object {
         const val CAPABILITY_ID = "call-autoswitch"
+        val MODE = Address("task-storage", "call-switch", "mode")
+        val MODE_SET = Address("task-storage", "call-switch", "mode-set")
     }
 }
