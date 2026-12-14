@@ -5,6 +5,18 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.19.0 — The fork screen is built by the design system
+
+`versionName` 7.18.0 → 7.19.0, `versionCode` untouched. **Two files are deleted:** `capabilities/fork-screen/src/main/res/layout/activity_fork.xml` and `item_fork_entry.xml`. Run `scripts/apply-7.19.0-deletions.sh` after unzipping; the layout ceiling drops 21 → 19. Not compiled here.
+
+- **New design-system builder `FormPage`** (`output/form-page.kt`): a toolbar over a scrolling column of cards, built in code. A card (`FormCard`) has a title, an `i` icon for its description, and fields (`field`, `pickerField`), message lines (`line`), a button and a list of rows. Cards take the look's surface, corner, border and header (Bootstrap's tinted strip, a hairline, or none); fields draw as the look arranges them; the page and toolbar take the look's colors through `ScreenChrome`. Material 2 keeps the app's own colors.
+- **The fork screen** now uses it: a "Create a fork" card (the source field that opens the group picker, the name field, the preview line, the error line, Create fork) and a "Recent forks" card. Behaviour is unchanged: the copy lands in the same group, the name is suggested as "name (fork)" and never over one you typed, the error and preview texts are the same.
+- **The description** of "Create a fork" moved behind the `i` icon (it was a paragraph on the card).
+- **Recent forks** is a plain list of rows (at most 50) instead of a `RecyclerView`.
+- One new test (93 in all).
+
+---
+
 ## 7.18.0 — The group picker is a bottom sheet
 
 `versionName` 7.17.3 → 7.18.0, `versionCode` untouched. **Four files are deleted:** `capabilities/group-picker/src/main/res/layout/dialog_group_picker.xml`, `item_group_picker_entry.xml`, `item_group_picker_header.xml` and `item_group_picker_divider.xml`. Run `scripts/apply-7.18.0-deletions.sh` after unzipping; the layout ceiling drops 25 → 21. Not compiled here.

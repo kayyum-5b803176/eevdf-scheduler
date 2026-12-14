@@ -266,6 +266,8 @@ A plain list screen (the event log) takes the look through `ScreenChrome` (`desi
 
 A long single-choice list is a `ListSheet` (`designsystem/output/list-sheet.kt`): a bottom sheet with a title row (and a back arrow while the host says so), a search the same size as Close, rows (`SheetItem.Header`, `Row`, `Divider`) and Close, drawn in the look. The host decides which rows a query leaves and what a tap does; the sheet cannot be dragged and a tap outside does nothing. The group picker (`PickerDialog`) is its first user.
 
+A page of cards is a `FormPage` (`designsystem/output/form-page.kt`): `FormPage.build(context)`, then `addCard(title, info)` for each card and `field`, `pickerField`, `line`, `button` and `rows` to fill it. The cards, fields, buttons and page colors follow the look; call `applyLook()` from `onResume`. The fork screen is its first user.
+
 ## Themes
 
 Settings > Platform > Display > Theme picks one of four themes: Material, Bootstrap, Argon, Carbon (Material also has three versions, below). A theme is not only

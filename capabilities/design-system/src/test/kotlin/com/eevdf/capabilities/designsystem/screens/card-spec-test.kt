@@ -259,6 +259,17 @@ class CardSpecTest {
             assertTrue("$gone is still there", !File(root(), "capabilities/group-picker/src/main/res/layout/$gone").exists())
     }
 
+    @Test fun `the fork screen is built by FormPage and its layouts are gone`() {
+        val fork = repoFile("capabilities/fork-screen/src/main/kotlin/com/eevdf/capabilities/forkscreen/fork-activity.kt").readText()
+        assertTrue("the fork screen does not build a FormPage", "FormPage.build(this)" in fork && "page.applyLook()" in fork)
+        assertTrue("the fork screen still uses a layout", "R.layout" !in fork && "R.id" !in fork && "RecyclerView" !in fork)
+        assertTrue("the fork screen still picks through PickerDialog", "PickerDialog()" in fork)
+        val page = repoFile("capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/form-page.kt").readText()
+        assertTrue("the form page has no info icon for a card's description", "InfoIconView" in page)
+        for (gone in listOf("activity_fork.xml", "item_fork_entry.xml"))
+            assertTrue("$gone is still there", !File(root(), "capabilities/fork-screen/src/main/res/layout/$gone").exists())
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })
