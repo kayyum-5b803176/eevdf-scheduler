@@ -22,8 +22,8 @@ import com.eevdf.capabilities.settingsstorage.state.WakePrefs as WakeState
  * This first step keeps every member callers already use unchanged. Narrowing each group to a read-only
  * interface for readers is the next step, and it only has to happen here.
  *
- * Not in the contract: `AppPreferences`, a Hilt qualifier annotation. Hilt reads the annotation class itself, so
- * it is the one name callers still import from `settingsstorage.state` (the guard's rule 12 allows it).
+ * `AppPreferences` (the Hilt qualifier annotation) lives in this package too, as a real class, since Hilt reads the
+ * annotation type itself and a typealias cannot stand in for it.
  */
 typealias AutoSwitchPrefs = AutoSwitchState
 typealias DisplayPrefs = DisplayState

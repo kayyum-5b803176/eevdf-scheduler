@@ -27,7 +27,7 @@ import com.eevdf.capabilities.notification.NotificationPostHandler
 import com.eevdf.capabilities.runhistory.RunLogDao
 import com.eevdf.capabilities.runhistory.RunLogRepository
 import com.eevdf.capabilities.runhistory.TaskSavedCompactionHandler
-import com.eevdf.capabilities.settingsstorage.state.AppPreferences
+import com.eevdf.capabilities.settingsstorage.contract.AppPreferences
 import com.eevdf.capabilities.taskstorage.InterruptReturnDao
 import com.eevdf.capabilities.taskstorage.MembershipAclDao
 import com.eevdf.capabilities.taskstorage.TaskDao

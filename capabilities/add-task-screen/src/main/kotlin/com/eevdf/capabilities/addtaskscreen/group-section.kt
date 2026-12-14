@@ -4,7 +4,7 @@ import android.widget.Toast
 import com.eevdf.capabilities.grouppicker.output.PickerDialog
 import com.eevdf.capabilities.taskstorage.IdentityRules
 import com.eevdf.capabilities.taskstorage.Task
-import com.eevdf.capabilities.taskstorage.logic.SortHelper
+import com.eevdf.capabilities.taskstorage.SortHelper
 
 /**
  * Parent group of [AddTaskActivity]: the folder icon on the Task card opens the group picker; choosing a parent also sets

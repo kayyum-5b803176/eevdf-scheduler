@@ -463,8 +463,13 @@ class CardSpecTest {
         for (g in groups) assertTrue("contract has no name for $g", Regex("""typealias $g = """).containsMatchIn(contract))
         val outside = File(root(), "capabilities").walkTopDown()
             .filter { it.isFile && it.name.endsWith(".kt") && !it.path.contains("/build/") && !it.path.contains("capabilities/settings-storage/src/main") }
-            .filter { Regex("""settingsstorage\.state\.(?!AppPreferences\b)""").containsMatchIn(it.readText()) }
+            .filter { Regex("""settingsstorage\.state\.""").containsMatchIn(it.readText()) }
             .map { it.name }.toList()
         assertTrue("still import settingsstorage.state: $outside", outside.isEmpty())
+        val logic = File(root(), "capabilities").walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".kt") && !it.path.contains("/build/") && !it.path.contains("capabilities/task-storage/src/main") }
+            .filter { Regex("""taskstorage\.logic\.""").containsMatchIn(it.readText()) }
+            .map { it.name }.toList()
+        assertTrue("still import taskstorage.logic: $logic", logic.isEmpty())
     }
 }

@@ -1,6 +1,4 @@
-package com.eevdf.capabilities.taskstorage.logic
-
-import com.eevdf.capabilities.taskstorage.Task
+package com.eevdf.capabilities.taskstorage
 
 /**
  * Shared sort utility used by [ListBuilderDelegate] (Queue list),

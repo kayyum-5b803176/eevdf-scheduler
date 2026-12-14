@@ -5,6 +5,17 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.26.0 — Boundary clean-up: no capability imports another's logic or state
+
+`versionName` 7.25.0 → 7.26.0, `versionCode` untouched. Not compiled here. No screen changes. Two files move (old copies deleted by `scripts/apply-7.26.0-deletions.sh`: `taskstorage/logic/sort-tasks.kt`, `settingsstorage/state/app-preferences.kt`); nothing else is deleted.
+
+- **`SortHelper` moved** from `taskstorage.logic` to the capability's public package `taskstorage` (next to `Task`, which every caller already imports). It is a pure name-ordering utility used by the task list, links, add-task and task-storage itself, so it belongs to the public surface and not to the internals. Four importers changed their import; task-storage's own two users dropped theirs.
+- **`AppPreferences` moved** from `settingsstorage.state` to `settingsstorage.contract` as a real class (a Hilt qualifier cannot be a typealias). Three importers changed their import. Guard rule 12 loses its one exception.
+- **`BackupCheckpointHandler` stays** in `taskstorage.logic`: only the app and the composition root import it, to wire it into the bus, and rule 3 does not apply to wiring.
+- **Guard:** rule 3 now reports no imports into another capability's logic, state or input package (was 47 before 7.25.0, 6 after it). A new test checks that nothing outside task-storage imports `taskstorage.logic`. Only the kernel-size failure (11 files, ceiling 9) is left.
+
+---
+
 ## 7.25.0 — Settings contract: other capabilities no longer import settings storage
 
 `versionName` 7.24.0 → 7.25.0, `versionCode` untouched. Nothing is deleted. Not compiled here. No screen changes.

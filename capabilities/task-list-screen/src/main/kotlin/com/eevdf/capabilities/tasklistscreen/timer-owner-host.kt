@@ -6,7 +6,7 @@ import android.os.Looper
 import androidx.lifecycle.Observer
 import com.eevdf.capabilities.countdowntimer.TimerCardAction
 import com.eevdf.capabilities.tasklistscreen.leaflocator.LocateResult
-import com.eevdf.capabilities.settingsstorage.state.AppPreferences
+import com.eevdf.capabilities.settingsstorage.contract.AppPreferences
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.kernel.clock.Clock

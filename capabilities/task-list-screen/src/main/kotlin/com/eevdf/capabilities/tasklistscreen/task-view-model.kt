@@ -1,6 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen
 
-import com.eevdf.capabilities.taskstorage.logic.SortHelper
+import com.eevdf.capabilities.taskstorage.SortHelper
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.CallState
 import com.eevdf.kernel.eventbus.EventBus
@@ -19,7 +19,7 @@ import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 import com.eevdf.capabilities.taskstorage.TaskWake
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
-import com.eevdf.capabilities.settingsstorage.state.AppPreferences
+import com.eevdf.capabilities.settingsstorage.contract.AppPreferences
 import com.eevdf.capabilities.runhistory.RunSession
 import com.eevdf.capabilities.countdowntimer.TimerCardAction
 import com.eevdf.capabilities.countdowntimer.NextButtonState

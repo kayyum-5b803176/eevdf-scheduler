@@ -1,6 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen
 
-import com.eevdf.capabilities.taskstorage.logic.SortHelper
+import com.eevdf.capabilities.taskstorage.SortHelper
 import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.MediatorLiveData

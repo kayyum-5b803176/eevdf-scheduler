@@ -1,4 +1,4 @@
-package com.eevdf.capabilities.settingsstorage.state
+package com.eevdf.capabilities.settingsstorage.contract
 
 import javax.inject.Qualifier
 

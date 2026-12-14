@@ -10,7 +10,7 @@ import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLink
 import com.eevdf.capabilities.taskstorage.TaskMembership
 import com.eevdf.capabilities.taskstorage.TaskRepository
-import com.eevdf.capabilities.taskstorage.logic.SortHelper
+import com.eevdf.capabilities.taskstorage.SortHelper
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
