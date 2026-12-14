@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The views of the full-screen alarm built from alarm-screen.card.yaml (alarm-screen-host.kt). -->
+    <item name="alarmScreenRoot" type="id" />
+    <item name="tvAlarmActivityKicker" type="id" />
+    <item name="tvAlarmActivityTaskName" type="id" />
+    <item name="tvAlarmActivityElapsed" type="id" />
+    <item name="tvAlarmActivityCaption" type="id" />
+    <item name="btnAlarmActivityStop" type="id" />
+</resources>

@@ -1,0 +1,10 @@
+# The preempt alert over the lock screen when a wake comes due with the app closed: which parts it has and in what order, in a centred
+# column. How big, what colour and how far apart is the design system's (AlertScreenBuilder); this file never says it.
+# WakeAlertActivity writes the title, the second line and, for a class END alert, the Pause label.
+card: wake-screen
+id: wakeAlertRoot
+parts:
+  - { type: text, id: tvWakeAlertTitle, role: headline }
+  - { type: text, id: tvWakeAlertSubtitle, role: lead }
+  - { type: button, id: btnWakeAlertDismiss, role: big-light, label: Dismiss }
+  - { type: button, id: btnWakeAlertPause, role: big-outlined, label: Pause, start: gone }

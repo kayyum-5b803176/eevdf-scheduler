@@ -4,10 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
-import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -53,49 +51,28 @@ class WakeAlertActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    /** The alert from assets/cards/wake-screen.card.yaml, with this wake's text; a class END alert also shows Pause. */
     private fun buildView(data: WakeCoordinator.AlertData): LinearLayout {
-        val pad = dp(24)
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#8E1B1B"))
-            setPadding(pad, pad, pad, pad)
-
-            addView(TextView(context).apply {
-                text = data.title
-                setTextColor(Color.WHITE)
-                textSize = 26f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-            })
-            addView(TextView(context).apply {
-                text = data.subtitle
-                setTextColor(Color.parseColor("#E6FFFFFF"))
-                textSize = 16f
-                gravity = Gravity.CENTER
-                setPadding(0, dp(12), 0, dp(32))
-            })
-            addView(Button(context).apply {
-                text = "Dismiss"
+        val root = WakeScreenHost.build(this)
+        root.findViewById<TextView>(R.id.tvWakeAlertTitle).text = data.title
+        root.findViewById<TextView>(R.id.tvWakeAlertSubtitle).text = data.subtitle
+        root.findViewById<Button>(R.id.btnWakeAlertDismiss).setOnClickListener {
+            coordinator.answerShownAsync(accepted = false)
+            finish()
+        }
+        // A class END alert (budget spent / window closed) is answered with Pause as well.
+        data.pauseLabel?.let { label ->
+            root.findViewById<Button>(R.id.btnWakeAlertPause).apply {
+                text = label
+                visibility = View.VISIBLE
                 setOnClickListener {
-                    coordinator.answerShownAsync(accepted = false)
+                    coordinator.answerShownAsync(accepted = true)
                     finish()
                 }
-            })
-            // A class END alert (budget spent / window closed) is answered with Pause as well.
-            data.pauseLabel?.let { label ->
-                addView(Button(context).apply {
-                    text = label
-                    setOnClickListener {
-                        coordinator.answerShownAsync(accepted = true)
-                        finish()
-                    }
-                })
             }
         }
+        return root
     }
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         const val EXTRA_TASK_ID = "wake_task_id"

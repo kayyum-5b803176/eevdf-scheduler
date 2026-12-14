@@ -1,0 +1,11 @@
+# The full-screen alarm shown over the lock screen when a timer expires: which parts it has and in what order, in a centred column.
+# How big, what colour and how far apart is the design system's (AlertScreenBuilder); this file never says it.
+# The fixed texts are written here; the task name and the counter are written by AlarmActivity.
+card: alarm-screen
+id: alarmScreenRoot
+parts:
+  - { type: text, id: tvAlarmActivityKicker, role: kicker, label: Timer expired }
+  - { type: text, id: tvAlarmActivityTaskName, role: headline }
+  - { type: text, id: tvAlarmActivityElapsed, role: counter }
+  - { type: text, id: tvAlarmActivityCaption, role: caption, label: elapsed since expiry }
+  - { type: button, id: btnAlarmActivityStop, role: big-light, label: Stop }

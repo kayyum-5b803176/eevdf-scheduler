@@ -145,6 +145,45 @@ class CardSpecTest {
         for (id in wake().ids().drop(1) - "viewWakeSpace") assertTrue("timer-card-view.kt does not use R.id.$id", "R.id.$id" in view)
     }
 
+
+    private fun screen(path: String): CardDef = Cards.parse(repoFile(path).readText())
+
+    @Test fun `the two full-screen alerts have every view the old screens had`() {
+        val alarm = screen("capabilities/alarm-ringer/src/main/assets/cards/alarm-screen.card.yaml")
+        assertEquals(
+            listOf("alarmScreenRoot", "tvAlarmActivityKicker", "tvAlarmActivityTaskName", "tvAlarmActivityElapsed", "tvAlarmActivityCaption", "btnAlarmActivityStop"),
+            alarm.ids(),
+        )
+        val wake = screen("capabilities/task-wake/src/main/assets/cards/wake-screen.card.yaml")
+        assertEquals(listOf("wakeAlertRoot", "tvWakeAlertTitle", "tvWakeAlertSubtitle", "btnWakeAlertDismiss", "btnWakeAlertPause"), wake.ids())
+        assertEquals("gone", wake.all().first { it.id == "btnWakeAlertPause" }.start)
+    }
+
+    @Test fun `each alert's views are declared, known to its host and used by its activity`() {
+        val pairs = listOf(
+            Triple("capabilities/alarm-ringer", "alarm-screen", "alarm-activity.kt"),
+            Triple("capabilities/task-wake", "wake-screen", "wake-alert-activity.kt"),
+        )
+        for ((module, file, activity) in pairs) {
+            val def = screen("$module/src/main/assets/cards/$file.card.yaml")
+            val ids = repoFile("$module/src/main/res/values/ids.xml").readText()
+            val declared = Regex("<item name=\"([A-Za-z0-9]+)\" type=\"id\"").findAll(ids).map { it.groupValues[1] }.toSet()
+            assertEquals(emptySet<String>(), def.ids().toSet() - declared)
+            val dir = File(root(), "$module/src/main/kotlin").walkTopDown().filter { it.isFile }.toList()
+            val host = dir.first { it.name == "$file-host.kt" }.readText()
+            for (id in def.ids()) assertTrue("$file host has no id '$id'", "\"$id\"" in host)
+            val act = dir.first { it.name == activity }.readText()
+            assertTrue("$activity does not build the screen from its host", "${if (file == "alarm-screen") "AlarmScreenHost" else "WakeScreenHost"}.build" in act)
+        }
+        assertTrue("the alarm layout is still there", !File(root(), "capabilities/alarm-ringer/src/main/res/layout/activity_alarm.xml").exists())
+    }
+
+    @Test fun `a big button stands alone and a fixed text may carry a label`() {
+        val bad = Cards.problems(card("  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnA, role: big-light, label: Stop }"))
+        assertTrue(bad.any { "stands alone" in it })
+        assertEquals(emptyList<String>(), Cards.problems(card("  - { type: text, id: tvA, role: kicker, label: Timer expired }\n  - { type: button, id: btnB, role: big-light, label: Stop }")))
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

@@ -120,7 +120,7 @@ class AlarmActivity : AppCompatActivity() {
             WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON
         )
 
-        setContentView(R.layout.activity_alarm)
+        setContentView(AlarmScreenHost.build(this))   // from assets/cards/alarm-screen.card.yaml
 
         tvTaskName = findViewById(R.id.tvAlarmActivityTaskName)
         tvElapsed  = findViewById(R.id.tvAlarmActivityElapsed)

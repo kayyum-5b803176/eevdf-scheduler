@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The views of the wake alert built from wake-screen.card.yaml (wake-screen-host.kt). -->
+    <item name="wakeAlertRoot" type="id" />
+    <item name="tvWakeAlertTitle" type="id" />
+    <item name="tvWakeAlertSubtitle" type="id" />
+    <item name="btnWakeAlertDismiss" type="id" />
+    <item name="btnWakeAlertPause" type="id" />
+</resources>

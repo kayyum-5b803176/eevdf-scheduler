@@ -5,6 +5,17 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.14.0 — The expiry alarm and the wake alert screens from card files
+
+`versionName` 7.13.0 → 7.14.0, `versionCode` untouched. **One file is deleted:** `capabilities/alarm-ringer/src/main/res/layout/activity_alarm.xml`. Run `scripts/apply-7.14.0-deletions.sh` after unzipping; the layout ceiling drops 30 → 29. Not compiled here.
+
+- **The full-screen alarm** (the expired timer over the lock screen, `AlarmActivity`) is built from `assets/cards/alarm-screen.card.yaml` instead of `activity_alarm.xml`: the "TIMER EXPIRED" label, the task name, the counter, "elapsed since expiry" and the big Stop button, with the same ids. Its sizes are named dimens (the 240dp button width, the 32dp corner and the label's letter spacing were typed into the layout).
+- **The wake alert** (`WakeAlertActivity`) is built from `assets/cards/wake-screen.card.yaml` by the same builder; its typed-in sizes and colours (24dp padding, 26sp, 16sp, 12 and 32dp, `#8E1B1B`) are gone. **It changes slightly:** it now shares the alarm's red (`expiredCardBackground`, not `#8E1B1B`), its padding (32dp, was 24dp) and its title style (22sp medium, was 26sp bold), and Dismiss and Pause are the alarm's big buttons (white pill and outlined) in place of the default ones. Its theme is now the app's own (`AppTheme`), which the Material buttons need.
+- **Look:** both screens stay red in every look; the look gives the big buttons their corner (Material 2 keeps the round pill). The vocabulary gains the text roles `kicker`, `headline`, `counter`, `caption`, `lead`, the button roles `big-light` and `big-outlined` (standing alone in the column) and a `label` on a text for fixed words. `alarm-ringer` now depends on the design system.
+- Three new tests (85 in all). The literal-size baseline drops the wake alert's 4 lines.
+
+---
+
 ## 7.13.0 — Timer card, phase C: the wake face from a card file; all three faces done
 
 `versionName` 7.12.0 → 7.13.0, `versionCode` untouched. **No file is deleted in this release** (the wake face is removed from `view_timer_card.xml`, which is now only the home the three faces are put in). Not compiled here.

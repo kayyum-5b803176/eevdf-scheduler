@@ -223,14 +223,14 @@ The kinds of part:
 - `content`: the column that holds the rows.
 - `row`: parts side by side. Its `role` says which row it is: `head`, `status`, `stats`, `actions` or `buttons`.
 - `stack`: parts one above the other (`role`: `names` or `figures`).
-- `text`: a line of text. `role`: `rank`, `title`, `category`, `priority`, `pill-dl`, `pill-rt`, `pill-link`, `quota`, `slice`, `remaining`, `metric`, `clock`, `alert` (the red face's one-line second line), `notes` (the wake's, up to two lines).
+- `text`: a line of text. `role`: `rank`, `title`, `category`, `priority`, `pill-dl`, `pill-rt`, `pill-link`, `quota`, `slice`, `remaining`, `metric`, `clock`, `alert` (the red face's one-line second line), `notes` (the wake's, up to two lines), and for the full-screen alerts `kicker`, `headline`, `counter`, `caption`, `lead`. A text may carry a `label` for fixed words.
 - `bar`: a progress bar (`role`: `task` or `quota`).
 - `notice`: the segmented bar for a notification; the adapter fills it.
 - `action`: an icon button. Needs `icon` (sleep, wake, revert, reset, toggle, run, complete, delete), `tone` (blue, violet, orange, green,
   primary, error) and `label` (what a screen reader says), and sits in the `actions` row.
 - `spacer`: the flexible gap in a row.
 - `button`: a text button (the timer card's Next, Start/Pause and INT). Needs `label` (its first text) and `role` (`outlined`, `filled`, `tonal` or
-  `light`, the alarm's white Stop button), and sits in the `buttons` row. The card writes its text and tint afterwards.
+  `light`, the alarm's white Stop button, and `big-light` / `big-outlined`, the full-screen alerts' big buttons, which stand alone in the column), and sits in the `buttons` row. The card writes its text and tint afterwards.
 - `strip`: the 7-segment status strip of the timer card; the card fills it (`phase-strip.kt`).
 
 To add a part to the card: a line in the file, its name in `ids.xml` and `task-card-host.kt`, a field in `TaskViewHolder`, and the
@@ -250,6 +250,11 @@ button keep the app's colors in every look and only its corner, strip thickness 
 red head strip and a footer). Its invisible strip keeps the card's height equal to the timer face's. The wake (preempt) face is the fourth card file (`wake.card.yaml`: name and up to two lines of what it asks, Dismiss and Preempt/Yield),
 drawn the same way on the red. `view_timer_card.xml` is now only the home the three faces are put in. `TimerCardView.refreshLook` builds all three
 faces again when the person picks another look.
+
+The two full-screen alerts over the lock screen are card files too, built by `AlertScreenBuilder` (`designsystem/output/alert-screen-builder.kt`) in a centred
+red column: the expired-timer alarm (`alarm-ringer`: `alarm-screen.card.yaml`, `alarm-screen-host.kt`) and the wake alert (`task-wake`:
+`wake-screen.card.yaml`, `wake-screen-host.kt`). They share their sizes and colours (`dimens.xml`, `colors.xml`); the screen is red in every
+look and the look gives the big buttons their corner. The activities write the text and bind the buttons by id.
 
 ## Themes
 

@@ -41,11 +41,11 @@ object Cards {
     val TYPES = listOf("running", "content", "row", "stack", "text", "bar", "notice", "action", "spacer", "button", "strip")
 
     /** What the design system knows how to draw for each kind of part. */
-    val TEXT_ROLES = listOf("rank", "title", "category", "priority", "pill-dl", "pill-rt", "pill-link", "quota", "slice", "remaining", "metric", "clock", "alert", "notes")
+    val TEXT_ROLES = listOf("rank", "title", "category", "priority", "pill-dl", "pill-rt", "pill-link", "quota", "slice", "remaining", "metric", "clock", "alert", "notes", "kicker", "headline", "counter", "caption", "lead")
     val ROW_ROLES = listOf("head", "status", "stats", "actions", "buttons")
     val STACK_ROLES = listOf("names", "figures")
     val BAR_ROLES = listOf("task", "quota")
-    val BUTTON_ROLES = listOf("outlined", "filled", "tonal", "light")
+    val BUTTON_ROLES = listOf("outlined", "filled", "tonal", "light", "big-light", "big-outlined")
     val ICONS = listOf("sleep", "wake", "revert", "reset", "toggle", "run", "complete", "delete")
     val TONES = listOf("blue", "violet", "orange", "green", "primary", "error")
     val STARTS = listOf("shown", "gone", "invisible")
@@ -132,9 +132,15 @@ object Cards {
                     if (parent != "actions") problems += "$at: an action belongs in the row whose role is 'actions'"
                 } else if (type == "button") {
                     if (label.isNullOrBlank()) problems += "$at.label: required (the button's first text)"
-                    if (parent != "buttons") problems += "$at: a button belongs in the row whose role is 'buttons'"
+                    // A big button (the full-screen alarm's Stop and the wake alert's Dismiss and Pause) stands alone in the column.
+                    val big = role?.startsWith("big-") == true
+                    if (big && parent != null) problems += "$at: a ${role} button stands alone in the card, not inside a row"
+                    if (!big && parent != "buttons") problems += "$at: a button belongs in the row whose role is 'buttons'"
                     if (icon != null || tone != null) problems += "$at: a button has a label and a role; icon and tone are for an action"
-                } else if (icon != null || tone != null || label != null) problems += "$at: icon, tone and label are for an action or a button"
+                } else if (type == "text") {
+                    // A fixed text (the full-screen alarm's "TIMER EXPIRED"); every other text is written by the code.
+                    if (icon != null || tone != null) problems += "$at: icon and tone are for an action"
+                } else if (icon != null || tone != null || label != null) problems += "$at: icon, tone and label are for an action, a button or a fixed text"
                 val fill = when (val f = element["fill"]) { null -> false; is Boolean -> f; else -> { problems += "$at.fill: must be true or false"; false } }
                 val container = type in setOf("content", "row", "stack")
                 val items = if (element.containsKey("items")) {
