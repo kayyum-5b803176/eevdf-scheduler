@@ -5,6 +5,14 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.17.1 — Compile fix for the filter badge
+
+`versionName` 7.17.0 → 7.17.1, `versionCode` untouched. **No file is deleted in this release.**
+
+- `BadgeActionView` did not compile: inside `GradientDrawable().apply { }` its `colors` property resolved to the drawable's own `colors`, so `colors.onBar` was unresolved. The property is now `palette`. Nothing else changed.
+
+---
+
 ## 7.17.0 — The event log's topic filter is a searchable bottom sheet with a badge button
 
 `versionName` 7.16.0 → 7.17.0, `versionCode` untouched. **Two files are deleted:** `capabilities/event-log/src/main/res/layout/dialog_event_log_filter.xml` and `item_event_log_filter_topic.xml`. Run `scripts/apply-7.17.0-deletions.sh` after unzipping; the layout ceiling drops 27 → 25. Not compiled here.

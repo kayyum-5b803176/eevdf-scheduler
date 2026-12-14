@@ -18,7 +18,7 @@ import com.eevdf.capabilities.designsystem.R
  */
 class BadgeActionView(context: Context) : FrameLayout(context) {
 
-    private val colors = ScreenChrome.colors(context)
+    private val palette = ScreenChrome.colors(context)
     private val icon = ImageView(context)
     private val badge = TextView(context)
 
@@ -26,7 +26,7 @@ class BadgeActionView(context: Context) : FrameLayout(context) {
         val size = resources.getDimensionPixelSize(R.dimen.app_btn_icon)
         icon.setImageResource(R.drawable.ic_filter_24)
         icon.scaleType = ImageView.ScaleType.CENTER
-        icon.imageTintList = ColorStateList.valueOf(colors.onBar)
+        icon.imageTintList = ColorStateList.valueOf(palette.onBar)
         val ripple = TypedValue()
         if (context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)) foreground = context.getDrawable(ripple.resourceId)
         isClickable = true
@@ -37,13 +37,13 @@ class BadgeActionView(context: Context) : FrameLayout(context) {
         val badgeSize = resources.getDimensionPixelSize(R.dimen.app_badge_size)
         badge.gravity = Gravity.CENTER
         badge.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.app_text_size_xs))
-        badge.setTextColor(colors.bar)
+        badge.setTextColor(palette.bar)
         badge.minWidth = badgeSize
         badge.minHeight = badgeSize
         val pad = resources.getDimensionPixelSize(R.dimen.app_spacing_sm)
         badge.setPadding(pad, 0, pad, 0)
         badge.background = GradientDrawable().apply {
-            setColor(colors.onBar)
+            setColor(palette.onBar)
             cornerRadius = badgeSize.toFloat()
         }
         badge.visibility = GONE
