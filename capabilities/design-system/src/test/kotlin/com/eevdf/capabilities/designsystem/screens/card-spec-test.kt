@@ -236,6 +236,16 @@ class CardSpecTest {
             assertTrue("$gone is still there", !File(root(), "capabilities/event-log/src/main/res/layout/$gone").exists())
     }
 
+    @Test fun `the searchable sheet has its search above Close, the same size, and only Close dismisses it`() {
+        val sheet = repoFile("capabilities/design-system/src/main/kotlin/com/eevdf/capabilities/designsystem/output/option-sheet.kt").readText()
+        val searchable = sheet.substring(sheet.indexOf("fun showManySearchable("), sheet.indexOf("/** One profile row of [showActions]. */"))
+        assertTrue("the search is not a footer above Close", "footer = {" in searchable && "addSearch(" in searchable)
+        assertTrue("the sheet is not locked open", "lockedOpen = true" in searchable)
+        assertTrue("a locked sheet can still be swiped away", "isHideable = false" in sheet && "setCanceledOnTouchOutside(false)" in sheet)
+        for (fromClose in listOf("close.textSize", "close.strokeWidth", "close.cornerRadius", "visibleHeight(close)"))
+            assertTrue("the search box does not take $fromClose from the Close button", fromClose in sheet)
+    }
+
     @Test fun `a button belongs in the buttons row and needs a label and a role`() {
         val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
         assertTrue(bad.any { "row whose role is 'buttons'" in it })

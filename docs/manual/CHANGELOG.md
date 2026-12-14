@@ -5,6 +5,17 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.17.2 — The event log's topic sheet: search above Close, same size, closes only with Close
+
+`versionName` 7.17.1 → 7.17.2, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.
+
+- **The search field moved to the bottom of the sheet**, just above the Close button (the rows scroll above it). It takes the Close button as its reference: the same drawn height (the button's height less its transparent top and bottom inset), the same text size, corner radius and border width, and the same 16dp side margins, so the two controls match in every look. The sheet is lifted above the keyboard while you type.
+- **The sheet closes only with the Close button:** a swipe down no longer dismisses it (it is not hideable) and a tap on the dimmed area does nothing. **Back still closes it**; say so if Back should be blocked too.
+- This is the topic sheet only (`OptionSheet.showManySearchable`). The other option sheets keep their swipe, outside tap and Back, and have no search.
+- One new test (91 in all).
+
+---
+
 ## 7.17.1 — Compile fix for the filter badge
 
 `versionName` 7.17.0 → 7.17.1, `versionCode` untouched. **No file is deleted in this release.**

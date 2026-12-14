@@ -9,6 +9,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -64,8 +65,9 @@ object OptionSheet {
     }
 
     /**
-     * [showMany] with a search field fixed at the top, under the drag handle: typing narrows the rows to the options that contain the
-     * text, and a clear button empties it. A mark is kept when its row is hidden by the search, and [onChange] always gets the whole
+     * [showMany] with a search field fixed at the bottom, just above the Close button and the same size as it: typing narrows the rows to
+     * the options that contain the text, and a clear button empties it. The sheet closes only with the Close button (not by a swipe or a
+     * tap outside; Back still works). A mark is kept when its row is hidden by the search, and [onChange] always gets the whole
      * chosen set. The sheet takes the look's surface, corner and colors (Material 2 keeps the stock sheet).
      */
     fun showManySearchable(
@@ -89,10 +91,9 @@ object OptionSheet {
                 onChange(chosen.toSet())
             }
         }
-        return present(context, look, header = { root, rows ->
-            rowsView = rows
-            addSearch(root, look, hint) { text -> query = text; render() }
-        }) { _, _ -> render() }
+        return present(context, look, footer = { root, close ->
+            addSearch(root, look, hint, close) { text -> query = text; render() }
+        }, lockedOpen = true) { rows, _ -> rowsView = rows; render() }
     }
 
     /** One profile row of [showActions]. */
@@ -288,8 +289,11 @@ object OptionSheet {
         )
     }
 
-    /** The search field of [showManySearchable]: a bordered box with a search icon, the text and a clear button. */
-    private fun addSearch(root: LinearLayout, look: Look?, hint: String, onQuery: (String) -> Unit) {
+    /**
+     * The search field of [showManySearchable]: a bordered box with a search icon, the text and a clear button. It takes its height, text
+     * size, corner and border width from the [close] button, so the two controls at the bottom of the sheet are the same size.
+     */
+    private fun addSearch(root: LinearLayout, look: Look?, hint: String, close: MaterialButton, onQuery: (String) -> Unit) {
         val context = root.context
         val res = context.resources
         val padding = res.getDimensionPixelSize(R.dimen.app_card_padding_md)
@@ -307,8 +311,8 @@ object OptionSheet {
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             setTextColor(text)
             setHintTextColor(muted)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.app_text_size_md))
-            setPadding(gap, gap, gap, gap)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, close.textSize)
+            setPadding(gap, 0, gap, 0)
         }
         val clear = android.widget.ImageView(context).apply {
             setImageResource(R.drawable.outline_close_24)
@@ -332,35 +336,43 @@ object OptionSheet {
             setPadding(gap, 0, gap, 0)
             background = GradientDrawable().apply {
                 setColor(fill)
-                setStroke(res.getDimensionPixelSize(R.dimen.app_hairline), line)
-                cornerRadius = res.getDimension(R.dimen.app_spacing_sm)
+                setStroke(close.strokeWidth, line)
+                cornerRadius = close.cornerRadius.toFloat()
             }
             addView(android.widget.ImageView(context).apply {
                 setImageResource(R.drawable.ic_search_24)
                 imageTintList = ColorStateList.valueOf(muted)
             }, LinearLayout.LayoutParams(iconSize, iconSize))
-            addView(edit, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(edit, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
             addView(clear, LinearLayout.LayoutParams(iconSize, iconSize))
         }
-        root.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(padding, 0, padding, res.getDimensionPixelSize(R.dimen.app_spacing_sm))
+        root.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, visibleHeight(close)).apply {
+            setMargins(padding, padding, padding, 0)
         })
     }
 
-    /** The Close button at the bottom of every option sheet. It sits outside the scrolling rows, so it stays put. */
-    private fun addClose(root: LinearLayout, dialog: BottomSheetDialog, look: Look? = null) {
-        val context = root.context
-        val padding = context.resources.getDimensionPixelSize(R.dimen.app_card_padding_md)
+    /** The height of a button's drawn shape: its view height less the transparent inset a Material button keeps above and below it. */
+    private fun visibleHeight(button: MaterialButton): Int {
+        button.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        return button.measuredHeight - button.insetTop - button.insetBottom
+    }
+
+    /** The Close button at the bottom of every option sheet, made apart so a sheet can take its size from it. */
+    private fun closeButton(context: Context, dialog: BottomSheetDialog, look: Look?): MaterialButton =
+        MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Close"
+            setOnClickListener { dialog.dismiss() }
+            if (look != null) {
+                setTextColor(look.p.accent)
+                strokeColor = ColorStateList.valueOf(look.p.accent)
+                ThemedChrome.button(this, false, look)
+            }
+        }
+
+    private fun addClose(root: LinearLayout, close: MaterialButton) {
+        val padding = root.context.resources.getDimensionPixelSize(R.dimen.app_card_padding_md)
         root.addView(
-            MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                text = "Close"
-                setOnClickListener { dialog.dismiss() }
-                if (look != null) {
-                    setTextColor(look.p.accent)
-                    strokeColor = ColorStateList.valueOf(look.p.accent)
-                    ThemedChrome.button(this, false, look)
-                }
-            },
+            close,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(padding, padding, padding, 0)
             },
@@ -375,16 +387,18 @@ object OptionSheet {
     }
 
     internal fun present(context: Context, addRows: (LinearLayout, BottomSheetDialog) -> Unit): BottomSheetDialog =
-        present(context, null, null, addRows)
+        present(context, null, null, false, addRows)
 
     /**
-     * The sheet itself. [look] (null for the stock sheet) gives it the look's surface, corner, handle and Close button; [header] adds
-     * fixed content between the drag handle and the scrolling rows (it gets the sheet's column and the rows' container).
+     * The sheet itself. [look] (null for the stock sheet) gives it the look's surface, corner, handle and Close button; [footer] adds fixed
+     * content between the scrolling rows and the Close button (it gets the sheet's column and the Close button, to take its size from).
+     * [lockedOpen] makes the Close button the only way out: no swipe down and no tap outside (Back still closes it).
      */
     internal fun present(
         context: Context,
         look: Look?,
-        header: ((LinearLayout, LinearLayout) -> Unit)?,
+        footer: ((LinearLayout, MaterialButton) -> Unit)?,
+        lockedOpen: Boolean,
         addRows: (LinearLayout, BottomSheetDialog) -> Unit,
     ): BottomSheetDialog {
         val res = context.resources
@@ -415,12 +429,13 @@ object OptionSheet {
         })
 
         val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        header?.invoke(root, rows)
         addRows(rows, dialog)
         val scroll = CappedScroll(context, (res.displayMetrics.heightPixels * 0.6f).toInt())
         scroll.addView(rows)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addClose(root, dialog, look)
+        val close = closeButton(context, dialog, look)
+        footer?.invoke(root, close)
+        addClose(root, close)
 
         dialog.setContentView(root)
         // The dialog's own sheet container paints a background of its own; ours is the one to show.
@@ -428,7 +443,11 @@ object OptionSheet {
         dialog.behavior.apply {
             skipCollapsed = true
             state = BottomSheetBehavior.STATE_EXPANDED
+            if (lockedOpen) isHideable = false
         }
+        if (lockedOpen) dialog.setCanceledOnTouchOutside(false)
+        // A field in the sheet lifts it above the keyboard.
+        if (footer != null) dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.show()
         return dialog
     }
