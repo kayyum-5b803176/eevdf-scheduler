@@ -97,7 +97,7 @@ object CapabilityBindings {
 
     @Provides
     @Singleton
-    fun provideEventBus(supervisor: Supervisor): EventBus = EventBus(supervisor)
+    fun provideEventBus(supervisor: Supervisor): EventBus = EventBus(supervisor).also { it.declare(AllManifests.all) }
 
     @Provides
     @Singleton

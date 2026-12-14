@@ -73,6 +73,12 @@ data class RequestTopic<Req, Res>(val name: String)
 data class BusRoute(val topicName: String, val receivers: List<String>, val isRequest: Boolean)
 
 /**
+ * One topic as the capabilities' manifests declare it (7.30.0): who sends it and who receives it. For a [RequestTopic], [senders]
+ * are the capabilities that ask it and [receivers] the ones that answer it. Read-only, for the event-log screen's Rules tab.
+ */
+data class DeclaredRoute(val topicName: String, val senders: List<String>, val receivers: List<String>, val isRequest: Boolean)
+
+/**
  * The only channel capabilities may use to reach each other (rule 3). Every
  * dispatch is wrapped by [runIsolated] and gated by [Supervisor]
  * availability, so one capability's failure or hang can never propagate to
@@ -125,6 +131,32 @@ class EventBus(private val supervisor: Supervisor, private val eventLog: BusEven
 
     /** The supervisor's live health of every capability it has seen, for the event-log screen's Map tab. */
     fun health(): Map<String, HealthMonitor.Status> = supervisor.status()
+
+    @Volatile private var manifests: List<CapabilityManifest> = emptyList()
+
+    /** Hands the bus every capability's manifest, once at start-up (by composition). Only read back by [declared]; routing never uses it. */
+    fun declare(all: List<CapabilityManifest>) { manifests = all }
+
+    /**
+     * Every topic the manifests mention with its declared senders and receivers, sorted by topic name. What the code is *allowed* to
+     * do, as against [routes] (who receives right now) and [log] (what was sent). Read-only, for the event-log screen's Rules tab.
+     */
+    fun declared(): List<DeclaredRoute> {
+        val all = manifests
+        val events = HashMap<String, Pair<MutableSet<String>, MutableSet<String>>>()
+        val requests = HashMap<String, Pair<MutableSet<String>, MutableSet<String>>>()
+        fun pair(map: HashMap<String, Pair<MutableSet<String>, MutableSet<String>>>, name: String) =
+            map.getOrPut(name) { mutableSetOf<String>() to mutableSetOf() }
+        for (m in all) {
+            for (t in m.publishes) pair(events, t.name).first.add(m.capabilityId)
+            for (t in m.subscribes) pair(events, t.name).second.add(m.capabilityId)
+            for (t in m.asks) pair(requests, t.name).first.add(m.capabilityId)
+            for (t in m.answers) pair(requests, t.name).second.add(m.capabilityId)
+        }
+        val rows = events.map { (n, p) -> DeclaredRoute(n, p.first.sorted(), p.second.sorted(), isRequest = false) } +
+            requests.map { (n, p) -> DeclaredRoute(n, p.first.sorted(), p.second.sorted(), isRequest = true) }
+        return rows.sortedBy { it.topicName }
+    }
 
     /** The routing maps are filled at start-up and by screens; a diagnostic read retries if it meets a registration in progress. */
     private fun <R> snapshot(read: () -> R): R {

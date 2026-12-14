@@ -25,7 +25,8 @@ import com.eevdf.capabilities.designsystem.output.ScreenColors
  * One row of a `list`: a [title] with a [trailing] text at its end (a time, a state), a smaller [subtitle], and a [body] that shows
  * two lines until the row is [expanded]. An expanded row with an [actionLabel] also shows that action (for example Copy), which
  * runs [onAction]. [key] says which row is which, so a redraw only changes what changed. Code says what the row holds; the design
- * system draws it, in the look's colors and sizes.
+ * system draws it, in the look's colors and sizes. A [note] is one line in the warning color under the body (what is wrong with
+ * this row); leave it empty for none.
  */
 class ListRow(
     val key: String,
@@ -33,12 +34,13 @@ class ListRow(
     val trailing: String = "",
     val subtitle: String = "",
     val body: String = "",
+    val note: String = "",
     val expanded: Boolean = false,
     val actionLabel: String? = null,
     val onClick: (() -> Unit)? = null,
     val onAction: (() -> Unit)? = null,
 ) {
-    internal fun sameAs(o: ListRow) = title == o.title && trailing == o.trailing && subtitle == o.subtitle && body == o.body &&
+    internal fun sameAs(o: ListRow) = title == o.title && trailing == o.trailing && subtitle == o.subtitle && body == o.body && note == o.note &&
         expanded == o.expanded && actionLabel == o.actionLabel
 }
 
@@ -119,6 +121,8 @@ internal class ListRowAdapter(private val colors: ScreenColors) : RecyclerView.A
         h.subtitle.visibility = if (row.subtitle.isEmpty()) View.GONE else View.VISIBLE
         h.body.text = row.body
         h.body.visibility = if (row.body.isEmpty()) View.GONE else View.VISIBLE
+        h.note.text = row.note
+        h.note.visibility = if (row.note.isEmpty()) View.GONE else View.VISIBLE
         h.body.maxLines = if (row.expanded) Int.MAX_VALUE else COLLAPSED_LINES
         val action = row.actionLabel
         h.action.visibility = if (row.expanded && action != null) View.VISIBLE else View.GONE
@@ -133,6 +137,7 @@ internal class ListRowAdapter(private val colors: ScreenColors) : RecyclerView.A
         val trailing = TextView(context)
         val subtitle = TextView(context)
         val body = TextView(context)
+        val note = TextView(context)
         val action = TextView(context)
 
         init {
@@ -153,6 +158,7 @@ internal class ListRowAdapter(private val colors: ScreenColors) : RecyclerView.A
             size(body, R.dimen.app_text_size_sm); body.typeface = Typeface.MONOSPACE; body.setTextColor(colors.body)
             body.ellipsize = TextUtils.TruncateAt.END
 
+            size(note, R.dimen.app_text_size_xs); note.setTextColor(context.getColor(R.color.app_warning_text))
             val head = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -163,6 +169,9 @@ internal class ListRowAdapter(private val colors: ScreenColors) : RecyclerView.A
             column.addView(head)
             column.addView(subtitle)
             column.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = res.getDimensionPixelSize(R.dimen.app_spacing_sm) })
+
+            column.addView(note, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = res.getDimensionPixelSize(R.dimen.app_spacing_sm) })
 
             size(action, R.dimen.app_text_size_sm)

@@ -34,7 +34,8 @@ import javax.inject.Inject
  *    (tap a row for all of it and a Copy button).
  *  - **Map** — every capability the bus has seen: topics it has sent (counted from the log), topics it receives, and whether the
  *    supervisor still lets the bus deliver to it.
- *  - **Rules** — every topic with who has sent it and who receives it now. Read only: the routing is set at start-up.
+ *  - **Rules** — every topic with the senders and receivers its capabilities' manifests declare (asks and answers for a request),
+ *    and a note on each topic whose manifests, live receivers or seen senders disagree. Read only: set at development.
  *
  * Reads [EventBus.log], [EventBus.routes] and [EventBus.health]: the bus's own diagnostic views, not a
  * [com.eevdf.kernel.eventbus.Topic] subscription — see this capability's manifest.kt for why that isn't a rule-3 exception.
@@ -203,15 +204,11 @@ class EventLogActivity : ScreenActivity() {
     }
 
     private fun showRules(routes: List<BusRoute>) {
-        val senders = allRecords.groupBy { it.topicName }.mapValues { (_, records) -> records.map { it.publisherId }.distinct().sorted() }
-        val byTopic = routes.associateBy { it.topicName }
-        val rows = (byTopic.keys + senders.keys).toSortedSet().map { topic ->
-            val route = byTopic[topic]
-            val from = senders[topic].orEmpty().joinToString().ifEmpty { "none seen yet" }
-            val to = route?.receivers.orEmpty().joinToString().ifEmpty { "nobody" }
+        val seen = allRecords.groupBy { it.topicName }.mapValues { (_, records) -> records.map { it.publisherId } }
+        val rows = RulesView.rows(bus.declared(), routes, seen).map { rule ->
             ListRow(
-                key = topic, title = topic, subtitle = "sends: $from", expanded = true,
-                body = if (route?.isRequest == true) "answered by: $to" else "receives: $to",
+                key = rule.topic, title = rule.topic, trailing = if (rule.isRequest) "request" else "",
+                subtitle = rule.sender, body = rule.receiver, note = rule.note, expanded = true,
             )
         }
         screen.list("rules").rows(rows)

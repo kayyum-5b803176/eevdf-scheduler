@@ -98,4 +98,13 @@ class ManifestTruthTest {
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
+
+    @Test
+    fun `composition hands the bus every capability's manifest`() {
+        val listed = File(root(), "composition/src/main/kotlin/com/eevdf/composition/all-manifests.kt").readText()
+        val missing = File(root(), "capabilities").walkTopDown().filter { it.name == "manifest.kt" }.mapNotNull { file ->
+            Regex("object (\\w+) : CapabilityManifest").find(file.readText())?.groupValues?.get(1)
+        }.filter { !Regex("\\b$it,").containsMatchIn(listed) }.toList()
+        assertTrue("Not in AllManifests: $missing", missing.isEmpty())
+    }
 }

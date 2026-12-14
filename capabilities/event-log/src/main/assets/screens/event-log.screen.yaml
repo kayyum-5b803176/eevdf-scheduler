@@ -34,6 +34,6 @@ tabs:
           id: rules
           empty: No topics yet
           help: |-
-            Read only. For each topic: who has sent it (seen in the log) and who receives it now. A request topic has one answerer.
+            Read only. For each topic: the senders and receivers that the capabilities' manifests declare. A request topic shows who asks it and who answers it.
 
-            The routing is set when the app starts; nothing here can change it.
+            An orange line marks a topic where the manifests, the live receivers and the senders seen in the log disagree. The rules are set at development; nothing here can change them.
