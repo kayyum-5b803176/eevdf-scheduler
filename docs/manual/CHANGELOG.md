@@ -3,6 +3,42 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.36.0 — Alarm commands move onto the packet network
+
+`versionName` 7.35.0 → 7.36.0, `versionCode` untouched. Not compiled here (the kernel and rules tests, 70, ran on a JVM here; the architecture guard passes). Nothing is deleted.
+
+Phase 2 of the alarm plan. The six one-way alarm commands are no longer bus topics.
+
+- **Served by `alarm-ringer`** as critical endpoints (never quarantined): `alarm-ringer/schedule/start`, `/pause`, `/cancel`, `/delay-start` and `alarm-ringer/ring/expire`, `/stop`. `AlarmCommandHandler` now takes the `CoreRouter` and `serve`s them.
+- **Senders** are real nodes on an `alarm` switch: `task-list-screen` (through the new `AlarmLine`, used by the timer lifecycle, sync reconcile, overrun and notice delegates) and `multi-device-sync` (`AlarmSync`). A command that is lost or refused is logged with the hop where it stopped; the ring itself still never depends on the network.
+- **Removed topics** (`topics.kt`): `ALARM_TIMER_START_REQUESTED`, `ALARM_TIMER_PAUSE_REQUESTED`, `ALARM_TIMER_EXPIRE_REQUESTED`, `ALARM_STOP_REQUESTED`, `ALARM_CANCEL_SCHEDULED_REQUESTED`, `ALARM_DELAY_START_REQUESTED`. Their payload classes stay.
+- **Manifests** declare `serves`, `calls`, `switchCalls`, `critical` for these; the truth test enforces them.
+- **Tests:** `alarm-sync-test` serves the three endpoints on a `CoreRouter`; the two task-list-screen androidTests pass a `CoreRouter` to `TaskViewModel`/`TimerOwnerHost`.
+
+## 7.35.0 — Network groups, receipts, critical addresses
+
+Group addresses with retained replay (`join`, `broadcast`, `lastValue`); `post` returns a `Receipt`; `critical` addresses skip the quarantine check; manifests gain `joins` and `critical`. Not compiled here. Nothing deleted.
+
+## 7.34.0 — Hop trace and lost packets
+
+Packet ids, a `Trace` per packet, `Reply` as a sealed class (`TimedOut`, `Denied`, `Unavailable`…), `RouteStats.lost`, and the orange note on Traffic rows for lost, stopped or failed packets. Not compiled here. Nothing deleted.
+
+## 7.33.0 — Real hops
+
+A packet really passes node → switch → router → core router → router → switch → endpoint, with per-hop rules and counters (`switchCalls`, `Node`, `Port`). Not compiled here. Nothing deleted.
+
+## 7.32.0 — Packet network core
+
+Four kernel files (`endpoint`, `router`, `access-rules`, `core-router`), `calls`/`serves` in the manifest, kernel ceiling 10 → 14, and the call-switch mode requests moved to `task-storage/call-switch/mode` and `/mode-set`. Not compiled here. Nothing deleted.
+
+## 7.31.0 — Request failures logged
+
+`bus.request` logs when the answerer threw or timed out; the Rules tab flags a request with askers but no answerer. Nothing deleted.
+
+## 7.30.0 — Rules tab from manifests
+
+`EventBus.declare/declared()`, `AllManifests` in composition, and the Rules tab built from the declared manifests. Nothing deleted.
+
 ## 7.29.0 — Manifests tell the truth
 
 `versionName` 7.28.1 → 7.29.0, `versionCode` untouched. Not compiled here (the new test and the kernel tests ran on a JVM here). Nothing is deleted.

@@ -155,7 +155,7 @@ files or the topic list alone — verify with grep, don't assume.**
 |---|---|---|
 | `ALARM_STOPPED` | `alarm-ringer` (`AlarmStopReceiver`) | `task-list-screen` (`MainActivity`) |
 | `PHONE_CALL_STATE_CHANGED` | `call-autoswitch` (`CallStateReceiver`, `CallSwitchService`) | `task-list-screen` (`ObserverDelegate`) |
-| `ALARM_TIMER_START_REQUESTED` | `task-list-screen`, `call-autoswitch` (2 sites) | `alarm-ringer` (`AlarmCommandHandler`) |
+| ~~`ALARM_TIMER_START_REQUESTED`~~ (7.36.0: now network endpoints `alarm-ringer/schedule/*` and `alarm-ringer/ring/*`) | `task-list-screen`, `call-autoswitch` (2 sites) | `alarm-ringer` (`AlarmCommandHandler`) |
 | `ALARM_TIMER_PAUSE_REQUESTED` | `task-list-screen`, `call-autoswitch` (multiple sites) | `alarm-ringer` |
 | `ALARM_TIMER_EXPIRE_REQUESTED` | `task-list-screen` | `alarm-ringer` |
 | `ALARM_STOP_REQUESTED` | `task-list-screen` | `alarm-ringer` |

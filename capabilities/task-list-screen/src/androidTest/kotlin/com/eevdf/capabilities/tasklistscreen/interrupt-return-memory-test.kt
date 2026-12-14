@@ -15,7 +15,9 @@ import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.kernel.clock.SystemClock
 import com.eevdf.kernel.contracts.AlarmRingingQuery
 import com.eevdf.kernel.contracts.RingingAlarm
+import com.eevdf.kernel.eventbus.BusEventLog
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.supervisor.Supervisor
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -272,6 +274,7 @@ class InterruptReturnMemoryTest {
                 bus = bus,
                 clock = SystemClock(),
                 wakeDao = db.taskWakeDao(),
+                net = CoreRouter(Supervisor(), BusEventLog()),   // open rules: no alarm-ringer here
             )
         }
         // MediatorLiveData only computes while observed (MainActivity does this in the app).

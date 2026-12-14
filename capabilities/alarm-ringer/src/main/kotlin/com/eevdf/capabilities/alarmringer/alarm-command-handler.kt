@@ -14,6 +14,9 @@ import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.RestoreReason
 import com.eevdf.kernel.eventbus.RestoreRequest
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.EndpointHandler
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -32,6 +35,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class AlarmCommandHandler(
     private val context: Context,
     private val bus: EventBus,
+    private val net: CoreRouter,
     private val clock: Clock,
 ) {
     init {
@@ -46,16 +50,16 @@ class AlarmCommandHandler(
             }
             NotificationPrefs.isAppExcluded(context, pkg)
         }
-        bus.subscribe(Topics.ALARM_TIMER_START_REQUESTED, CAPABILITY_ID) { req: AlarmTimerStartRequest ->
+        net.serve(SCHEDULE_START, EndpointHandler<AlarmTimerStartRequest, Unit> { req ->
             cancelMissedNotice()
             AlarmScheduler.schedule(context, req.taskName, req.alarmSecs, req.taskType)
             claimTimerNotification(AlarmNotificationContent.timer(req.taskName, req.remainingSecs, clock.nowEpochMillis()))
-        }
-        bus.subscribe(Topics.ALARM_TIMER_PAUSE_REQUESTED, CAPABILITY_ID) {
+        })
+        net.serve(SCHEDULE_PAUSE, EndpointHandler<Unit, Unit> { _ ->
             AlarmForegroundService.timerPause(context)
             releaseTimerNotification()
-        }
-        bus.subscribe(Topics.ALARM_TIMER_EXPIRE_REQUESTED, CAPABILITY_ID) { req: AlarmTimerExpireRequest ->
+        })
+        net.serve(RING_EXPIRE, EndpointHandler<AlarmTimerExpireRequest, Unit> { req ->
             // Release the countdown first, in the same main-thread step as the expired alarm's
             // claim below, so the expired notification becomes the foreground service's own at
             // once instead of first appearing as a second, plain notification and being updated.
@@ -66,20 +70,20 @@ class AlarmCommandHandler(
             if (saved is AlarmState.Scheduled && saved.taskName == req.taskName) AlarmScheduler.cancel(context)
             cancelMissedNotice()
             AlarmExpiry.requestRing(context, bus, clock, req.taskName, req.taskType)
-        }
-        bus.subscribe(Topics.ALARM_STOP_REQUESTED, CAPABILITY_ID) {
+        })
+        net.serve(RING_STOP, EndpointHandler<Unit, Unit> { _ ->
             cancelMissedNotice()
             AlarmForegroundService.stopAlarm(context)
             // Also when the worker service is not running (stopped before it started): the
             // notification is a claim, so let go of it here too. Safe if it is not held.
             bus.publish(Topics.FOREGROUND_SERVICE_STOP_REQUESTED, AlarmNotificationContent.EXPIRE_OWNER, CAPABILITY_ID)
-        }
-        bus.subscribe(Topics.ALARM_CANCEL_SCHEDULED_REQUESTED, CAPABILITY_ID) {
+        })
+        net.serve(SCHEDULE_CANCEL, EndpointHandler<Unit, Unit> { _ ->
             AlarmForegroundService.cancelScheduledAlarm(context)
-        }
-        bus.subscribe(Topics.ALARM_DELAY_START_REQUESTED, CAPABILITY_ID) { req: AlarmDelayStartRequest ->
+        })
+        net.serve(SCHEDULE_DELAY_START, EndpointHandler<AlarmDelayStartRequest, Unit> { req ->
             claimTimerNotification(AlarmNotificationContent.delay(req.taskName, req.delaySecs, clock.nowEpochMillis()))
-        }
+        })
         // boot-receiver: the system may have forgotten the timer alarm (a boot after the first unlock, an app update, a
         // force-stop). The saved AlarmState is rebuilt into AlarmManager. Idempotent; kept inside the bus's 5 s limit.
         bus.subscribe(Topics.SYSTEM_RESTORE_REQUESTED, CAPABILITY_ID) { req -> onRestore(req) }
@@ -181,6 +185,14 @@ class AlarmCommandHandler(
     private companion object {
         const val CAPABILITY_ID = "alarm-ringer"
         const val TAG = "SchedulerAlarm"
+
+        // The alarm commands, served on the packet network (7.36.0). Senders: task-list-screen (the timer owner) and multi-device-sync.
+        val SCHEDULE_START = Address("alarm-ringer", "schedule", "start")
+        val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule", "pause")
+        val SCHEDULE_CANCEL = Address("alarm-ringer", "schedule", "cancel")
+        val SCHEDULE_DELAY_START = Address("alarm-ringer", "schedule", "delay-start")
+        val RING_EXPIRE = Address("alarm-ringer", "ring", "expire")
+        val RING_STOP = Address("alarm-ringer", "ring", "stop")
         /** The late ring of a restore, kept inside the bus's 5 s limit. */
         const val RING_BUDGET_MS = 4_000L
     }

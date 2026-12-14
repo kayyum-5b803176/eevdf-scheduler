@@ -4,6 +4,9 @@ import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Node
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -21,7 +24,7 @@ import kotlinx.coroutines.sync.withLock
  *                   1-hour limit), it writes "stopped" to the shared alarm
  *                   record and sends it at once. When a merge brings in
  *                   "stopped" for the alarm ringing here, it stops it here
- *                   exactly as the Stop button would ([Topics.ALARM_STOP_REQUESTED]).
+ *                   exactly as the Stop button would (the `alarm-ringer/ring/stop` endpoint).
  *
  *  RING MODES       Answers [Topics.ALARM_SHOULD_RING_REQUESTED] from memory
  *                   (see [RingPolicy]). Handover keeps track of the phone that
@@ -39,6 +42,7 @@ import kotlinx.coroutines.sync.withLock
  */
 internal class AlarmSync(
     private val bus: EventBus,
+    net: CoreRouter,
     private val clock: Clock,
     private val scope: CoroutineScope,
     /** The sync lock: shared-table writes never overlap a sync or a Bluetooth round. */
@@ -55,6 +59,9 @@ internal class AlarmSync(
     private val sendSoon: () -> Unit,
     private val report: suspend (String) -> Unit,
 ) {
+    /** This file's way to `alarm-ringer`'s commands: out through this capability's `alarm` switch (7.36.0). */
+    private val port = net.port(Node("multi-device-sync", "alarm", "AlarmSync"))
+
     private data class Ringing(val alarmId: String, val taskId: String, val name: String)
 
     // Memory-only copies, so the ring question is answered without disk access
@@ -132,7 +139,7 @@ internal class AlarmSync(
     private suspend fun stopHere(r: Ringing, why: String) {
         if (ringing?.alarmId != r.alarmId) return
         ringing = null
-        bus.publish(Topics.ALARM_STOP_REQUESTED, Unit, CAPABILITY_ID)
+        port.call<Unit, Unit>(RING_STOP, Unit)
         report("Alarm for \"${r.name}\" $why")
     }
 
@@ -210,22 +217,21 @@ internal class AlarmSync(
         if (run != null && run.alarmId != scheduledRunId) {
             val left = run.remainingSeconds(now)
             if (left > 0) {
-                bus.publish(
-                    Topics.ALARM_TIMER_START_REQUESTED,
-                    AlarmTimerStartRequest(run.name, left, run.taskType, left),
-                    CAPABILITY_ID,
-                )
+                port.call<AlarmTimerStartRequest, Unit>(SCHEDULE_START, AlarmTimerStartRequest(run.name, left, run.taskType, left))
                 scheduledRunId = run.alarmId
             }
         } else if (run == null && scheduledRunId != null) {
             // Paused or stopped on the other phone: this phone must not ring for it.
-            bus.publish(Topics.ALARM_TIMER_PAUSE_REQUESTED, Unit, CAPABILITY_ID)
+            port.call<Unit, Unit>(SCHEDULE_PAUSE, Unit)
             scheduledRunId = null
         }
     }
 
     private companion object {
         const val CAPABILITY_ID = "multi-device-sync"
+        val SCHEDULE_START = Address("alarm-ringer", "schedule", "start")
+        val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule", "pause")
+        val RING_STOP = Address("alarm-ringer", "ring", "stop")
         const val OWNER_DEBOUNCE_MS = 1_000L
         const val PRUNE_EVERY_MS = 24L * 60L * 60L * 1000L
         const val KEEP_ALARMS_MS = 7L * 24L * 60L * 60L * 1000L

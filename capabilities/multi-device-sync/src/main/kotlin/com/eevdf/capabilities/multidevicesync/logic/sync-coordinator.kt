@@ -22,6 +22,7 @@ import com.eevdf.kernel.eventbus.SyncPhase
 import com.eevdf.kernel.eventbus.SyncRemoteApplied
 import com.eevdf.kernel.eventbus.SyncStatus
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.CoreRouter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,6 +83,7 @@ import java.util.Locale
 class SyncCoordinator(
     context: Context,
     private val bus: EventBus,
+    private val net: CoreRouter,
     private val clock: Clock,
 ) {
     /** What a user wants done, at join time, with rows only this user has. */
@@ -149,6 +151,7 @@ class SyncCoordinator(
     private val alarms: AlarmSync by lazy {
         AlarmSync(
             bus = bus,
+            net = net,
             clock = clock,
             scope = scope,
             lock = lock,

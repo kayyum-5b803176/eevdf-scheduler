@@ -3,7 +3,11 @@ package com.eevdf.capabilities.multidevicesync.logic
 import com.eevdf.kernel.eventbus.AlarmRingingEvent
 import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.BusEventLog
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.supervisor.Supervisor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +58,7 @@ class AlarmSyncTest {
     ) {
         val db = JdbcSyncDb(File(root, "$name.db").absolutePath)
         val bus = EventBus(Supervisor())
+        val net = CoreRouter(Supervisor(), BusEventLog())   // open rules; the test plays alarm-ringer
         val lock = Mutex()
         val engine: SyncEngine
         val session: SyncSession
@@ -68,16 +73,16 @@ class AlarmSyncTest {
             engine = SyncEngine(db, name, { time }); engine.init()
             session = SyncSession(engine, SyncFolder(folder, name), { time }, "test", "user-$name")
             alarms = AlarmSync(
-                bus = bus, clock = { time }, scope = scope, lock = lock,
+                bus = bus, net = net, clock = { time }, scope = scope, lock = lock,
                 syncEnabled = { true }, database = { db },
                 phoneId = { phone }, phoneName = { "phone $phone" },
                 linkedPhone = { linkedTo }, appOnScreen = { onScreen },
                 sendSoon = { }, report = { },
             )
             alarms.start()
-            bus.subscribe(Topics.ALARM_STOP_REQUESTED, "test") { stopRequests.add(Unit) }
-            bus.subscribe(Topics.ALARM_TIMER_START_REQUESTED, "test") { starts.add(it) }
-            bus.subscribe(Topics.ALARM_TIMER_PAUSE_REQUESTED, "test") { pauses.add(Unit) }
+            net.serve(Address("alarm-ringer", "ring", "stop"), EndpointHandler<Unit, Unit> { stopRequests.add(Unit) })
+            net.serve(Address("alarm-ringer", "schedule", "start"), EndpointHandler<AlarmTimerStartRequest, Unit> { starts.add(it) })
+            net.serve(Address("alarm-ringer", "schedule", "pause"), EndpointHandler<Unit, Unit> { pauses.add(Unit) })
         }
 
         // Under the member's sync lock, exactly as the app's coordinator runs them.

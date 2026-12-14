@@ -32,6 +32,8 @@ import kotlinx.coroutines.launch
  */
 internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
 
+    private val alarm by lazy { AlarmLine(vm.net, "TimerLifecycleDelegate") }
+
     fun startTimer() {
         if (vm._timerRunning.value == true ||
             vm.notice.isDelayRunning()      ||
@@ -119,11 +121,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
             vm.repository.update(updated)
         }
         vm.viewModelScope.launch {
-            vm.bus.publish(
-                Topics.ALARM_TIMER_START_REQUESTED,
-                AlarmTimerStartRequest(task.name, remaining, task.taskType, alarmSecs),
-                "task-list-screen",
-            )
+            alarm.start(AlarmTimerStartRequest(task.name, remaining, task.taskType, alarmSecs))
         }
         vm.timerEngine.start(updated)
     }
@@ -158,7 +156,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
         } else if (session != null && session.wallClockSeconds > 0) {
             applyVruntimeUpdate(session)
         }
-        vm.viewModelScope.launch { vm.bus.publish(Topics.ALARM_TIMER_PAUSE_REQUESTED, Unit, "task-list-screen") }
+        vm.viewModelScope.launch { alarm.pause() }
     }
 
     /**
@@ -376,11 +374,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
                 vm.notice.handleExpiredNotificationTask(freshTask)
             } else {
                 vm.viewModelScope.launch {
-                    vm.bus.publish(
-                        Topics.ALARM_TIMER_EXPIRE_REQUESTED,
-                        AlarmTimerExpireRequest(task.name, task.taskType),
-                        "task-list-screen",
-                    )
+                    alarm.expire(AlarmTimerExpireRequest(task.name, task.taskType))
                 }
                 vm._alarmTaskName.postValue(task.name)
                 vm._alarmElapsedSeconds.postValue(elapsedSinceExpiry)

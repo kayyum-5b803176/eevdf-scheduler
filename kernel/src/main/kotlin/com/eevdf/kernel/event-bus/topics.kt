@@ -193,19 +193,10 @@ object Topics {
      */
     val BUBBLE_TAPPED = Topic<Unit>("overlay.bubble-tapped")
 
-    // ── Alarm commands (published by countdown-timer / notice-phase, ─────────
-    // subscribed by alarm-ringer). Replace the 6 one-way methods of the old
-    // AlarmController contract interface — see alarm-ringer's
-    // AlarmCommandHandler for the subscriber side and its manifest.kt for why
-    // the 7th method (ringingAlarm(), a genuine synchronous query) did NOT
-    // become a topic.
-
-    val ALARM_TIMER_START_REQUESTED = Topic<AlarmTimerStartRequest>("alarm.timer-start-requested")
-    val ALARM_TIMER_PAUSE_REQUESTED = Topic<Unit>("alarm.timer-pause-requested")
-    val ALARM_TIMER_EXPIRE_REQUESTED = Topic<AlarmTimerExpireRequest>("alarm.timer-expire-requested")
-    val ALARM_STOP_REQUESTED = Topic<Unit>("alarm.stop-requested")
-    val ALARM_CANCEL_SCHEDULED_REQUESTED = Topic<Unit>("alarm.cancel-scheduled-requested")
-    val ALARM_DELAY_START_REQUESTED = Topic<AlarmDelayStartRequest>("alarm.delay-start-requested")
+    // ── Alarm commands: no longer topics (7.36.0). ────────────────────────────
+    // The six commands (start, pause, cancel, delay-start, expire, stop) are endpoints on the packet network, served by alarm-ringer
+    // as alarm-ringer/schedule/{start,pause,cancel,delay-start} and alarm-ringer/ring/{expire,stop}. Their payload types stay here:
+    // AlarmTimerStartRequest, AlarmTimerExpireRequest, AlarmDelayStartRequest.
 
     /**
      * Asked by alarm-ringer the moment a timer expires: "should THIS phone

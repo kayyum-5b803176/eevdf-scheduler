@@ -36,6 +36,8 @@ import com.eevdf.capabilities.tasklistscreen.TaskViewModel
  */
 internal class NoticeStateMachine(private val vm: TaskViewModel) {
 
+    private val alarm by lazy { AlarmLine(vm.net, "NoticeStateMachine") }
+
     // ── Phase LiveData ─────────────────────────────────────────────────────────
 
     private val _noticePhase = MutableLiveData<NoticePhase>(NoticePhase.Idle)
@@ -270,7 +272,7 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
             }
         }.start()
         vm.viewModelScope.launch {
-            vm.bus.publish(Topics.ALARM_DELAY_START_REQUESTED, AlarmDelayStartRequest(task.name, delaySecs), "task-list-screen")
+            alarm.delayStart(AlarmDelayStartRequest(task.name, delaySecs))
         }
     }
 
@@ -307,7 +309,7 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
         // SoundManager.playWaitSound() call.
         vm.viewModelScope.launch { vm.bus.publish(Topics.SOUND_CUE_REQUESTED, SoundCue.WAIT, "task-list-screen") }
         vm.viewModelScope.launch {
-            vm.bus.publish(Topics.ALARM_DELAY_START_REQUESTED, AlarmDelayStartRequest(task.name, waitSecs), "task-list-screen")
+            alarm.delayStart(AlarmDelayStartRequest(task.name, waitSecs))
         }
         waitTimer?.cancel()
         waitTimer = object : CountDownTimer(waitSecs * 1000L, 1000L) {
@@ -361,7 +363,7 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
                 totalPhaseSecs = elapsed
             ))
         }
-        vm.viewModelScope.launch { vm.bus.publish(Topics.ALARM_TIMER_PAUSE_REQUESTED, Unit, "task-list-screen") }
+        vm.viewModelScope.launch { alarm.pause() }
     }
 
     fun cancelWaitPhase() {
@@ -405,7 +407,7 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
             vm.currentTaskOwner.set(reset, vm.currentInstanceRef.value)
             vm.viewModelScope.launch { vm.repository.update(reset) }
         }
-        vm.viewModelScope.launch { vm.bus.publish(Topics.ALARM_TIMER_PAUSE_REQUESTED, Unit, "task-list-screen") }
+        vm.viewModelScope.launch { alarm.pause() }
     }
 
     // ── Alarm expiry ──────────────────────────────────────────────────────────
@@ -430,7 +432,7 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
         // When the app IS dead the CountDownTimer never runs — the AlarmManager fires alone,
         // onAlarmFired() finds AlarmState==Scheduled, transitions to Ringing, and the
         // service rings normally.  No conflict in that path.
-        vm.viewModelScope.launch { vm.bus.publish(Topics.ALARM_CANCEL_SCHEDULED_REQUESTED, Unit, "task-list-screen") }
+        vm.viewModelScope.launch { alarm.cancelScheduled() }
 
         val sessionSecs  = noticeSessionSeconds
         noticeSessionSeconds = 0L
@@ -458,7 +460,7 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
         }
 
         vm.viewModelScope.launch {
-            vm.bus.publish(Topics.ALARM_TIMER_EXPIRE_REQUESTED, AlarmTimerExpireRequest(task.name, task.taskType), "task-list-screen")
+            alarm.expire(AlarmTimerExpireRequest(task.name, task.taskType))
         }
         vm._alarmTaskName.postValue(task.name)
         vm._alarmElapsedSeconds.postValue(0L)

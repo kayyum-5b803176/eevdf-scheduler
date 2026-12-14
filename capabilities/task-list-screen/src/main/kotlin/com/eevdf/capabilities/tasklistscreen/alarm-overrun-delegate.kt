@@ -21,6 +21,8 @@ import kotlinx.coroutines.launch
  */
 internal class AlarmOverrunDelegate(private val vm: TaskViewModel) {
 
+    private val alarm by lazy { AlarmLine(vm.net, "AlarmOverrunDelegate") }
+
     fun startInAppOverrunCounter(_taskName: String, initialElapsedSeconds: Long = 0L) {
         vm.overrunTimer?.cancel()
         vm.overrunTimer = object : CountDownTimer(3600_000L, 1000L) {
@@ -71,7 +73,7 @@ internal class AlarmOverrunDelegate(private val vm: TaskViewModel) {
         }
         vm._alarmTaskName.postValue(null)
         vm._alarmElapsedSeconds.postValue(0L)
-        vm.viewModelScope.launch { vm.bus.publish(Topics.ALARM_STOP_REQUESTED, Unit, "task-list-screen") }
+        vm.viewModelScope.launch { alarm.stop() }
     }
 
     /**

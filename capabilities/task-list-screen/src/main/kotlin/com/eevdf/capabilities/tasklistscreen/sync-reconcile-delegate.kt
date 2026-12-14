@@ -47,6 +47,8 @@ import kotlinx.coroutines.withContext
  */
 internal class SyncReconcileDelegate(private val vm: TaskViewModel) {
 
+    private val alarm by lazy { AlarmLine(vm.net, "SyncReconcileDelegate") }
+
     suspend fun onRemoteApplied(event: SyncRemoteApplied) {
         if (TASKS_TABLE in event.tables) {
             // Sync does not carry lag / eligibleTime / virtualDeadline: every
@@ -101,7 +103,7 @@ internal class SyncReconcileDelegate(private val vm: TaskViewModel) {
     private suspend fun stopCountingSilently() {
         vm.timerEngine.clear()
         vm._timerRunning.value = false
-        vm.bus.publish(Topics.ALARM_TIMER_PAUSE_REQUESTED, Unit, CAPABILITY_ID)
+        alarm.pause()
     }
 
     /** Shows [fresh] (the selected task as it now is in the database) on the card, or clears the card. */
@@ -154,11 +156,7 @@ internal class SyncReconcileDelegate(private val vm: TaskViewModel) {
         vm._timerRunning.value = true
         vm.timerEngine.restoreFromDb(corrected)
         vm.settings.saveSelectedTaskId(vm.currentInstanceRef.value)
-        vm.bus.publish(
-            Topics.ALARM_TIMER_START_REQUESTED,
-            AlarmTimerStartRequest(corrected.name, secondsLeft, corrected.taskType, secondsLeft),
-            CAPABILITY_ID,
-        )
+        alarm.start(AlarmTimerStartRequest(corrected.name, secondsLeft, corrected.taskType, secondsLeft))
     }
 
     private companion object {

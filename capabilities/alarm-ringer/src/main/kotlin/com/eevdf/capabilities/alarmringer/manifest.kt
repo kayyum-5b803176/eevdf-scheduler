@@ -4,6 +4,7 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
 
 object AlarmRingerManifest : CapabilityManifest {
     override val capabilityId = "alarm-ringer"
@@ -18,18 +19,23 @@ object AlarmRingerManifest : CapabilityManifest {
         Topics.SYSTEM_RESTORE_REPORTED,       // what it restored, for the event-log screen
     )
     override val subscribes: Set<Topic<*>> = setOf(
-        Topics.ALARM_TIMER_START_REQUESTED,
-        Topics.ALARM_TIMER_PAUSE_REQUESTED,
-        Topics.ALARM_TIMER_EXPIRE_REQUESTED,
-        Topics.ALARM_STOP_REQUESTED,
-        Topics.ALARM_CANCEL_SCHEDULED_REQUESTED,
-        Topics.ALARM_DELAY_START_REQUESTED,
         Topics.TIMER_EXPIRED,
         Topics.REALTIME_WINDOW_EXPIRED,
         Topics.FOREGROUND_SERVICE_REFUSED,
         // boot-receiver: the system may have forgotten the timer alarm (boot, update, process start): put it back (v6.82.0).
         Topics.SYSTEM_RESTORE_REQUESTED,
     )
+    // The alarm commands are packet-network endpoints since 7.36.0, and critical: they are tried even while the supervisor has
+    // quarantined this capability, because a timer that cannot be scheduled is a missed alarm.
+    override val serves: Set<Address> = setOf(
+        Address("alarm-ringer", "schedule", "start"),
+        Address("alarm-ringer", "schedule", "pause"),
+        Address("alarm-ringer", "schedule", "cancel"),
+        Address("alarm-ringer", "schedule", "delay-start"),
+        Address("alarm-ringer", "ring", "expire"),
+        Address("alarm-ringer", "ring", "stop"),
+    )
+    override val critical: Set<Address> = serves
     override val asks: Set<RequestTopic<*, *>> = setOf(
         Topics.ALARM_SHOULD_RING_REQUESTED,
         Topics.USER_FOREGROUND_REQUESTED,
@@ -52,7 +58,7 @@ object AlarmRingerManifest : CapabilityManifest {
  * dead) now have real, deliberately diagnostic-only subscribers; see
  * [TimerExpiryHandler]'s KDoc for why neither re-triggers or stops the
  * alarm — `TIMER_EXPIRED` would double-fire against the already-real
- * `ALARM_TIMER_EXPIRE_REQUESTED`, and `REALTIME_WINDOW_EXPIRED`'s
+ * the `alarm-ringer/ring/expire` endpoint, and `REALTIME_WINDOW_EXPIRED`'s
  * task-id payload can't be safely matched against this capability's
  * name-only `AlarmState` without a task-storage dependency this capability
  * deliberately doesn't have.

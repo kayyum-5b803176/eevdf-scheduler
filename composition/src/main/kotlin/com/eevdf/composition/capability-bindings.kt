@@ -136,8 +136,9 @@ object CapabilityBindings {
     fun provideAlarmCommandHandler(
         @ApplicationContext context: Context,
         bus: EventBus,
+        net: CoreRouter,
         clock: Clock,
-    ): AlarmCommandHandler = AlarmCommandHandler(context, bus, clock)
+    ): AlarmCommandHandler = AlarmCommandHandler(context, bus, net, clock)
 
     /** accessibility: answers `accessibility.status-requested` (is the service on). Built at process start. */
     @Provides
@@ -168,8 +169,9 @@ object CapabilityBindings {
     fun provideSyncCoordinator(
         @ApplicationContext context: Context,
         bus: EventBus,
+        net: CoreRouter,
         clock: Clock,
-    ): SyncCoordinator = SyncCoordinator(context, bus, clock)
+    ): SyncCoordinator = SyncCoordinator(context, bus, net, clock)
 
     /** run-history: opportunistic tier-compaction check on every task.saved. */
     @Provides

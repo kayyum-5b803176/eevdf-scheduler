@@ -4,6 +4,7 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
 
 object TaskListScreenManifest : CapabilityManifest {
     override val capabilityId = "task-list-screen"
@@ -22,12 +23,6 @@ object TaskListScreenManifest : CapabilityManifest {
         // MultiUserSyncManager.scheduleExport() call).
         Topics.SYNC_NOW_REQUESTED,
         // Declared by the manifest truth test (7.29.0): used in this capability's code.
-        Topics.ALARM_CANCEL_SCHEDULED_REQUESTED,
-        Topics.ALARM_DELAY_START_REQUESTED,
-        Topics.ALARM_STOP_REQUESTED,
-        Topics.ALARM_TIMER_EXPIRE_REQUESTED,
-        Topics.ALARM_TIMER_PAUSE_REQUESTED,
-        Topics.ALARM_TIMER_START_REQUESTED,
         Topics.CARD_HIDE,
         Topics.CARD_SHOW,
         Topics.CARD_USER_HIDE,
@@ -57,6 +52,16 @@ object TaskListScreenManifest : CapabilityManifest {
         Topics.CARD_ACTION,
         Topics.WAKE_ARMED_CHANGED,
     )
+    // The alarm commands it sends to alarm-ringer over the packet network (7.36.0), from the `alarm` switch.
+    override val calls: Set<Address> = setOf(
+        Address("alarm-ringer", "schedule", "start"),
+        Address("alarm-ringer", "schedule", "pause"),
+        Address("alarm-ringer", "schedule", "cancel"),
+        Address("alarm-ringer", "schedule", "delay-start"),
+        Address("alarm-ringer", "ring", "expire"),
+        Address("alarm-ringer", "ring", "stop"),
+    )
+    override val switchCalls: Map<String, Set<Address>> = mapOf("alarm" to calls)
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.TIMER_STATE_REQUESTED,
     )

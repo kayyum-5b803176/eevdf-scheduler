@@ -4,6 +4,7 @@ import com.eevdf.capabilities.taskstorage.SortHelper
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.CallState
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.eventbus.LatestValue
 import com.eevdf.kernel.eventbus.TimerRunningState
 import com.eevdf.kernel.eventbus.Topics
@@ -89,6 +90,8 @@ class TaskViewModel @Inject constructor(
     internal val clock: Clock,
     /** The wake table, read-only here: the third tab's Wake mode lists the armed ones. task-wake owns every write. */
     internal val wakeDao: TaskWakeDao,
+    /** The packet network: the alarm commands go to alarm-ringer through it (7.36.0). */
+    internal val net: CoreRouter,
 ) : AndroidViewModel(application) {
 
     // ── Shared preferences (internal so delegates can access prefs directly) ──

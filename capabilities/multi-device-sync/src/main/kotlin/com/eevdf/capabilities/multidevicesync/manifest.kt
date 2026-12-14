@@ -4,6 +4,7 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
 
 object MultiDeviceSyncManifest : CapabilityManifest {
     override val capabilityId = "multi-device-sync"
@@ -19,9 +20,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         // v6.42.0 — one alarm across phones (AlarmSync): stop here because it
         // was stopped elsewhere; with the app closed, keep this phone's alarm
         // in step with a timer started/paused on the other phone.
-        Topics.ALARM_STOP_REQUESTED,
-        Topics.ALARM_TIMER_START_REQUESTED,
-        Topics.ALARM_TIMER_PAUSE_REQUESTED,
         // "Keep syncing when the app is closed": a claim on the shared foreground service.
         Topics.FOREGROUND_SERVICE_START_REQUESTED,
         Topics.FOREGROUND_SERVICE_STOP_REQUESTED,
@@ -37,6 +35,13 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Topics.ALARM_STOPPED,
         Topics.FOREGROUND_SERVICE_REFUSED,
     )
+    // The alarm commands it sends to alarm-ringer over the packet network (7.36.0): keep this phone's alarm in step with the other one.
+    override val calls: Set<Address> = setOf(
+        Address("alarm-ringer", "schedule", "start"),
+        Address("alarm-ringer", "schedule", "pause"),
+        Address("alarm-ringer", "ring", "stop"),
+    )
+    override val switchCalls: Map<String, Set<Address>> = mapOf("alarm" to calls)
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.ALARM_SHOULD_RING_REQUESTED,
         Topics.SAFETY_COPIES_REQUESTED,

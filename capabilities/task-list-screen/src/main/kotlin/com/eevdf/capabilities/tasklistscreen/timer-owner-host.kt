@@ -12,6 +12,7 @@ import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.contracts.AlarmRingingQuery
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.TimerRunningState
 import com.eevdf.kernel.eventbus.TimerStateSnapshot
@@ -61,6 +62,7 @@ class TimerOwnerHost @Inject constructor(
     private val bus: EventBus,
     private val clock: Clock,
     private val wakeDao: TaskWakeDao,
+    private val net: CoreRouter,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -94,7 +96,7 @@ class TimerOwnerHost @Inject constructor(
         }
 
     private fun create(): TaskViewModel {
-        val created = TaskViewModel(application, prefs, repository, alarmQuery, bus, clock, wakeDao)
+        val created = TaskViewModel(application, prefs, repository, alarmQuery, bus, clock, wakeDao, net)
         // MediatorLiveData only computes while observed; the screen does this when it is there, so the owner does it itself.
         created.timerCardAction.observeForever(runningObserver)
         created.activeTasks.observeForever(noopPool)
