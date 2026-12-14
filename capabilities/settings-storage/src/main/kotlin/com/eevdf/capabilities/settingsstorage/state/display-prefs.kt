@@ -3,6 +3,7 @@ package com.eevdf.capabilities.settingsstorage.state
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.appcompat.app.AppCompatDelegate
+import com.eevdf.capabilities.settingsstorage.contract.CalibrateProfile
 import kotlin.math.abs
 
 /**
@@ -27,13 +28,6 @@ object DisplayPrefs {
 
     /** Sentinel stored when a profile has not been calibrated yet. */
     const val CALIBRATE_NOT_SET = -1
-
-    /**
-     * Named window calibration profiles.
-     *   FLOAT / MINI → compact mode ON (stat rows collapsed)
-     *   NORMAL       → compact mode OFF (override multi-window fallback)
-     */
-    enum class CalibrateProfile { FLOAT, NORMAL, MINI }
 
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

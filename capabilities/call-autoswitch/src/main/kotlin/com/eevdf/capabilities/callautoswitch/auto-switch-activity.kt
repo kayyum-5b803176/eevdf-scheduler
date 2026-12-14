@@ -13,7 +13,7 @@ import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.designsystem.screens.ToggleHandle
 import com.eevdf.capabilities.navigationroutes.AppRoutes
-import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
+import com.eevdf.capabilities.settingsstorage.contract.AutoSwitchPrefs
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
 import com.google.android.material.dialog.MaterialAlertDialogBuilder

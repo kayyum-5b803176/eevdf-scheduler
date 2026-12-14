@@ -17,7 +17,7 @@ import com.eevdf.capabilities.notification.NotificationPostHandler
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
 import com.eevdf.capabilities.bootreceiver.BootRestorer
 import com.eevdf.capabilities.runhistory.TaskSavedCompactionHandler
-import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
+import com.eevdf.capabilities.settingsstorage.contract.DisplayPrefs
 import com.eevdf.capabilities.taskstorage.logic.BackupCheckpointHandler
 import com.eevdf.capabilities.taskwake.WakeCoordinator
 import com.eevdf.capabilities.timercard.TimerCardController

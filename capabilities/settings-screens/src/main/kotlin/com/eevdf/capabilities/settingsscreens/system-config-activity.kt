@@ -2,8 +2,8 @@ package com.eevdf.capabilities.settingsscreens
 
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
-import com.eevdf.capabilities.settingsstorage.state.HoistLevel
-import com.eevdf.capabilities.settingsstorage.state.HoistPrefs
+import com.eevdf.capabilities.settingsstorage.contract.HoistLevel
+import com.eevdf.capabilities.settingsstorage.contract.HoistPrefs
 
 /**
  * Settings → core → system config.

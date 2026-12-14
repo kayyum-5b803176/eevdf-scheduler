@@ -3,8 +3,9 @@ package com.eevdf.capabilities.tasklistscreen
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
-import com.eevdf.capabilities.settingsstorage.state.QuickActionPrefs
+import com.eevdf.capabilities.settingsstorage.contract.DisplayPrefs
+import com.eevdf.capabilities.settingsstorage.contract.CalibrateProfile
+import com.eevdf.capabilities.settingsstorage.contract.QuickActionPrefs
 import com.eevdf.capabilities.designsystem.output.DesignTokens
 import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.designsystem.output.TimerFaceStyler
@@ -108,7 +109,7 @@ internal class DisplayScaleDelegate(private val activity: MainActivity) {
         // The TabLayout row stays visible so the user can switch tabs.
         // Both banners are restored for any other profile or when auto-adjust
         // is off, so normal / mini / uncalibrated modes are unaffected.
-        val isFloatProfile = autoAdjust && matched == DisplayPrefs.CalibrateProfile.MINI
+        val isFloatProfile = autoAdjust && matched == CalibrateProfile.MINI
         val bannerVis = if (isFloatProfile) View.GONE else View.VISIBLE
         activity.mainToolbar.visibility = bannerVis
         activity.statsBar.visibility    = bannerVis

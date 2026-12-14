@@ -2,7 +2,7 @@ package com.eevdf.capabilities.settingsscreens
 
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
-import com.eevdf.capabilities.settingsstorage.state.HardwareKeyPrefs
+import com.eevdf.capabilities.settingsstorage.contract.HardwareKeyPrefs
 
 /**
  * Settings → control → hardware keys (`assets/screens/hardware-keys.screen.yaml`).

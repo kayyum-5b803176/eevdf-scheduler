@@ -2,7 +2,7 @@ package com.eevdf.capabilities.settingsscreens
 
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
-import com.eevdf.capabilities.settingsstorage.state.VibrationPrefs
+import com.eevdf.capabilities.settingsstorage.contract.VibrationPrefs
 
 /**
  * Sound & vibration settings screen (`assets/screens/sound-vibration.screen.yaml`).

@@ -6,7 +6,7 @@ import androidx.appcompat.app.AlertDialog
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.permissions.PermissionChecker
-import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
+import com.eevdf.capabilities.settingsstorage.contract.NotificationPrefs
 
 /**
  * Notification settings screen (`assets/screens/notification.screen.yaml`).

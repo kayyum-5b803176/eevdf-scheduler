@@ -6,11 +6,11 @@ import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.tasklistscreen.R
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
+import com.eevdf.capabilities.settingsstorage.contract.AutoSwitchPrefs
 import com.eevdf.kernel.eventbus.CallState
 import com.eevdf.kernel.eventbus.TimerRunningState
 import com.eevdf.kernel.eventbus.Topics
-import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
+import com.eevdf.capabilities.settingsstorage.contract.DisplayPrefs
 import com.eevdf.capabilities.countdowntimer.TimerCardAction
 import com.eevdf.capabilities.notification.NotificationHelper
 

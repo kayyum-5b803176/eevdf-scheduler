@@ -1,7 +1,7 @@
 package com.eevdf.capabilities.callautoswitch
 
 import android.content.Context
-import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
+import com.eevdf.capabilities.settingsstorage.contract.AutoSwitchPrefs
 import com.eevdf.kernel.eventbus.CallState
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics

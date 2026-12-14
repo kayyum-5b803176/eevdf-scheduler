@@ -12,7 +12,7 @@ import android.widget.Toast
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.eevdf.capabilities.runhistory.RunLogRepository
-import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
+import com.eevdf.capabilities.settingsstorage.contract.AutoSwitchPrefs
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDatabase
 import com.eevdf.capabilities.taskstorage.TaskRepository

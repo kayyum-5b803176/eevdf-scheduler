@@ -8,8 +8,8 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import com.eevdf.capabilities.settingsstorage.state.SoundPrefs
-import com.eevdf.capabilities.settingsstorage.state.VibrationPrefs
+import com.eevdf.capabilities.settingsstorage.contract.SoundPrefs
+import com.eevdf.capabilities.settingsstorage.contract.VibrationPrefs
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.clock.SystemClock
 

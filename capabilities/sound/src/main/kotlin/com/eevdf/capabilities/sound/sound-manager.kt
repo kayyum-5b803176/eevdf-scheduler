@@ -9,7 +9,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import com.eevdf.capabilities.settingsstorage.state.SoundPrefs
+import com.eevdf.capabilities.settingsstorage.contract.SoundPrefs
 
 /**
  * Moved from the old `feedback-cues` capability (deleted — see

@@ -12,7 +12,8 @@ import com.eevdf.capabilities.designsystem.output.OptionSheet
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.designsystem.screens.ToggleHandle
-import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
+import com.eevdf.capabilities.settingsstorage.contract.DisplayPrefs
+import com.eevdf.capabilities.settingsstorage.contract.CalibrateProfile
 
 /**
  * Display settings (`assets/screens/display.screen.yaml`): tab "ui" (dark mode, simple mode, SI unit format, window calibrate),
@@ -149,7 +150,7 @@ class DisplaySettingsActivity : ScreenActivity() {
             },
             rows = {
                 val matched = DisplayPrefs.matchProfile(this, windowWidth(), windowHeight())
-                DisplayPrefs.CalibrateProfile.values().map { profile ->
+                CalibrateProfile.values().map { profile ->
                     val w = DisplayPrefs.getCalibrateW(this, profile)
                     val h = DisplayPrefs.getCalibrateH(this, profile)
                     val isSet = w != DisplayPrefs.CALIBRATE_NOT_SET

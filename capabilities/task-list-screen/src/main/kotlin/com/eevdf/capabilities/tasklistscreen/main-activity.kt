@@ -20,12 +20,12 @@ import com.eevdf.capabilities.designsystem.output.SpeedDialItem
 import com.eevdf.capabilities.designsystem.output.TabMenu
 import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.navigationroutes.AppRoutes
-import com.eevdf.capabilities.settingsstorage.state.AutoSwitchPrefs
+import com.eevdf.capabilities.settingsstorage.contract.AutoSwitchPrefs
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.eevdf.kernel.eventbus.Topics
-import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
-import com.eevdf.capabilities.settingsstorage.state.HardwareKeyPrefs
+import com.eevdf.capabilities.settingsstorage.contract.DisplayPrefs
+import com.eevdf.capabilities.settingsstorage.contract.HardwareKeyPrefs
 import android.view.KeyEvent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
@@ -43,7 +43,7 @@ import com.eevdf.kernel.eventbus.StripState
 import javax.inject.Inject
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.tabs.TabLayout
-import com.eevdf.capabilities.settingsstorage.state.VibrationPrefs
+import com.eevdf.capabilities.settingsstorage.contract.VibrationPrefs
 import dagger.hilt.android.AndroidEntryPoint
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 

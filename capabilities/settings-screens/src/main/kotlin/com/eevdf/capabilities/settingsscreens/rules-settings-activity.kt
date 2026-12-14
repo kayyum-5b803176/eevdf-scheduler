@@ -2,7 +2,7 @@ package com.eevdf.capabilities.settingsscreens
 
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
-import com.eevdf.capabilities.settingsstorage.state.WakePrefs
+import com.eevdf.capabilities.settingsstorage.contract.WakePrefs
 
 /**
  * Settings → core → rules: how a wake decides whether it may preempt the current task (`task-wake`).

@@ -4,9 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.util.Log
-import com.eevdf.capabilities.settingsstorage.state.ForegroundUserPrefs
-import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
-import com.eevdf.capabilities.settingsstorage.state.WakePrefs
+import com.eevdf.capabilities.settingsstorage.contract.ForegroundUserPrefs
+import com.eevdf.capabilities.settingsstorage.contract.NotificationPrefs
+import com.eevdf.capabilities.settingsstorage.contract.WakePrefs
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.TaskTimerState

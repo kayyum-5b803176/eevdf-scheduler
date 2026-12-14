@@ -8,8 +8,8 @@ import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.designsystem.screens.StatusHandle
-import com.eevdf.capabilities.settingsstorage.state.SoundPrefs
-import com.eevdf.capabilities.settingsstorage.state.VibrationPrefs
+import com.eevdf.capabilities.settingsstorage.contract.SoundPrefs
+import com.eevdf.capabilities.settingsstorage.contract.VibrationPrefs
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
 import dagger.hilt.android.AndroidEntryPoint

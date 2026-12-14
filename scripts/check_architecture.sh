@@ -205,6 +205,19 @@ else
 fi
 
 echo
+echo "== 12. settings are read through the contract, never the storage (v7.25.0) =="
+# Other capabilities import com.eevdf.capabilities.settingsstorage.contract.*. The package ...settingsstorage.state is where the
+# preferences are stored and is private to settings-storage. AppPreferences (a Hilt qualifier annotation) is the one exception.
+STATE_BAD=$(grep -rnE "settingsstorage\.state\." --include=*.kt capabilities app 2>/dev/null \
+  | grep -v "^capabilities/settings-storage/src/main" | grep -v "/build/" | grep -vE "settingsstorage\.state\.AppPreferences\b")
+if [ -n "$STATE_BAD" ]; then
+  echo "$STATE_BAD" | head -20
+  fail "code outside settings-storage imports settingsstorage.state. Import com.eevdf.capabilities.settingsstorage.contract.<Name> instead."
+else
+  pass "no capability reaches into settingsstorage.state (only the AppPreferences qualifier)"
+fi
+
+echo
 if [ "$FAIL" -eq 0 ]; then
   echo "Architecture guard: PASS"
 else

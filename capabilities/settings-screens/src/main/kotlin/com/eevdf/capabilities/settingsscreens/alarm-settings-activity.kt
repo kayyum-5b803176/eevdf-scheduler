@@ -6,8 +6,8 @@ import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.designsystem.screens.StatusHandle
-import com.eevdf.capabilities.settingsstorage.state.ForegroundUserPrefs
-import com.eevdf.capabilities.settingsstorage.state.WakePrefs
+import com.eevdf.capabilities.settingsstorage.contract.ForegroundUserPrefs
+import com.eevdf.capabilities.settingsstorage.contract.WakePrefs
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
 import dagger.hilt.android.AndroidEntryPoint

@@ -453,4 +453,18 @@ class CardSpecTest {
         assertTrue("the colour presets do not use the palette icon", "presetCard.onClick(SkeletonIcon.PALETTE)" in activity)
         assertTrue("the screen is not rebuilt after a preset", "onClosed" in activity && "recreate()" in activity)
     }
+
+    @Test fun settingsAreReadThroughTheContractAndEveryStateGroupHasAName() {
+        val base = "capabilities/settings-storage/src/main/kotlin/com/eevdf/capabilities/settingsstorage"
+        val contract = repoFile("$base/contract/settings-contract.kt").readText()
+        val state = File(root(), "$base/state").listFiles { f -> f.name.endsWith(".kt") }!!
+        val groups = state.flatMap { Regex("""^object (\w+)""", RegexOption.MULTILINE).findAll(it.readText()).map { m -> m.groupValues[1] } }
+        assertTrue("state has no preference groups", groups.size >= 10)
+        for (g in groups) assertTrue("contract has no name for $g", Regex("""typealias $g = """).containsMatchIn(contract))
+        val outside = File(root(), "capabilities").walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".kt") && !it.path.contains("/build/") && !it.path.contains("capabilities/settings-storage/src/main") }
+            .filter { Regex("""settingsstorage\.state\.(?!AppPreferences\b)""").containsMatchIn(it.readText()) }
+            .map { it.name }.toList()
+        assertTrue("still import settingsstorage.state: $outside", outside.isEmpty())
+    }
 }

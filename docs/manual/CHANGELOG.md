@@ -5,6 +5,18 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.25.0 — Settings contract: other capabilities no longer import settings storage
+
+`versionName` 7.24.0 → 7.25.0, `versionCode` untouched. Nothing is deleted. Not compiled here. No screen changes.
+
+- **New package `settingsstorage.contract`** is the one place other capabilities import settings from. It holds the ten preference groups under their old names (`AutoSwitchPrefs`, `DisplayPrefs`, `WakePrefs`, `VibrationPrefs`, `NotificationPrefs`, `SoundPrefs`, `HardwareKeyPrefs`, `ForegroundUserPrefs`, `QuickActionPrefs`, `HoistPrefs`), and the two value types callers name: `HoistLevel` and `CalibrateProfile`.
+- **30 files** (alarm-ringer, accessibility, boot-receiver, call-autoswitch, sound, vibration, stats-screens, settings-screens, task-list-screen, task-wake, app) changed only their imports; `DisplayPrefs.CalibrateProfile` is now `CalibrateProfile`. No call changed.
+- **`HoistLevel` and `CalibrateProfile` moved** out of their prefs files into `contract/settings-types.kt`, so a typealias is never needed for a nested type.
+- **New guard rule 12:** code outside settings-storage may not import `settingsstorage.state` (the Hilt qualifier `AppPreferences` is the one exception). `bash scripts/check_architecture.sh` now reports 12 rules; the guard's rule 3 (imports into another capability's logic, state or input package) falls from 47 to 6: `taskstorage.logic` (5) and the `AppPreferences` qualifier (1). The kernel-size failure (11 files, ceiling 9) is unchanged.
+- **What this does not do yet:** the contract still exposes every member the objects had, so it is a stable address, not yet a narrower API. Splitting each group into a read interface for readers and keeping setters for settings-screens is the next step, and it only touches `contract`.
+
+---
+
 ## 7.24.0 — Color presets on the Theme tab
 
 `versionName` 7.23.0 → 7.24.0, `versionCode` untouched. Nothing is deleted. Not compiled here.

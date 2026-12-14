@@ -3,7 +3,7 @@ package com.eevdf.capabilities.bootreceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.eevdf.capabilities.settingsstorage.state.WakePrefs
+import com.eevdf.capabilities.settingsstorage.contract.WakePrefs
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.RestoreReason

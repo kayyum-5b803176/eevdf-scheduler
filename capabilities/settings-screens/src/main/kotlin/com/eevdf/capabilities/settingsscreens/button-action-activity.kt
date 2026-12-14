@@ -2,7 +2,7 @@ package com.eevdf.capabilities.settingsscreens
 
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
-import com.eevdf.capabilities.settingsstorage.state.QuickActionPrefs
+import com.eevdf.capabilities.settingsstorage.contract.QuickActionPrefs
 
 /**
  * Control settings screen (`assets/screens/control.screen.yaml`; the Settings hub calls it "control").

@@ -14,8 +14,8 @@ import com.eevdf.capabilities.taskstorage.IdentityKind
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
 import com.eevdf.capabilities.taskstorage.TaskLink
 import com.eevdf.capabilities.taskstorage.TaskMembership
-import com.eevdf.capabilities.settingsstorage.state.HoistLevel
-import com.eevdf.capabilities.settingsstorage.state.HoistPrefs
+import com.eevdf.capabilities.settingsstorage.contract.HoistLevel
+import com.eevdf.capabilities.settingsstorage.contract.HoistPrefs
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskstorage.scheduling.HoistRanker
 import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX

@@ -2,7 +2,7 @@ package com.eevdf.capabilities.alarmringer
 
 import android.content.Context
 import android.util.Log
-import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs
+import com.eevdf.capabilities.settingsstorage.contract.NotificationPrefs
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.AlarmDelayStartRequest
 import com.eevdf.kernel.eventbus.AlarmTimerExpireRequest
