@@ -3,6 +3,13 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.42.0 — Architecture guard: no source file past 1000 lines
+
+`versionName` 7.41.0 → 7.42.0, `versionCode` untouched. Only a script and a list change; no app code, nothing is deleted. The guard passes, and fails when a listed file grows (tried here).
+
+- **Rule 13** in `scripts/check_architecture.sh`: a main source file (capabilities, app, composition, kernel) may not pass 1000 lines. A file this long is one wrong edit away from breaking everything it holds, so it is split by responsibility into a sub-folder with a switch file, as `alarm-ringer` was.
+- **Ratchet.** The 7 files already over are in `scripts/file-size-baseline.txt` with their line count: `task-repository` 1440, `list-builder-delegate` 1358, `file-manager-activity` 1223, `sync-coordinator` 1181, `sync-engine` 1169, `wake-coordinator` 1168, `main-activity` 1076. A listed file may never grow; once it is split under 1000 its line must be deleted (the guard says so).
+
 ## 7.41.0 — alarm-ringer is sorted into four folders, each reached only through its switch file
 
 `versionName` 7.39.0 → 7.41.0 (this zip holds 7.40.0 and 7.41.0 together), `versionCode` untouched. Not compiled here (79 kernel and rules tests ran on a JVM here; the architecture guard passes). **Files moved:** run `scripts/apply-7.41.0-deletions.sh` once to remove the 18 old flat copies (nothing else is deleted; the script is safe to run twice).

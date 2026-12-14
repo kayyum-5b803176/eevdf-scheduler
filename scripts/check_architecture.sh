@@ -222,6 +222,35 @@ else
 fi
 
 echo
+echo "== 13. no source file past 1000 lines (v7.42.0) =="
+# A file that grows past 1000 lines is one wrong edit away from breaking everything it holds, so it is split by responsibility
+# (a sub-folder with its switch file). Files written before this rule are listed with their line count in scripts/file-size-baseline.txt:
+# a listed file may never grow, and an unlisted file may not pass 1000. When one is split below 1000, delete its line.
+SIZE_LIMIT=1000
+SIZE_BAD=0
+while IFS= read -r f; do
+  n=$(wc -l < "$f")
+  [ "$n" -le "$SIZE_LIMIT" ] && continue
+  allowed=$(awk -v f="$f" '$2 == f { print $1 }' scripts/file-size-baseline.txt 2>/dev/null)
+  if [ "$n" -gt "${allowed:-$SIZE_LIMIT}" ]; then
+    echo "  $f: $n lines, allowed ${allowed:-$SIZE_LIMIT}"
+    SIZE_BAD=$((SIZE_BAD + 1))
+  fi
+done < <(find capabilities app composition kernel -path '*/src/main/*' -name '*.kt' | grep -v /build/ | sort)
+while read -r count path; do
+  [ -z "$path" ] && continue
+  if [ ! -f "$path" ] || [ "$(wc -l < "$path")" -le "$SIZE_LIMIT" ]; then
+    echo "  $path is no longer over $SIZE_LIMIT lines: delete its line from scripts/file-size-baseline.txt"
+    SIZE_BAD=$((SIZE_BAD + 1))
+  fi
+done < scripts/file-size-baseline.txt
+if [ "$SIZE_BAD" -gt 0 ]; then
+  fail "$SIZE_BAD file(s) over $SIZE_LIMIT lines (or a stale baseline line). Split the file by responsibility into a sub-folder with a switch file."
+else
+  pass "no file over $SIZE_LIMIT lines except the listed ones, which may only shrink (scripts/file-size-baseline.txt)"
+fi
+
+echo
 if [ "$FAIL" -eq 0 ]; then
   echo "Architecture guard: PASS"
 else
