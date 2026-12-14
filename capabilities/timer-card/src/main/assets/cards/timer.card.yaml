@@ -1,0 +1,26 @@
+# The running-timer face of the card above the task list: which parts it has and in what order.
+# How big, what colour and how far apart is the design system's (TimerFaceBuilder); this file never says it.
+# Every id is a view TimerCardView binds by name. The alarm and wake faces are still in view_timer_card.xml.
+card: timer
+id: layoutTimerContent
+parts:
+  # Name and priority on the left, the countdown on the right
+  - type: row
+    role: head
+    items:
+      - type: stack
+        role: names
+        fill: true
+        items:
+          - { type: text, id: tvCurrentTaskName, role: title }
+          - { type: text, id: tvTimerPriority, role: priority }
+      - { type: text, id: tvTimerDisplay, role: clock }
+  # The 7-segment status strip, filled by phase-strip.kt
+  - { type: strip, id: viewPhaseStatus }
+  # Next, Start/Pause, INT
+  - type: row
+    role: buttons
+    items:
+      - { type: button, id: btnScheduleNext, role: outlined, label: Next }
+      - { type: button, id: btnStartPause, role: filled, label: Start, fill: true }
+      - { type: button, id: btnInt, role: tonal, label: INT-A }

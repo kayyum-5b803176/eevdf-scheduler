@@ -5,6 +5,7 @@ import android.widget.LinearLayout
 import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs
 import com.eevdf.capabilities.settingsstorage.state.QuickActionPrefs
 import com.eevdf.capabilities.designsystem.output.DesignTokens
+import com.eevdf.capabilities.designsystem.output.TimerFaceStyler
 import com.eevdf.capabilities.designsystem.output.LayoutTokenPrefs
 
 /**
@@ -135,6 +136,7 @@ internal class DisplayScaleDelegate(private val activity: MainActivity) {
         val paddingDp = DesignTokens.paddingDpFor(scale)
         val p = (paddingDp * density + 0.5f).toInt()
         layout.setPadding(p, p, p, p)
+        TimerFaceStyler.alignEdges(layout, p)   // the Bootstrap timer face's strips reach the card's edges
     }
 
     /**

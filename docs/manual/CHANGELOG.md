@@ -5,6 +5,19 @@ zip; the zip filename is that change's diff, this file is the summary.
 
 ---
 
+## 7.11.0 — Timer card, phase A: the running-timer face from a card file, in every look
+
+`versionName` 7.10.4 → 7.11.0, `versionCode` untouched. **No file is deleted in this release** (the timer face is removed from `view_timer_card.xml`; the alarm and wake faces stay there for phases B and C). Not compiled here.
+
+- **The running-timer face is built from `assets/cards/timer.card.yaml`** (name, priority, countdown, the 7-segment strip, Next, Start/Pause, INT) by `TimerFaceBuilder`, with the same view ids the XML face had, so `TimerCardView`, its tick and the button wiring work as before. The card vocabulary gains the parts `button` (roles `outlined`, `filled`, `tonal`) and `strip`, the text role `clock` and the row role `buttons`; `SCREENS.md` and `CardSpecTest` cover them (4 new tests, 78 in all).
+- **Material 2 is drawn as before:** the dark card, white text, green Start/Pause. Its corner now follows the corner setting (square at the lowest level), as the task card does.
+- **The other looks** draw the face on their own surface, in their own text colours, with their corner, stroke and lift. The strip is as thick as the look's task bars (Material 1, Bootstrap, Carbon 4 dp square; Material 3 and Argon 6 dp, the two outer ends round); the gap between its segments is the named dimen `app_bar_segment_gap` (it was a typed-in 2 dp) and its Material 2 thickness is `app_phase_strip` (5 dp). Material 3 and Argon round the buttons by the look's corner. **Bootstrap** puts the head in a tinted strip and the buttons in a footer, edge to edge (`TimerFaceStyler.alignEdges`, called by the display scale code with the face's padding).
+- **The alarm and wake faces are red in every look** and not yet dressed per look.
+- `TimerCardView.refreshLook()`, called from the main screen's `onResume`, builds the face again when another look was picked.
+- New: `TimerFaceBuilder` / `TimerFaceStyler` (design system), `timer-card-host.kt`, the ids of the face in the timer card's `ids.xml`, the id `timer_face_edges`.
+
+---
+
 ## 7.10.4 — One bar size and edge style per look
 
 `versionName` 7.10.3 → 7.10.4, `versionCode` untouched. **No file is deleted in this release.** Not compiled here.

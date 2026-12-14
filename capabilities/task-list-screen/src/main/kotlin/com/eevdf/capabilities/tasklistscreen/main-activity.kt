@@ -363,6 +363,7 @@ class MainActivity : AppCompatActivity() {
         val look = TaskCardStyler.signature(this)
         if (cardLook != null && cardLook != look) recyclerView.adapter = recyclerView.adapter
         cardLook = look
+        cardTimer.refreshLook()   // the timer card draws its running face in the look on show
     }
     private var cardLook: String? = null
     override fun onPause()  {

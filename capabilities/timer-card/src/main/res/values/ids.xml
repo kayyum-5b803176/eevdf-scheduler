@@ -2,4 +2,13 @@
 <resources>
     <!-- Tag key under which a blinking status-strip segment keeps its BlinkHandle. -->
     <item name="phase_status_blink_tag" type="id" />
+    <!-- The views of the timer face built from timer.card.yaml (timer-card-host.kt). -->
+    <item name="layoutTimerContent" type="id" />
+    <item name="tvCurrentTaskName" type="id" />
+    <item name="tvTimerPriority" type="id" />
+    <item name="tvTimerDisplay" type="id" />
+    <item name="viewPhaseStatus" type="id" />
+    <item name="btnScheduleNext" type="id" />
+    <item name="btnStartPause" type="id" />
+    <item name="btnInt" type="id" />
 </resources>

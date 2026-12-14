@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.R as DesignSystemR
+import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.kernel.eventbus.CardStrip
 import com.eevdf.kernel.eventbus.StripState
 
@@ -36,8 +37,7 @@ internal fun renderStrip(container: LinearLayout, strip: CardStrip) {
 
     if (container.childCount != StripMath.SEGMENT_COUNT) {
         container.removeAllViews()
-        val density = context.resources.displayMetrics.density
-        val gapPx = (2 * density).toInt()
+        val gapPx = TaskCardStyler.barGapPx(context)
         for (i in 0 until StripMath.SEGMENT_COUNT) {
             val segment = View(context)
             val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)

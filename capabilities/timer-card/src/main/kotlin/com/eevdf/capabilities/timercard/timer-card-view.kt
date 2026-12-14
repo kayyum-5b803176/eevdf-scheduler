@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -14,6 +15,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.eevdf.capabilities.designsystem.R as DesignSystemR
+import com.eevdf.capabilities.designsystem.output.TimerFaceStyler
 import com.eevdf.kernel.eventbus.CardButton
 import com.eevdf.kernel.eventbus.CardKind
 import com.eevdf.kernel.eventbus.CardSpec
@@ -42,17 +44,20 @@ class TimerCardView @JvmOverloads constructor(
 ) : MaterialCardView(context, attrs, defStyleAttr) {
 
     /** The three faces, exposed so the host's display scaling can pad them, as it always has. */
-    val timerContent: LinearLayout
+    lateinit var timerContent: LinearLayout
+        private set
     val alarmContent: LinearLayout
     val wakeContent:  LinearLayout
 
-    private val tvTimerName:     TextView
-    private val tvTimerPriority: TextView
-    private val tvTimerDisplay:  TextView
-    private val viewPhaseStatus: LinearLayout
-    private val btnNext:         MaterialButton
-    private val btnStartPause:   MaterialButton
-    private val btnInt:          MaterialButton
+    private lateinit var tvTimerName:     TextView
+    private lateinit var tvTimerPriority: TextView
+    private lateinit var tvTimerDisplay:  TextView
+    private lateinit var viewPhaseStatus: LinearLayout
+    private lateinit var btnNext:         MaterialButton
+    private lateinit var btnStartPause:   MaterialButton
+    private lateinit var btnInt:          MaterialButton
+    private val facesRoot: FrameLayout
+    private var faceLook: String
 
     private val tvAlarmName:     TextView
     private val tvAlarmSubtitle: TextView
@@ -89,16 +94,9 @@ class TimerCardView @JvmOverloads constructor(
 
     init {
         LayoutInflater.from(context).inflate(R.layout.view_timer_card, this, true)
-        timerContent    = findViewById(R.id.layoutTimerContent)
+        facesRoot       = findViewById(R.id.timerFaces)
         alarmContent    = findViewById(R.id.layoutAlarmContent)
         wakeContent     = findViewById(R.id.layoutWakeContent)
-        tvTimerName     = findViewById(R.id.tvCurrentTaskName)
-        tvTimerPriority = findViewById(R.id.tvTimerPriority)
-        tvTimerDisplay  = findViewById(R.id.tvTimerDisplay)
-        viewPhaseStatus = findViewById(R.id.viewPhaseStatus)
-        btnNext         = findViewById(R.id.btnScheduleNext)
-        btnStartPause   = findViewById(R.id.btnStartPause)
-        btnInt          = findViewById(R.id.btnInt)
         tvAlarmName     = findViewById(R.id.tvAlarmTaskName)
         tvAlarmSubtitle = findViewById(R.id.tvAlarmSubtitle)
         tvAlarmElapsed  = findViewById(R.id.tvAlarmElapsed)
@@ -108,11 +106,46 @@ class TimerCardView @JvmOverloads constructor(
         btnWakeDismiss  = findViewById(R.id.btnWakeDismiss)
         btnWakePrimary  = findViewById(R.id.btnWakePrimary)
 
+        // The running-timer face is built from assets/cards/timer.card.yaml, dressed for the look on show.
+        faceLook = TimerFaceStyler.signature(context)
+        attachTimerFace(TimerCardHost.builder(context).build(context))
+        visibility = View.GONE
+    }
+
+    /** Puts [face] in front of the alarm and wake faces and finds the views the card writes to. */
+    private fun attachTimerFace(face: LinearLayout) {
+        timerContent = face
+        facesRoot.addView(face, 0, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        tvTimerName     = face.findViewById(R.id.tvCurrentTaskName)
+        tvTimerPriority = face.findViewById(R.id.tvTimerPriority)
+        tvTimerDisplay  = face.findViewById(R.id.tvTimerDisplay)
+        viewPhaseStatus = face.findViewById(R.id.viewPhaseStatus)
+        btnNext         = face.findViewById(R.id.btnScheduleNext)
+        btnStartPause   = face.findViewById(R.id.btnStartPause)
+        btnInt          = face.findViewById(R.id.btnInt)
         // Remove the Start/Pause button's state-list animator so changing its tint never triggers a
         // state-driven elevation / colour animation (with jumpDrawablesToCurrentState() below, the
         // Start↔Pause colour change is instant — no light→dark cross-fade).
         btnStartPause.stateListAnimator = null
-        visibility = View.GONE
+    }
+
+    /**
+     * Builds the running-timer face again when the person has picked another look since it was built, and draws the card that is
+     * on show. The screen calls this when it comes back to the front. The new face keeps the old one's padding (the density settings).
+     */
+    fun refreshLook() {
+        val look = TimerFaceStyler.signature(context)
+        if (look == faceLook) return
+        faceLook = look
+        val old = timerContent
+        stopStripBlinks(viewPhaseStatus)
+        val face = TimerCardHost.builder(context).build(context)
+        face.setPadding(old.paddingLeft, old.paddingTop, old.paddingRight, old.paddingBottom)
+        TimerFaceStyler.alignEdges(face, face.paddingLeft)
+        face.visibility = old.visibility
+        facesRoot.removeView(old)
+        attachTimerFace(face)
+        shown?.let { render(it) }
     }
 
     /** Hooks the card up: from now on it shows [controller]'s visible card while [owner] is started. */
@@ -147,7 +180,7 @@ class TimerCardView @JvmOverloads constructor(
     }
 
     private fun renderTimer(spec: CardSpec) {
-        setCardBackgroundColor(color(DesignSystemR.color.timerCardBackground))
+        TimerFaceStyler.paintCard(this, DesignSystemR.color.timerCardBackground, timerFace = true)
         alarmContent.visibility = View.GONE
         wakeContent.visibility  = View.GONE
         timerContent.visibility = View.VISIBLE
@@ -174,7 +207,7 @@ class TimerCardView @JvmOverloads constructor(
     }
 
     private fun renderAlarm(spec: CardSpec) {
-        setCardBackgroundColor(color(DesignSystemR.color.expiredCardBackground))
+        TimerFaceStyler.paintCard(this, DesignSystemR.color.expiredCardBackground, timerFace = false)
         timerContent.visibility = View.GONE
         wakeContent.visibility  = View.GONE
         alarmContent.visibility = View.VISIBLE
@@ -184,7 +217,7 @@ class TimerCardView @JvmOverloads constructor(
     }
 
     private fun renderWake(spec: CardSpec) {
-        setCardBackgroundColor(color(DesignSystemR.color.expiredCardBackground))
+        TimerFaceStyler.paintCard(this, DesignSystemR.color.expiredCardBackground, timerFace = false)
         timerContent.visibility = View.GONE
         alarmContent.visibility = View.GONE
         wakeContent.visibility  = View.VISIBLE

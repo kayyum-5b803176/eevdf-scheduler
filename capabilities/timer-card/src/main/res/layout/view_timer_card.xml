@@ -3,8 +3,8 @@
   The three faces of the card above the task list, moved here unchanged from task-list-screen's
   activity_main.xml (v6.50.0) so the look is exactly what it always was:
 
-    layoutTimerContent  — the running / paused timer: name, priority, countdown, 7-segment status
-                          strip (viewPhaseStatus), Next · Start/Pause · INT
+    the running / paused timer (layoutTimerContent) is no longer here: it is built from
+                          assets/cards/timer.card.yaml (TimerFaceBuilder) and put in front of the two faces below
     layoutAlarmContent  — an expired timer: red, overrun counter, Stop
     layoutWakeContent   — a scheduled wake asking to preempt: red, Dismiss + Preempt/Select
 
@@ -15,124 +15,9 @@
 <FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/timerFaces"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
-
-    <!-- ░░░░░░░░░░░░░░░░ COUNTDOWN BLOCK ░░░░░░░░░░░░░░░░ -->
-    <LinearLayout
-        android:id="@+id/layoutTimerContent"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="@dimen/app_card_padding_md"
-        android:clipChildren="false"
-        android:clipToPadding="false">
-
-        <!-- Header: name + priority left, countdown right -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/tvCurrentTaskName"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Task Name"
-                    android:textColor="@android:color/white"
-                    android:textSize="@dimen/app_text_size_lg"
-                    android:fontFamily="sans-serif-medium"
-                    android:maxLines="1"
-                    android:ellipsize="end" />
-
-                <TextView
-                    android:id="@+id/tvTimerPriority"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Priority 5 · General"
-                    android:textColor="@color/app_white_67"
-                    android:textSize="@dimen/app_text_size_sm" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/tvTimerDisplay"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="25:00"
-                android:textColor="@android:color/white"
-                android:textSize="@dimen/app_text_size_cl"
-                android:fontFamily="monospace"
-                android:layout_marginStart="@dimen/app_spacing_xl" />
-        </LinearLayout>
-
-        <!-- Phase-status bar — a GENERAL indicator strip, not owned by any
-             one feature. Built as 7 small segments in phase-status-bar.kt;
-             each currently-active state (quota exhaustion, notification
-             delay/wait) contributes a color, ping-ponged across the 7
-             segments when more than one is active at once. Empty → GONE. -->
-        <LinearLayout
-            android:id="@+id/viewPhaseStatus"
-            android:layout_width="match_parent"
-            android:layout_height="5dp"
-            android:layout_marginTop="@dimen/app_spacing_md"
-            android:orientation="horizontal"
-            android:visibility="visible" />
-
-        <!-- Button row -->
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/app_spacing_lg"
-            android:clipChildren="false"
-            android:clipToPadding="false">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnScheduleNext"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Next"
-                    android:textColor="@android:color/white"
-                    app:backgroundTint="@android:color/transparent"
-                    android:layout_marginEnd="@dimen/app_spacing_md"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    app:strokeColor="@android:color/white" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnStartPause"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Start"
-                    app:backgroundTint="@color/timerGreen"
-                    android:textColor="@android:color/white"
-                    android:layout_marginHorizontal="@dimen/app_spacing_sm" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnInt"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="INT-A"
-                    android:textColor="@color/app_text_label"
-                    android:fontFamily="sans-serif-medium"
-                    android:layout_marginStart="@dimen/app_spacing_md"
-                    app:backgroundTint="@color/intButtonBackground" />
-            </LinearLayout>
-
-        </FrameLayout>
-    </LinearLayout>
 
     <!-- ░░░░░░░░░░░░░░░░ EXPIRED / ALARM BLOCK ░░░░░░░░░░░░░░░░ -->
     <LinearLayout

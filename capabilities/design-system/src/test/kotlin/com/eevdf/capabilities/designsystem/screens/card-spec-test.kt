@@ -67,6 +67,41 @@ class CardSpecTest {
         for (id in task().ids()) assertTrue("host has no id '$id'", "\"$id\"" in host)
     }
 
+
+    private val timerPath = "capabilities/timer-card/src/main/assets/cards/timer.card.yaml"
+    private fun timer(): CardDef = Cards.parse(repoFile(timerPath).readText())
+
+    @Test fun `the timer face has every view the XML face had, in its order`() {
+        assertEquals(
+            listOf("layoutTimerContent", "tvCurrentTaskName", "tvTimerPriority", "tvTimerDisplay", "viewPhaseStatus", "btnScheduleNext", "btnStartPause", "btnInt"),
+            timer().ids(),
+        )
+    }
+
+    @Test fun `the timer face's views are declared as ids and known to the host`() {
+        val xml = repoFile("capabilities/timer-card/src/main/res/values/ids.xml").readText()
+        val declared = Regex("<item name=\"([A-Za-z0-9]+)\" type=\"id\"").findAll(xml).map { it.groupValues[1] }.toSet()
+        assertEquals(emptySet<String>(), timer().ids().toSet() - declared)
+        val host = repoFile("capabilities/timer-card/src/main/kotlin/com/eevdf/capabilities/timercard/timer-card-host.kt").readText()
+        for (id in timer().ids()) assertTrue("host has no id '$id'", "\"$id\"" in host)
+    }
+
+    @Test fun `the card view finds exactly the timer face's views and the layout no longer holds them`() {
+        val view = repoFile("capabilities/timer-card/src/main/kotlin/com/eevdf/capabilities/timercard/timer-card-view.kt").readText()
+        val layout = repoFile("capabilities/timer-card/src/main/res/layout/view_timer_card.xml").readText()
+        for (id in timer().ids().drop(1)) {
+            assertTrue("timer-card-view.kt does not use R.id.$id", "R.id.$id" in view)
+            assertTrue("view_timer_card.xml still declares $id", "@+id/$id\"" !in layout)
+        }
+    }
+
+    @Test fun `a button belongs in the buttons row and needs a label and a role`() {
+        val bad = Cards.problems(card("  - { type: button, id: btnA, role: outlined, label: A }\n  - type: row\n    role: buttons\n    items:\n      - { type: button, id: btnB, role: wide }"))
+        assertTrue(bad.any { "row whose role is 'buttons'" in it })
+        assertTrue(bad.any { "label" in it })
+        assertTrue(bad.any { "'wide' is not one of" in it })
+    }
+
     @Test fun `the screens guide says what each part is`() {
         val guide = repoFile("docs/manual/SCREENS.md").readText()
         val from = guide.indexOf("## Cards")

@@ -38,13 +38,14 @@ class CardException(val problems: List<String>) : Exception(problems.joinToStrin
 object Cards {
 
     /** What a part can be. `content` is the column that holds the rows; `running` is the bar on the card's left edge. */
-    val TYPES = listOf("running", "content", "row", "stack", "text", "bar", "notice", "action", "spacer")
+    val TYPES = listOf("running", "content", "row", "stack", "text", "bar", "notice", "action", "spacer", "button", "strip")
 
     /** What the design system knows how to draw for each kind of part. */
-    val TEXT_ROLES = listOf("rank", "title", "category", "priority", "pill-dl", "pill-rt", "pill-link", "quota", "slice", "remaining", "metric")
-    val ROW_ROLES = listOf("head", "status", "stats", "actions")
+    val TEXT_ROLES = listOf("rank", "title", "category", "priority", "pill-dl", "pill-rt", "pill-link", "quota", "slice", "remaining", "metric", "clock")
+    val ROW_ROLES = listOf("head", "status", "stats", "actions", "buttons")
     val STACK_ROLES = listOf("names", "figures")
     val BAR_ROLES = listOf("task", "quota")
+    val BUTTON_ROLES = listOf("outlined", "filled", "tonal")
     val ICONS = listOf("sleep", "wake", "revert", "reset", "toggle", "run", "complete", "delete")
     val TONES = listOf("blue", "violet", "orange", "green", "primary", "error")
     val STARTS = listOf("shown", "gone", "invisible")
@@ -111,11 +112,11 @@ object Cards {
                     if (!NAME.matches(partId)) problems += "$at.id: '$partId' is not a valid name (letters and digits)"
                     else if (!names.add(partId)) problems += "$at.id: the name '$partId' is used twice in this card"
                 }
-                val needsId = type in setOf("running", "content", "text", "bar", "notice", "action")
+                val needsId = type in setOf("running", "content", "text", "bar", "notice", "action", "button", "strip")
                 if (needsId && partId == null) problems += "$at: a $type needs an id"
                 val role = str("role")
                 val roles = when (type) {
-                    "text" -> TEXT_ROLES; "row" -> ROW_ROLES; "stack" -> STACK_ROLES; "bar" -> BAR_ROLES; else -> null
+                    "text" -> TEXT_ROLES; "row" -> ROW_ROLES; "stack" -> STACK_ROLES; "bar" -> BAR_ROLES; "button" -> BUTTON_ROLES; else -> null
                 }
                 if (roles != null) {
                     if (role == null) problems += "$at.role: required for a $type (${roles.joinToString(", ")})"
@@ -129,7 +130,11 @@ object Cards {
                     if (tone == null || tone !in TONES) problems += "$at.tone: required, one of ${TONES.joinToString(", ")}"
                     if (label.isNullOrBlank()) problems += "$at.label: required (what a screen reader says)"
                     if (parent != "actions") problems += "$at: an action belongs in the row whose role is 'actions'"
-                } else if (icon != null || tone != null || label != null) problems += "$at: icon, tone and label are for an action"
+                } else if (type == "button") {
+                    if (label.isNullOrBlank()) problems += "$at.label: required (the button's first text)"
+                    if (parent != "buttons") problems += "$at: a button belongs in the row whose role is 'buttons'"
+                    if (icon != null || tone != null) problems += "$at: a button has a label and a role; icon and tone are for an action"
+                } else if (icon != null || tone != null || label != null) problems += "$at: icon, tone and label are for an action or a button"
                 val fill = when (val f = element["fill"]) { null -> false; is Boolean -> f; else -> { problems += "$at.fill: must be true or false"; false } }
                 val container = type in setOf("content", "row", "stack")
                 val items = if (element.containsKey("items")) {
