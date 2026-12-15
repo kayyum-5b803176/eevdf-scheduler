@@ -368,6 +368,9 @@ class CoreRouter(
     /** Every registered address, sorted. */
     fun addresses(): List<String> = stats().map { it.address }
 
+    /** What a capability's manifest allows it on the network (priority, slots, waiting room), for the Map screen. */
+    fun profileOf(service: String): ResourceProfile = rules.profile(service)
+
     /** Every hop's counters: the core, then each router with its switches. Read-only, so a screen can show the traffic at any one hop. */
     fun levels(): List<LevelStats> = listOf(core.stats()) + routers.values.sortedBy { it.service }.flatMap { it.levels() }
 }

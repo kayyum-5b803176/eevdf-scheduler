@@ -17,7 +17,6 @@ import com.eevdf.kernel.eventbus.BusEventRecord
 import com.eevdf.kernel.eventbus.BusRoute
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.CoreRouter
-import com.eevdf.kernel.supervisor.CapabilityHealth
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -36,8 +35,9 @@ import javax.inject.Inject
  *    the metric (a packet: how it ended, how long it took, who sent it to whom; a bus event: the sender and its receivers); and what
  *    was sent. An orange line says where a packet stopped and why. Tap a row for its sheet ([PacketSheet]): the route, what was sent
  *    and the answer, with Copy.
- *  - **Map** — every capability the bus has seen: topics it has sent (counted from the log), topics it receives, and whether the
- *    supervisor still lets the bus deliver to it.
+ *  - **Map** — the packet network as a monitor ([NetworkMap], 7.50.0): the core and each capability's router, three lines each (what
+ *    it is, how much came in, refused or waiting, and its size). A dot marks a router that is fine, needs attention or is
+ *    quarantined. Tap one for its switches and nodes with their counters, and Show its traffic.
  *  - **Rules** — every topic with the senders and receivers its capabilities' manifests declare (asks and answers for a request),
  *    and a note on each topic whose manifests, live receivers or seen senders disagree. Read only: set at development.
  *
@@ -135,8 +135,13 @@ class EventLogActivity : ScreenActivity() {
      */
     private fun showDetail(record: BusEventRecord, receiverCount: Int?) {
         val sentAt = preciseTimeFormat.format(Date(record.timestampMs - (record.packet?.elapsedMillis ?: 0L)))
-        val parts = PacketSheet.parts(record, receiverCount, sentAt)
-        FormSheet.show(this) {
+        showParts(PacketSheet.parts(record, receiverCount, sentAt), record.payload)
+    }
+
+    /** One sheet from a list of parts, with Copy for [copyText] and, when given, one more button ([extra]: its label and what it does). */
+    private fun showParts(parts: List<PacketSheet.Part>, copyText: String, extra: Pair<String, () -> Unit>? = null) {
+        var sheet: FormSheet.Handle? = null
+        sheet = FormSheet.show(this) {
             for (part in parts) {
                 when (part) {
                     is PacketSheet.Part.Title -> title(part.text)
@@ -146,7 +151,8 @@ class EventLogActivity : ScreenActivity() {
                     PacketSheet.Part.Rule -> hairline()
                 }
             }
-            button("Copy") { copyToClipboard(record.payload) }
+            extra?.let { (label, action) -> button(label) { sheet?.dismiss(); action() } }
+            button("Copy") { copyToClipboard(copyText) }
         }
     }
 
@@ -188,7 +194,7 @@ class EventLogActivity : ScreenActivity() {
         // The old bus's routes plus the packet network's: an endpoint is "received" by the service that serves it.
         val routes = bus.routes() + net.addresses().map { BusRoute("net:$it", listOf(it.substringBefore('/')), isRequest = true) }
         showTraffic(routes)
-        showMap(routes)
+        showMap()
         showRules(routes)
     }
 
@@ -227,21 +233,35 @@ class EventLogActivity : ScreenActivity() {
         )
     }
 
-    private fun showMap(routes: List<BusRoute>) {
-        val health = bus.health()
-        val sent = allRecords.groupBy { it.publisherId }.mapValues { (_, records) -> records.map { it.topicName }.distinct().size }
-        val received = HashMap<String, MutableSet<String>>()
-        for (route in routes) for (id in route.receivers) received.getOrPut(id) { mutableSetOf() }.add(route.topicName)
-
-        val ids = (sent.keys + received.keys + health.keys).toSortedSet()
-        val rows = ids.map { id ->
-            val state = if (health[id]?.health == CapabilityHealth.UNAVAILABLE) "quarantined" else "available"
+    /** The Map tab (7.50.0): the core and each capability's router as a row; a tap opens its sheet. */
+    private fun showMap() {
+        val model = NetworkMap.build(net.levels(), net.stats(), net::profileOf, bus.health())
+        val rows = NetworkMap.rows(model).map { row ->
             ListRow(
-                key = id, title = id, trailing = state, expanded = true,
-                body = "sends ${topics(sent[id] ?: 0)} · receives ${topics(received[id]?.size ?: 0)}",
+                key = row.title, title = row.title, trailing = row.kind, subtitle = row.metric, body = row.info, note = row.note,
+                onClick = {
+                    val router = model.routers.firstOrNull { it.service == row.service }
+                    if (router == null) showParts(NetworkMap.coreSheet(model), NetworkMap.text(NetworkMap.coreSheet(model)))
+                    else showParts(NetworkMap.routerSheet(router), NetworkMap.text(NetworkMap.routerSheet(router)), "Show its traffic" to { showTrafficOf(router.service) })
+                },
             )
         }
         screen.list("map").rows(rows)
+    }
+
+    /** Switches to Traffic with only the packets this capability sent or received (and the routine ones inside it), as the filter would. */
+    private fun showTrafficOf(service: String) {
+        val topics = allRecords.filter { it.packet?.let { p -> p.fromService == service || p.toService == service } == true }.map { it.topicName }.toSet()
+        if (topics.isEmpty()) {
+            Toast.makeText(this, "No packets from or to $service yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        selectedTopics.clear()
+        selectedTopics.addAll(topics)
+        problemsOnly = false
+        showInside = true
+        screen.tabs.select(0)
+        refresh()
     }
 
     private fun showRules(routes: List<BusRoute>) {
@@ -254,8 +274,6 @@ class EventLogActivity : ScreenActivity() {
         }
         screen.list("rules").rows(rows)
     }
-
-    private fun topics(n: Int) = if (n == 1) "1 topic" else "$n topics"
 
     private companion object {
         /** A burst of events is drawn once, this long after the last one. */

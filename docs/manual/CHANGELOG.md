@@ -3,6 +3,21 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.50.0 — Map tab: the packet network as a monitor
+
+`versionName` 7.49.0 → 7.50.0, `versionCode` untouched. Not compiled here (145 kernel, rules and Traffic tests ran on a JVM here, 9 of them new; the architecture guard passes). **Removed:** the old Map rows ("sends N topics · receives M topics"); nothing else shows those counts now. No files are deleted.
+
+The Map tab now shows the network the way a network monitor does: the core, then each capability's router, with switches and nodes one tap deeper.
+
+- **List:** the core first, then the routers with problems, then the rest by name. Each row has three lines: its name and what it is (`core`, `router`); the metric with a dot (`● 612 in · 0 refused · 0 waiting`; the core says `passed` and `refused`); and its size (`3 switches · 17 nodes`, with `critical` or `bulk, 4 at once` when its manifest sets one). ● is fine, ▲ needs attention (refused as busy, packets waiting, nodes that failed, never answered or got bad requests), ✕ is quarantined. An orange line says why.
+- **Router sheet:** its health, counters, priority (critical is never queued or refused), slots and waiting room, then each switch with its counters and under it every node with `got · failed · lost` (and `bad` for requests that did not fit). A troubled node gets a ▲. **Show its traffic** opens the Traffic tab with only the packets this capability sent or received, including the routine ones inside it. Copy puts the sheet on the clipboard as text.
+- **Core sheet:** passed and refused, and every router with its counts.
+- **Kernel:** one read-only addition, `CoreRouter.profileOf(service)`, so the screen can show a capability's priority and slots. Nothing else in the kernel changes.
+- **Counters run from the start of the app**; the Map help says so.
+- **The new code:** `network-map.kt` is pure (counters in, rows and sheet parts out) and tested; the activity only draws.
+- **Check on device:** the first row is `core`; alarm-ringer says `critical`; a quarantined or busy capability sorts to the top with an orange line; tap a router and see its switches and nodes; Show its traffic lands on Traffic with a filter badge; the old per-capability rows are gone.
+- **Next:** update the project doc with 7.32.0–7.50.0, then the remaining alarm-ringer conversion slices.
+
 ## 7.49.0 — Traffic tab, phase 4: tap a row for its sheet, with a traceroute
 
 `versionName` 7.48.0 → 7.49.0, `versionCode` untouched. Not compiled here (134 kernel, rules and Traffic tests ran on a JVM here, 8 of them new or rewritten; the architecture guard passes). Nothing is deleted.

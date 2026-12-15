@@ -27,11 +27,13 @@ tabs:
     items:
       - list:
           id: map
-          empty: No capability has used the bus yet
+          empty: No router yet
           help: |-
-            Every capability the bus has seen: how many topics it has sent (counted from the events in the log), how many topics it receives, and whether the bus is still delivering to it.
+            The packet network as a network monitor. The first row is the core, which joins every capability. Each other row is a capability's router. Three lines each: its name and what it is; how many packets came in, were refused or are waiting (a dot says fine, needs attention or quarantined); and how many switches and nodes it has, with its priority.
 
-            Quarantined means it failed or hung too often and the bus skips it until it recovers.
+            Routers with a problem come first. Tap a row to open its sheet: its switches and nodes with their counters, and Show its traffic, which opens the Traffic tab with only its packets. Counters run from the start of the app.
+
+            Quarantined means it failed or hung too often, and the core refuses its packets until it recovers.
   - label: Rules
     items:
       - list:
