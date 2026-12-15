@@ -29,6 +29,9 @@ import com.eevdf.kernel.eventbus.ClassWakeCause
 import com.eevdf.kernel.eventbus.CurrentTaskState
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Port
+import com.eevdf.kernel.network.Reply
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
@@ -76,12 +79,24 @@ internal interface ClassWakeSwitch {
     /** Dismiss on a class wake's card. */
     suspend fun dismissClass(episode: String)
 
-    /** Saves the waiting class wakes and plans again. Call under the lock. */
-    fun saveClassPendingLocked()
-
     /** A wake setting changed. */
     fun onWakeSettingsChanged()
 }
 
 /** Builds this folder's part. Called once, by the coordinator, so no other file names the class behind the switch. */
-internal fun createClassWakes(s: WakeState): ClassWakeSwitch = ClassWakes(s)
+internal fun createClassWakes(s: WakeState): ClassWakeSwitch = ClassWakes(s).also { ClassWakeEndpoints(s, it).serve() }
+
+/**
+ * What the other folders send to `class-wake/` (7.52.0), as packets; this switch file is the only place that names them. It takes no
+ * fields. A send that does not get through is logged and the sender goes on.
+ */
+internal object ClassWakeCalls {
+    /** The class wake whose card is up gives the place up (a class end's card is taking it) and keeps waiting. */
+    val YIELD = Address("task-wake", "class-wake", "yield")
+}
+
+/** Sends [to] and waits for its answer; a failure is written to the log (the event log shows the packet) and nothing else stops. */
+internal suspend fun Port.tellClassWake(to: Address) {
+    val reply = call<Fields, Unit>(to, Fields.EMPTY)
+    if (reply !is Reply.Ok<*>) Log.w("TaskWakeClassWake", "$to did not get through: $reply")
+}

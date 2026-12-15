@@ -53,13 +53,13 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
     // The shared state lives in WakeState; these read and write it, so the code below is unchanged from the single class.
     private var current by s::current
     private var foreground by s::foreground
-    private var shownClass by s::shownClass
     private var shownEnd by s::shownEnd
+    /** This folder's way onto the network: what it asks of `class-wake/` goes as a packet (7.52.0). */
+    private val port = s.net.port(Node("task-wake", "class-end", "class-ends.kt"))
     private var runState by s::runState
     private var runKnown by s::runKnown
     private val lock get() = s.lock
     private val classStore get() = s.classStore
-    private val classPending get() = s.classPending
     private val endPending get() = s.endPending
     private val appContext get() = s.appContext
     private val bus get() = s.bus
@@ -208,12 +208,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
     /** Puts the end's card up and alerts once. Safe to call again: it refreshes the text and never re-alerts. */
     private suspend fun presentEnd(p: PendingClassEnd, task: Task, running: Task) {
         // A class wake's card that is up gives the place up; that wake keeps waiting and comes back after this card.
-        shownClass?.let { up ->
-            classPending[up]?.let { classPending[up] = it.copy(shown = false); classWake.saveClassPendingLocked() }
-            alert.stopAlertLocked()
-            shownClass = null
-            alert.hideCardLocked()
-        }
+        port.tellClassWake(ClassWakeCalls.YIELD)
         val fresh = !p.shown
         endPending[p.episode] = p.copy(shown = true)
         saveEndsLocked()

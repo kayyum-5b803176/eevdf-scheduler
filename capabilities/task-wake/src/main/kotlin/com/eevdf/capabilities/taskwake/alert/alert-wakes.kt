@@ -52,10 +52,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class AlertWakes(private val s: WakeState) : AlertSwitch {
     // The shared state lives in WakeState; these read and write it, so the code below is unchanged from the single class.
     private var foreground by s::foreground
-    private var shownCard by s::shownCard
-    private var alerting by s::alerting
-    private var shownSpec by s::shownSpec
-    private var bgAlert by s::bgAlert
+
+    // What only this folder knows (7.52.0): which wake is ringing, whether an alert started with the app closed still holds the process,
+    // and the card that is up. Nobody else writes them; the alert screen reads the card through [current].
+    private var alerting: String? = null
+    private var bgAlert = false
+    @Volatile private var shownSpec: CardSpec? = null
+
+    override fun current(): CardSpec? = shownSpec
     private val lock get() = s.lock
     private val appContext get() = s.appContext
     private val bus get() = s.bus
@@ -130,7 +134,6 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
     }
 
     override suspend fun hideCardLocked() {
-        shownCard = null
         shownSpec = null
         bus.publish(Topics.CARD_HIDE, WakeIds.WAKE_CARD_ID, WakeIds.CAPABILITY_ID)
     }

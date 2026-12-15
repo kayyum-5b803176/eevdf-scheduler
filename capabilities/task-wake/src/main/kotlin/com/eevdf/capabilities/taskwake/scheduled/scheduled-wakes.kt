@@ -284,7 +284,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
         dao.clearWake(taskId)
         WakeScheduler.cancel(appContext, taskId)
         port.tellAlert(AlertCalls.CANCEL_NOTICE, "task" to taskId)
-        if (shownCard == taskId) { alert.stopAlertLocked(); alert.hideCardLocked() }
+        if (shownCard == taskId) { shownCard = null; alert.stopAlertLocked(); alert.hideCardLocked() }
         publishArmed()
     }
 

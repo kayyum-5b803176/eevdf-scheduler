@@ -225,5 +225,5 @@ class WakeCoordinator(
     /** What the alert screen draws: the card that is up. */
     data class AlertData(val title: String, val subtitle: String, val pauseLabel: String? = null)
 
-    fun alertData(): AlertData? = s.shownSpec?.let { AlertData(it.title, it.subtitle, if (s.shownEnd != null) "Yield" else null) }
+    fun alertData(): AlertData? = alert.current()?.let { AlertData(it.title, it.subtitle, if (s.shownEnd != null) "Yield" else null) }
 }

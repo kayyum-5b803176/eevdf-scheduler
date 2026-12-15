@@ -83,6 +83,8 @@ object TaskWakeManifest : CapabilityManifest {
         Address("task-wake", "alert", "cancel-notice"),
         Address("task-wake", "alert", "open-prompt"),
         Address("task-wake", "alert", "open-state"),
+        // 7.52.0: served by `class-wake/class-wake-endpoints.kt`; the sender is `class-end/class-ends.kt`.
+        Address("task-wake", "class-wake", "yield"),
     )
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         // A folder's packet leaves by its own switch file first, so each folder lists what it sends (the coordinator is in the top folder: no switch).
@@ -94,6 +96,9 @@ object TaskWakeManifest : CapabilityManifest {
         "class-wake" to setOf(
             Address("task-wake", "alert", "post-missed"),
             Address("task-wake", "alert", "cancel-notice"),
+        ),
+        "class-end" to setOf(
+            Address("task-wake", "class-wake", "yield"),
         ),
         "alert" to setOf(
             Address("multi-device-sync", "logic", "should-ring"),

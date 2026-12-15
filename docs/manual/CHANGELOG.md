@@ -3,6 +3,24 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.52.0 — task-wake: each folder keeps its own live state (phase B1 and B2)
+
+`versionName` 7.51.0 → 7.52.0, `versionCode` untouched. Not compiled here (145 kernel and rules tests ran on a JVM, including the manifest truth test; the architecture guard passes; the syntax check is clean). Nothing is deleted. Behaviour is meant to be unchanged.
+
+The live values of task-wake were shared by four folders under one lock, and three folders wrote values that belonged to another. This removes those writes.
+
+- **B1: `alert/` keeps its own notes.** `alerting` (which wake is ringing), `bgAlert` (an alert begun with the app closed still holds the process) and `shownSpec` (the card that is up) were fields of `WakeState`, but only `alert/` used them. They are now private to `alert-wakes.kt`. The alert screen reads the card through one read-only call, `AlertSwitch.current()`, and `WakeState` no longer has the three fields.
+- **B2: no folder clears another folder's marker.**
+  - `alert/` no longer clears `shownCard`, which is `scheduled/`'s. `scheduled/` clears it itself when it clears the wake.
+  - `class-end/` no longer clears `shownClass` or edits the waiting class wakes, which are `class-wake/`'s. When a class end's card takes the place of a class wake's card, it sends `task-wake/class-wake/yield` and `class-wake/` gives the card up itself (the same code it already used when the current task changed under its card, now one function).
+- **New `class-wake/class-wake-endpoints.kt`** serves `yield`, registered by `createClassWakes`; `ClassWakeCalls` in the switch file holds the address. The handler does not take the `WakeState` lock, which the sender holds while it waits, so it cannot freeze.
+- **Manifest:** `serves` has `class-wake/yield`; `switchCalls` has `class-end` with it.
+- **Removed:** `ClassWakeSwitch.saveClassPendingLocked` (only `class-end/` used it; now private to `class-wake/`).
+- **One difference to know:** a `yield` packet is now sent each time a class end's card is put up, even when no class card is up; it does nothing then, and the row shows under "Show packets inside one capability".
+- **If the yield does not get through** it is logged and the end's card shows anyway; the class wake's card stays marked up until its own next evaluation takes it back.
+- **Still direct, by design, until B3:** `showCardLocked`, `alertLocked`, `hideCardLocked`, `stopAlertLocked`, and the card order (which card may show) in `WakeState.evaluateLocked`.
+- **Check on device:** see the notes with the delivery.
+
 ## 7.51.0 — task-wake: the wake notices and dialogs go over packets (phase A)
 
 `versionName` 7.50.0 → 7.51.0, `versionCode` untouched. Not compiled here (145 kernel and rules tests ran on a JVM, including the manifest truth test, which fails if an address is missing from the manifest; the architecture guard passes). Nothing is deleted.

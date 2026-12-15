@@ -99,9 +99,8 @@ internal class WakeState(
     /** The task we asked task-list-screen to select; its CURRENT_TASK_CHANGED is ours, not the person's. */
     var expectSelect: String? = null
 
-    /** The wake whose card is currently published, and the one whose profile is currently ringing. */
+    /** The scheduled wake whose card is currently published. What is ringing and which card is up are `alert/`'s own (7.52.0). */
     var shownCard: String? = null
-    var alerting: String? = null
 
     /** returnTaskId → the placement it was current through, like INT-A keeps in memory (a reboot falls back to the real one). */
     val returnPlacement = HashMap<String, Pair<String?, String?>>()
@@ -110,8 +109,6 @@ internal class WakeState(
     val classStore = ClassWakeStore(appContext)
     val classPending = LinkedHashMap<String, PendingClassWake>()      // episode → wake; restored in init
     var shownClass: String? = null                                    // the episode whose preempt card is up
-    var shownSpec: CardSpec? = null                                   // the card that is up (the alert screen shows it too)
-    var bgAlert = false                                               // an alert begun while the app was closed still holds the process
     @Volatile var currentKnown = false                                // false until something told us what is current
     var replanJob: Job? = null
 

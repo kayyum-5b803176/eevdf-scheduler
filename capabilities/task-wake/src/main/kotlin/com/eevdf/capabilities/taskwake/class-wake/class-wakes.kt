@@ -177,12 +177,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
 
         // 3. A card that is up for another wake (the current task changed under it) is taken back; that wake keeps waiting.
         val up = shownClass
-        if (up != null && pick?.first?.episode != up) {
-            classPending[up]?.let { classPending[up] = it.copy(shown = false); saveClassPendingLocked() }
-            alert.stopAlertLocked()
-            shownClass = null
-            alert.hideCardLocked()
-        }
+        if (up != null && pick?.first?.episode != up) giveUpCardLocked()
         if (pick != null) presentClass(pick.first, pick.second, pick.third, cur, curEntity)
     }
 
@@ -274,7 +269,19 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         }
     }
 
-    override fun saveClassPendingLocked() {
+    /**
+     * The class wake whose card is up takes it down and keeps waiting: it comes back after whatever took the place (a class end's card,
+     * 7.52.0: sent as `class-wake/yield`). Nothing to do when no class card is up. Call under [lock]; it does not take the lock itself.
+     */
+    internal suspend fun giveUpCardLocked() {
+        val up = shownClass ?: return
+        classPending[up]?.let { classPending[up] = it.copy(shown = false); saveClassPendingLocked() }
+        alert.stopAlertLocked()
+        shownClass = null
+        alert.hideCardLocked()
+    }
+
+    private fun saveClassPendingLocked() {
         classStore.savePending(classPending.values)
         requestReplan()                          // the set of waiting wakes decides which closing alarm is worth setting
     }

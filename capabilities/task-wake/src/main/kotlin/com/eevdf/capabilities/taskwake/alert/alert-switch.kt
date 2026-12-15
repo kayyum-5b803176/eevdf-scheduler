@@ -61,6 +61,9 @@ internal interface AlertSwitch {
     /** Alerts once per [key]: the profile rings, and with the app closed the whole wake-the-device alert. Call under the lock. */
     suspend fun alertLocked(key: String, taskId: String, taskName: String, title: String, text: String, profile: String, pause: Boolean = false)
 
+    /** The card that is up, or null; read only (the alert screen draws it). */
+    fun current(): CardSpec?
+
     /** Takes the wake card down. */
     suspend fun hideCardLocked()
 
