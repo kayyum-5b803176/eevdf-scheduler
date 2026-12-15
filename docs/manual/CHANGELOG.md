@@ -3,6 +3,22 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.55.0 — task-wake: the last calls between the folders go over packets (phase B3b-2)
+
+`versionName` 7.54.0 → 7.55.0, `versionCode` untouched. Not compiled here (150 tests ran on a JVM, including the manifest truth test; the architecture guard passes; the syntax check is clean). Nothing is deleted. Behaviour is meant to be unchanged.
+
+The 7 remaining calls from one task-wake folder into another became packets. Now no folder calls another folder's code; they talk through packets, and only the coordinator (the front door) and `WakeState.evaluate` (the order in which the folders are asked) still call the folders' switch files.
+
+- **`class-end/` serves four endpoints** (new `class-end-endpoints.kt`): `alerts-on` (yes/no), `plan {now}` (when the next end comes, or 0), `announce` and `run-state-changed`. Senders: `class-wake/` (the first three) and `scheduled/` (the last).
+- **`class-wake/replan`** (in `class-wake-endpoints.kt`), sent by `class-end/` when what is running changes.
+- **`scheduled/select-preempting {task}`** (new `scheduled-endpoints.kt`), sent by `class-wake/` when a card is answered with Preempt or Select. It sends the task's id; `scheduled/` reads the task itself.
+- **A send that does not get through** is logged and the sender goes on: `alerts-on` then counts as **on** (so a plan is kept and an alarm is never cancelled by a glitch), `plan` then counts as none this round (the next plan tries again), the others are simply not repeated. Each packet has a 10 second limit.
+- **Locks:** `plan`, `announce` and `replan` take the `WakeState` lock inside, and none of their senders holds it; `select-preempting` runs under its sender's lock and does not take it; `run-state-changed` answers at once and does its work in the background, as before.
+- **Interfaces:** `endAlertsOn`, `planEnds` and `selectPreemptingLocked` left the switch interfaces (nothing else used them); the coordinator's calls (`announceEnds`, `onRunStateMaybeChanged`, `replan`, ...) are unchanged.
+- **Manifest:** `serves` has the six; `switchCalls` lists what `scheduled`, `class-wake` and `class-end` send.
+- **Check on device:** the three wake checks as before; with deadline or realtime tasks, a class-wake card still appears when a window opens and an end card when it closes while that task runs.
+- **Next:** the alarm-ringer slices, and the missing notification for a scheduled wake with the app closed.
+
 ## 7.54.0 — task-wake: the card and ring calls between folders go over packets (phase B3b-1)
 
 `versionName` 7.53.0 → 7.54.0, `versionCode` untouched. Not compiled here (150 tests ran on a JVM, including the manifest truth test, which fails if an address is missing; the architecture guard passes; the syntax check is clean). Nothing is deleted. Behaviour is meant to be unchanged.

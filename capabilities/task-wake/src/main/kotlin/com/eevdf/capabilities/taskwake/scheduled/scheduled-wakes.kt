@@ -116,7 +116,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
     }
 
     /** Remembers the current task (return stack) and asks task-list-screen to SELECT [task] — never to start it. Call under [lock]. */
-    override suspend fun selectPreemptingLocked(task: Task) {
+    internal suspend fun selectPreemptingLocked(task: Task) {
         val taskId = task.id
         val cur = current
         if (cur.taskId != null && cur.taskId != taskId) {
@@ -163,7 +163,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
             }
         }
         s.evaluateLocked()                          // a wake that was waiting on the old current task may fire now
-        classEnd.onRunStateMaybeChanged()                  // another task is current: which end could come has changed
+        port.tellRunStateChanged()                         // another task is current: which end could come has changed
     }
 
     /**

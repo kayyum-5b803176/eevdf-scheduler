@@ -94,7 +94,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
             bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(t.taskId, t.cause, t.atMs), WakeIds.CAPABILITY_ID)
         }
         // The alarm may also be a class END coming due (a window closing / a budget spent while it runs): announce it.
-        classEnd.announceEnds()
+        port.tellAnnounceEnds()
         // The alarm may also be a waiting wake's realtime window closing (see replan): look at what is pending again, so a
         // wake whose window is over is withdrawn — its card, its alert — instead of waiting to be answered for nothing.
         s.evaluate()
@@ -115,7 +115,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
     /** Sets (or removes) the one AlarmManager entry for the soonest class transition. */
     override suspend fun replan() {
         val wakeOn = WakePrefs.isClassWakeEnabled(appContext, ClassWakeRules.DL) || WakePrefs.isClassWakeEnabled(appContext, ClassWakeRules.RT)
-        val endOn = classEnd.endAlertsOn()
+        val endOn = port.askEndAlertsOn()
         if (!wakeOn && !endOn) {
             lock.withLock { classStore.saveArmedEnds(emptyList()) }
             ClassWakeScheduler.cancel(appContext)
@@ -125,7 +125,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         // The tasks with a wake still waiting for an answer: their realtime window closing is worth an alarm too.
         val waiting = lock.withLock { classPending.values.mapTo(HashSet()) { it.taskId } }
         val wakeAt = if (wakeOn) ClassWakePlanner.nextAlarmAt(repository.getNotCompletedTasksSync(), now, closeWatch = waiting) else null
-        val endAt: Long? = if (endOn) classEnd.planEnds(now) else {
+        val endAt: Long? = if (endOn) port.askPlanEnds(now) else {
             lock.withLock { classStore.saveArmedEnds(emptyList()) }
             null
         }
@@ -134,7 +134,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         // An end that came due a moment ago may be in the store with its alarm not delivered yet — and the line above has just
         // cancelled that alarm, because nothing is ahead any more. Announce what is due here, so the card never depends on the alarm
         // beating the next plan (plans come every second while a timer runs).
-        if (endOn) classEnd.announceEnds()
+        if (endOn) port.tellAnnounceEnds()
     }
 
     /** Tasks change in bursts (every save publishes `task.saved`): plan once, a moment after the last one. */
@@ -237,7 +237,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         // spent deadline budget means there is nothing to preempt for: the card simply closes.
         val stillValid = task != null && !task.isCompleted &&
             entityOf(task, System.currentTimeMillis()).effectiveClass == task.schedulerClass
-        if (task != null && stillValid) scheduled.selectPreemptingLocked(task)
+        if (task != null && stillValid) port.tellSelectPreempting(task.id)
         classStore.dismiss(episode, System.currentTimeMillis())    // answered: remembered like a dismissal, so a catch-up cannot ask it again
         settleClassLocked(episode)
         // A wake of something INSIDE the woken group was answered with it: not asked again.

@@ -93,10 +93,14 @@ internal fun createClassWakes(s: WakeState): ClassWakeSwitch = ClassWakes(s).als
 internal object ClassWakeCalls {
     /** The class wake whose card is up gives the place up (a class end's card is taking it) and keeps waiting. */
     val YIELD = Address("task-wake", "class-wake", "yield")
+
+    /** 7.55.0: plans the next class alarm again; sent by `class-end/` when what is running changes. */
+    val REPLAN = Address("task-wake", "class-wake", "replan")
+    const val TIMEOUT_MS = 10_000L
 }
 
 /** Sends [to] and waits for its answer; a failure is written to the log (the event log shows the packet) and nothing else stops. */
 internal suspend fun Port.tellClassWake(to: Address) {
-    val reply = call<Fields, Unit>(to, Fields.EMPTY)
+    val reply = call<Fields, Unit>(to, Fields.EMPTY, ClassWakeCalls.TIMEOUT_MS)
     if (reply !is Reply.Ok<*>) Log.w("TaskWakeClassWake", "$to did not get through: $reply")
 }

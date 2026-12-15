@@ -90,10 +90,18 @@ object TaskWakeManifest : CapabilityManifest {
         Address("task-wake", "alert", "stop"),
         // 7.52.0: served by `class-wake/class-wake-endpoints.kt`; the sender is `class-end/class-ends.kt`.
         Address("task-wake", "class-wake", "yield"),
+        // 7.55.0: the last calls between the folders.
+        Address("task-wake", "class-wake", "replan"),
+        Address("task-wake", "class-end", "alerts-on"),
+        Address("task-wake", "class-end", "plan"),
+        Address("task-wake", "class-end", "announce"),
+        Address("task-wake", "class-end", "run-state-changed"),
+        Address("task-wake", "scheduled", "select-preempting"),
     )
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         // A folder's packet leaves by its own switch file first, so each folder lists what it sends (the coordinator is in the top folder: no switch).
         "scheduled" to setOf(
+            Address("task-wake", "class-end", "run-state-changed"),
             Address("task-wake", "alert", "post-missed"),
             Address("task-wake", "alert", "post-notice"),
             Address("task-wake", "alert", "cancel-notice"),
@@ -103,6 +111,10 @@ object TaskWakeManifest : CapabilityManifest {
             Address("task-wake", "alert", "stop"),
         ),
         "class-wake" to setOf(
+            Address("task-wake", "class-end", "alerts-on"),
+            Address("task-wake", "class-end", "plan"),
+            Address("task-wake", "class-end", "announce"),
+            Address("task-wake", "scheduled", "select-preempting"),
             Address("task-wake", "alert", "post-missed"),
             Address("task-wake", "alert", "cancel-notice"),
             Address("task-wake", "alert", "show-card"),
@@ -112,6 +124,7 @@ object TaskWakeManifest : CapabilityManifest {
         ),
         "class-end" to setOf(
             Address("task-wake", "class-wake", "yield"),
+            Address("task-wake", "class-wake", "replan"),
             Address("task-wake", "alert", "show-card"),
             Address("task-wake", "alert", "hide-card"),
             Address("task-wake", "alert", "ring-wake"),

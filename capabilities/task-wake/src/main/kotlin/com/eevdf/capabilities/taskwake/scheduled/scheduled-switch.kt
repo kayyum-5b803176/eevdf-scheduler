@@ -29,6 +29,9 @@ import com.eevdf.kernel.eventbus.ClassWakeCause
 import com.eevdf.kernel.eventbus.CurrentTaskState
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Port
+import com.eevdf.kernel.network.Reply
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
@@ -73,9 +76,6 @@ internal interface ScheduledSwitch {
     /** The profile chosen on the edit screen. */
     suspend fun setProfile(taskId: String, profile: String)
 
-    /** Remembers the current task and asks task-list-screen to SELECT [task]. Call under the lock. */
-    suspend fun selectPreemptingLocked(task: Task)
-
     /** What is current changed: a wake's return, then the evaluation. */
     suspend fun onCurrentChanged(next: CurrentTaskState)
 
@@ -93,4 +93,16 @@ internal interface ScheduledSwitch {
 }
 
 /** Builds this folder's part. Called once, by the coordinator, so no other file names the class behind the switch. */
-internal fun createScheduledWakes(s: WakeState): ScheduledSwitch = ScheduledWakes(s)
+internal fun createScheduledWakes(s: WakeState): ScheduledSwitch = ScheduledWakes(s).also { ScheduledEndpoints(s, it).serve() }
+
+/** What the other folders send to `scheduled/` (7.55.0), as packets; this switch file is the only place that names them. */
+internal object ScheduledCalls {
+    val SELECT_PREEMPTING = Address("task-wake", "scheduled", "select-preempting")    // {task}
+    const val TIMEOUT_MS = 10_000L
+}
+
+/** Remembers the current task and asks task-list-screen to select [taskId]; a failure is logged and the sender goes on. */
+internal suspend fun Port.tellSelectPreempting(taskId: String) {
+    val reply = call<Fields, Unit>(ScheduledCalls.SELECT_PREEMPTING, Fields.of("task" to taskId), ScheduledCalls.TIMEOUT_MS)
+    if (reply !is Reply.Ok<*>) Log.w("TaskWakeScheduled", "${ScheduledCalls.SELECT_PREEMPTING} did not get through: $reply")
+}

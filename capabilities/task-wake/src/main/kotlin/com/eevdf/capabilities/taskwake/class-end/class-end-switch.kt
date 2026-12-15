@@ -29,6 +29,9 @@ import com.eevdf.kernel.eventbus.ClassWakeCause
 import com.eevdf.kernel.eventbus.CurrentTaskState
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Port
+import com.eevdf.kernel.network.Reply
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
@@ -52,17 +55,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * The switch of the `class-end/` folder (7.43.0): a deadline budget spent or a realtime window closed while that task runs. It is the ONLY file of its folder that another folder, or the coordinator, may use; every call from outside passes through it. The functions named `...Locked` must be called with the lock of [WakeState] held; the others take it themselves.
  */
 internal interface ClassEndSwitch {
-    /** Is any class-end alert switched on? */
-    fun endAlertsOn(): Boolean
-
     /** What is running now, asked of the timer's owner. */
     suspend fun refreshRunState()
 
     /** The timer started, paused or moved: plan again and re-evaluate. */
     fun onRunStateMaybeChanged()
-
-    /** Stores the upcoming ends of the current run and returns the earliest, or null. */
-    suspend fun planEnds(now: Long): Long?
 
     /** Announces the planned ends that have come due; true when something was announced. */
     suspend fun announceEnds(): Boolean
@@ -81,4 +78,41 @@ internal interface ClassEndSwitch {
 }
 
 /** Builds this folder's part. Called once, by the coordinator, so no other file names the class behind the switch. */
-internal fun createClassEnds(s: WakeState): ClassEndSwitch = ClassEnds(s)
+internal fun createClassEnds(s: WakeState): ClassEndSwitch = ClassEnds(s).also { ClassEndEndpoints(s, it).serve() }
+
+/**
+ * What the other folders send to `class-end/` (7.55.0), as packets; this switch file is the only place that names them. Every one has
+ * a 10 second limit. A send that does not get through is logged and the sender goes on (see each helper for what it does then).
+ */
+internal object ClassEndCalls {
+    val ALERTS_ON = Address("task-wake", "class-end", "alerts-on")                    // {} → yes/no
+    val PLAN = Address("task-wake", "class-end", "plan")                              // {now} → when the next end comes, or 0
+    val ANNOUNCE = Address("task-wake", "class-end", "announce")                      // {}
+    val RUN_STATE_CHANGED = Address("task-wake", "class-end", "run-state-changed")    // {}
+    const val TIMEOUT_MS = 10_000L
+}
+
+/** Is any class-end alert on? When the packet does not get through the answer is yes, so a plan is kept rather than an alarm cancelled. */
+internal suspend fun Port.askEndAlertsOn(): Boolean {
+    val reply = call<Fields, Boolean>(ClassEndCalls.ALERTS_ON, Fields.EMPTY, ClassEndCalls.TIMEOUT_MS)
+    if (reply !is Reply.Ok<*>) Log.w("TaskWakeClassEnd", "${ClassEndCalls.ALERTS_ON} did not get through: $reply")
+    return reply.orNull() ?: true
+}
+
+/** When the earliest end still ahead comes, or null for none (also when the packet does not get through: the next plan tries again). */
+internal suspend fun Port.askPlanEnds(now: Long): Long? {
+    val reply = call<Fields, Long>(ClassEndCalls.PLAN, Fields.of("now" to now), ClassEndCalls.TIMEOUT_MS)
+    if (reply !is Reply.Ok<*>) Log.w("TaskWakeClassEnd", "${ClassEndCalls.PLAN} did not get through: $reply")
+    return reply.orNull()?.takeIf { it > 0L }
+}
+
+/** Announces the ends that came due. */
+internal suspend fun Port.tellAnnounceEnds() = tellClassEnd(ClassEndCalls.ANNOUNCE)
+
+/** What is running may have changed. */
+internal suspend fun Port.tellRunStateChanged() = tellClassEnd(ClassEndCalls.RUN_STATE_CHANGED)
+
+private suspend fun Port.tellClassEnd(to: Address) {
+    val reply = call<Fields, Unit>(to, Fields.EMPTY, ClassEndCalls.TIMEOUT_MS)
+    if (reply !is Reply.Ok<*>) Log.w("TaskWakeClassEnd", "$to did not get through: $reply")
+}

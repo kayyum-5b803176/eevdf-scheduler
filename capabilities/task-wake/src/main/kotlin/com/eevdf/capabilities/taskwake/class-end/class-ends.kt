@@ -68,7 +68,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
     private val classWake get() = s.classWake
     private val alert get() = s.alert
 
-    override fun endAlertsOn(): Boolean =
+    internal fun endAlertsOn(): Boolean =
         WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.DL) || WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.RT)
 
     /** What is running now and since when, asked of the timer's owner (answered from memory). An unanswered question keeps what was known. */
@@ -99,7 +99,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
     override fun onRunStateMaybeChanged() {
         scope.launch {
             refreshRunState()
-            classWake.replan()
+            port.tellClassWake(ClassWakeCalls.REPLAN)
             s.evaluate()
         }
     }
@@ -108,7 +108,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
      * Stores the ends of the current run that are still ahead (plus any already due and not yet announced) and returns the
      * earliest one still ahead, or null. Called from [replan].
      */
-    override suspend fun planEnds(now: Long): Long? {
+    internal suspend fun planEnds(now: Long): Long? {
         if (!runKnown) refreshRunState()
         val rs = runState
         val ends = if (!rs.running) emptyList() else ClassEndRules.endsFor(
