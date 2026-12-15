@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.eevdf.capabilities.designsystem.output.FormSheet
 import com.eevdf.capabilities.designsystem.output.OptionSheet
 import com.eevdf.capabilities.designsystem.screens.ListRow
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
@@ -33,7 +34,8 @@ import javax.inject.Inject
  *
  *  - **Traffic** — every event and every packet, newest first, live, three lines each ([TrafficRowText], 7.47.0): the title and time;
  *    the metric (a packet: how it ended, how long it took, who sent it to whom; a bus event: the sender and its receivers); and what
- *    was sent. An orange line says where a packet stopped and why. Tap a row for everything recorded for it (a packet's route) and Copy.
+ *    was sent. An orange line says where a packet stopped and why. Tap a row for its sheet ([PacketSheet]): the route, what was sent
+ *    and the answer, with Copy.
  *  - **Map** — every capability the bus has seen: topics it has sent (counted from the log), topics it receives, and whether the
  *    supervisor still lets the bus deliver to it.
  *  - **Rules** — every topic with the senders and receivers its capabilities' manifests declare (asks and answers for a request),
@@ -67,9 +69,9 @@ class EventLogActivity : ScreenActivity() {
 
     private fun choice() = TrafficFilter.Choice(selectedTopics.toSet(), problemsOnly, showInside)
 
-    private val expandedIds = mutableSetOf<Long>()
     private var currentTab = 0
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+    private val preciseTimeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault())
 
     override fun onScreen(screen: ScreenHandle) {
         this.screen = screen
@@ -105,10 +107,9 @@ class EventLogActivity : ScreenActivity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Clear") { _, _ ->
                 bus.clearLog()
-                // bus.log's own emission (empty list) drives allRecords/refresh via the collector above; the filter and the expanded
-                // set are cleared here too so neither survives pointing at ids that no longer exist.
+                // bus.log's own emission (empty list) drives allRecords/refresh via the collector above; the filter is cleared
+                // here too so it does not survive pointing at topics that no longer exist.
                 selectedTopics.clear()
-                expandedIds.clear()
             }
             .show()
     }
@@ -125,11 +126,28 @@ class EventLogActivity : ScreenActivity() {
             .show()
     }
 
-    // ── Row expand / copy ────────────────────────────────────────────────────
+    // ── Row detail / copy ────────────────────────────────────────────────────
 
-    private fun toggleExpanded(id: Long) {
-        if (!expandedIds.add(id)) expandedIds.remove(id)
-        refresh()
+    /**
+     * The sheet a tapped Traffic row opens (7.49.0): a packet's who, when, how long, route (every hop by its real file, and where it
+     * stopped or was last seen), what was sent and the answer; a bus event's sender, receivers and payload. Copy puts everything the
+     * log holds for the row on the clipboard.
+     */
+    private fun showDetail(record: BusEventRecord, receiverCount: Int?) {
+        val sentAt = preciseTimeFormat.format(Date(record.timestampMs - (record.packet?.elapsedMillis ?: 0L)))
+        val parts = PacketSheet.parts(record, receiverCount, sentAt)
+        FormSheet.show(this) {
+            for (part in parts) {
+                when (part) {
+                    is PacketSheet.Part.Title -> title(part.text)
+                    is PacketSheet.Part.Label -> label(part.text)
+                    is PacketSheet.Part.Line -> line(part.label, part.value)
+                    is PacketSheet.Part.Note -> note(part.text)
+                    PacketSheet.Part.Rule -> hairline()
+                }
+            }
+            button("Copy") { copyToClipboard(record.payload) }
+        }
     }
 
     private fun copyToClipboard(payload: String) {
@@ -198,19 +216,14 @@ class EventLogActivity : ScreenActivity() {
 
     private fun trafficRow(record: BusEventRecord, receiverCount: Int?): ListRow {
         val text = TrafficRowText.of(record, receiverCount)
-        val expanded = record.id in expandedIds
         return ListRow(
             key = record.id.toString(),
             title = text.title,
             trailing = timeFormat.format(Date(record.timestampMs)),
             subtitle = text.metric,
-            // Collapsed: the short extra line. Opened: everything the log holds for this row (the packet's route, for Copy).
-            body = if (expanded) record.payload.ifBlank { "(no payload)" } else text.info,
+            body = text.info,
             note = text.note,
-            expanded = expanded,
-            actionLabel = "Copy",
-            onClick = { toggleExpanded(record.id) },
-            onAction = { copyToClipboard(record.payload) },
+            onClick = { showDetail(record, receiverCount) },
         )
     }
 

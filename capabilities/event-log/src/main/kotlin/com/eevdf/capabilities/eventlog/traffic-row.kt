@@ -19,7 +19,7 @@ object TrafficRowText {
     private const val PROBLEM = "✕"
     private const val BUS_EVENT = "○"
     private const val INFO_LIMIT = 80
-    private val ignored = Regex("\\(ignored fields: ([^)]*)\\)")
+    internal val ignored = Regex("\\(ignored fields: ([^)]*)\\)")
 
     fun of(record: BusEventRecord, receiverCount: Int?): Row {
         val packet = record.packet ?: return busEvent(record, receiverCount)
@@ -40,6 +40,9 @@ object TrafficRowText {
             note = TrafficNote.of(record.payload),
         )
     }
+
+    /** The result as the row shows it: the dot and the word, for example `▲ No answer`. */
+    fun status(result: PacketResult) = "${glyph(result)} ${word(result)}"
 
     private fun glyph(result: PacketResult) = when (result) {
         PacketResult.OK -> GOOD

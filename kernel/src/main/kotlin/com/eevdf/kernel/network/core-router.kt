@@ -272,7 +272,7 @@ class CoreRouter(
                 elapsedMillis = (System.nanoTime() - began) / 1_000_000,
                 request = "$request",
                 reply = outcome.note,
-                hops = trace.hops.map { PacketHop(it.name, it.state.name) },
+                hops = trace.hops.map { PacketHop(it.name, it.state.name, it.kind, it.atMillis) },
                 problemHop = trace.stoppedAt?.name ?: trace.lostAt,
             )
             eventLog.recordPacket(topic, from.service, "$sent\n← ${outcome.note}\n${trace.render()}", info)

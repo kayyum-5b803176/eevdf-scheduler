@@ -37,8 +37,11 @@ data class BusEventRecord(
 /** How one packet ended (7.47.0): one value per kind of reply the network can give. */
 enum class PacketResult { OK, BUSY, NO_ANSWER, UNRECOGNIZED, MALFORMED, NO_ROUTE, DENIED, UNAVAILABLE, FAILED }
 
-/** One hop a packet reached and how it left it: [state] is `ENTERED`, `PASSED`, `STOPPED` or `FAILED`. */
-data class PacketHop(val name: String, val state: String)
+/**
+ * One hop a packet reached and how it left it: [state] is `ENTERED`, `PASSED`, `STOPPED` or `FAILED`; [kind] is `NODE`, `SWITCH`,
+ * `ROUTER` or `CORE`; [atMillis] is how long after sending the packet arrived (7.49.0), -1 when not known.
+ */
+data class PacketHop(val name: String, val state: String, val kind: String = "", val atMillis: Long = -1)
 
 /**
  * One packet-network send as data (7.47.0), recorded with its log row: where it went, whether it stayed inside one capability, how

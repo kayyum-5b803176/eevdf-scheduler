@@ -26,26 +26,37 @@ data class Node(val service: String, val switch: String, val name: String) {
 /** Where a packet stands at one hop. [ENTERED] on the last hop means it went in and never came out: lost there. */
 enum class HopState { ENTERED, PASSED, STOPPED, FAILED }
 
-/** One hop a packet reached. */
-class Hop(val name: String, @Volatile var state: HopState = HopState.ENTERED, val isEndpoint: Boolean = false)
+/**
+ * One hop a packet reached. [atMillis] is how long after the packet was sent it arrived here (7.49.0), and [kind] what the hop is:
+ * `NODE` (the endpoint's file), `SWITCH`, `ROUTER` (a capability's manifest) or `CORE`.
+ */
+class Hop(val name: String, @Volatile var state: HopState = HopState.ENTERED, val isEndpoint: Boolean = false, val atMillis: Long = 0) {
+    val kind: String
+        get() = when {
+            isEndpoint -> "NODE"
+            name == "core" -> "CORE"
+            name.endsWith("manifest.kt") -> "ROUTER"
+            else -> "SWITCH"
+        }
+}
 
 /**
  * Every hop one packet reached, in order, with how it left each (7.34.0). Each hop notes "entered" when the packet arrives and
  * "passed" when it hands it on; a hop that refuses it is [HopState.STOPPED], an endpoint that throws is [HopState.FAILED], and a hop
  * the packet entered but never left is where it was lost ([lostAt]) — for example an endpoint that never answered.
  */
-class Trace(val packetId: Long) {
+class Trace(val packetId: Long, private val began: Long = System.nanoTime()) {
     private val steps = java.util.concurrent.CopyOnWriteArrayList<Hop>()
     val hops: List<Hop> get() = steps
 
     /** The packet arrives at [name]; the hop before it, if it was still holding the packet, has handed it on. */
     internal fun enter(name: String, endpoint: Boolean = false) {
         steps.lastOrNull()?.takeIf { it.state == HopState.ENTERED }?.state = HopState.PASSED
-        steps.add(Hop(name, isEndpoint = endpoint))
+        steps.add(Hop(name, isEndpoint = endpoint, atMillis = (System.nanoTime() - began) / 1_000_000))
     }
 
     /** A copy of the hops so far, for one receiver of a group send: they share the sender's first hops and then go their own ways. */
-    internal fun fork(): Trace = Trace(packetId).also { copy -> steps.forEach { copy.steps.add(Hop(it.name, it.state, it.isEndpoint)) } }
+    internal fun fork(): Trace = Trace(packetId, began).also { copy -> steps.forEach { copy.steps.add(Hop(it.name, it.state, it.isEndpoint, it.atMillis)) } }
 
     internal fun passed() = mark(HopState.PASSED)
     internal fun stopped() = mark(HopState.STOPPED)

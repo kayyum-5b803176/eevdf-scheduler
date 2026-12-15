@@ -45,6 +45,16 @@ class PacketRecordTest {
     }
 
     @Test
+    fun `each hop records what it is and how long after sending the packet reached it`() = runBlocking<Unit> {
+        net.serve(mode, "mode-handler.kt", EndpointHandler<Fields, Boolean> { true })
+        net.port(sender).call<Fields, Boolean>(mode, Fields.of("task" to "Tea"))
+        val hops = packet().hops
+        assertEquals(listOf("SWITCH", "ROUTER", "CORE", "ROUTER", "SWITCH", "NODE"), hops.map { it.kind })
+        assertTrue(hops.all { it.atMillis >= 0 })
+        assertEquals(hops.map { it.atMillis }, hops.map { it.atMillis }.sorted())
+    }
+
+    @Test
     fun `a packet inside one capability is recorded as local`() = runBlocking<Unit> {
         net.serve(Address("storage", "ring", "stop"), EndpointHandler<Unit, Unit> { })
         net.port(Node("storage", "schedule", "a.kt")).call<Unit, Unit>(Address("storage", "ring", "stop"), Unit)

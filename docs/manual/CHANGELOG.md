@@ -3,6 +3,22 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.49.0 — Traffic tab, phase 4: tap a row for its sheet, with a traceroute
+
+`versionName` 7.48.0 → 7.49.0, `versionCode` untouched. Not compiled here (134 kernel, rules and Traffic tests ran on a JVM here, 7 of them new or rewritten; the architecture guard passes). Nothing is deleted.
+
+Tapping a Traffic row now opens a sheet instead of expanding the row in place. The list stays three lines; the detail is here.
+
+- **Packet sheet:** the endpoint and its result (`▲ No answer`), then `From`, `To`, `Sent` (to the millisecond), `Took` and `Kind` (between capabilities, or inside one capability, with a line saying it used no router, no core and no quarantine check). Then the route, what was **Sent**, the **Answer** (or why there is none), and any fields the receiver ignored.
+- **The route reads like a traceroute:** `Route to should-ring`, a summary (`7 hops · 2 ms`, or `stopped at hop 7 · 1000 ms`), then one numbered line per hop: its number, what it is (`node`, `switch`, `router`, `core`), **its own name only** (`alarm-expiry.kt`, `ring`, `alarm-ringer`, never the whole path, so a deep tree stays one short line per hop), and the time the packet reached it. A hop that held the packet and never answered shows `* * *`. A hop that stopped it says why on its line (`✕ denied`, `✕ not recognized`, `✕ busy`, `✕ failed`). The hops it should have passed and did not stay on the list as `not reached`.
+- **Kernel:** each hop now records what it is (`kind`) and how many milliseconds after sending the packet reached it (`atMillis`). `PacketHop` gained both with defaults, so nothing else changes. The Copy text keeps its old per-hop lines.
+- **Bus event sheet:** the topic, who sent it, how many receivers, and the payload; a group send with a lost or stopped member names it.
+- **Copy** on the sheet copies everything the log holds for the row. Close is the sheet's own button.
+- **The sheet is the design system's `FormSheet`**: no new layout and no new sizes. Its wording is built by `packet-sheet.kt`, which is pure and tested.
+- **Removed:** the in-row expand and its Copy button (the sheet replaces them). The Map and Rules rows still expand as before.
+- **Check on device:** tap a packet row (for example `claim-start`) and see a numbered route with times and `Route to claim-start`; tap a packet that stayed inside the capability and see 3–4 hops with no router or core; tap a bus event row and see its payload; Copy gives the full text. The hop lines are one text label each, so check they do not wrap on a narrow screen.
+- **Next:** the Map tab as the network monitor (router, switch and node counters).
+
 ## 7.48.0 — Traffic tab, phase 3: a summary row, "Only problems", and routine inside packets hidden
 
 `versionName` 7.47.0 → 7.48.0, `versionCode` untouched. Not compiled here (125 kernel, rules and Traffic tests ran on a JVM here, 8 of them new; the architecture guard passes). Nothing is deleted. Only the event-log capability changes.
