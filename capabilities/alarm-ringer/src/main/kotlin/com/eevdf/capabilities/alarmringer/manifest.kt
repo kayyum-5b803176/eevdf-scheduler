@@ -5,6 +5,8 @@ import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Priority
+import com.eevdf.kernel.network.ResourceProfile
 
 object AlarmRingerManifest : CapabilityManifest {
     override val capabilityId = "alarm-ringer"
@@ -36,6 +38,8 @@ object AlarmRingerManifest : CapabilityManifest {
         Address("alarm-ringer", "excluded-app-in-front"),
     )
     override val critical: Set<Address> = serves
+    // Critical (7.44.0): the alarm is never queued or refused by the network's limits; its own handlers are not capped either.
+    override val profile = ResourceProfile(priority = Priority.CRITICAL)
     // What it sends: the two ring-decision questions it asks when a timer expires (7.37.0) and its claims on `foreground-service`
     // (7.38.0). The command handler is in the top folder and leaves straight through this router; the expiry, the foreground
     // service and the stop receiver are in `ring/` and leave by its switch file first (`switchCalls`).

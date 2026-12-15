@@ -5,6 +5,8 @@ import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Priority
+import com.eevdf.kernel.network.ResourceProfile
 
 object MultiDeviceSyncManifest : CapabilityManifest {
     override val capabilityId = "multi-device-sync"
@@ -54,6 +56,9 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     )
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
     override val serves: Set<Address> = setOf(Address("multi-device-sync", "logic", "should-ring"))
+    // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy
+    // answer there still rings.
+    override val profile = ResourceProfile(priority = Priority.BULK, maxConcurrent = 4, queue = 8)
     override val critical: Set<Address> = serves
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.SAFETY_COPIES_REQUESTED,

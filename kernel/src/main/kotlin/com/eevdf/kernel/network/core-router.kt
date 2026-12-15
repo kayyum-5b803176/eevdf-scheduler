@@ -31,7 +31,8 @@ const val GROUP_SERVICE = "group"
  *  2. the sender's router lets it out only if the capability declares it (`calls`);
  *  3. the core finds the destination service's router (none: `NoRoute` at `core`);
  *  4. the destination router checks the service is healthy (the supervisor: `Unavailable`);
- *  5. the destination switch finds the endpoint (`NoRoute`) and runs it under the bus's isolation (`Failed`, `TimedOut`).
+ *  5. the destination switch finds the endpoint (`NoRoute`), takes one of the service's slots (7.44.0: a full lane answers `Busy`) and
+ *     runs it under the bus's isolation (`Failed`, `TimedOut`).
  *
  * A packet between two folders of ONE capability (7.40.0) never leaves it: it goes sender switch → destination switch → endpoint, with
  * no router, no core and no quarantine check, so work that must not depend on the rest of the app (an alarm ringing) stays local.
@@ -52,7 +53,7 @@ class CoreRouter(
     private val routers = ConcurrentHashMap<String, Router>()
     private val core = Counters("core")
 
-    private fun router(service: String) = routers.getOrPut(service) { Router(service) }
+    private fun router(service: String) = routers.getOrPut(service) { Router(service, rules.profile(service)) }
 
     /** The sending end for [node]: everything it sends leaves through its switch and its router. */
     fun port(node: Node): Port = Port(this, node)
@@ -158,13 +159,41 @@ class CoreRouter(
             return Outcome(Reply.NoRoute(stopHere()), "(no route: no endpoint '${to.endpoint}')")
         }
 
+        // Admission (7.44.0): a packet from another capability takes one of the service's slots, waiting in its bounded lane when all are
+        // busy, and is refused with Busy when the lane is full. The endpoint never sees a refused packet and the service is not blamed.
+        // A packet inside one capability (local) is never held back by its own limit, and a critical one is never queued or refused.
+        val priority = if (rules.isCritical(to)) Priority.CRITICAL else inRouter.profile.priority
+        var limit = timeoutMillis
+        if (!local) {
+            val began = System.nanoTime()
+            if (!inRouter.gate.enter(priority, timeoutMillis)) {
+                val gate = inRouter.gate
+                val note = "(busy: '${to.service}' is at its limit: ${gate.runningNow} running, ${gate.queuedNow} waiting)"
+                return Outcome(Reply.Busy(stopHere()), note)
+            }
+            val waited = (System.nanoTime() - began) / 1_000_000
+            limit = (timeoutMillis - waited).coerceAtLeast(1)
+        }
+        return try {
+            run(trace, to, request, served, inRouter.profile.budgetMillis.takeIf { !local && it > 0 }, limit, timeoutMillis)
+        } finally {
+            if (!local) inRouter.gate.leave(priority)
+        }
+    }
+
+    /** Hands the packet to the endpoint's code under the bus's isolation, for at most [limit] ms (and the service's [budget], when set). */
+    private suspend fun <Req, Res> run(
+        trace: Trace, to: Address, request: Req, served: Served, budget: Long?, limit: Long, asked: Long,
+    ): Outcome<Res> {
+        val allowed = if (budget != null && budget < limit) budget else limit
+        val reported = if (budget != null && budget < asked) budget else asked
         // The packet is handed to the service's own code. If it never answers, this hop is where it was lost.
         trace.enter(endpointHop(to, served), endpoint = true)
         served.received.incrementAndGet()
         var answer: Any? = null
         var answered = false
         var thrown: Throwable? = null
-        runIsolated(to.service, supervisor, timeoutMillis) {
+        runIsolated(to.service, supervisor, allowed) {
             try {
                 answer = served.handler.handle(request)
                 answered = true
@@ -187,7 +216,7 @@ class CoreRouter(
             Outcome(Reply.Failed(why), "(failed: $why)")
         } else {
             served.lost.incrementAndGet()
-            Outcome(Reply.TimedOut(timeoutMillis), "(timed out after $timeoutMillis ms)")
+            Outcome(Reply.TimedOut(reported), "(timed out after $reported ms)")
         }
     }
 

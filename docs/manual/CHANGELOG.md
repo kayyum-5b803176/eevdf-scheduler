@@ -3,6 +3,22 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.44.0 — Phase 1 of the cluster model: each capability has a resource profile, and a full one answers `Busy`
+
+`versionName` 7.43.0 → 7.44.0, `versionCode` untouched. Not compiled here (93 kernel and rules tests ran on a JVM here, 14 of them new; the architecture guard passes). Nothing is deleted and no kernel file was added (the kernel is still at its 14-file ceiling).
+
+One slow or flooding capability could hold every caller waiting for the full timeout. Now each capability declares what it may use, and the network enforces it at the destination.
+
+- **`profile` in the manifest** (defaulted, so every other manifest is unchanged): `ResourceProfile(priority, maxConcurrent = 16, queue = 32, budgetMillis = 0)`. `priority` is `CRITICAL`, `NORMAL` or `BULK`.
+- **Slots.** A packet from another capability takes one of the destination's `maxConcurrent` slots. When all are busy it waits in a bounded lane, at most for the call's own timeout. A free slot goes to the oldest normal waiter first, then to a bulk waiter. A bulk service's lane is a quarter of `queue`, so bulk is shed first.
+- **`Reply.Busy(at)`** (new): the lane was full, or the packet waited its whole time. The endpoint never saw the packet, the service is not blamed (no quarantine), and the sender decides: retry later, skip, or use a cached or default value. The log says `busy: '<service>' is at its limit: N running, M waiting`, and the hop that held the packet shows as stopped.
+- **Critical is never queued or refused:** an address in the manifest's `critical` set, or a service whose profile is `CRITICAL`, skips the slots, like it skips quarantine. A packet inside one capability (the local path) is never held back by its own limit either, so the alarm path is as before.
+- **`budgetMillis`:** the longest one handler may run for a packet from another capability. When it is shorter than the caller's timeout, the caller gets `TimedOut(budget)` and the slot comes back. A slow handler therefore cannot hold a slot until the caller gives up.
+- **Slots always come back:** after a normal answer, an exception, a timeout, or a caller that cancelled while waiting.
+- **Counters:** a router's traffic row now also reports `queued` (waiting now) and `busy` (refused); the hop that held the refused packet counts it as dropped. No screen shows these yet; they are in `CoreRouter.levels()`.
+- **Set now:** `alarm-ringer` is `CRITICAL`; `multi-device-sync` is `BULK` (4 at once, 8 waiting). The two alarm questions that reach it already fail open (only an explicit "no" silences), so a `Busy` there still rings. Every other capability keeps the defaults.
+- **Not in this phase:** one thread pool per capability, `Unrecognized` and `Malformed` replies, crash-loop safe mode, replacing the switch-file calls with packets, and the separate alarm process.
+
 ## 7.43.0 — task-wake's 1168-line coordinator is split into four folders
 
 `versionName` 7.42.0 → 7.43.0, `versionCode` untouched. Not compiled here (79 kernel and rules tests ran on a JVM here, including the manifest truth test and the new folder-switch test; the architecture guard passes). **Files moved:** run `scripts/apply-7.43.0-deletions.sh` once to remove the 14 old flat copies (safe to run twice). `wake-coordinator.kt` is rewritten in place (1168 → 226 lines) and leaves the size baseline.

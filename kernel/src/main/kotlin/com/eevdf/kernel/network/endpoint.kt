@@ -105,6 +105,13 @@ sealed class Reply<out T> {
     /** The endpoint threw; [reason] is its message. */
     data class Failed(val reason: String) : Reply<Nothing>()
 
+    /**
+     * The destination service is at its limit (7.44.0): its [ResourceProfile] allows only so many packets at once and so many
+     * waiting, and this one did not fit (or waited its whole time). [at] names the router that refused it. The endpoint never saw
+     * the packet and the service is not blamed (no quarantine), so the sender can retry later, skip, or use its cached value.
+     */
+    data class Busy(val at: String) : Reply<Nothing>()
+
     /** The answer, or null for every other ending. */
     fun orNull(): T? = (this as? Ok<T>)?.value
 }

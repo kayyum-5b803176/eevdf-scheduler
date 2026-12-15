@@ -42,6 +42,12 @@ interface CapabilityManifest {
     /** Served addresses that must always be tried, even while the supervisor has quarantined the service (the alarm path, 7.35.0). */
     val critical: Set<com.eevdf.kernel.network.Address> get() = emptySet()
 
+    /**
+     * What this capability may use on the packet network (7.44.0): how urgent its packets are, how many it handles at once, how many
+     * may wait and how long one handler may run. The defaults suit most capabilities, so a manifest sets it only to be stricter or looser.
+     */
+    val profile: com.eevdf.kernel.network.ResourceProfile get() = com.eevdf.kernel.network.ResourceProfile()
+
     /** Addresses this capability registers as endpoints on the packet network; it may serve only what it declares. */
     val serves: Set<com.eevdf.kernel.network.Address> get() = emptySet()
 

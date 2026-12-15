@@ -10,7 +10,8 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
  *  - the sender's router lets it out only if the capability lists the address in `calls`;
  *  - a service may register only what it lists in `serves`, and join only the groups it lists in `joins`;
  *  - a group send is an ordinary send to a group address (`Address("group", …)`), so the sender lists that address in `calls` and `switchCalls`;
- *  - an address in any manifest's `critical` is tried even while its service is quarantined.
+ *  - an address in any manifest's `critical` is tried even while its service is quarantined;
+ *  - a manifest's `profile` says how many packets its service handles at once and how many may wait (7.44.0).
  */
 class AccessRules private constructor(
     private val enforcing: Boolean,
@@ -19,6 +20,7 @@ class AccessRules private constructor(
     private val serves: Map<String, Set<Address>>,
     private val joins: Map<String, Set<Address>>,
     private val critical: Set<Address>,
+    private val profiles: Map<String, ResourceProfile>,
 ) {
     /** May [node]'s switch let a packet for [to] out? */
     fun mayLeaveSwitch(node: Node, to: Address): Boolean =
@@ -33,11 +35,14 @@ class AccessRules private constructor(
     /** May [service] join the group address [group]? */
     fun mayJoin(service: String, group: Address): Boolean = !enforcing || joins[service]?.contains(group) == true
 
+    /** What [service] may use under load (7.44.0); the defaults when its manifest says nothing. */
+    fun profile(service: String): ResourceProfile = profiles[service] ?: ResourceProfile()
+
     /** Is [address] one that is tried even while its service is quarantined? */
     fun isCritical(address: Address): Boolean = address in critical
 
     companion object {
-        val OPEN = AccessRules(false, emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptySet())
+        val OPEN = AccessRules(false, emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptySet(), emptyMap())
 
         fun fromManifests(manifests: List<CapabilityManifest>): AccessRules = AccessRules(
             enforcing = true,
@@ -46,6 +51,7 @@ class AccessRules private constructor(
             serves = manifests.associate { it.capabilityId to it.serves },
             joins = manifests.associate { it.capabilityId to it.joins },
             critical = manifests.flatMap { it.critical }.toSet(),
+            profiles = manifests.associate { it.capabilityId to it.profile },
         )
     }
 }
