@@ -55,30 +55,14 @@ import kotlinx.coroutines.withTimeoutOrNull
  * The switch of the `alert/` folder (7.43.0): the wake card, the alert (ring, notification, wake lock) and the screens. It is the ONLY file of its folder that another folder, or the coordinator, may use; every call from outside passes through it (the packets it answers are in [AlertCalls]). The functions named `...Locked` must be called with the lock of [WakeState] held; the others take it themselves.
  */
 internal interface AlertSwitch {
-    /**
-     * Puts [card] up as the one wake card (7.53.0). The card slot is `alert/`'s: it takes the card when the slot is empty, or when the
-     * same card ([kind], [id]) is already there (its text is refreshed); anything else returns false and the sender keeps its wake pending
-     * until the slot frees. Call under the lock.
-     */
-    suspend fun showCardLocked(kind: WakeCard, id: String, card: CardSpec): Boolean
-
     /** Which card holds the slot, or null when it is empty; read only. */
     fun slot(): WakeSlot?
 
     /** Does the card ([kind], [id]) hold the slot? */
     fun holds(kind: WakeCard, id: String): Boolean = slot() == WakeSlot(kind, id)
 
-    /** Alerts once per [key]: the profile rings, and with the app closed the whole wake-the-device alert. Call under the lock. */
-    suspend fun alertLocked(key: String, taskId: String, taskName: String, title: String, text: String, profile: String, pause: Boolean = false)
-
     /** The card that is up, or null; read only (the alert screen draws it). */
     fun current(): CardSpec?
-
-    /** Takes the card ([kind], [id]) down and frees the slot; nothing happens when another card, or none, holds it. */
-    suspend fun hideCardLocked(kind: WakeCard, id: String)
-
-    /** Stops the ringing profile and the background alert, if any. */
-    suspend fun stopAlertLocked()
 }
 
 /** Which folder's card holds the one card slot of the wake card (7.53.0). */
@@ -87,11 +71,14 @@ internal enum class WakeCard { SCHEDULED, CLASS_WAKE, CLASS_END }
 /** The card that holds the slot: whose it is and which wake or end it is for. */
 internal data class WakeSlot(val kind: WakeCard, val id: String)
 
-/** Builds this folder's part. Called once, by the coordinator, so no other file names the class behind the switch. */
-internal fun createAlertWakes(s: WakeState): AlertSwitch = AlertWakes(s)
+/** Builds this folder's part and registers what it answers on the packet network (7.51.0, 7.54.0). Called once, by the coordinator. */
+internal fun createAlertWakes(s: WakeState): AlertSwitch = AlertWakes(s).also { AlertEndpoints(s, it).serve() }
 
-/** Registers what this folder answers on the packet network (7.51.0). Called once, by the coordinator. */
-internal fun serveAlert(s: WakeState) = AlertEndpoints(s).serve()
+/** What a `show-card` packet carries (7.54.0): whose card it is and the card itself, the same [CardSpec] the app already uses on `card.show`. */
+internal class ShowCard(val kind: WakeCard, val id: String, val card: CardSpec) {
+    /** What the Traffic row shows as the request. */
+    override fun toString() = "$kind $id: ${card.title}"
+}
 
 /**
  * What the other folders send to `alert/` (7.51.0), as packets with flat fields; the folder's switch file is the only place that names
@@ -103,10 +90,41 @@ internal object AlertCalls {
     val CANCEL_NOTICE = Address("task-wake", "alert", "cancel-notice")    // {task}
     val OPEN_PROMPT = Address("task-wake", "alert", "open-prompt")        // {task}
     val OPEN_STATE = Address("task-wake", "alert", "open-state")          // {task}
+
+    // 7.54.0: the card slot and the ring, which the other folders used to call directly.
+    val SHOW_CARD = Address("task-wake", "alert", "show-card")            // ShowCard → true when shown (false: another card holds the place)
+    val HIDE_CARD = Address("task-wake", "alert", "hide-card")            // {kind, id}
+    val RING_WAKE = Address("task-wake", "alert", "ring-wake")            // {key, task, name, title, text, profile, pause}
+    val STOP = Address("task-wake", "alert", "stop")                      // {}
+
+    /** A ring asks three questions of other capabilities (one second each) and claims the foreground service; this leaves room for them. */
+    const val RING_TIMEOUT_MS = 10_000L
 }
 
 /** Sends [to] with [fields] and waits for its answer; a failure is written to the log (the event log shows the packet) and nothing else stops. */
-internal suspend fun Port.tellAlert(to: Address, vararg fields: Pair<String, Any>) {
-    val reply = call<Fields, Unit>(to, Fields.of(*fields))
+internal suspend fun Port.tellAlert(to: Address, vararg fields: Pair<String, Any>) = tellAlertWithin(to, AlertCalls.RING_TIMEOUT_MS, *fields)
+
+/** [tellAlert] with its own time limit. */
+internal suspend fun Port.tellAlertWithin(to: Address, millis: Long, vararg fields: Pair<String, Any>) {
+    val reply = call<Fields, Unit>(to, Fields.of(*fields), millis)
     if (reply !is Reply.Ok<*>) Log.w("TaskWakeAlert", "$to did not get through: $reply")
 }
+
+/** Puts the card up; true when it is shown (or refreshed), false when another card holds the place or the packet did not get through. */
+internal suspend fun Port.showCard(kind: WakeCard, id: String, card: CardSpec): Boolean {
+    val reply = call<ShowCard, Boolean>(AlertCalls.SHOW_CARD, ShowCard(kind, id, card))
+    if (reply !is Reply.Ok<*>) Log.w("TaskWakeAlert", "${AlertCalls.SHOW_CARD} did not get through: $reply")
+    return reply.orNull() == true
+}
+
+/** Takes the card down; nothing happens when another card, or none, holds the slot. */
+internal suspend fun Port.hideCard(kind: WakeCard, id: String) = tellAlert(AlertCalls.HIDE_CARD, "kind" to kind.name, "id" to id)
+
+/** Stops the ringing profile and the background alert, if any. */
+internal suspend fun Port.stopAlert() = tellAlert(AlertCalls.STOP)
+
+/** Alerts once per [key]: the profile rings, and with the app closed the whole wake-the-device alert. */
+internal suspend fun Port.ringWake(key: String, taskId: String, taskName: String, title: String, text: String, profile: String, pause: Boolean = false) =
+    tellAlert(
+        AlertCalls.RING_WAKE, "key" to key, "task" to taskId, "name" to taskName, "title" to title, "text" to text, "profile" to profile, "pause" to pause,
+    )

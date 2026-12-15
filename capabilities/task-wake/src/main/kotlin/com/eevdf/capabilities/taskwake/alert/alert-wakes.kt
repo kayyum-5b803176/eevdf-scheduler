@@ -31,6 +31,7 @@ import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.Reply
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
@@ -72,7 +73,7 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
     /** This folder's way onto the network: it names only the destination of each send (ring decisions, 7.37.0; claims, 7.38.0). */
     private val port = s.net.port(Node("task-wake", "alert", "alert-wakes.kt"))
 
-    override suspend fun showCardLocked(kind: WakeCard, id: String, card: CardSpec): Boolean {
+    internal suspend fun showCardLocked(kind: WakeCard, id: String, card: CardSpec): Boolean {
         if (!cardSlot.take(WakeSlot(kind, id))) {
             val now = cardSlot.held
             Log.w("TaskWakeAlert", "card $kind $id not shown: ${now?.kind} ${now?.id} holds the place")
@@ -91,7 +92,7 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
      * With multi-device sync in Handover mode a phone that is not the one in use stays silent. So does this Android user
      * when the "Foreground user" setting is on and another user of the phone is in front.
      */
-    override suspend fun alertLocked(
+    internal suspend fun alertLocked(
         key: String, taskId: String, taskName: String, title: String, text: String, profile: String, pause: Boolean,
     ) {
         if (alerting == key) return
@@ -105,7 +106,7 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
             // How the notification is posted: as an expired timer's — banner off for another phone or an excluded app in front,
             // full-screen page on with the Lock Screen Overlay setting (see WakeAlertPolicy).
             val style = WakeAlertPolicy.decide(silent, isExcludedAppInFront(), NotificationPrefs.isLockScreenOverlayEnabled(appContext))
-            port.call<ForegroundServiceRequest, ForegroundClaimResult>(
+            val claim = port.call<ForegroundServiceRequest, ForegroundClaimResult>(
                 WakeIds.CLAIM_START,
                 ForegroundServiceRequest(
                     ownerId = WakeIds.ALERT_OWNER,
@@ -113,6 +114,8 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
                     content = WakeNotificationContent.alert(taskId, title, text, style.suppressBanner, style.attachFullScreenIntent, pause),
                 ),
             )
+            // The alert's notification IS this claim. When it does not get through the event log shows the packet, and this line says so.
+            if (claim !is Reply.Ok<*>) Log.w("TaskWakeAlert", "the alert's foreground-service claim did not get through: $claim")
         }
         if (!silent) bus.publish(Topics.WAKE_ALERT_REQUESTED, profile, WakeIds.CAPABILITY_ID)
     }
@@ -144,13 +147,13 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
         false
     }
 
-    override suspend fun hideCardLocked(kind: WakeCard, id: String) {
+    internal suspend fun hideCardLocked(kind: WakeCard, id: String) {
         if (!cardSlot.free(WakeSlot(kind, id))) return
         shownSpec = null
         bus.publish(Topics.CARD_HIDE, WakeIds.WAKE_CARD_ID, WakeIds.CAPABILITY_ID)
     }
 
-    override suspend fun stopAlertLocked() {
+    internal suspend fun stopAlertLocked() {
         if (alerting != null) {
             alerting = null
             bus.publish(Topics.WAKE_ALERT_STOP_REQUESTED, Unit, WakeIds.CAPABILITY_ID)

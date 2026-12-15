@@ -83,6 +83,11 @@ object TaskWakeManifest : CapabilityManifest {
         Address("task-wake", "alert", "cancel-notice"),
         Address("task-wake", "alert", "open-prompt"),
         Address("task-wake", "alert", "open-state"),
+        // 7.54.0: the card slot and the ring, asked for by the other folders.
+        Address("task-wake", "alert", "show-card"),
+        Address("task-wake", "alert", "hide-card"),
+        Address("task-wake", "alert", "ring-wake"),
+        Address("task-wake", "alert", "stop"),
         // 7.52.0: served by `class-wake/class-wake-endpoints.kt`; the sender is `class-end/class-ends.kt`.
         Address("task-wake", "class-wake", "yield"),
     )
@@ -92,13 +97,25 @@ object TaskWakeManifest : CapabilityManifest {
             Address("task-wake", "alert", "post-missed"),
             Address("task-wake", "alert", "post-notice"),
             Address("task-wake", "alert", "cancel-notice"),
+            Address("task-wake", "alert", "show-card"),
+            Address("task-wake", "alert", "hide-card"),
+            Address("task-wake", "alert", "ring-wake"),
+            Address("task-wake", "alert", "stop"),
         ),
         "class-wake" to setOf(
             Address("task-wake", "alert", "post-missed"),
             Address("task-wake", "alert", "cancel-notice"),
+            Address("task-wake", "alert", "show-card"),
+            Address("task-wake", "alert", "hide-card"),
+            Address("task-wake", "alert", "ring-wake"),
+            Address("task-wake", "alert", "stop"),
         ),
         "class-end" to setOf(
             Address("task-wake", "class-wake", "yield"),
+            Address("task-wake", "alert", "show-card"),
+            Address("task-wake", "alert", "hide-card"),
+            Address("task-wake", "alert", "ring-wake"),
+            Address("task-wake", "alert", "stop"),
         ),
         "alert" to setOf(
             Address("multi-device-sync", "logic", "should-ring"),

@@ -163,7 +163,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
                 entityOf(t, now).effectiveClass != t.schedulerClass
             val alreadyCurrent = t != null && cur != null && s.isInside(cur, t.id, visible)    // the current task is the woken task, or inside the woken group
             if (dead || alreadyCurrent) {
-                if (alert.holds(WakeCard.CLASS_WAKE, p.episode)) alert.stopAlertLocked()
+                if (alert.holds(WakeCard.CLASS_WAKE, p.episode)) port.stopAlert()
                 settleClassLocked(p.episode)
             }
         }
@@ -214,7 +214,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
             ignoresUserHide = true,
         )
         // The slot is alert's: when another card holds it this wake keeps waiting and comes up when the slot frees.
-        if (!alert.showCardLocked(WakeCard.CLASS_WAKE, p.episode, card)) return
+        if (!port.showCard(WakeCard.CLASS_WAKE, p.episode, card)) return
         classPending[p.episode] = p.copy(shown = true)
         saveClassPendingLocked()
         // A wake that is long past with the app closed (the phone was off, the alarm came late) is a notice, not an alarm,
@@ -224,13 +224,13 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         if (missed) {
             if (fresh) port.tellAlert(AlertCalls.POST_MISSED, "task" to task.id, "name" to task.name, "at" to p.atEpochMs)
         } else if (fresh || foreground) {
-            alert.alertLocked(p.episode, task.id, task.name, card.title, card.subtitle, dao.get(task.id)?.profile ?: TaskWake.PROFILE_ALARM)
+            port.ringWake(p.episode, task.id, task.name, card.title, card.subtitle, dao.get(task.id)?.profile ?: TaskWake.PROFILE_ALARM)
         }
     }
 
     /** Preempt / Select on a class wake's card: remember the current task, select the woken one — never start it. */
     override suspend fun acceptClass(episode: String): Unit = lock.withLock {
-        alert.stopAlertLocked()
+        port.stopAlert()
         val rootId = classPending[episode]?.taskId
         val task = rootId?.let { repository.getTaskById(it) }
         // Still the class it woke as? A realtime window that closed (an alarm that fired late, a press just after) or a
@@ -251,7 +251,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
 
     /** Dismiss on a class wake's card: not asked again for this episode; the next waiting wake may come up. */
     override suspend fun dismissClass(episode: String): Unit = lock.withLock {
-        alert.stopAlertLocked()
+        port.stopAlert()
         classStore.dismiss(episode, System.currentTimeMillis())
         settleClassLocked(episode)
         s.evaluateLocked()
@@ -262,7 +262,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         val taskId = classPending.remove(episode)?.taskId
         saveClassPendingLocked()
         if (taskId != null) port.tellAlert(AlertCalls.CANCEL_NOTICE, "task" to taskId)       // the "missed wake" notice, if one was posted, is answered too
-        alert.hideCardLocked(WakeCard.CLASS_WAKE, episode)
+        port.hideCard(WakeCard.CLASS_WAKE, episode)
     }
 
     /**
@@ -272,8 +272,8 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
     internal suspend fun giveUpCardLocked() {
         val up = shownEpisode() ?: return
         classPending[up]?.let { classPending[up] = it.copy(shown = false); saveClassPendingLocked() }
-        alert.stopAlertLocked()
-        alert.hideCardLocked(WakeCard.CLASS_WAKE, up)
+        port.stopAlert()
+        port.hideCard(WakeCard.CLASS_WAKE, up)
     }
 
     /** The class wake whose card holds the slot, or null (7.53.0: the slot is `alert/`'s). */

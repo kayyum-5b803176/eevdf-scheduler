@@ -108,7 +108,6 @@ class WakeCoordinator(
         s.classWake = createClassWakes(s)
         s.classEnd = createClassEnds(s)
         s.alert = createAlertWakes(s)
-        serveAlert(s)
 
         bus.subscribe(Topics.CURRENT_TASK_CHANGED, WakeIds.CAPABILITY_ID) { scheduled.onCurrentChanged(it) }
         bus.subscribe(Topics.APP_FOREGROUND_CHANGED, WakeIds.CAPABILITY_ID) { isForeground ->

@@ -190,7 +190,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
                 classStore.isDismissed(p.episode) ||
                 running == null || !s.isInside(running, t.id, visible)
             if (dead) {
-                if (alert.holds(WakeCard.CLASS_END, p.episode)) alert.stopAlertLocked()
+                if (alert.holds(WakeCard.CLASS_END, p.episode)) port.stopAlert()
                 classStore.dismiss(p.episode, System.currentTimeMillis())    // moot: not announced again, even by a late duplicate
                 settleEndLocked(p.episode)
             }
@@ -221,11 +221,11 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
             ignoresUserHide = true,
         )
         // The slot is alert's: when another card still holds it this end stays pending and comes up when the slot frees.
-        if (!alert.showCardLocked(WakeCard.CLASS_END, p.episode, card)) return
+        if (!port.showCard(WakeCard.CLASS_END, p.episode, card)) return
         endPending[p.episode] = p.copy(shown = true)
         saveEndsLocked()
         if (fresh || foreground) {
-            alert.alertLocked(p.episode, task.id, task.name, card.title, card.subtitle, dao.get(task.id)?.profile ?: TaskWake.PROFILE_ALARM, pause = true)
+            port.ringWake(p.episode, task.id, task.name, card.title, card.subtitle, dao.get(task.id)?.profile ?: TaskWake.PROFILE_ALARM, pause = true)
         }
     }
 
@@ -234,7 +234,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
      * Whether it belongs was just asked of the timer's owner, so a task the person switched to meanwhile is left running.
      */
     override suspend fun pauseEnd(episode: String): Unit = lock.withLock {
-        alert.stopAlertLocked()
+        port.stopAlert()
         val p = endPending[episode]
         val rs = runState
         if (p != null && rs.running && rs.taskId != null) {
@@ -252,7 +252,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
 
     /** Dismiss on an end's card: nothing else happens. */
     override suspend fun dismissEnd(episode: String): Unit = lock.withLock {
-        alert.stopAlertLocked()
+        port.stopAlert()
         classStore.dismiss(episode, System.currentTimeMillis())
         settleEndLocked(episode)
         s.evaluateLocked()
@@ -262,7 +262,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
     private suspend fun settleEndLocked(episode: String) {
         endPending.remove(episode)
         saveEndsLocked()
-        alert.hideCardLocked(WakeCard.CLASS_END, episode)
+        port.hideCard(WakeCard.CLASS_END, episode)
     }
 
 }

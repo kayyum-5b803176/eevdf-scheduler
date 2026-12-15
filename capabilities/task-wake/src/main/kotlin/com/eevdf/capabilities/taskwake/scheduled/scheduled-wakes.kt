@@ -108,7 +108,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
 
     /** Preempt / Select: remember the current task, select the wake task — never start it. */
     override suspend fun accept(taskId: String): Unit = lock.withLock {
-        alert.stopAlertLocked()
+        port.stopAlert()
         val task = repository.getTaskById(taskId)
         if (task == null || task.isCompleted) { clearLocked(taskId); return@withLock }
         selectPreemptingLocked(task)
@@ -135,7 +135,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
     }
 
     override suspend fun dismiss(taskId: String): Unit = lock.withLock {
-        alert.stopAlertLocked()
+        port.stopAlert()
         clearLocked(taskId)
         s.evaluateLocked()                          // a class wake that waited behind this card may come up now
     }
@@ -231,12 +231,12 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
     private suspend fun present(w: TaskWake) {
         val card = buildCard(w) ?: return
         // The slot is alert's: when another card holds it this wake stays pending and comes up when the slot frees.
-        if (!alert.showCardLocked(WakeCard.SCHEDULED, w.taskId, card)) return
+        if (!port.showCard(WakeCard.SCHEDULED, w.taskId, card)) return
         val name = repository.getTaskById(w.taskId)?.name ?: return
         if (!foreground && WakeRules.isMissed(w.targetEpochMs, System.currentTimeMillis())) {
             port.tellAlert(AlertCalls.POST_MISSED, "task" to w.taskId, "name" to name, "at" to w.targetEpochMs)     // long past: a notice, not an alarm
         } else {
-            alert.alertLocked(w.taskId, w.taskId, name, card.title, card.subtitle, w.profile)
+            port.ringWake(w.taskId, w.taskId, name, card.title, card.subtitle, w.profile)
         }
     }
 
@@ -283,7 +283,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
         dao.clearWake(taskId)
         WakeScheduler.cancel(appContext, taskId)
         port.tellAlert(AlertCalls.CANCEL_NOTICE, "task" to taskId)
-        if (alert.holds(WakeCard.SCHEDULED, taskId)) { alert.stopAlertLocked(); alert.hideCardLocked(WakeCard.SCHEDULED, taskId) }
+        if (alert.holds(WakeCard.SCHEDULED, taskId)) { port.stopAlert(); port.hideCard(WakeCard.SCHEDULED, taskId) }
         publishArmed()
     }
 

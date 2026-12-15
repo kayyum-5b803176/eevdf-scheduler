@@ -3,6 +3,22 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.54.0 — task-wake: the card and ring calls between folders go over packets (phase B3b-1)
+
+`versionName` 7.53.0 → 7.54.0, `versionCode` untouched. Not compiled here (150 tests ran on a JVM, including the manifest truth test, which fails if an address is missing; the architecture guard passes; the syntax check is clean). Nothing is deleted. Behaviour is meant to be unchanged.
+
+`scheduled/`, `class-wake/` and `class-end/` no longer call `alert-wakes.kt` for the card and the ring; they send packets to `alert/`, which owns the slot and the ring. 24 direct calls became packets.
+
+- **Four new endpoints in `alert/alert-endpoints.kt`:** `show-card` (the card and whose it is; answers true when shown or refreshed, false when another card holds the slot), `hide-card {kind, id}`, `ring-wake {key, task, name, title, text, profile, pause}` and `stop`. They do not take the `WakeState` lock, which the sender holds while it waits.
+- **`AlertSwitch` is now only the reads:** `slot()`, `holds(kind, id)` and `current()`. The four write calls (`showCardLocked`, `hideCardLocked`, `stopAlertLocked`, `alertLocked`) are no longer in the interface; `createAlertWakes` registers the endpoints, so the coordinator no longer calls `serveAlert`.
+- **Senders:** each folder uses its own port through four small helpers in the switch file (`showCard`, `hideCard`, `stopAlert`, `ringWake`). The card travels as the typed `CardSpec` the app already uses on `card.show` (a local packet inside task-wake; its row reads `CLASS_WAKE x: <title>`).
+- **Time limit:** a ring asks three questions of other capabilities (one second each) and claims the foreground service, so the four calls and the notices get a 10 second limit instead of the default.
+- **A failed send is logged** (`Log.w` and a row in the event log). A card that does not get through leaves its wake pending, as a refused card does; a ring that does not get through is not repeated.
+- **Diagnostic added for the missing wake notification:** `alertLocked` now writes a `Log.w` line when its foreground-service claim does not get through. Nothing about the claim itself changed.
+- **Manifest:** `serves` has the four; `switchCalls` of `scheduled`, `class-wake` and `class-end` list what each sends.
+- **Still direct:** the coordinator's calls into each folder (the front door) and 7 calls between `class-wake/`, `class-end/` and `scheduled/` (B3b-2).
+- **Check on device:** the same three checks as for 7.53.0.
+
 ## 7.53.0 — task-wake: one card slot, owned by alert (phase B3a)
 
 `versionName` 7.52.0 → 7.53.0, `versionCode` untouched. Not compiled here (150 kernel, rules and task-wake tests ran on a JVM, 5 of them new for the slot; the manifest truth test and the architecture guard pass; the syntax check is clean). Nothing is deleted.
