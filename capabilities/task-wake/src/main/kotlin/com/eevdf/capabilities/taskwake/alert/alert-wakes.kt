@@ -59,6 +59,11 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
     private var bgAlert = false
     @Volatile private var shownSpec: CardSpec? = null
 
+    /** The one card slot (7.53.0): who holds the wake card now. Written only under the [WakeState] lock, read by anyone. */
+    private val cardSlot = CardSlot<WakeSlot>()
+
+    override fun slot(): WakeSlot? = cardSlot.held
+
     override fun current(): CardSpec? = shownSpec
     private val lock get() = s.lock
     private val appContext get() = s.appContext
@@ -67,9 +72,15 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
     /** This folder's way onto the network: it names only the destination of each send (ring decisions, 7.37.0; claims, 7.38.0). */
     private val port = s.net.port(Node("task-wake", "alert", "alert-wakes.kt"))
 
-    override suspend fun showCardLocked(card: CardSpec) {
+    override suspend fun showCardLocked(kind: WakeCard, id: String, card: CardSpec): Boolean {
+        if (!cardSlot.take(WakeSlot(kind, id))) {
+            val now = cardSlot.held
+            Log.w("TaskWakeAlert", "card $kind $id not shown: ${now?.kind} ${now?.id} holds the place")
+            return false
+        }
         shownSpec = card
         bus.publish(Topics.CARD_SHOW, card, WakeIds.CAPABILITY_ID)
+        return true
     }
 
     /**
@@ -133,7 +144,8 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
         false
     }
 
-    override suspend fun hideCardLocked() {
+    override suspend fun hideCardLocked(kind: WakeCard, id: String) {
+        if (!cardSlot.free(WakeSlot(kind, id))) return
         shownSpec = null
         bus.publish(Topics.CARD_HIDE, WakeIds.WAKE_CARD_ID, WakeIds.CAPABILITY_ID)
     }

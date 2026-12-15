@@ -3,6 +3,20 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.53.0 — task-wake: one card slot, owned by alert (phase B3a)
+
+`versionName` 7.52.0 → 7.53.0, `versionCode` untouched. Not compiled here (150 kernel, rules and task-wake tests ran on a JVM, 5 of them new for the slot; the manifest truth test and the architecture guard pass; the syntax check is clean). Nothing is deleted.
+
+Three folders each kept their own marker for "my card is up" (`shownCard`, `shownClass`, `shownEnd`) in `WakeState`, and the others read them to decide what may show and who answers a button. Now `alert/` owns one card slot and the three markers are gone.
+
+- **The slot rule:** a card is shown only into an empty slot, or by the card that already holds it (a refresh of its text). Any other card is refused, and the sender keeps its wake or end pending; it is looked at again when the slot frees (every answer already runs the evaluation). Only the holder frees the slot.
+- **`alert/card-slot.kt`** is the rule on its own (no Android), tested with five tests. `AlertSwitch` now has `showCardLocked(kind, id, card)` (true when shown), `hideCardLocked(kind, id)` (does nothing when another card holds the slot), `slot()` and `holds(kind, id)`; `WakeCard` and `WakeSlot` are declared in the switch file.
+- **`WakeState`** lost `shownCard`, `shownClass` and `shownEnd`. `evaluateLocked` asks the slot (a scheduled wake is tried when the slot is empty or holds a scheduled card). The coordinator's `answerShown` and the alert screen's "Yield" label read the slot's kind.
+- **Order inside a card's show:** a class wake or end is now marked shown (and saved) after its card is accepted, not before. A crash between leaves it unshown, so it alerts again after a restart (the safe side).
+- **The one deliberate tightening:** a class end's card can no longer be put up over a scheduled wake's card; it waits until that card is answered. The normal flow never did this (`evaluateLocked` tried scheduled first). A class wake's card still gives its place to an end's through `class-wake/yield`, which runs before the end's card is shown; if that packet fails the end waits until the wake card is answered.
+- **Still direct calls (B3b):** `showCardLocked`, `hideCardLocked`, `stopAlertLocked` and `alertLocked` between the folders; they become packets next.
+- **Check on device:** see the notes with the delivery.
+
 ## 7.52.0 — task-wake: each folder keeps its own live state (phase B1 and B2)
 
 `versionName` 7.51.0 → 7.52.0, `versionCode` untouched. Not compiled here (145 kernel and rules tests ran on a JVM, including the manifest truth test; the architecture guard passes; the syntax check is clean). Nothing is deleted. Behaviour is meant to be unchanged.

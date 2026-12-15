@@ -99,8 +99,7 @@ internal class WakeState(
     /** The task we asked task-list-screen to select; its CURRENT_TASK_CHANGED is ours, not the person's. */
     var expectSelect: String? = null
 
-    /** The scheduled wake whose card is currently published. What is ringing and which card is up are `alert/`'s own (7.52.0). */
-    var shownCard: String? = null
+    // Which card is up, and what is ringing, are `alert/`'s own (7.52.0, 7.53.0): ask it, through its switch file.
 
     /** returnTaskId → the placement it was current through, like INT-A keeps in memory (a reboot falls back to the real one). */
     val returnPlacement = HashMap<String, Pair<String?, String?>>()
@@ -108,13 +107,11 @@ internal class WakeState(
     // ── Class wakes: a deadline / realtime task that became runnable by itself ──
     val classStore = ClassWakeStore(appContext)
     val classPending = LinkedHashMap<String, PendingClassWake>()      // episode → wake; restored in init
-    var shownClass: String? = null                                    // the episode whose preempt card is up
     @Volatile var currentKnown = false                                // false until something told us what is current
     var replanJob: Job? = null
 
     // ── Class ENDS: a deadline budget spent / a realtime window closed while something of it runs ──
     val endPending = LinkedHashMap<String, PendingClassEnd>()          // episode → end; restored in init
-    var shownEnd: String? = null                                       // the episode whose Dismiss / Pause card is up
     @Volatile var runState = RunState()
     @Volatile var runKnown = false                                     // false until the owner has answered once
 
@@ -136,7 +133,8 @@ internal class WakeState(
      * class wake's card, which comes back once the end is answered — and last the class wakes.
      */
     internal suspend fun evaluateLocked() {
-        if (shownClass == null && shownEnd == null && scheduled.evaluateScheduledLocked()) return
+        val held = alert.slot()?.kind
+        if ((held == null || held == WakeCard.SCHEDULED) && scheduled.evaluateScheduledLocked()) return
         if (classEnd.evaluateEndLocked()) return
         classWake.evaluateClassLocked()
     }

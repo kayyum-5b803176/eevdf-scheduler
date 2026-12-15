@@ -205,18 +205,12 @@ class WakeCoordinator(
      * ([accepted] true) or Dismiss. Used by the card's buttons, the alert screen and the notification's button.
      */
     suspend fun answerShown(accepted: Boolean) {
-        val end = s.shownEnd
-        if (end != null) {
-            if (accepted) { classEnd.refreshRunState(); classEnd.pauseEnd(end) } else classEnd.dismissEnd(end)      // Pause / Dismiss on an end card
-            return
+        val slot = alert.slot() ?: return
+        when (slot.kind) {
+            WakeCard.CLASS_END -> if (accepted) { classEnd.refreshRunState(); classEnd.pauseEnd(slot.id) } else classEnd.dismissEnd(slot.id)      // Pause / Dismiss on an end card
+            WakeCard.CLASS_WAKE -> if (accepted) classWake.acceptClass(slot.id) else classWake.dismissClass(slot.id)
+            WakeCard.SCHEDULED -> if (accepted) accept(slot.id) else dismiss(slot.id)
         }
-        val episode = s.shownClass
-        if (episode != null) {
-            if (accepted) classWake.acceptClass(episode) else classWake.dismissClass(episode)
-            return
-        }
-        val taskId = s.shownCard ?: return
-        if (accepted) accept(taskId) else dismiss(taskId)
     }
 
     /** [answerShown] for a caller that may be gone before it finishes (an activity that closes at once). */
@@ -225,5 +219,5 @@ class WakeCoordinator(
     /** What the alert screen draws: the card that is up. */
     data class AlertData(val title: String, val subtitle: String, val pauseLabel: String? = null)
 
-    fun alertData(): AlertData? = alert.current()?.let { AlertData(it.title, it.subtitle, if (s.shownEnd != null) "Yield" else null) }
+    fun alertData(): AlertData? = alert.current()?.let { AlertData(it.title, it.subtitle, if (alert.slot()?.kind == WakeCard.CLASS_END) "Yield" else null) }
 }

@@ -54,7 +54,6 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
     private var current by s::current
     private var foreground by s::foreground
     private var expectSelect by s::expectSelect
-    private var shownCard by s::shownCard
     private var currentKnown by s::currentKnown
     private val lock get() = s.lock
     private val returnPlacement get() = s.returnPlacement
@@ -231,8 +230,8 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
      */
     private suspend fun present(w: TaskWake) {
         val card = buildCard(w) ?: return
-        shownCard = w.taskId
-        alert.showCardLocked(card)
+        // The slot is alert's: when another card holds it this wake stays pending and comes up when the slot frees.
+        if (!alert.showCardLocked(WakeCard.SCHEDULED, w.taskId, card)) return
         val name = repository.getTaskById(w.taskId)?.name ?: return
         if (!foreground && WakeRules.isMissed(w.targetEpochMs, System.currentTimeMillis())) {
             port.tellAlert(AlertCalls.POST_MISSED, "task" to w.taskId, "name" to name, "at" to w.targetEpochMs)     // long past: a notice, not an alarm
@@ -284,7 +283,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
         dao.clearWake(taskId)
         WakeScheduler.cancel(appContext, taskId)
         port.tellAlert(AlertCalls.CANCEL_NOTICE, "task" to taskId)
-        if (shownCard == taskId) { shownCard = null; alert.stopAlertLocked(); alert.hideCardLocked() }
+        if (alert.holds(WakeCard.SCHEDULED, taskId)) { alert.stopAlertLocked(); alert.hideCardLocked(WakeCard.SCHEDULED, taskId) }
         publishArmed()
     }
 

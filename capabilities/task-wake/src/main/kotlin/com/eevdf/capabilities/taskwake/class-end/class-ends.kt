@@ -53,7 +53,6 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
     // The shared state lives in WakeState; these read and write it, so the code below is unchanged from the single class.
     private var current by s::current
     private var foreground by s::foreground
-    private var shownEnd by s::shownEnd
     /** This folder's way onto the network: what it asks of `class-wake/` goes as a packet (7.52.0). */
     private val port = s.net.port(Node("task-wake", "class-end", "class-ends.kt"))
     private var runState by s::runState
@@ -179,7 +178,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
      */
     override suspend fun evaluateEndLocked(): Boolean {
         if (endPending.isEmpty()) return false
-        if (!runKnown) return shownEnd != null                  // not told yet what runs: judge nothing (a restored card stays as it was)
+        if (!runKnown) return alert.slot()?.kind == WakeCard.CLASS_END                  // not told yet what runs: judge nothing (a restored card stays as it was)
         val visible = repository.getActiveTasksSync().associateBy { it.id }
         val rs = runState
         val running = if (rs.running) rs.taskId?.let { visible[it] } else null
@@ -191,7 +190,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
                 classStore.isDismissed(p.episode) ||
                 running == null || !s.isInside(running, t.id, visible)
             if (dead) {
-                if (shownEnd == p.episode) alert.stopAlertLocked()
+                if (alert.holds(WakeCard.CLASS_END, p.episode)) alert.stopAlertLocked()
                 classStore.dismiss(p.episode, System.currentTimeMillis())    // moot: not announced again, even by a late duplicate
                 settleEndLocked(p.episode)
             }
@@ -210,9 +209,6 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
         // A class wake's card that is up gives the place up; that wake keeps waiting and comes back after this card.
         port.tellClassWake(ClassWakeCalls.YIELD)
         val fresh = !p.shown
-        endPending[p.episode] = p.copy(shown = true)
-        saveEndsLocked()
-        shownEnd = p.episode
 
         val card = CardSpec(
             id = WakeIds.WAKE_CARD_ID, kind = CardKind.WAKE, priority = CardPriority.WAKE,
@@ -224,7 +220,10 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
             ),
             ignoresUserHide = true,
         )
-        alert.showCardLocked(card)
+        // The slot is alert's: when another card still holds it this end stays pending and comes up when the slot frees.
+        if (!alert.showCardLocked(WakeCard.CLASS_END, p.episode, card)) return
+        endPending[p.episode] = p.copy(shown = true)
+        saveEndsLocked()
         if (fresh || foreground) {
             alert.alertLocked(p.episode, task.id, task.name, card.title, card.subtitle, dao.get(task.id)?.profile ?: TaskWake.PROFILE_ALARM, pause = true)
         }
@@ -263,10 +262,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
     private suspend fun settleEndLocked(episode: String) {
         endPending.remove(episode)
         saveEndsLocked()
-        if (shownEnd == episode) {
-            shownEnd = null
-            alert.hideCardLocked()
-        }
+        alert.hideCardLocked(WakeCard.CLASS_END, episode)
     }
 
 }

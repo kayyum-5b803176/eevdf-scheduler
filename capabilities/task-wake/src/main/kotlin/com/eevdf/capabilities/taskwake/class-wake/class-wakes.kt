@@ -53,7 +53,6 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
     // The shared state lives in WakeState; these read and write it, so the code below is unchanged from the single class.
     private var current by s::current
     private var foreground by s::foreground
-    private var shownClass by s::shownClass
     private var replanJob by s::replanJob
     private val lock get() = s.lock
     private val classStore get() = s.classStore
@@ -164,7 +163,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
                 entityOf(t, now).effectiveClass != t.schedulerClass
             val alreadyCurrent = t != null && cur != null && s.isInside(cur, t.id, visible)    // the current task is the woken task, or inside the woken group
             if (dead || alreadyCurrent) {
-                if (shownClass == p.episode) alert.stopAlertLocked()
+                if (alert.holds(WakeCard.CLASS_WAKE, p.episode)) alert.stopAlertLocked()
                 settleClassLocked(p.episode)
             }
         }
@@ -176,7 +175,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         val pick = candidates.firstOrNull { curEntity == null || ClassWakeRules.canPreempt(it.third, curEntity) }
 
         // 3. A card that is up for another wake (the current task changed under it) is taken back; that wake keeps waiting.
-        val up = shownClass
+        val up = shownEpisode()
         if (up != null && pick?.first?.episode != up) giveUpCardLocked()
         if (pick != null) presentClass(pick.first, pick.second, pick.third, cur, curEntity)
     }
@@ -198,9 +197,6 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         p: PendingClassWake, task: Task, ent: ClassWakeRules.Entity, cur: Task?, curEnt: ClassWakeRules.Entity?,
     ) {
         val fresh = !p.shown
-        classPending[p.episode] = p.copy(shown = true)
-        saveClassPendingLocked()
-        shownClass = p.episode
 
         val why = ClassWakeRules.causeText(p.cause)
         val subtitle = if (cur != null && curEnt != null)
@@ -217,7 +213,10 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
             ),
             ignoresUserHide = true,
         )
-        alert.showCardLocked(card)
+        // The slot is alert's: when another card holds it this wake keeps waiting and comes up when the slot frees.
+        if (!alert.showCardLocked(WakeCard.CLASS_WAKE, p.episode, card)) return
+        classPending[p.episode] = p.copy(shown = true)
+        saveClassPendingLocked()
         // A wake that is long past with the app closed (the phone was off, the alarm came late) is a notice, not an alarm,
         // exactly as for a scheduled wake; the card waits in the app, which rings the profile when it is opened.
         // Otherwise a card brought back after a restart only rings if the app is on screen; a fresh one always alerts.
@@ -263,10 +262,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         val taskId = classPending.remove(episode)?.taskId
         saveClassPendingLocked()
         if (taskId != null) port.tellAlert(AlertCalls.CANCEL_NOTICE, "task" to taskId)       // the "missed wake" notice, if one was posted, is answered too
-        if (shownClass == episode) {
-            shownClass = null
-            alert.hideCardLocked()
-        }
+        alert.hideCardLocked(WakeCard.CLASS_WAKE, episode)
     }
 
     /**
@@ -274,12 +270,14 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
      * 7.52.0: sent as `class-wake/yield`). Nothing to do when no class card is up. Call under [lock]; it does not take the lock itself.
      */
     internal suspend fun giveUpCardLocked() {
-        val up = shownClass ?: return
+        val up = shownEpisode() ?: return
         classPending[up]?.let { classPending[up] = it.copy(shown = false); saveClassPendingLocked() }
         alert.stopAlertLocked()
-        shownClass = null
-        alert.hideCardLocked()
+        alert.hideCardLocked(WakeCard.CLASS_WAKE, up)
     }
+
+    /** The class wake whose card holds the slot, or null (7.53.0: the slot is `alert/`'s). */
+    private fun shownEpisode(): String? = alert.slot()?.takeIf { it.kind == WakeCard.CLASS_WAKE }?.id
 
     private fun saveClassPendingLocked() {
         classStore.savePending(classPending.values)

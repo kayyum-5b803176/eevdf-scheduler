@@ -55,8 +55,18 @@ import kotlinx.coroutines.withTimeoutOrNull
  * The switch of the `alert/` folder (7.43.0): the wake card, the alert (ring, notification, wake lock) and the screens. It is the ONLY file of its folder that another folder, or the coordinator, may use; every call from outside passes through it (the packets it answers are in [AlertCalls]). The functions named `...Locked` must be called with the lock of [WakeState] held; the others take it themselves.
  */
 internal interface AlertSwitch {
-    /** Publishes [card] as the one wake card. */
-    suspend fun showCardLocked(card: CardSpec)
+    /**
+     * Puts [card] up as the one wake card (7.53.0). The card slot is `alert/`'s: it takes the card when the slot is empty, or when the
+     * same card ([kind], [id]) is already there (its text is refreshed); anything else returns false and the sender keeps its wake pending
+     * until the slot frees. Call under the lock.
+     */
+    suspend fun showCardLocked(kind: WakeCard, id: String, card: CardSpec): Boolean
+
+    /** Which card holds the slot, or null when it is empty; read only. */
+    fun slot(): WakeSlot?
+
+    /** Does the card ([kind], [id]) hold the slot? */
+    fun holds(kind: WakeCard, id: String): Boolean = slot() == WakeSlot(kind, id)
 
     /** Alerts once per [key]: the profile rings, and with the app closed the whole wake-the-device alert. Call under the lock. */
     suspend fun alertLocked(key: String, taskId: String, taskName: String, title: String, text: String, profile: String, pause: Boolean = false)
@@ -64,12 +74,18 @@ internal interface AlertSwitch {
     /** The card that is up, or null; read only (the alert screen draws it). */
     fun current(): CardSpec?
 
-    /** Takes the wake card down. */
-    suspend fun hideCardLocked()
+    /** Takes the card ([kind], [id]) down and frees the slot; nothing happens when another card, or none, holds it. */
+    suspend fun hideCardLocked(kind: WakeCard, id: String)
 
     /** Stops the ringing profile and the background alert, if any. */
     suspend fun stopAlertLocked()
 }
+
+/** Which folder's card holds the one card slot of the wake card (7.53.0). */
+internal enum class WakeCard { SCHEDULED, CLASS_WAKE, CLASS_END }
+
+/** The card that holds the slot: whose it is and which wake or end it is for. */
+internal data class WakeSlot(val kind: WakeCard, val id: String)
 
 /** Builds this folder's part. Called once, by the coordinator, so no other file names the class behind the switch. */
 internal fun createAlertWakes(s: WakeState): AlertSwitch = AlertWakes(s)
