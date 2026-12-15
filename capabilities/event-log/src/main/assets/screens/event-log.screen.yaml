@@ -14,9 +14,11 @@ tabs:
           id: traffic
           empty: No events yet
           help: |-
-            Every message sent on the app's bus, newest first, updating live. A row shows the topic, the time, who sent it and how many receivers it had when you open this page.
+            Everything sent on the app, newest first, updating live. Each row has three lines: what was asked and when, then how it ended (and how long it took, and who sent it to whom), then what was sent.
 
-            Tap a row to show its whole payload, then Copy to copy it.
+            ● worked, ▲ needs attention (busy, no answer, request not recognized or malformed, no route), ✕ failed or refused, ○ a bus event. An orange line under a row says where it stopped and why.
+
+            Tap a row to show everything recorded for it, including the route it took, then Copy to copy it.
 
             The filter button picks the topics to show. Clear log (in this menu) empties this list; it does not change anything else.
   - label: Map

@@ -2,6 +2,9 @@ package com.eevdf.kernel.network
 
 import com.eevdf.kernel.crashguard.runIsolated
 import com.eevdf.kernel.eventbus.BusEventLog
+import com.eevdf.kernel.eventbus.PacketHop
+import com.eevdf.kernel.eventbus.PacketInfo
+import com.eevdf.kernel.eventbus.PacketResult
 import com.eevdf.kernel.supervisor.Supervisor
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -92,6 +95,18 @@ class CoreRouter(
     }
 
     private fun newTrace() = Trace(nextPacket.incrementAndGet())
+
+    private fun resultOf(reply: Reply<*>): PacketResult = when (reply) {
+        is Reply.Ok<*> -> PacketResult.OK
+        is Reply.Busy -> PacketResult.BUSY
+        is Reply.TimedOut -> PacketResult.NO_ANSWER
+        is Reply.Unrecognized -> PacketResult.UNRECOGNIZED
+        is Reply.Malformed -> PacketResult.MALFORMED
+        is Reply.NoRoute -> PacketResult.NO_ROUTE
+        is Reply.Denied -> PacketResult.DENIED
+        is Reply.Unavailable -> PacketResult.UNAVAILABLE
+        is Reply.Failed -> PacketResult.FAILED
+    }
 
     private fun arrive(trace: Trace, hop: Counters) { hop.arrive(); trace.enter(hop.name) }
 
@@ -239,11 +254,28 @@ class CoreRouter(
     ): Reply<Res> {
         val topic = "net:$to"
         val local = from.service == to.service
-        eventLog.record(topic, from.service, "→ $request  [from $from, packet #${trace.packetId}${if (local) ", local" else ""}]")
+        val began = System.nanoTime()
 
+        // One log row per packet, written when it ends (7.47.0): the text for Copy, and the packet as data for the screen.
         fun finish(outcome: Outcome<Res>): Reply<Res> {
             outcome.reply.trace = trace
-            eventLog.record(topic, to.service, "← ${outcome.note}\n${trace.render()}")
+            val sent = "→ $request  [from $from, packet #${trace.packetId}${if (local) ", local" else ""}]"
+            val info = PacketInfo(
+                packetId = trace.packetId,
+                address = "$to",
+                endpoint = to.endpoint,
+                fromService = from.service,
+                toService = to.service,
+                fromNode = "$from",
+                local = local,
+                result = resultOf(outcome.reply),
+                elapsedMillis = (System.nanoTime() - began) / 1_000_000,
+                request = "$request",
+                reply = outcome.note,
+                hops = trace.hops.map { PacketHop(it.name, it.state.name) },
+                problemHop = trace.stoppedAt?.name ?: trace.lostAt,
+            )
+            eventLog.recordPacket(topic, from.service, "$sent\n← ${outcome.note}\n${trace.render()}", info)
             return outcome.reply
         }
 

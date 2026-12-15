@@ -31,9 +31,9 @@ import javax.inject.Inject
  * class binds its three lists and the toolbar (the filter button with its count, Clear log and About in the overflow menu) and builds
  * no view.
  *
- *  - **Traffic** — every event published, newest first, live: topic, time, who sent it, how many receivers it had, the payload
- *    (tap a row for all of it and a Copy button). A packet-network row lists the hops the packet went through, and an orange line
- *    names the hop where it was lost, stopped or failed.
+ *  - **Traffic** — every event and every packet, newest first, live, three lines each ([TrafficRowText], 7.47.0): the title and time;
+ *    the metric (a packet: how it ended, how long it took, who sent it to whom; a bus event: the sender and its receivers); and what
+ *    was sent. An orange line says where a packet stopped and why. Tap a row for everything recorded for it (a packet's route) and Copy.
  *  - **Map** — every capability the bus has seen: topics it has sent (counted from the log), topics it receives, and whether the
  *    supervisor still lets the bus deliver to it.
  *  - **Rules** — every topic with the senders and receivers its capabilities' manifests declare (asks and answers for a request),
@@ -176,15 +176,17 @@ class EventLogActivity : ScreenActivity() {
     }
 
     private fun trafficRow(record: BusEventRecord, receiverCount: Int?): ListRow {
-        val to = receiverCount?.let { " → $it receiver" + if (it == 1) "" else "s" }.orEmpty()
+        val text = TrafficRowText.of(record, receiverCount)
+        val expanded = record.id in expandedIds
         return ListRow(
             key = record.id.toString(),
-            title = record.topicName,
+            title = text.title,
             trailing = timeFormat.format(Date(record.timestampMs)),
-            subtitle = "by ${record.publisherId}$to",
-            body = record.payload.ifBlank { "(no payload)" },
-            note = TrafficNote.of(record.payload),
-            expanded = record.id in expandedIds,
+            subtitle = text.metric,
+            // Collapsed: the short extra line. Opened: everything the log holds for this row (the packet's route, for Copy).
+            body = if (expanded) record.payload.ifBlank { "(no payload)" } else text.info,
+            note = text.note,
+            expanded = expanded,
             actionLabel = "Copy",
             onClick = { toggleExpanded(record.id) },
             onAction = { copyToClipboard(record.payload) },

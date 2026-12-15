@@ -49,7 +49,7 @@ class CoreRouterTest {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
         assertEquals(Reply.Ok(true), net.ask())
-        assertTrue(lastNote().startsWith("← true"))
+        assertTrue(lastNote().contains("← true"))
     }
 
     @Test
@@ -95,7 +95,7 @@ class CoreRouterTest {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { error("disk full") })
         assertEquals(Reply.Failed("disk full"), net.ask())
-        assertTrue(lastNote().startsWith("← (failed: disk full)"))
+        assertTrue(lastNote().contains("← (failed: disk full)"))
         assertEquals(1L, net.stats().single().failed)
     }
 
@@ -105,7 +105,7 @@ class CoreRouterTest {
         net.serve(mode, EndpointHandler<Unit, Boolean> { delay(2_000); true })
         val reply = net.ask(timeoutMillis = 50)
         assertEquals(Reply.TimedOut(50), reply)
-        assertTrue(lastNote().startsWith("← (timed out"))
+        assertTrue(lastNote().contains("← (timed out"))
     }
 
     @Test
@@ -217,14 +217,15 @@ class CoreRouterTest {
     }
 
     @Test
-    fun `endpoint stats and the log show the request then the ending`() = runBlocking {
+    fun `endpoint stats count each packet and the log holds one row per packet with its request and its ending`() = runBlocking {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
         net.ask(); net.ask()
         assertEquals(listOf(RouteStats("storage/call-switch/mode", 2, 0)), net.stats())
         assertEquals(listOf("storage/call-switch/mode"), net.addresses())
         assertEquals(setOf("net:storage/call-switch/mode"), log.events.value.map { it.topicName }.toSet())
-        assertEquals(4, log.events.value.size)
+        assertEquals(2, log.events.value.size)
+        assertTrue(log.events.value.all { it.payload.startsWith("→ ") && it.payload.contains("\n← ") })
     }
 
     @Test

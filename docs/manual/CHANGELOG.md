@@ -3,6 +3,19 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.47.0 — Traffic tab, phases 1 and 2: one row per packet, in three lines
+
+`versionName` 7.46.0 → 7.47.0, `versionCode` untouched. Not compiled here (117 kernel, rules and Traffic tests ran on a JVM here, 15 of them new; the architecture guard passes). Nothing is deleted and no kernel file was added. Phases 3 (Problems only filter, the "last 5 minutes" line) and 4 (the tap view with the route) and the Map tab as a network monitor come next.
+
+The Traffic list showed each packet as two rows (the request, then the ending) with file paths in the body, so you had to read every line to learn whether it worked. Now a packet is one row, and its result is data.
+
+- **Kernel:** `PacketInfo` (address, endpoint, from and to capability, local or not, result, milliseconds taken, what was sent, the network's note, every hop, and the hop that stopped it) is stored on the log record (`BusEventRecord.packet`, `BusEventLog.recordPacket`). `PacketResult` has one value for each kind of reply (`OK`, `BUSY`, `NO_ANSWER`, `UNRECOGNIZED`, `MALFORMED`, `NO_ROUTE`, `DENIED`, `UNAVAILABLE`, `FAILED`). The core writes one row per packet, when it ends; the row's text still holds the request, the ending and the hops, for Copy. Group sends keep their old rows.
+- **Tests changed:** four old tests expected two text rows per packet. They now expect one row that holds both parts.
+- **Rows (`traffic-row.kt`, pure and tested):** line 1 is the dot and the endpoint with the time at the end (● worked, ▲ needs attention, ✕ failed or refused, ○ a bus event). Line 2 is the metric: `Ok · 12 ms · alarm-ringer → foreground-service`, or `inside alarm-ringer` for a packet that stayed in one capability. Line 3 is what was sent, cut to one line. The orange line appears only for a problem, or for a receiver that ignored fields, and names a capability and folder, never a file.
+- **Opened row:** shows the whole text (request, ending and every hop with its file) with Copy, as before.
+- **Not in this phase:** coloured dots (the row's colours belong to the design system; the shapes carry the meaning for now), the tap sheet, the filter, and the Map tab.
+- **Check on device:** open Event log, start a timer, and see one row per packet (`arm`, `show-timer`, `claim-start`) with `Ok` and `inside alarm-ringer` or `alarm-ringer → foreground-service`; a bus event shows `○` and its sender and receivers; tap a packet row to see its route and Copy.
+
 ## 7.46.0 — alarm-ringer, slice 1: the command handler talks to its folders by local packets
 
 `versionName` 7.45.0 → 7.46.0, `versionCode` untouched. Not compiled here (102 kernel and rules tests ran on a JVM here, including the manifest truth test and the folder-switch test; the architecture guard passes). Nothing is deleted and no kernel file was added. Three redundant functions of the 7.41.0 switch files are removed (listed below).

@@ -30,6 +30,40 @@ data class BusEventRecord(
     val publisherId: String,
     val payload: String,
     val timestampMs: Long,
+    /** Set (7.47.0) on the row of a packet-network send: what it was and how it ended, as data, so a screen needs no text parsing. */
+    val packet: PacketInfo? = null,
+)
+
+/** How one packet ended (7.47.0): one value per kind of reply the network can give. */
+enum class PacketResult { OK, BUSY, NO_ANSWER, UNRECOGNIZED, MALFORMED, NO_ROUTE, DENIED, UNAVAILABLE, FAILED }
+
+/** One hop a packet reached and how it left it: [state] is `ENTERED`, `PASSED`, `STOPPED` or `FAILED`. */
+data class PacketHop(val name: String, val state: String)
+
+/**
+ * One packet-network send as data (7.47.0), recorded with its log row: where it went, whether it stayed inside one capability, how
+ * it ended, how long it took, what was sent and answered (as text) and every hop it reached. [problemHop] is the hop that stopped it,
+ * failed it, or last held it when it never answered; null when it went through.
+ */
+data class PacketInfo(
+    val packetId: Long,
+    /** The address as written, for example `alarm-ringer/schedule/arm`. */
+    val address: String,
+    /** The last part of the address: what was asked. */
+    val endpoint: String,
+    val fromService: String,
+    val toService: String,
+    /** The sending file as the network names it, for example `alarm-ringer/alarm-command-handler.kt`. */
+    val fromNode: String,
+    /** True when the packet stayed inside one capability (no router, no core). */
+    val local: Boolean,
+    val result: PacketResult,
+    val elapsedMillis: Long,
+    val request: String,
+    /** The network's note on how it ended: the answer, or why it did not get through. */
+    val reply: String,
+    val hops: List<PacketHop>,
+    val problemHop: String?,
 )
 
 /**
@@ -62,8 +96,15 @@ class BusEventLog(
     val events: StateFlow<List<BusEventRecord>> = _events.asStateFlow()
 
     @Synchronized
-    fun record(topicName: String, publisherId: String, payload: String, nowMs: Long = clock.nowEpochMillis()) {
-        val record = BusEventRecord(nextId.getAndIncrement(), topicName, publisherId, payload, nowMs)
+    fun record(topicName: String, publisherId: String, payload: String, nowMs: Long = clock.nowEpochMillis()) =
+        add(BusEventRecord(nextId.getAndIncrement(), topicName, publisherId, payload, nowMs))
+
+    /** Records a packet-network send (7.47.0): one row per packet, with [packet] as data and [payload] as the full text for Copy. */
+    @Synchronized
+    fun recordPacket(topicName: String, publisherId: String, payload: String, packet: PacketInfo, nowMs: Long = clock.nowEpochMillis()) =
+        add(BusEventRecord(nextId.getAndIncrement(), topicName, publisherId, payload, nowMs, packet))
+
+    private fun add(record: BusEventRecord) {
         val updated = listOf(record) + _events.value
         _events.value = if (updated.size > capacity) updated.subList(0, capacity) else updated
     }
