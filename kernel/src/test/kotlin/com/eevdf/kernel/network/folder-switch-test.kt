@@ -8,7 +8,7 @@ import org.junit.Test
  * A folder of a capability is reached only through its switch file (7.41.0). For every sub-folder that has `<folder>-switch.kt`,
  * no file outside that folder may name a class, object, interface, enum or alias the folder declares, except the ones declared in
  * the switch file itself. So a wrong change inside a folder cannot reach another folder except through the switch's few functions.
- * Comments and string literals are ignored; the top folder's `manifest.kt` (the router) only lists addresses and is not checked.
+ * Only top-level names count (a nested type with the same name is another thing). Comments and string literals are ignored; the top folder's `manifest.kt` (the router) only lists addresses and is not checked.
  */
 class FolderSwitchTest {
 
@@ -30,7 +30,7 @@ class FolderSwitchTest {
      */
     private val notSortedYet = setOf("multi-device-sync")
 
-    private val declaration = Regex("^\\s*(?:(?:internal|private|public|data|sealed|enum|abstract|open|annotation)\\s+)*(?:class|object|interface|typealias)\\s+([A-Za-z0-9_]+)", RegexOption.MULTILINE)
+    private val declaration = Regex("^(?:(?:internal|private|public|data|sealed|enum|abstract|open|annotation)\\s+)*(?:class|object|interface|typealias)\\s+([A-Za-z0-9_]+)", RegexOption.MULTILINE)
 
     private fun declared(file: File): Set<String> = declaration.findAll(code(file)).map { it.groupValues[1] }.toSet()
 

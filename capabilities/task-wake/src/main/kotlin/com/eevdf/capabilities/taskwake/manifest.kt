@@ -67,13 +67,22 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.TIMER_STATE_REQUESTED,
     )
     // What it sends: its ring-decision questions (7.37.0) and its claim on `foreground-service` while an alert is up with the app
-    // closed (7.38.0). Its files are in the top folder, so they leave straight through this router.
+    // closed (7.38.0). They all leave from `alert/` (7.43.0), so each goes out by that folder's switch file first (`switchCalls`).
     override val calls: Set<Address> = setOf(
         Address("multi-device-sync", "logic", "should-ring"),
         Address("alarm-ringer", "excluded-app-in-front"),
         Address("app-foreground", "user-in-front"),
         Address("foreground-service", "claim-start"),
         Address("foreground-service", "claim-stop"),
+    )
+    override val switchCalls: Map<String, Set<Address>> = mapOf(
+        "alert" to setOf(
+            Address("multi-device-sync", "logic", "should-ring"),
+            Address("alarm-ringer", "excluded-app-in-front"),
+            Address("app-foreground", "user-in-front"),
+            Address("foreground-service", "claim-start"),
+            Address("foreground-service", "claim-stop"),
+        ),
     )
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.WAKE_PROFILE_QUERY,

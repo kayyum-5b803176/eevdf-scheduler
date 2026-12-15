@@ -3,5 +3,4 @@
 1223 capabilities/file-manager/src/main/kotlin/com/eevdf/capabilities/filemanager/file-manager-activity.kt
 1181 capabilities/multi-device-sync/src/main/kotlin/com/eevdf/capabilities/multidevicesync/logic/sync-coordinator.kt
 1169 capabilities/multi-device-sync/src/main/kotlin/com/eevdf/capabilities/multidevicesync/logic/sync-engine.kt
-1168 capabilities/task-wake/src/main/kotlin/com/eevdf/capabilities/taskwake/wake-coordinator.kt
 1076 capabilities/task-list-screen/src/main/kotlin/com/eevdf/capabilities/tasklistscreen/main-activity.kt

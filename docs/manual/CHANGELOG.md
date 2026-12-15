@@ -3,6 +3,21 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.43.0 — task-wake's 1168-line coordinator is split into four folders
+
+`versionName` 7.42.0 → 7.43.0, `versionCode` untouched. Not compiled here (79 kernel and rules tests ran on a JVM here, including the manifest truth test and the new folder-switch test; the architecture guard passes). **Files moved:** run `scripts/apply-7.43.0-deletions.sh` once to remove the 14 old flat copies (safe to run twice). `wake-coordinator.kt` is rewritten in place (1168 → 226 lines) and leaves the size baseline.
+
+`WakeCoordinator` was one class with about 20 shared fields under one lock. Its code was cut by responsibility; the bodies are unchanged, only where they live and how they reach each other.
+
+- **Top folder:** `wake-coordinator.kt` (subscriptions, the OS and activity entry points; same public functions as before), `wake-state.kt` (`WakeState`: the shared fields and the lock, plus `evaluate`, `evaluateLocked`, `refreshCurrentIfUnknown`, `isInside`, `isWithin`; and `WakeIds`, the shared names), and the shared rules and store (`wake-rules`, `class-wake-rules`, `class-wake-planner`, `class-end-rules`, `class-wake-store`).
+- **`scheduled/`:** `ScheduledWakes` (arm, disarm, due, accept, dismiss, the return stack, restore of scheduled wakes), the AlarmManager scheduler and its two receivers.
+- **`class-wake/`:** `ClassWakes` (a deadline / realtime task that became runnable, the one class alarm, replanning, accept, dismiss), the class alarm scheduler and receiver.
+- **`class-end/`:** `ClassEnds` (a spent deadline budget or a closed realtime window while that task runs: plan, announce, pause, dismiss).
+- **`alert/`:** `AlertWakes` (the card, the ring, the notifications, the ring decisions and the foreground-service claim) and the screens, receivers, wake lock, policy and notification content.
+- **Switch files:** `scheduled-switch.kt`, `class-wake-switch.kt`, `class-end-switch.kt`, `alert-switch.kt`. Each declares an interface (the only thing another folder may name) and a factory; the class behind it is hidden. The four parts reach each other only through them, held in `WakeState`. A function named `...Locked` must be called with `WakeState.lock` held, as before; the others take it themselves.
+- **Network:** the alert's sends (`should-ring`, `excluded-app-in-front`, `user-in-front`, `claim-start`, `claim-stop`) now leave from `Node("task-wake", "alert", "alert-wakes.kt")`, so each goes out by `task-wake/alert/alert-switch.kt` first; the manifest declares `switchCalls` for `alert`.
+- **Folder-switch test** now counts only top-level names.
+
 ## 7.42.0 — Architecture guard: no source file past 1000 lines
 
 `versionName` 7.41.0 → 7.42.0, `versionCode` untouched. Only a script and a list change; no app code, nothing is deleted. The guard passes, and fails when a listed file grows (tried here).
