@@ -69,15 +69,16 @@ object PacketSheet {
         fun add(kind: String, name: String, time: String, reached: Boolean, stopped: Boolean = false) =
             out.add(RouteHop(out.size + 1, kind, name, time, reached, stopped))
         val from = packet.fromNode.split("/")
-        add("node", from.last(), "0 ms", reached = true)
+        add("node", from.last(), 0L.ms(), reached = true)
         for (hop in packet.hops) {
             val kind = kindOf(hop)
             val problem = hop.state == "STOPPED" || hop.state == "FAILED"
             val lost = hop.state == "ENTERED" && hop === packet.hops.last()
+            val ran = if (kind == "NODE" && hop.heldMicros >= 0) " · ran ${hop.heldMicros.ms()}" else ""
             val time = when {
                 lost -> "* * *"
-                problem -> "${hop.atMillis.ms()}  ${problemWord(packet.result, hop.state)}"
-                else -> hop.atMillis.ms()
+                problem -> "${hop.atMicros.ms()}$ran  ${problemWord(packet.result, hop.state)}"
+                else -> "${hop.atMicros.ms()}$ran"
             }
             add(kind.lowercase(), leaf(hop.name, kind), time, reached = true, stopped = problem || lost)
         }
@@ -126,7 +127,12 @@ object PacketSheet {
         }
     }
 
-    private fun Long.ms() = if (this < 0) "—" else "$this ms"
+    /** Microseconds as a traceroute shows them: `0.05 ms` for the quick hops, whole milliseconds from 10 ms. */
+    private fun Long.ms(): String = when {
+        this < 0 -> "—"
+        this < 10_000 -> String.format(java.util.Locale.ROOT, "%.2f ms", this / 1000.0)
+        else -> "${this / 1000} ms"
+    }
 
     private fun problemWord(result: PacketResult, state: String): String = when {
         state == "FAILED" -> "✕ failed"

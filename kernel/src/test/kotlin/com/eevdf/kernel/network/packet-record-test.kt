@@ -50,8 +50,17 @@ class PacketRecordTest {
         net.port(sender).call<Fields, Boolean>(mode, Fields.of("task" to "Tea"))
         val hops = packet().hops
         assertEquals(listOf("SWITCH", "ROUTER", "CORE", "ROUTER", "SWITCH", "NODE"), hops.map { it.kind })
-        assertTrue(hops.all { it.atMillis >= 0 })
-        assertEquals(hops.map { it.atMillis }, hops.map { it.atMillis }.sorted())
+        assertTrue(hops.all { it.atMicros >= 0 && it.heldMicros >= 0 })
+        assertEquals(hops.map { it.atMicros }, hops.map { it.atMicros }.sorted())
+    }
+
+    @Test
+    fun `the node hop holds the packet for as long as its code runs`() = runBlocking<Unit> {
+        net.serve(mode, "mode-handler.kt", EndpointHandler<Fields, Boolean> { delay(60); true })
+        net.port(sender).call<Fields, Boolean>(mode, Fields.of("task" to "Tea"))
+        val hops = packet().hops
+        assertTrue(hops.last().heldMicros >= 50_000)
+        assertTrue(hops.dropLast(1).all { it.heldMicros < 50_000 })
     }
 
     @Test

@@ -23,23 +23,24 @@ class PacketSheetTest {
     private fun lines(parts: List<Part>) = parts.filterIsInstance<Part.Line>().map { it.label to it.value }
     private fun notes(parts: List<Part>) = parts.filterIsInstance<Part.Note>().map { it.text }
 
-    private fun hop(name: String, state: String, at: Long) = PacketHop(name, state, "", at)
+    /** [at] is in microseconds, as the kernel records it. */
+    private fun hop(name: String, state: String, at: Long, held: Long = -1) = PacketHop(name, state, "", at, held)
 
     private fun route(parts: List<Part>) = lines(parts).filter { it.first.firstOrNull()?.isDigit() == true }
 
     @Test
     fun `an answered packet is a numbered traceroute with one name per hop and a time`() {
         val hops = listOf(
-            hop("alarm-ringer/ring/ring-switch.kt", "PASSED", 0), hop("alarm-ringer/manifest.kt", "PASSED", 0), hop("core", "PASSED", 1),
-            hop("multi-device-sync/manifest.kt", "PASSED", 1), hop("multi-device-sync/logic/logic-switch.kt", "PASSED", 1),
-            PacketHop("multi-device-sync/logic/should-ring.kt", "PASSED", "NODE", 2),
+            hop("alarm-ringer/ring/ring-switch.kt", "PASSED", 40), hop("alarm-ringer/manifest.kt", "PASSED", 90), hop("core", "PASSED", 150),
+            hop("multi-device-sync/manifest.kt", "PASSED", 210), hop("multi-device-sync/logic/logic-switch.kt", "PASSED", 260),
+            PacketHop("multi-device-sync/logic/should-ring.kt", "PASSED", "NODE", 330, 41_000),
         )
         val parts = PacketSheet.parts(record(hops = hops), null, "13:39:57.120")
         assertEquals("should-ring", (parts.first() as Part.Title).text)
         assertEquals(
             listOf(
-                "1  node  alarm-expiry.kt" to "0 ms", "2  switch  ring" to "0 ms", "3  router  alarm-ringer" to "0 ms", "4  core  core" to "1 ms",
-                "5  router  multi-device-sync" to "1 ms", "6  switch  logic" to "1 ms", "7  node  should-ring.kt" to "2 ms",
+                "1  node  alarm-expiry.kt" to "0.00 ms", "2  switch  ring" to "0.04 ms", "3  router  alarm-ringer" to "0.09 ms", "4  core  core" to "0.15 ms",
+                "5  router  multi-device-sync" to "0.21 ms", "6  switch  logic" to "0.26 ms", "7  node  should-ring.kt" to "0.33 ms · ran 41 ms",
             ),
             route(parts),
         )
@@ -50,9 +51,9 @@ class PacketSheetTest {
     @Test
     fun `a packet that got no answer ends in stars at the node that held it`() {
         val hops = listOf(
-            hop("alarm-ringer/ring/ring-switch.kt", "PASSED", 0), hop("alarm-ringer/manifest.kt", "PASSED", 0), hop("core", "PASSED", 1),
-            hop("multi-device-sync/manifest.kt", "PASSED", 1), hop("multi-device-sync/logic/logic-switch.kt", "PASSED", 1),
-            PacketHop("multi-device-sync/logic/should-ring.kt", "ENTERED", "NODE", 1),
+            hop("alarm-ringer/ring/ring-switch.kt", "PASSED", 40), hop("alarm-ringer/manifest.kt", "PASSED", 90), hop("core", "PASSED", 150),
+            hop("multi-device-sync/manifest.kt", "PASSED", 210), hop("multi-device-sync/logic/logic-switch.kt", "PASSED", 260),
+            PacketHop("multi-device-sync/logic/should-ring.kt", "ENTERED", "NODE", 330),
         )
         val parts = PacketSheet.parts(record(PacketResult.NO_ANSWER, reply = "(timed out after 1000 ms)", hops = hops, problemHop = "multi-device-sync/logic/should-ring.kt"), null, "t")
         assertEquals("7  node  should-ring.kt" to "* * *", route(parts).last())
@@ -63,7 +64,7 @@ class PacketSheetTest {
 
     @Test
     fun `a packet refused at the core shows the hops it never reached`() {
-        val hops = listOf(hop("storage/call-switch/call-switch-switch.kt", "PASSED", 0), hop("storage/manifest.kt", "PASSED", 0), hop("core", "STOPPED", 1))
+        val hops = listOf(hop("storage/call-switch/call-switch-switch.kt", "PASSED", 40), hop("storage/manifest.kt", "PASSED", 90), hop("core", "STOPPED", 150))
         val parts = PacketSheet.parts(
             record(PacketResult.DENIED, reply = "(denied by core: storage may not call it)", hops = hops, problemHop = "core", to = "alarm-ringer")
                 .let { r -> BusEventRecord(r.id, r.topicName.replace("alarm-ringer/logic/should-ring", "alarm-ringer/schedule/arm"), r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "alarm-ringer/schedule/arm", endpoint = "arm", fromService = "storage", fromNode = "storage/call-switch/call-it.kt", local = false)) },
@@ -71,7 +72,7 @@ class PacketSheetTest {
         )
         assertEquals(
             listOf(
-                "1  node  call-it.kt" to "0 ms", "2  switch  call-switch" to "0 ms", "3  router  storage" to "0 ms", "4  core  core" to "1 ms  ✕ denied",
+                "1  node  call-it.kt" to "0.00 ms", "2  switch  call-switch" to "0.04 ms", "3  router  storage" to "0.09 ms", "4  core  core" to "0.15 ms  ✕ denied",
                 "5  router  alarm-ringer" to "not reached", "6  switch  schedule" to "not reached", "7  node  arm" to "not reached",
             ),
             route(parts),
@@ -81,25 +82,26 @@ class PacketSheetTest {
 
     @Test
     fun `a packet that stopped at a switch because nobody knows the request`() {
-        val hops = listOf(hop("storage/call-switch/call-switch-switch.kt", "PASSED", 0), hop("storage/manifest.kt", "PASSED", 0), hop("core", "PASSED", 1), hop("calc/manifest.kt", "PASSED", 1), hop("calc/ops/ops-switch.kt", "STOPPED", 1))
+        val hops = listOf(hop("storage/call-switch/call-switch-switch.kt", "PASSED", 40), hop("storage/manifest.kt", "PASSED", 90), hop("core", "PASSED", 150), hop("calc/manifest.kt", "PASSED", 210), hop("calc/ops/ops-switch.kt", "STOPPED", 1_200))
         val parts = PacketSheet.parts(
             record(PacketResult.UNRECOGNIZED, reply = "(unrecognized: 'calc' does not know 'x'; it answers: add)", hops = hops, problemHop = "calc/ops/ops-switch.kt")
                 .let { r -> BusEventRecord(r.id, r.topicName, r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "calc/ops/x", endpoint = "x", fromService = "storage", toService = "calc", fromNode = "storage/call-switch/call-it.kt")) },
             null, "t",
         )
         assertTrue(route(parts).contains("7  node  x" to "not reached"))
-        assertTrue(route(parts).contains("6  switch  ops" to "1 ms  ✕ not recognized"))
+        assertTrue(route(parts).contains("6  switch  ops" to "1.20 ms  ✕ not recognized"))
         assertTrue(notes(parts).contains("'calc' does not know 'x'; it answers: add"))
     }
 
     @Test
     fun `a packet inside one capability is four short lines and says it never left`() {
-        val hops = listOf(hop("alarm-ringer/ring/ring-switch.kt", "PASSED", 0), hop("alarm-ringer/screen/screen-switch.kt", "PASSED", 0), PacketHop("alarm-ringer/screen/show-timer.kt", "PASSED", "NODE", 1))
+        val hops = listOf(hop("alarm-ringer/ring/ring-switch.kt", "PASSED", 30), hop("alarm-ringer/screen/screen-switch.kt", "PASSED", 60), PacketHop("alarm-ringer/screen/show-timer.kt", "PASSED", "NODE", 100, 15_000))
         val parts = PacketSheet.parts(
             record(local = true, to = "alarm-ringer", hops = hops).let { r -> BusEventRecord(r.id, r.topicName, r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "alarm-ringer/screen/show-timer", endpoint = "show-timer")) },
             null, "t",
         )
         assertEquals(listOf("1  node  alarm-expiry.kt", "2  switch  ring", "3  switch  screen", "4  node  show-timer.kt"), route(parts).map { it.first })
+        assertEquals("4  node  show-timer.kt" to "0.10 ms · ran 15 ms", route(parts).last())
         assertTrue(lines(parts).contains("Kind" to "inside one capability"))
         assertTrue(notes(parts).contains("Stayed inside alarm-ringer: no router, no core and no quarantine check."))
     }
@@ -107,7 +109,7 @@ class PacketSheetTest {
     @Test
     fun `a hop with no recorded time shows a dash`() {
         val parts = PacketSheet.parts(record(hops = listOf(PacketHop("core", "PASSED"))), null, "t")
-        assertTrue(route(parts).contains("4  core  core" to "—") || route(parts).any { it.first.endsWith("core  core") && it.second == "—" })
+        assertTrue(route(parts).any { it.first.endsWith("core  core") && it.second == "—" })
     }
 
     @Test

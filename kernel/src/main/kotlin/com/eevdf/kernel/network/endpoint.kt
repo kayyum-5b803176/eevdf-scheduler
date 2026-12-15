@@ -27,10 +27,14 @@ data class Node(val service: String, val switch: String, val name: String) {
 enum class HopState { ENTERED, PASSED, STOPPED, FAILED }
 
 /**
- * One hop a packet reached. [atMillis] is how long after the packet was sent it arrived here (7.49.0), and [kind] what the hop is:
+ * One hop a packet reached. [atMicros] is how long after the packet was sent it arrived here and [leftMicros] when it left or ended here
+ * (-1 while it is still held), both in microseconds because a hop is reached in far less than a millisecond (7.49.0); [kind] is what the hop is:
  * `NODE` (the endpoint's file), `SWITCH`, `ROUTER` (a capability's manifest) or `CORE`.
  */
-class Hop(val name: String, @Volatile var state: HopState = HopState.ENTERED, val isEndpoint: Boolean = false, val atMillis: Long = 0) {
+class Hop(
+    val name: String, @Volatile var state: HopState = HopState.ENTERED, val isEndpoint: Boolean = false,
+    val atMicros: Long = 0, @Volatile var leftMicros: Long = -1,
+) {
     val kind: String
         get() = when {
             isEndpoint -> "NODE"
@@ -51,18 +55,21 @@ class Trace(val packetId: Long, private val began: Long = System.nanoTime()) {
 
     /** The packet arrives at [name]; the hop before it, if it was still holding the packet, has handed it on. */
     internal fun enter(name: String, endpoint: Boolean = false) {
-        steps.lastOrNull()?.takeIf { it.state == HopState.ENTERED }?.state = HopState.PASSED
-        steps.add(Hop(name, isEndpoint = endpoint, atMillis = (System.nanoTime() - began) / 1_000_000))
+        val now = micros()
+        steps.lastOrNull()?.takeIf { it.state == HopState.ENTERED }?.let { it.state = HopState.PASSED; it.leftMicros = now }
+        steps.add(Hop(name, isEndpoint = endpoint, atMicros = now))
     }
 
     /** A copy of the hops so far, for one receiver of a group send: they share the sender's first hops and then go their own ways. */
-    internal fun fork(): Trace = Trace(packetId, began).also { copy -> steps.forEach { copy.steps.add(Hop(it.name, it.state, it.isEndpoint, it.atMillis)) } }
+    internal fun fork(): Trace = Trace(packetId, began).also { copy -> steps.forEach { copy.steps.add(Hop(it.name, it.state, it.isEndpoint, it.atMicros, it.leftMicros)) } }
 
     internal fun passed() = mark(HopState.PASSED)
     internal fun stopped() = mark(HopState.STOPPED)
     internal fun failed() = mark(HopState.FAILED)
 
-    private fun mark(state: HopState) { steps.lastOrNull()?.state = state }
+    private fun mark(state: HopState) { steps.lastOrNull()?.let { it.state = state; it.leftMicros = micros() } }
+
+    private fun micros() = (System.nanoTime() - began) / 1_000
 
     /** The hop the packet entered and never left, or null when every hop either passed it on or ended it on purpose. */
     val lostAt: String? get() = steps.lastOrNull()?.takeIf { it.state == HopState.ENTERED }?.name
