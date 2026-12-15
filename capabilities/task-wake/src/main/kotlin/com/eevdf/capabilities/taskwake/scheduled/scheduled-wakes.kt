@@ -64,6 +64,8 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
     private val dao get() = s.dao
     private val classEnd get() = s.classEnd
     private val alert get() = s.alert
+    /** This folder's way onto the network: what it asks of `alert/` goes as packets (7.51.0). */
+    private val port = s.net.port(Node("task-wake", "scheduled", "scheduled-wakes.kt"))
 
     override suspend fun promptData(taskId: String): WakeCoordinator.PromptData? {
         val task = repository.getTaskById(taskId) ?: return null
@@ -197,7 +199,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
             val active = repository.getActiveTasksSync()
             if (active.none { it.id == task.id }) {                                          // queued behind a semaphore, or hidden by a group
                 clearLocked(w.taskId)
-                alert.postNotice(w.taskId, "Wake skipped: ${task.name}", "It is waiting for a slot or hidden by its group")
+                port.tellAlert(AlertCalls.POST_NOTICE, "task" to w.taskId, "title" to "Wake skipped: ${task.name}", "text" to "It is waiting for a slot or hidden by its group")
                 continue
             }
             val cur = current.taskId?.let { repository.getTaskById(it) }
@@ -233,7 +235,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
         alert.showCardLocked(card)
         val name = repository.getTaskById(w.taskId)?.name ?: return
         if (!foreground && WakeRules.isMissed(w.targetEpochMs, System.currentTimeMillis())) {
-            alert.postMissed(w.taskId, name, w.targetEpochMs)     // long past: a notice, not an alarm
+            port.tellAlert(AlertCalls.POST_MISSED, "task" to w.taskId, "name" to name, "at" to w.targetEpochMs)     // long past: a notice, not an alarm
         } else {
             alert.alertLocked(w.taskId, w.taskId, name, card.title, card.subtitle, w.profile)
         }
@@ -281,7 +283,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
     private suspend fun clearLocked(taskId: String) {
         dao.clearWake(taskId)
         WakeScheduler.cancel(appContext, taskId)
-        alert.cancelNotification(taskId)
+        port.tellAlert(AlertCalls.CANCEL_NOTICE, "task" to taskId)
         if (shownCard == taskId) { alert.stopAlertLocked(); alert.hideCardLocked() }
         publishArmed()
     }
@@ -348,7 +350,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
                 missed++
                 if (!foreground) {
                     val name = repository.getTaskById(w.taskId)?.name ?: continue
-                    alert.postMissed(w.taskId, name, w.targetEpochMs)
+                    port.tellAlert(AlertCalls.POST_MISSED, "task" to w.taskId, "name" to name, "at" to w.targetEpochMs)
                 }
             }
         }

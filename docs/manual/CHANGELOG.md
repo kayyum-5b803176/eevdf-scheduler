@@ -3,6 +3,21 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.51.0 — task-wake: the wake notices and dialogs go over packets (phase A)
+
+`versionName` 7.50.0 → 7.51.0, `versionCode` untouched. Not compiled here (145 kernel and rules tests ran on a JVM, including the manifest truth test, which fails if an address is missing from the manifest; the architecture guard passes). Nothing is deleted.
+
+Eight calls between the folders of task-wake that touched no shared state now go over the packet network, so `scheduled/`, `class-wake/` and the coordinator no longer call `alert/` directly for them. Behaviour is meant to be unchanged.
+
+- **New `alert/alert-endpoints.kt`**: serves five endpoints, each with flat fields: `post-missed {task, name, at}`, `post-notice {task, title, text}`, `cancel-notice {task}`, `open-prompt {task}`, `open-state {task}`. The notification content and the Intent are built here, so the senders know neither.
+- **`alert/alert-switch.kt`**: `AlertCalls` holds the five addresses and `serveAlert(...)` registers them; `postMissed`, `postNotice`, `cancelNotification`, `startPromptHost` and `startStateHost` are gone from the `AlertSwitch` interface and from `alert-wakes.kt` (nothing else used them).
+- **Callers:** `scheduled-wakes.kt` (4 sites), `class-wakes.kt` (2) and `wake-coordinator.kt` (2) send a packet with their own port. None of the five takes the `WakeState` lock, so sending them from inside it cannot freeze.
+- **Manifest:** `serves` lists the five; `switchCalls` gained `scheduled` and `class-wake` with what each sends.
+- **A failed send** is logged (`Log.w` and a row in the event log); the notice is lost and nothing else stops, as for the alarm.
+- **Still direct, by design, until Phase B:** `showCardLocked`, `alertLocked`, `hideCardLocked`, `stopAlertLocked` (the card and ring state in `WakeState`) and all calls into `class-end/`, `class-wake/` and `scheduled/`.
+- **Check on device:** a wake set for the near future shows its card and rings; its "missed" notice appears when the app was closed past the time; opening the wake prompt and the state dialog from a task still works; a Traffic row `post-missed`, `cancel-notice` or `open-prompt` appears (inside one capability, so under "Show packets inside one capability").
+- **Next:** Phase B (alert owns the card and ring state).
+
 ## 7.50.0 — Map tab: the packet network as a monitor
 
 `versionName` 7.49.0 → 7.50.0, `versionCode` untouched. Not compiled here (145 kernel, rules and Traffic tests ran on a JVM here, 9 of them new; the architecture guard passes). **Removed:** the old Map rows ("sends N topics · receives M topics"); nothing else shows those counts now. No files are deleted.

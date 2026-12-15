@@ -30,7 +30,10 @@ import com.eevdf.kernel.eventbus.CurrentTaskState
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.Port
+import com.eevdf.kernel.network.Reply
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
@@ -49,7 +52,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The switch of the `alert/` folder (7.43.0): the wake card, the alert (ring, notification, wake lock) and the screens. It is the ONLY file of its folder that another folder, or the coordinator, may use; every call from outside passes through it. The functions named `...Locked` must be called with the lock of [WakeState] held; the others take it themselves.
+ * The switch of the `alert/` folder (7.43.0): the wake card, the alert (ring, notification, wake lock) and the screens. It is the ONLY file of its folder that another folder, or the coordinator, may use; every call from outside passes through it (the packets it answers are in [AlertCalls]). The functions named `...Locked` must be called with the lock of [WakeState] held; the others take it themselves.
  */
 internal interface AlertSwitch {
     /** Publishes [card] as the one wake card. */
@@ -63,22 +66,28 @@ internal interface AlertSwitch {
 
     /** Stops the ringing profile and the background alert, if any. */
     suspend fun stopAlertLocked()
-
-    /** The silent "Missed wake" notice. */
-    suspend fun postMissed(taskId: String, taskName: String, targetEpochMs: Long)
-
-    /** A plain notice about a wake. */
-    suspend fun postNotice(taskId: String, title: String, text: String)
-
-    /** Takes a wake's notification away. */
-    suspend fun cancelNotification(taskId: String)
-
-    /** Opens the screen that sets a wake. */
-    fun startPromptHost(taskId: String)
-
-    /** Opens the screen that shows a wake's state. */
-    fun startStateHost(taskId: String)
 }
 
 /** Builds this folder's part. Called once, by the coordinator, so no other file names the class behind the switch. */
 internal fun createAlertWakes(s: WakeState): AlertSwitch = AlertWakes(s)
+
+/** Registers what this folder answers on the packet network (7.51.0). Called once, by the coordinator. */
+internal fun serveAlert(s: WakeState) = AlertEndpoints(s).serve()
+
+/**
+ * What the other folders send to `alert/` (7.51.0), as packets with flat fields; the folder's switch file is the only place that names
+ * them. A send that does not get through is logged and does not stop the caller: the notice is lost, nothing else.
+ */
+internal object AlertCalls {
+    val POST_MISSED = Address("task-wake", "alert", "post-missed")        // {task, name, at}
+    val POST_NOTICE = Address("task-wake", "alert", "post-notice")        // {task, title, text}
+    val CANCEL_NOTICE = Address("task-wake", "alert", "cancel-notice")    // {task}
+    val OPEN_PROMPT = Address("task-wake", "alert", "open-prompt")        // {task}
+    val OPEN_STATE = Address("task-wake", "alert", "open-state")          // {task}
+}
+
+/** Sends [to] with [fields] and waits for its answer; a failure is written to the log (the event log shows the packet) and nothing else stops. */
+internal suspend fun Port.tellAlert(to: Address, vararg fields: Pair<String, Any>) {
+    val reply = call<Fields, Unit>(to, Fields.of(*fields))
+    if (reply !is Reply.Ok<*>) Log.w("TaskWakeAlert", "$to did not get through: $reply")
+}

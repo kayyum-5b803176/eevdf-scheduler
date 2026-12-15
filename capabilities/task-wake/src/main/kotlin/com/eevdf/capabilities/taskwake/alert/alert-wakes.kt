@@ -147,33 +147,4 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
             appContext.sendBroadcast(Intent(WakeAlertActivity.ACTION_ALERT_ENDED).setPackage(appContext.packageName))
         }
     }
-
-    private fun startHost(mode: String, taskId: String) {
-        appContext.startActivity(
-            Intent(appContext, WakeHostActivity::class.java).apply {
-                putExtra(WakeHostActivity.EXTRA_MODE, mode)
-                putExtra(WakeHostActivity.EXTRA_TASK_ID, taskId)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        )
-    }
-
-    private suspend fun post(content: NotificationContent) {
-        bus.publish(Topics.NOTIFICATION_POST_REQUESTED, content, WakeIds.CAPABILITY_ID)
-    }
-
-    override suspend fun cancelNotification(taskId: String) {
-        bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, WakeNotificationContent.idOf(taskId), WakeIds.CAPABILITY_ID)
-    }
-
-    override suspend fun postMissed(taskId: String, taskName: String, targetEpochMs: Long) =
-        post(WakeNotificationContent.missed(taskId, taskName, targetEpochMs))
-
-    override suspend fun postNotice(taskId: String, title: String, text: String) =
-        post(WakeNotificationContent.notice(taskId, title, text))
-
-    override fun startPromptHost(taskId: String) = startHost(WakeHostActivity.MODE_PROMPT, taskId)
-
-    override fun startStateHost(taskId: String) = startHost(WakeHostActivity.MODE_STATE, taskId)
-
 }

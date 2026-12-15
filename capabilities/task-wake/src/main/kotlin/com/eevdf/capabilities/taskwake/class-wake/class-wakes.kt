@@ -66,6 +66,8 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
     private val scheduled get() = s.scheduled
     private val classEnd get() = s.classEnd
     private val alert get() = s.alert
+    /** This folder's way onto the network: what it asks of `alert/` goes as packets (7.51.0). */
+    private val port = s.net.port(Node("task-wake", "class-wake", "class-wakes.kt"))
 
     /** A deadline / realtime task became runnable (published by task-storage, or by [onClassTransition]). */
     override suspend fun onClassWoke(ev: ClassWake) {
@@ -226,7 +228,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         // Otherwise a card brought back after a restart only rings if the app is on screen; a fresh one always alerts.
         val missed = !foreground && WakeRules.isMissed(p.atEpochMs, System.currentTimeMillis())
         if (missed) {
-            if (fresh) alert.postMissed(task.id, task.name, p.atEpochMs)
+            if (fresh) port.tellAlert(AlertCalls.POST_MISSED, "task" to task.id, "name" to task.name, "at" to p.atEpochMs)
         } else if (fresh || foreground) {
             alert.alertLocked(p.episode, task.id, task.name, card.title, card.subtitle, dao.get(task.id)?.profile ?: TaskWake.PROFILE_ALARM)
         }
@@ -265,7 +267,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
     private suspend fun settleClassLocked(episode: String) {
         val taskId = classPending.remove(episode)?.taskId
         saveClassPendingLocked()
-        if (taskId != null) alert.cancelNotification(taskId)       // the "missed wake" notice, if one was posted, is answered too
+        if (taskId != null) port.tellAlert(AlertCalls.CANCEL_NOTICE, "task" to taskId)       // the "missed wake" notice, if one was posted, is answered too
         if (shownClass == episode) {
             shownClass = null
             alert.hideCardLocked()

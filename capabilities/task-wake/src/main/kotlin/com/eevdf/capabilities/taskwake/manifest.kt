@@ -75,7 +75,26 @@ object TaskWakeManifest : CapabilityManifest {
         Address("foreground-service", "claim-start"),
         Address("foreground-service", "claim-stop"),
     )
+    // 7.51.0: what `alert/` answers when the other folders (and the coordinator) send it a local packet with flat fields. They are served by
+    // `alert/alert-endpoints.kt`; the senders are `scheduled/scheduled-wakes.kt`, `class-wake/class-wakes.kt` and `wake-coordinator.kt`.
+    override val serves: Set<Address> = setOf(
+        Address("task-wake", "alert", "post-missed"),
+        Address("task-wake", "alert", "post-notice"),
+        Address("task-wake", "alert", "cancel-notice"),
+        Address("task-wake", "alert", "open-prompt"),
+        Address("task-wake", "alert", "open-state"),
+    )
     override val switchCalls: Map<String, Set<Address>> = mapOf(
+        // A folder's packet leaves by its own switch file first, so each folder lists what it sends (the coordinator is in the top folder: no switch).
+        "scheduled" to setOf(
+            Address("task-wake", "alert", "post-missed"),
+            Address("task-wake", "alert", "post-notice"),
+            Address("task-wake", "alert", "cancel-notice"),
+        ),
+        "class-wake" to setOf(
+            Address("task-wake", "alert", "post-missed"),
+            Address("task-wake", "alert", "cancel-notice"),
+        ),
         "alert" to setOf(
             Address("multi-device-sync", "logic", "should-ring"),
             Address("alarm-ringer", "excluded-app-in-front"),

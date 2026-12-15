@@ -97,6 +97,8 @@ class WakeCoordinator(
     private val classWake get() = s.classWake
     private val classEnd get() = s.classEnd
     private val alert get() = s.alert
+    /** The coordinator is in the top folder: its sends leave straight through the router (7.51.0). */
+    private val port = s.net.port(Node("task-wake", "wake-coordinator.kt"))
 
     /** Hears Settings ▸ core ▸ rules change (SharedPreferences keeps listeners weakly, so it is held here). */
     private val wakeSettingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> classWake.onWakeSettingsChanged() }
@@ -106,14 +108,15 @@ class WakeCoordinator(
         s.classWake = createClassWakes(s)
         s.classEnd = createClassEnds(s)
         s.alert = createAlertWakes(s)
+        serveAlert(s)
 
         bus.subscribe(Topics.CURRENT_TASK_CHANGED, WakeIds.CAPABILITY_ID) { scheduled.onCurrentChanged(it) }
         bus.subscribe(Topics.APP_FOREGROUND_CHANGED, WakeIds.CAPABILITY_ID) { isForeground ->
             s.foreground = isForeground
             if (isForeground) { scheduled.rearmAll(); classEnd.announceEnds(); s.evaluate(); classWake.replan() }
         }
-        bus.subscribe(Topics.WAKE_EDIT_REQUESTED, WakeIds.CAPABILITY_ID)  { alert.startPromptHost(it) }
-        bus.subscribe(Topics.WAKE_STATE_REQUESTED, WakeIds.CAPABILITY_ID) { alert.startStateHost(it) }
+        bus.subscribe(Topics.WAKE_EDIT_REQUESTED, WakeIds.CAPABILITY_ID)  { port.tellAlert(AlertCalls.OPEN_PROMPT, "task" to it) }
+        bus.subscribe(Topics.WAKE_STATE_REQUESTED, WakeIds.CAPABILITY_ID) { port.tellAlert(AlertCalls.OPEN_STATE, "task" to it) }
         bus.subscribe(Topics.WAKE_PROFILE_SET, WakeIds.CAPABILITY_ID) { scheduled.setProfile(it.taskId, it.profile) }
         bus.subscribe(Topics.CARD_ACTION, WakeIds.CAPABILITY_ID) { action -> onCardAction(action) }
         // The timer started, paused or moved to another task: what is running (and so which end could come) has changed.
