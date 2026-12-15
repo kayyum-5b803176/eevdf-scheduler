@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.55.1 — task-wake: a wake ring never sounds without its notification
+
+`versionName` 7.55.0 → 7.55.1, `versionCode` untouched. Not compiled here. Nothing is deleted.
+
+- **Why:** on the device a scheduled wake with the app closed rang with no notification, although its foreground-service claim was held (the Event Log showed the claim released with id 3101 and no failed claim).
+- **`alert/alert-wakes.kt`:** the alert now reads the answer to its claim. If the claim did not hold, the same notification is posted through `notification/post-requested`. If it held, 1.5 s later the alert asks Android which notifications are up; when its id is missing it logs why (notifications on or off, channel importance) and posts the same content as an ordinary notification. The ring itself is not delayed.
+- **Log lines** (`TaskWakeAlert`): `claim held`, `claim did not hold (...)`, `app shown, no notice needed`, `notice 3101 is showing` or `is NOT showing: ...`.
+
 ## 7.55.0 — task-wake: the last calls between the folders go over packets (phase B3b-2)
 
 `versionName` 7.54.0 → 7.55.0, `versionCode` untouched. Not compiled here (150 tests ran on a JVM, including the manifest truth test; the architecture guard passes; the syntax check is clean). Nothing is deleted. Behaviour is meant to be unchanged.

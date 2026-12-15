@@ -106,19 +106,57 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
             // How the notification is posted: as an expired timer's — banner off for another phone or an excluded app in front,
             // full-screen page on with the Lock Screen Overlay setting (see WakeAlertPolicy).
             val style = WakeAlertPolicy.decide(silent, isExcludedAppInFront(), NotificationPrefs.isLockScreenOverlayEnabled(appContext))
+            val content = WakeNotificationContent.alert(taskId, title, text, style.suppressBanner, style.attachFullScreenIntent, pause)
             val claim = port.call<ForegroundServiceRequest, ForegroundClaimResult>(
                 WakeIds.CLAIM_START,
-                ForegroundServiceRequest(
-                    ownerId = WakeIds.ALERT_OWNER,
-                    type = ForegroundServiceType.SPECIAL_USE,
-                    content = WakeNotificationContent.alert(taskId, title, text, style.suppressBanner, style.attachFullScreenIntent, pause),
-                ),
+                ForegroundServiceRequest(ownerId = WakeIds.ALERT_OWNER, type = ForegroundServiceType.SPECIAL_USE, content = content),
             )
-            // The alert's notification IS this claim. When it does not get through the event log shows the packet, and this line says so.
-            if (claim !is Reply.Ok<*>) Log.w("TaskWakeAlert", "the alert's foreground-service claim did not get through: $claim")
+            // A ring never sounds without its notice (7.55.1): the claim's notification IS the notice, so when the claim did not
+            // hold (refused by Android, or no answer) the same content is posted as an ordinary notification instead.
+            val held = (claim as? Reply.Ok<ForegroundClaimResult>)?.value == ForegroundClaimResult.HELD
+            if (held) {
+                Log.i("TaskWakeAlert", "ring $taskId: app closed, claim held")
+                verifyShown(content)
+            } else {
+                Log.w("TaskWakeAlert", "ring $taskId: app closed, claim did not hold ($claim); the notice is posted instead")
+                bus.publish(Topics.NOTIFICATION_POST_REQUESTED, content, WakeIds.CAPABILITY_ID)
+            }
+        } else {
+            Log.i("TaskWakeAlert", "ring $taskId: app shown, no notice needed")
         }
         if (!silent) bus.publish(Topics.WAKE_ALERT_REQUESTED, profile, WakeIds.CAPABILITY_ID)
     }
+
+    /**
+     * A held claim is not proof that the notice is on screen (7.55.1): a moment later the system is asked which notifications
+     * are up. If this one is not, the line says why (notifications off, channel blocked) and the same content is posted as an
+     * ordinary notification, so a ring is never left without its notice. Off the alert's lock: it waits.
+     */
+    private fun verifyShown(content: NotificationContent) {
+        s.scope.launch {
+            delay(VERIFY_DELAY_MS)
+            try {
+                val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                if (nm.activeNotifications.any { it.id == content.id }) {
+                    Log.i("TaskWakeAlert", "notice ${content.id} is showing")
+                    return@launch
+                }
+                val channel = nm.getNotificationChannel(content.channelId)
+                Log.w(
+                    "TaskWakeAlert",
+                    "notice ${content.id} is NOT showing: app notifications enabled=${nm.areNotificationsEnabled()}, " +
+                        "channel importance=${channel?.importance}, claim held but no notification; posting it instead",
+                )
+                bus.publish(Topics.NOTIFICATION_POST_REQUESTED, content, WakeIds.CAPABILITY_ID)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("TaskWakeAlert", "could not check the notice: $e")
+            }
+        }
+    }
+
+    private companion object { const val VERIFY_DELAY_MS = 1_500L }
 
     /** alarm-ringer is asked, never imported; no answer within a second (or any failure) means no: the banner shows. */
     private suspend fun isExcludedAppInFront(): Boolean = try {
