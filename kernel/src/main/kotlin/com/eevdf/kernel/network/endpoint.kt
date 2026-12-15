@@ -112,9 +112,71 @@ sealed class Reply<out T> {
      */
     data class Busy(val at: String) : Reply<Nothing>()
 
+    /**
+     * The service is there but does not know this request (7.45.0): nothing is served at the address's endpoint name. The packet is
+     * dropped at [at] and the log says what was asked and what that service does answer. Nothing in the service is touched, so a
+     * sender that has started asking something new gets this until the receiver learns it, and the sender uses its own fallback.
+     */
+    data class Unrecognized(val at: String) : Reply<Nothing>()
+
+    /**
+     * The endpoint knows the request but the packet's [Fields] do not fit it (7.45.0): [field] is missing or has the wrong type, and
+     * [reason] says which. The sender's mistake, not the endpoint's: the service is not blamed and its failure count does not rise.
+     */
+    data class Malformed(val field: String, val reason: String) : Reply<Nothing>()
+
     /** The answer, or null for every other ending. */
     fun orNull(): T? = (this as? Ok<T>)?.value
 }
+
+/**
+ * A flat packet payload (7.45.0): named values, each a text, a whole number, a decimal or a yes/no, and nothing else, so a packet
+ * carries no class that both ends must share. The receiver reads the fields it knows and ignores the rest; the ones it never read
+ * are listed in the log ([unread]). A field that is missing or of the wrong type is a [MalformedPacket], which the network turns
+ * into `Reply.Malformed` and does not count as a failure of the receiving service.
+ */
+class Fields private constructor(private val values: Map<String, Any>) {
+    private val read = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Every field name the sender put in. */
+    val names: Set<String> get() = values.keys
+
+    /** The names nobody has read yet (after the handler ran: what the receiver ignored). */
+    fun unread(): Set<String> = values.keys - read
+
+    fun string(name: String): String = need(name, "text") { it as? String }
+    fun long(name: String): Long = need(name, "a whole number") { (it as? Number)?.takeIf { n -> n !is Double && n !is Float }?.toLong() }
+    fun double(name: String): Double = need(name, "a number") { (it as? Number)?.toDouble() }
+    fun boolean(name: String): Boolean = need(name, "yes or no") { it as? Boolean }
+
+    /** The field, or [fallback] when the sender left it out; a field that is there with the wrong type is still malformed. */
+    fun stringOr(name: String, fallback: String): String = if (name in values) string(name) else fallback
+    fun longOr(name: String, fallback: Long): Long = if (name in values) long(name) else fallback
+    fun booleanOr(name: String, fallback: Boolean): Boolean = if (name in values) boolean(name) else fallback
+
+    private fun <T : Any> need(name: String, what: String, pick: (Any) -> T?): T {
+        read.add(name)
+        val value = values[name] ?: throw MalformedPacket(name, "field '$name' is missing")
+        return pick(value) ?: throw MalformedPacket(name, "field '$name' should be $what, not ${value::class.java.simpleName}")
+    }
+
+    override fun toString() = values.entries.joinToString(", ", "{", "}") { "${it.key}=${it.value}" }
+
+    companion object {
+        val EMPTY = Fields(emptyMap())
+
+        /** Builds a payload; a value that is not a text, number or yes/no is refused at once, so a sender cannot smuggle an object in. */
+        fun of(vararg pairs: Pair<String, Any>): Fields {
+            for ((name, value) in pairs) {
+                require(value is String || value is Number || value is Boolean) { "field '$name' must be text, a number or yes/no, not ${value::class.java.simpleName}" }
+            }
+            return Fields(pairs.toMap())
+        }
+    }
+}
+
+/** Thrown by [Fields] when a field is missing or of the wrong type; the network answers `Reply.Malformed`. */
+class MalformedPacket(val field: String, reason: String) : RuntimeException(reason)
 
 /** What a service runs when a packet reaches one of its endpoints. */
 fun interface EndpointHandler<Req, Res> {

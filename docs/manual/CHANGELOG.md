@@ -3,6 +3,19 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.45.0 — Phase 2 of the cluster model: a request the receiver does not know is dropped and logged, and payloads can be flat
+
+`versionName` 7.44.0 → 7.45.0, `versionCode` untouched. Not compiled here (102 kernel and rules tests ran on a JVM here, 9 of them new; the architecture guard passes). Nothing is deleted and no kernel file was added. No capability uses `Fields` yet; this is the part of the network they will use when the cross-folder calls become packets.
+
+If node A starts asking for something node B has never heard of, only node A's file changes. B drops the packet, the log says what was asked, and A uses its own fallback.
+
+- **`Reply.Unrecognized(at)`** (new): the destination service and folder exist but nothing answers that endpoint name. Before this it was `NoRoute`. `NoRoute` now means nobody is there at all (no service, or no such folder). The packet stops at the folder's switch (or the router, for the top folder) and the log reads `unrecognized: 'storage' does not know 'mode-v2'; it answers: mode`. Nothing in the service is touched and it is not blamed.
+- **`Fields`** (new): a flat payload of named values (text, whole number, decimal, yes/no), with no class that both ends must share. `Fields.of("task" to "Tea", "secs" to 300)`; the receiver reads `string`, `long`, `double`, `boolean`, or `stringOr`, `longOr`, `booleanOr` for optional ones. An object, list or any other value is refused when the packet is built.
+- **`Reply.Malformed(field, reason)`** (new): a field is missing or of the wrong type. It is the sender's mistake: the endpoint counts it (`RouteStats.malformed`), the supervisor is not told of a failure, and the service is never quarantined by it (tested with 12 in a row). An exception the handler throws itself is still `Failed` and still blamed.
+- **Ignored fields are logged:** when the receiver answers without ever reading a field the sender put in, the log adds `(ignored fields: colour)`. This is how a sender that is ahead of its receiver shows up while the packet still works.
+- **Tests changed:** three old tests expected `NoRoute` for a missing endpoint; they now expect `Unrecognized`. Nothing in the app branched on `NoRoute`.
+- **Not in this phase:** converting any real call to `Fields`, a truth test that checks the sender's field names against the receiver's, crash-loop safe mode, and the separate alarm process.
+
 ## 7.44.0 — Phase 1 of the cluster model: each capability has a resource profile, and a full one answers `Busy`
 
 `versionName` 7.43.0 → 7.44.0, `versionCode` untouched. Not compiled here (93 kernel and rules tests ran on a JVM here, 14 of them new; the architecture guard passes). Nothing is deleted and no kernel file was added (the kernel is still at its 14-file ceiling).

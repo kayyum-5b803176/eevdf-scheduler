@@ -31,7 +31,7 @@ const val GROUP_SERVICE = "group"
  *  2. the sender's router lets it out only if the capability declares it (`calls`);
  *  3. the core finds the destination service's router (none: `NoRoute` at `core`);
  *  4. the destination router checks the service is healthy (the supervisor: `Unavailable`);
- *  5. the destination switch finds the endpoint (`NoRoute`), takes one of the service's slots (7.44.0: a full lane answers `Busy`) and
+ *  5. the destination switch finds the endpoint (`Unrecognized` when it does not know the request), takes one of the service's slots (7.44.0: a full lane answers `Busy`) and
  *     runs it under the bus's isolation (`Failed`, `TimedOut`).
  *
  * A packet between two folders of ONE capability (7.40.0) never leaves it: it goes sender switch → destination switch → endpoint, with
@@ -156,7 +156,9 @@ class CoreRouter(
         }
         val served = inSwitch.endpoints[to.endpoint]
         if (served == null) {
-            return Outcome(Reply.NoRoute(stopHere()), "(no route: no endpoint '${to.endpoint}')")
+            // The service and the folder are there but nothing answers this request (7.45.0): dropped, and the log says what it does answer.
+            val knows = inSwitch.endpoints.keys.sorted().joinToString(", ").ifEmpty { "nothing" }
+            return Outcome(Reply.Unrecognized(stopHere()), "(unrecognized: '${to.service}' does not know '${to.endpoint}'; it answers: $knows)")
         }
 
         // Admission (7.44.0): a packet from another capability takes one of the service's slots, waiting in its bounded lane when all are
@@ -193,10 +195,14 @@ class CoreRouter(
         var answer: Any? = null
         var answered = false
         var thrown: Throwable? = null
+        var malformed: MalformedPacket? = null
         runIsolated(to.service, supervisor, allowed) {
             try {
                 answer = served.handler.handle(request)
                 answered = true
+            } catch (e: MalformedPacket) {
+                // The sender's fields did not fit: not an exception of the endpoint, so the supervisor is not told of a failure.
+                malformed = e
             } catch (e: Throwable) {
                 // A timeout cancels the block; that is not a failure of the endpoint, so only a real exception is kept.
                 if (e !is CancellationException) thrown = e
@@ -205,8 +211,16 @@ class CoreRouter(
         }
         if (answered) {
             trace.passed()
+            // Fields the receiver never read are named in the log: what the sender sent that this service ignores.
+            val ignored = (request as? Fields)?.unread().orEmpty()
+            val note = if (ignored.isEmpty()) "$answer" else "$answer  (ignored fields: ${ignored.sorted().joinToString(", ")})"
             @Suppress("UNCHECKED_CAST")
-            return Outcome(Reply.Ok(answer as Res), "$answer")
+            return Outcome(Reply.Ok(answer as Res), note)
+        }
+        malformed?.let { bad ->
+            served.malformed.incrementAndGet()
+            trace.failed()
+            return Outcome(Reply.Malformed(bad.field, bad.message.orEmpty()), "(malformed: ${bad.message})")
         }
         val failure = thrown
         return if (failure != null) {

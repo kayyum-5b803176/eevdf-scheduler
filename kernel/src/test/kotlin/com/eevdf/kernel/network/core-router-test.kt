@@ -82,12 +82,12 @@ class CoreRouterTest {
     }
 
     @Test
-    fun `no service is NoRoute at the core, an unknown switch at the router, an unknown endpoint at the switch`() = runBlocking {
+    fun `no service is NoRoute at the core, an unknown switch at the router, an unknown endpoint is Unrecognized at the switch`() = runBlocking {
         val net = router()
         assertEquals(Reply.NoRoute("core"), net.ask())
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
         assertEquals(Reply.NoRoute("storage/manifest.kt"), net.ask(Address("storage", "elsewhere", "mode")))
-        assertEquals(Reply.NoRoute("storage/call-switch/call-switch-switch.kt"), net.ask(Address("storage", "call-switch", "other")))
+        assertEquals(Reply.Unrecognized("storage/call-switch/call-switch-switch.kt"), net.ask(Address("storage", "call-switch", "other")))
     }
 
     @Test
@@ -366,7 +366,7 @@ class CoreRouterTest {
         val net = router()
         net.serve(Address("alarm-ringer", "ring-stop"), EndpointHandler<Unit, Boolean> { true })
         val reply = net.port(Node("a", "f.kt")).call<Unit, Boolean>(Address("alarm-ringer", "nothing"), Unit)
-        assertEquals(Reply.NoRoute("alarm-ringer/manifest.kt"), reply)
+        assertEquals(Reply.Unrecognized("alarm-ringer/manifest.kt"), reply)
     }
 
     @Test
@@ -421,7 +421,7 @@ class CoreRouterTest {
         val net = router()
         net.serve(Address("alarm-ringer", "ring", "stop"), "alarm-stop-receiver.kt", EndpointHandler<Unit, Boolean> { true })
         val missing = net.port(Node("alarm-ringer", "schedule", "alarm-scheduler.kt")).call<Unit, Boolean>(Address("alarm-ringer", "ring", "nothing"), Unit)
-        assertEquals(Reply.NoRoute("alarm-ringer/ring/ring-switch.kt"), missing)
+        assertEquals(Reply.Unrecognized("alarm-ringer/ring/ring-switch.kt"), missing)
         val receipt = net.port(Node("alarm-ringer", "schedule", "alarm-scheduler.kt")).post(Address("alarm-ringer", "ring", "stop"), Unit)
         assertEquals(Reply.Ok(true), receipt.await())
         assertTrue(receipt.accepted && receipt.delivered)
