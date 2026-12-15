@@ -18,9 +18,11 @@ tabs:
 
             ● worked, ▲ needs attention (busy, no answer, request not recognized or malformed, no route), ✕ failed or refused, ○ a bus event. An orange line under a row says where it stopped and why.
 
+            The first row sums up the last five minutes. Packets that went through and stayed inside one capability (the alarm's own steps, for example) are hidden to keep the list short; the first row says how many.
+
             Tap a row to show everything recorded for it, including the route it took, then Copy to copy it.
 
-            The filter button picks the topics to show. Clear log (in this menu) empties this list; it does not change anything else.
+            The filter button has two choices at the top (Only problems, and Show packets inside one capability) and then picks the topics to show. Clear log (in this menu) empties this list; it does not change anything else.
   - label: Map
     items:
       - list:

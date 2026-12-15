@@ -61,6 +61,12 @@ class EventLogActivity : ScreenActivity() {
      */
     private val selectedTopics = mutableSetOf<String>()
 
+    /** The two other choices of the filter sheet (7.48.0): only what did not go through; and the routine packets inside one capability. */
+    private var problemsOnly = false
+    private var showInside = false
+
+    private fun choice() = TrafficFilter.Choice(selectedTopics.toSet(), problemsOnly, showInside)
+
     private val expandedIds = mutableSetOf<Long>()
     private var currentTab = 0
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -142,13 +148,18 @@ class EventLogActivity : ScreenActivity() {
      * out of the capacity-bounded log stops being offered, and "Clear log" empties the list too.
      *
      * No mark means "All": [selectedTopics] stays empty, the button shows no count and every event shows. Marking topics shows only
-     * those; marking every topic shows everything too, and the count is hidden then as well, since nothing is left out.
+     * those; marking every topic shows everything too, and the count is hidden then as well, since nothing is left out. Two choices
+     * come first (7.48.0): "Only problems" keeps what did not go through, and "Show packets inside one capability" brings back the
+     * routine packets inside one capability, which are hidden by default ([TrafficFilter]).
      */
     private fun showFilterSheet() {
         val known = allRecords.map { it.topicName }.distinct().sorted()
-        OptionSheet.showManySearchable(this, known, selectedTopics.toSet(), hint = "Search topics") { now ->
+        OptionSheet.showManySearchable(this, TrafficFilter.options(known), TrafficFilter.marked(choice()), hint = "Search topics") { now ->
+            val chosen = TrafficFilter.choiceOf(now)
             selectedTopics.clear()
-            selectedTopics.addAll(now)
+            selectedTopics.addAll(chosen.topics)
+            problemsOnly = chosen.problemsOnly
+            showInside = chosen.showInside
             refresh()
         }
     }
@@ -165,15 +176,25 @@ class EventLogActivity : ScreenActivity() {
 
     private fun showTraffic(routes: List<BusRoute>) {
         val receivers = routes.associate { it.topicName to it.receivers.size }
-        val visible = if (selectedTopics.isEmpty()) allRecords else allRecords.filter { it.topicName in selectedTopics }
+        val visible = TrafficFilter.visible(allRecords, choice())
+        val summary = TrafficFilter.summary(allRecords, System.currentTimeMillis())
+        val summaryText = TrafficFilter.summaryText(summary, showInside)
+        val rows = visible.map { record -> trafficRow(record, receivers[record.topicName]) }
         screen.list("traffic").rows(
-            visible.map { record -> trafficRow(record, receivers[record.topicName]) },
-            if (allRecords.isEmpty()) "No events yet" else "No events for this topic",
+            if (summaryText.isEmpty()) rows else listOf(summaryRow(summary, summaryText)) + rows,
+            if (allRecords.isEmpty()) "No events yet" else "Nothing matches the filter",
         )
 
-        val known = allRecords.map { it.topicName }.toHashSet()
-        screen.action("filter").count = if (selectedTopics.isEmpty() || selectedTopics.containsAll(known)) 0 else selectedTopics.size
+        screen.action("filter").count = TrafficFilter.badge(choice(), allRecords.map { it.topicName }.toHashSet())
     }
+
+    /** The first row: how the last five minutes went, so one look says whether something needs attention. */
+    private fun summaryRow(summary: TrafficFilter.Summary, text: String) = ListRow(
+        key = SUMMARY_KEY,
+        title = "Last 5 minutes",
+        subtitle = text,
+        note = if (summary.problems > 0 && !problemsOnly) "Open the filter and choose \"${TrafficFilter.PROBLEMS_ONLY}\" to see them" else "",
+    )
 
     private fun trafficRow(record: BusEventRecord, receiverCount: Int?): ListRow {
         val text = TrafficRowText.of(record, receiverCount)
@@ -226,5 +247,8 @@ class EventLogActivity : ScreenActivity() {
     private companion object {
         /** A burst of events is drawn once, this long after the last one. */
         const val REFRESH_DELAY_MS = 250L
+
+        /** The summary row's key; a packet's row is keyed by its record id, so the two never collide. */
+        const val SUMMARY_KEY = "summary"
     }
 }

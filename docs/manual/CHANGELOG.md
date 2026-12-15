@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.48.0 — Traffic tab, phase 3: a summary row, "Only problems", and routine inside packets hidden
+
+`versionName` 7.47.0 → 7.48.0, `versionCode` untouched. Not compiled here (125 kernel, rules and Traffic tests ran on a JVM here, 8 of them new; the architecture guard passes). Nothing is deleted. Only the event-log capability changes.
+
+- **Summary row** at the top of Traffic: `Last 5 minutes`, then `128 packets · 2 with a problem · 90 inside one capability hidden`. With a problem, an orange line says to open the filter and choose Only problems. It is worked out when the log changes, so with no new traffic it shows the count as of the last event.
+- **Routine packets are hidden by default:** a packet that went through and stayed inside one capability (the alarm's own steps) no longer fills the list; one that did not go through always shows. The summary says how many are hidden.
+- **Filter sheet:** two choices come first, above the topics. `Only problems` keeps only what did not go through (a packet that was busy, got no answer, was not recognized, was malformed, had no route, was refused or failed, and a group send with a lost or failed member) and drops bus events and good packets. `Show packets inside one capability` brings the routine ones back. The topics work as before and combine with both. The filter button's number counts the narrowed topics plus Only problems; showing inside packets does not count.
+- **Empty list:** says `Nothing matches the filter` when the log has rows but none pass.
+- **Check on device:** with a timer running, Traffic shows the summary row and only the packets between capabilities (for example `claim-start`); choose the inside choice to see `arm` and `show-timer`; choose Only problems with no problems and see the empty message; the filter button shows 1.
+
 ## 7.47.0 — Traffic tab, phases 1 and 2: one row per packet, in three lines
 
 `versionName` 7.46.0 → 7.47.0, `versionCode` untouched. Not compiled here (117 kernel, rules and Traffic tests ran on a JVM here, 15 of them new; the architecture guard passes). Nothing is deleted and no kernel file was added. Phases 3 (Problems only filter, the "last 5 minutes" line) and 4 (the tap view with the route) and the Map tab as a network monitor come next.

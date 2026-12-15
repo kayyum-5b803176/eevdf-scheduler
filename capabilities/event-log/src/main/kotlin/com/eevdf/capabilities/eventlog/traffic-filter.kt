@@ -1,0 +1,71 @@
+package com.eevdf.capabilities.eventlog
+
+import com.eevdf.kernel.eventbus.BusEventRecord
+import com.eevdf.kernel.eventbus.PacketResult
+
+/**
+ * Which Traffic rows show, and the one-line summary above them (7.48.0). Pure: records in, records or numbers out.
+ *
+ * A packet that went through and stayed inside one capability is the routine of a working app (the alarm's own steps, each a local
+ * packet), so it is hidden unless [SHOW_INSIDE] is chosen; one that did not go through always shows. [PROBLEMS_ONLY] keeps only what
+ * did not go through (and a group send with a lost or failed member), and drops bus events and good packets.
+ */
+object TrafficFilter {
+
+    /** The two choices offered above the topics in the filter sheet. */
+    const val PROBLEMS_ONLY = "Only problems"
+    const val SHOW_INSIDE = "Show packets inside one capability"
+
+    /** What the filter sheet has chosen: [topics] empty means every topic. */
+    class Choice(val topics: Set<String> = emptySet(), val problemsOnly: Boolean = false, val showInside: Boolean = false)
+
+    /** The packet counts of a time window: all packets, those that did not go through, and routine local ones left out of the list. */
+    class Summary(val packets: Int, val problems: Int, val hiddenInside: Int)
+
+    private const val WINDOW_MILLIS = 5 * 60 * 1000L
+
+    /** Did this row not go through? A packet by its result; any other row by the lost/stopped/failed hop its text records. */
+    fun isProblem(record: BusEventRecord): Boolean =
+        record.packet?.let { it.result != PacketResult.OK } ?: TrafficNote.of(record.payload).isNotEmpty()
+
+    private fun isRoutineInside(record: BusEventRecord): Boolean =
+        record.packet?.let { it.local && it.result == PacketResult.OK } ?: false
+
+    fun visible(records: List<BusEventRecord>, choice: Choice): List<BusEventRecord> = records.filter { record ->
+        (choice.topics.isEmpty() || record.topicName in choice.topics) &&
+            (!choice.problemsOnly || isProblem(record)) &&
+            (choice.showInside || !isRoutineInside(record))
+    }
+
+    /** The counts for the last five minutes up to [nowMs]. */
+    fun summary(records: List<BusEventRecord>, nowMs: Long): Summary {
+        val packets = records.filter { it.packet != null && it.timestampMs >= nowMs - WINDOW_MILLIS }
+        return Summary(packets.size, packets.count { isProblem(it) }, packets.count { isRoutineInside(it) })
+    }
+
+    /** The summary row's second line, or empty when no packet was sent in the window. */
+    fun summaryText(summary: Summary, showInside: Boolean): String {
+        if (summary.packets == 0) return ""
+        val parts = mutableListOf("${summary.packets} packet" + if (summary.packets == 1) "" else "s")
+        parts += if (summary.problems == 0) "no problems" else "${summary.problems} with a problem"
+        if (!showInside && summary.hiddenInside > 0) parts += "${summary.hiddenInside} inside one capability hidden"
+        return parts.joinToString(" · ")
+    }
+
+    /** The sheet's options: the two choices, then every topic the log holds. */
+    fun options(topics: List<String>): List<String> = listOf(PROBLEMS_ONLY, SHOW_INSIDE) + topics
+
+    /** What the sheet has marked: the choices that are on, and the chosen topics. */
+    fun marked(choice: Choice): Set<String> =
+        choice.topics + listOfNotNull(PROBLEMS_ONLY.takeIf { choice.problemsOnly }, SHOW_INSIDE.takeIf { choice.showInside })
+
+    /** The choice a marked set means. */
+    fun choiceOf(marked: Set<String>): Choice =
+        Choice(marked - PROBLEMS_ONLY - SHOW_INSIDE, PROBLEMS_ONLY in marked, SHOW_INSIDE in marked)
+
+    /** The number on the toolbar's filter button: the topics narrowed to (none when every topic is chosen) plus Only problems. */
+    fun badge(choice: Choice, knownTopics: Set<String>): Int {
+        val narrowed = if (choice.topics.isEmpty() || choice.topics.containsAll(knownTopics)) 0 else choice.topics.size
+        return narrowed + if (choice.problemsOnly) 1 else 0
+    }
+}
