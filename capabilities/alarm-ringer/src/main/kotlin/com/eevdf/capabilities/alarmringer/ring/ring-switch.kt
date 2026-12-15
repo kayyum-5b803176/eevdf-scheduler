@@ -9,7 +9,7 @@ import com.eevdf.kernel.network.CoreRouter
  * The switch of the `ring/` folder (7.41.0): the ONLY file of this folder that another folder of alarm-ringer may use. The ring
  * itself (the AlarmManager receiver, the expiry, the foreground service, the stop receiver, the handoff, the wake lock) stays
  * behind it. A call from another folder passes through here, so wrong changes in the ring cannot reach the other folders except
- * through these functions. Nothing here goes over the network: the ring is the guaranteed path and never waits on a packet.
+ * through these functions. The commands from the handler arrive as local packets (7.46.0, see [RingEndpoints]); a local packet never leaves the capability, so the ring does not depend on the core or the other capabilities.
  */
 internal object RingSwitch {
 
@@ -17,20 +17,8 @@ internal object RingSwitch {
     suspend fun requestRing(context: Context, bus: EventBus, net: CoreRouter, clock: Clock, taskName: String, taskType: String) =
         AlarmExpiry.requestRing(context, bus, net, clock, taskName, taskType)
 
-    /** The countdown pause: AlarmManager is disarmed and a running service is told. */
-    fun pauseTimer(context: Context) = AlarmForegroundService.timerPause(context)
-
-    /** Stops the ring: the saved state, the handoff guard, and a running service. */
-    fun stopRing(context: Context) = AlarmForegroundService.stopAlarm(context)
-
-    /** Disarms the scheduled alarm without touching a ring. */
-    fun cancelScheduledAlarm(context: Context) = AlarmForegroundService.cancelScheduledAlarm(context)
-
-    /** Android refused to show or start the ring: let go of the "already ringing" guard and the wake lock so a later expiry still rings. */
-    fun abandonRing() {
-        AlarmRingHandoff.clear()
-        AlarmWakeLock.release()
-    }
+    /** Registers what this folder answers on the packet network (7.46.0): `ring/ring-now`, `pause`, `stop`, `cancel-scheduled`, `abandon`. */
+    fun serve(context: Context, bus: EventBus, net: CoreRouter, clock: Clock) = RingEndpoints(context, bus, net, clock).serve()
 
     // What the other folders put in an Intent that is meant for the ring (names only; the classes stay behind this file).
     const val EXTRA_TASK_NAME = AlarmForegroundService.EXTRA_TASK_NAME

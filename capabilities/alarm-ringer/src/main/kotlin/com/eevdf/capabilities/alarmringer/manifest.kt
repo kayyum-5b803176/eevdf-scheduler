@@ -36,6 +36,20 @@ object AlarmRingerManifest : CapabilityManifest {
         Address("alarm-ringer", "ring-stop"),
         // 7.37.0: answers task-wake's "is an Exclude App list app in front?".
         Address("alarm-ringer", "excluded-app-in-front"),
+        // 7.46.0: what the folders answer when the command handler sends them a local packet (flat fields). Each is served by that
+        // folder's own endpoint file: schedule/schedule-endpoints.kt, ring/ring-endpoints.kt, screen/screen-endpoints.kt.
+        Address("alarm-ringer", "schedule", "arm"),
+        Address("alarm-ringer", "schedule", "cancel-for"),
+        Address("alarm-ringer", "ring", "ring-now"),
+        Address("alarm-ringer", "ring", "pause"),
+        Address("alarm-ringer", "ring", "stop"),
+        Address("alarm-ringer", "ring", "cancel-scheduled"),
+        Address("alarm-ringer", "ring", "abandon"),
+        Address("alarm-ringer", "screen", "show-timer"),
+        Address("alarm-ringer", "screen", "show-delay"),
+        Address("alarm-ringer", "screen", "hide-timer"),
+        Address("alarm-ringer", "screen", "hide-expired"),
+        Address("alarm-ringer", "screen", "cancel-missed"),
     )
     override val critical: Set<Address> = serves
     // Critical (7.44.0): the alarm is never queued or refused by the network's limits; its own handlers are not capped either.
@@ -53,6 +67,11 @@ object AlarmRingerManifest : CapabilityManifest {
         "ring" to setOf(
             Address("app-foreground", "user-in-front"),
             Address("multi-device-sync", "logic", "should-ring"),
+            Address("foreground-service", "claim-start"),
+            Address("foreground-service", "claim-stop"),
+        ),
+        // 7.46.0: the countdown and expired claims are made from `screen/screen-endpoints.kt`.
+        "screen" to setOf(
             Address("foreground-service", "claim-start"),
             Address("foreground-service", "claim-stop"),
         ),

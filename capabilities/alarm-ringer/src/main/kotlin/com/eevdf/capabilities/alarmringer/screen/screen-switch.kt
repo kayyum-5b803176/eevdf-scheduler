@@ -2,7 +2,10 @@ package com.eevdf.capabilities.alarmringer
 
 import android.content.Context
 import android.content.Intent
+import com.eevdf.kernel.clock.Clock
+import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.NotificationContent
+import com.eevdf.kernel.network.CoreRouter
 
 /**
  * The switch of the `screen/` folder (7.41.0): the ONLY file of this folder that another folder of alarm-ringer may use. The alarm
@@ -20,9 +23,8 @@ internal object ScreenSwitch {
     fun timer(taskName: String, remainingSecs: Long, nowMs: Long): NotificationContent =
         AlarmNotificationContent.timer(taskName, remainingSecs, nowMs)
 
-    /** The delay-countdown notification's content. */
-    fun delay(taskName: String, delaySecs: Long, nowMs: Long): NotificationContent =
-        AlarmNotificationContent.delay(taskName, delaySecs, nowMs)
+    /** Registers what this folder answers on the packet network (7.46.0): `screen/show-timer`, `show-delay`, `hide-timer`, `hide-expired`, `cancel-missed`. */
+    fun serve(bus: EventBus, net: CoreRouter, clock: Clock) = ScreenEndpoints(bus, net, clock).serve()
 
     /** The silent "Missed timer" notice. */
     fun missed(taskName: String, dueEpochMs: Long): NotificationContent = AlarmNotificationContent.missed(taskName, dueEpochMs)

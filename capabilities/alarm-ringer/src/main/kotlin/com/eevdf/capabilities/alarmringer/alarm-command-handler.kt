@@ -17,6 +17,9 @@ import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.Reply
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -30,7 +33,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * place. Every step is visible in the event log as `foreground-service.*`.
  *
  * AlarmManager scheduling stays in `schedule/`; the expiry (ring decision, the expired notification as a claim) and the worker that
- * rings are in `ring/`. This file reaches them only through their switch files ([ScheduleSwitch], [RingSwitch], [ScreenSwitch], [DecideSwitch]).
+ * rings are in `ring/`; the notifications are built in `screen/`. Since 7.46.0 the commands below reach those folders as local
+ * packets with flat [Fields] (`schedule/arm`, `ring/ring-now`, `screen/show-timer`, ...), each answered by that folder's own endpoint
+ * file, so this file names none of their classes. A step that does not get through is logged here and in the event log, and the
+ * next steps still run, except that a timer whose alarm could not be armed is reported as failed. Restore (below) and the
+ * excluded-app question still reach the folders through their switch files ([ScheduleSwitch], [RingSwitch], [ScreenSwitch], [DecideSwitch]).
  */
 class AlarmCommandHandler(
     private val context: Context,
@@ -38,10 +45,17 @@ class AlarmCommandHandler(
     private val net: CoreRouter,
     private val clock: Clock,
 ) {
-    /** The timer and expired claims on `foreground-service`, over the network (7.38.0). */
+    /** The timer claim a restore makes on `foreground-service`, over the network (7.38.0). */
     private val claims = ClaimLine(net, "alarm-command-handler.kt")
 
+    /** This file's way to the folders of this capability: a packet from the top folder leaves with no switch of its own. */
+    private val port = net.port(Node("alarm-ringer", "alarm-command-handler.kt"))
+
     init {
+        // Each folder answers its own commands (7.46.0); the handler only sends.
+        ScheduleSwitch.serve(context, net)
+        RingSwitch.serve(context, bus, net, clock)
+        ScreenSwitch.serve(bus, net, clock)
         // Answers task-wake's "is an excluded app in front?": the same detector and Exclude App list an expired timer uses.
         // Any failure (no usage access, a failed read) is "no" — the banner then shows, as it does for the timer.
         net.serve(EXCLUDED_APP_IN_FRONT, "alarm-command-handler.kt", EndpointHandler<Unit, Boolean> { _ ->
@@ -54,37 +68,45 @@ class AlarmCommandHandler(
             NotificationPrefs.isAppExcluded(context, pkg)
         })
         net.serve(SCHEDULE_START, "alarm-command-handler.kt", EndpointHandler<AlarmTimerStartRequest, Unit> { req ->
-            cancelMissedNotice()
-            ScheduleSwitch.schedule(context, req.taskName, req.alarmSecs, req.taskType)
-            claimTimerNotification(ScreenSwitch.timer(req.taskName, req.remainingSecs, clock.nowEpochMillis()))
+            tell(SCREEN_CANCEL_MISSED)
+            check(tell(SCHEDULE_ARM, Fields.of("task" to req.taskName, "secs" to req.alarmSecs, "type" to req.taskType))) {
+                "the timer alarm for ${req.taskName} could not be armed"
+            }
+            tell(SCREEN_SHOW_TIMER, Fields.of("task" to req.taskName, "secs" to req.remainingSecs))
+            Unit
         })
         net.serve(SCHEDULE_PAUSE, "alarm-command-handler.kt", EndpointHandler<Unit, Unit> { _ ->
-            RingSwitch.pauseTimer(context)
-            releaseTimerNotification()
+            tell(RING_PAUSE)
+            tell(SCREEN_HIDE_TIMER)
+            Unit
         })
         net.serve(RING_EXPIRE, "alarm-command-handler.kt", EndpointHandler<AlarmTimerExpireRequest, Unit> { req ->
             // Release the countdown first, in the same main-thread step as the expired alarm's
             // claim below, so the expired notification becomes the foreground service's own at
             // once instead of first appearing as a second, plain notification and being updated.
-            releaseTimerNotification()
+            tell(SCREEN_HIDE_TIMER)
             // The in-app expiry — also the recovery that finishes a run which ran out while the app was closed — ends this
             // timer. A saved "Scheduled" left behind would be restored or announced as missed again at the next restore.
-            if (ScheduleSwitch.scheduledTimer(context)?.taskName == req.taskName) ScheduleSwitch.cancel(context)
-            cancelMissedNotice()
-            RingSwitch.requestRing(context, bus, net, clock, req.taskName, req.taskType)
+            tell(SCHEDULE_CANCEL_FOR, Fields.of("task" to req.taskName))
+            tell(SCREEN_CANCEL_MISSED)
+            tell(RING_NOW, Fields.of("task" to req.taskName, "type" to req.taskType))
+            Unit
         })
         net.serve(RING_STOP, "alarm-command-handler.kt", EndpointHandler<Unit, Unit> { _ ->
-            cancelMissedNotice()
-            RingSwitch.stopRing(context)
+            tell(SCREEN_CANCEL_MISSED)
+            tell(RING_STOP_NOW)
             // Also when the worker service is not running (stopped before it started): the
             // notification is a claim, so let go of it here too. Safe if it is not held.
-            claims.stop(ScreenSwitch.EXPIRE_OWNER)
+            tell(SCREEN_HIDE_EXPIRED)
+            Unit
         })
         net.serve(SCHEDULE_CANCEL, "alarm-command-handler.kt", EndpointHandler<Unit, Unit> { _ ->
-            RingSwitch.cancelScheduledAlarm(context)
+            tell(RING_CANCEL_SCHEDULED)
+            Unit
         })
         net.serve(SCHEDULE_DELAY_START, "alarm-command-handler.kt", EndpointHandler<AlarmDelayStartRequest, Unit> { req ->
-            claimTimerNotification(ScreenSwitch.delay(req.taskName, req.delaySecs, clock.nowEpochMillis()))
+            tell(SCREEN_SHOW_DELAY, Fields.of("task" to req.taskName, "secs" to req.delaySecs))
+            Unit
         })
         // boot-receiver: the system may have forgotten the timer alarm (a boot after the first unlock, an app update, a
         // force-stop). The saved AlarmState is rebuilt into AlarmManager. Idempotent; kept inside the bus's 5 s limit.
@@ -99,7 +121,7 @@ class AlarmCommandHandler(
                 // "already ringing" guard set or the wake lock held; a later expiry must still ring.
                 ScreenSwitch.EXPIRE_OWNER -> {
                     Log.e(TAG, "Expired alarm refused by Android (foreground-service.refused)")
-                    RingSwitch.abandonRing()
+                    tell(RING_ABANDON)
                 }
             }
         }
@@ -173,12 +195,14 @@ class AlarmCommandHandler(
         bus.publish(Topics.SYSTEM_RESTORE_REPORTED, "alarm-ringer (${req.reason}): $line", CAPABILITY_ID)
     }
 
-    private suspend fun cancelMissedNotice() {
-        bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, ScreenSwitch.ID_MISSED, CAPABILITY_ID)
-    }
-
-    private suspend fun releaseTimerNotification() {
-        claims.stop(ScreenSwitch.TIMER_OWNER)
+    /**
+     * Sends [fields] to [to], a folder of this capability, and waits for the answer. A reply that is not Ok is logged here (the event log
+     * shows the packet and where it stopped); true means it was handled.
+     */
+    private suspend fun tell(to: Address, fields: Fields = Fields.EMPTY): Boolean {
+        val reply = port.call<Fields, Unit>(to, fields)
+        if (reply !is Reply.Ok<*>) Log.w(TAG, "$to did not get through: $reply")
+        return reply is Reply.Ok<*>
     }
 
     private companion object {
@@ -193,6 +217,20 @@ class AlarmCommandHandler(
         val RING_EXPIRE = Address("alarm-ringer", "ring-expire")
         val RING_STOP = Address("alarm-ringer", "ring-stop")
         val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app-in-front")
+
+        // What the folders answer (7.46.0): each is served by that folder's own endpoint file and declared in the manifest's `serves`.
+        val SCHEDULE_ARM = Address("alarm-ringer", "schedule", "arm")
+        val SCHEDULE_CANCEL_FOR = Address("alarm-ringer", "schedule", "cancel-for")
+        val RING_NOW = Address("alarm-ringer", "ring", "ring-now")
+        val RING_PAUSE = Address("alarm-ringer", "ring", "pause")
+        val RING_STOP_NOW = Address("alarm-ringer", "ring", "stop")
+        val RING_CANCEL_SCHEDULED = Address("alarm-ringer", "ring", "cancel-scheduled")
+        val RING_ABANDON = Address("alarm-ringer", "ring", "abandon")
+        val SCREEN_SHOW_TIMER = Address("alarm-ringer", "screen", "show-timer")
+        val SCREEN_SHOW_DELAY = Address("alarm-ringer", "screen", "show-delay")
+        val SCREEN_HIDE_TIMER = Address("alarm-ringer", "screen", "hide-timer")
+        val SCREEN_HIDE_EXPIRED = Address("alarm-ringer", "screen", "hide-expired")
+        val SCREEN_CANCEL_MISSED = Address("alarm-ringer", "screen", "cancel-missed")
         /** The late ring of a restore, kept inside the bus's 5 s limit. */
         const val RING_BUDGET_MS = 4_000L
     }

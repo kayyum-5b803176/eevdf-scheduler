@@ -3,6 +3,22 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.46.0 — alarm-ringer, slice 1: the command handler talks to its folders by local packets
+
+`versionName` 7.45.0 → 7.46.0, `versionCode` untouched. Not compiled here (102 kernel and rules tests ran on a JVM here, including the manifest truth test and the folder-switch test; the architecture guard passes). Nothing is deleted and no kernel file was added. Three redundant functions of the 7.41.0 switch files are removed (listed below).
+
+The handler (`alarm-command-handler.kt`) used to call the folders' classes through their switch objects. Now it sends a packet and each folder answers with its own file, so a change inside `ring/`, `schedule/` or `screen/` cannot break the handler, and the Event log shows each step.
+
+- **New endpoint files**, each registered by its folder's switch file (`ScheduleSwitch.serve`, `RingSwitch.serve`, `ScreenSwitch.serve`):
+  - `schedule/schedule-endpoints.kt`: `schedule/arm` {task, secs, type}, `schedule/cancel-for` {task}.
+  - `ring/ring-endpoints.kt`: `ring/ring-now` {task, type}, `ring/pause`, `ring/stop`, `ring/cancel-scheduled`, `ring/abandon`.
+  - `screen/screen-endpoints.kt`: `screen/show-timer` {task, secs}, `screen/show-delay` {task, secs}, `screen/hide-timer`, `screen/hide-expired`, `screen/cancel-missed`. The notification content is built here and the claims on `foreground-service` now leave from `screen/screen-switch.kt` (the manifest's `switchCalls` gained `screen`).
+- **All 12 are critical** (the manifest's `serves`): a local packet skips the core, the router, quarantine and the slot limits of 7.44.0, so the alarm path does not depend on the rest of the app.
+- **The handler's six commands** (timer start, pause, cancel, delay start, expire, stop) send these packets in the same order as before. A step that does not get through is logged (the Event log row shows where it stopped, and `Log.w`) and the next steps still run, as before. The one exception: if `schedule/arm` fails, the start is reported as failed, as an exception from the scheduler used to be.
+- **Not changed:** restore after a boot, the excluded-app question, and every call from a receiver or service in `ring/` to `schedule/`, `screen/` or `decide/`. These need an answer at once inside an Android callback and stay direct for now. Intent action names and receiver classes still come from the switch objects (they are names, not calls).
+- **Removed from the switch files** (the handler was the only user): `ScheduleSwitch.schedule`, `ScreenSwitch.delay`, and `RingSwitch.pauseTimer`, `stopRing`, `cancelScheduledAlarm`, `abandonRing`.
+- **Check on device:** a timer starts and shows its countdown notification; pausing removes it; a delay shows its notification; expiry rings with banner, sound and vibration, and the countdown claim is replaced by the expired one; Stop silences it and clears the notification; a ring while the app is closed. In the Event log each of these shows `net:alarm-ringer/<folder>/<name>` rows with `local`.
+
 ## 7.45.0 — Phase 2 of the cluster model: a request the receiver does not know is dropped and logged, and payloads can be flat
 
 `versionName` 7.44.0 → 7.45.0, `versionCode` untouched. Not compiled here (102 kernel and rules tests ran on a JVM here, 9 of them new; the architecture guard passes). Nothing is deleted and no kernel file was added. No capability uses `Fields` yet; this is the part of the network they will use when the cross-folder calls become packets.

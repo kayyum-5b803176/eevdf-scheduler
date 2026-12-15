@@ -2,6 +2,7 @@ package com.eevdf.capabilities.alarmringer
 
 import android.content.Context
 import com.eevdf.kernel.eventbus.RestoreRequest
+import com.eevdf.kernel.network.CoreRouter
 
 /** The timer saved as "counting down" ([AlarmState.Scheduled]), as other folders see it. */
 internal typealias ScheduledTimer = AlarmState.Scheduled
@@ -36,9 +37,8 @@ internal class RestorePlan(val action: RestoreAction, val timer: ScheduledTimer?
  */
 internal object ScheduleSwitch {
 
-    /** Saves the timer and arms AlarmManager to fire after [remainingSecs]. */
-    fun schedule(context: Context, taskName: String, remainingSecs: Long, taskType: String) =
-        AlarmScheduler.schedule(context, taskName, remainingSecs, taskType)
+    /** Registers what this folder answers on the packet network (7.46.0): `schedule/arm` and `schedule/cancel-for`. */
+    fun serve(context: Context, net: CoreRouter) = ScheduleEndpoints(context, net).serve()
 
     /** Disarms AlarmManager and forgets the saved timer (a pause, or a timer that ended). */
     fun cancel(context: Context) = AlarmScheduler.cancel(context)
