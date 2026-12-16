@@ -36,6 +36,7 @@ object PacketSheet {
         out += Part.Line("Kind", if (packet.local) "inside one capability" else "between capabilities")
         for ((label, value) in header(packet)) out += Part.Line(label, value)
         if (packet.busVersion > 0) out += Part.Line("Size", size(packet))
+        if (packet.attempts > 1) out += Part.Line("Attempt", "${packet.attempt} of ${packet.attempts}")
         if (packet.key.isNotEmpty()) out += Part.Line("Key", packet.key)
         if (packet.repeatOf > 0) out += Part.Line("Repeat", "answered from memory (packet #${packet.repeatOf})")
         if (packet.local) out += Part.Note("Stayed inside ${packet.toService}: no router, no core and no quarantine check.")

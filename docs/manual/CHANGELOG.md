@@ -3,6 +3,18 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.64.0 — bus v2, phase 3c: the retry rule per endpoint
+
+`versionName` 7.63.0 → 7.64.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 204 tests, and the architecture guard passed). Nothing is deleted. Nothing in the app asks for a retry or declares a rule yet, so the app behaves exactly as before; this is the mechanism the next steps use.
+
+A call may now ask to be sent again, and the endpoint that knows what repeating it does decides whether that is allowed.
+
+- **`Repeat` (declared by the endpoint, `serve(address, file, handler, repeat)`):** `SAFE` (doing it twice is the same as once), `ONCE` (doing it twice is harmful, so a retry needs the call's idempotency key and a repeat is answered from memory) and `NEVER`, the default, so an endpoint that says nothing is never retried.
+- **`Retry(times, delayMillis)` (asked by the caller, `Port.call(…, retry = Retry())`):** 1 to 5 more attempts, waiting the delay times the attempt number between them; the call's time limit is for each attempt.
+- **When a retry happens:** the call asked for it, the reply is one a retry can help (Busy, Unavailable, No answer) and the endpoint allows it. Failed, Not allowed, Bad request, Not recognized, Incompatible and No route are never retried. Alarm endpoints are unchanged: the ring still never depends on the network and nothing retries a ring.
+- **Bus log:** every attempt is its own row, `Ok · retry 2 · 3 ms · …`, and the packet sheet says `Attempt  2 of 3`.
+- **Tests (+8):** a safe endpoint retried after a timeout with each attempt in the log, no retry unless asked, never and the default, once-only needs a key, a reply a retry cannot help, a call that works first time, and the limit on the number of retries.
+
 ## 7.63.0 — bus v2, phase 3b: the packet's own limits are enforced
 
 `versionName` 7.62.0 → 7.63.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 196 tests, and the architecture guard passed). Nothing is deleted. Real packets are not affected: the longest route is 7 hops and the limit is 16.

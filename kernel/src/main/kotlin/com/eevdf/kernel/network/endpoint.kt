@@ -403,3 +403,16 @@ object PayloadCodec {
         return String(utf8, Charsets.UTF_8)
     }
 }
+
+/**
+ * Whether a call to an endpoint may be sent again (7.64.0), declared by the endpoint that knows what repeating it does.
+ *  • [SAFE]: doing it twice is the same as once, so a retry may simply run again.
+ *  • [ONCE]: doing it twice is harmful, so a retry must carry the call's idempotency key and a repeat is answered from memory.
+ *  • [NEVER]: no retry. This is the default, so an endpoint that says nothing is never retried.
+ */
+enum class Repeat { SAFE, ONCE, NEVER }
+
+/** How a call asks to be sent again: up to [times] more attempts, waiting [delayMillis] times the attempt number between them (1 to 5 times). */
+data class Retry(val times: Int = 2, val delayMillis: Long = 200) {
+    init { require(times in 1..5) { "a call may be retried 1 to 5 times, not $times" } }
+}

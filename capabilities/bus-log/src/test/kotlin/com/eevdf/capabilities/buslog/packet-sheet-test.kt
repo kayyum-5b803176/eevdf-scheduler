@@ -177,4 +177,14 @@ class PacketSheetTest {
         assertTrue(TrafficRowText.of(BusRecord(1, "net:x/y", "a", "full", 0, info), null).metric.startsWith("Ok · repeat · "))
         assertFalse(lines(PacketSheet.parts(record(), null, "t")).any { it.first == "Key" || it.first == "Repeat" })
     }
+
+    @Test
+    fun `a retried call shows which attempt it was, and a call that never retries shows none`() {
+        val info = record().packet!!.copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000, attempt = 2, attempts = 3)
+        val parts = PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, info), null, "t")
+        assertTrue(lines(parts).contains("Attempt" to "2 of 3"))
+        assertTrue(TrafficRowText.of(BusRecord(1, "net:x/y", "a", "full", 0, info), null).metric.startsWith("Ok · retry 2 · "))
+        assertFalse(lines(PacketSheet.parts(record(), null, "t")).any { it.first == "Attempt" })
+        assertFalse(TrafficRowText.of(record(), null).metric.contains("retry"))
+    }
 }

@@ -65,7 +65,7 @@ internal class Counters(val name: String) {
 }
 
 /** An endpoint a service has registered, with its own counters. */
-internal class Served(val handler: EndpointHandler<Any?, Any?>, val file: String = "", val repeats: Repeats = Repeats()) {
+internal class Served(val handler: EndpointHandler<Any?, Any?>, val file: String = "", val repeats: Repeats = Repeats(), val repeat: Repeat = Repeat.NEVER) {
     val received = AtomicLong()
     val failed = AtomicLong()
     val lost = AtomicLong()

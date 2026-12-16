@@ -78,6 +78,9 @@ data class PacketInfo(
     /** The idempotency key the call carried (7.62.0), and the packet whose answer this one repeated (0 = it ran for real). */
     val key: String = "",
     val repeatOf: Long = 0,
+    /** Which try this packet was (7.64.0) and how many the call allowed; 1 of 1 for a call that does not retry. */
+    val attempt: Int = 1,
+    val attempts: Int = 1,
     /** For [PacketResult.INCOMPATIBLE]: the versions the receiving side speaks. */
     val peerSpeaks: List<Int> = emptyList(),
 )

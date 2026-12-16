@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -76,11 +77,11 @@ class CoreRouter(
     fun <Req, Res> serve(address: Address, handler: EndpointHandler<Req, Res>) = serve(address, "", handler)
 
     /** As above, naming the real [file] of the capability whose code answers: a packet that stops or is lost there is reported by it. */
-    fun <Req, Res> serve(address: Address, file: String, handler: EndpointHandler<Req, Res>) {
+    fun <Req, Res> serve(address: Address, file: String, handler: EndpointHandler<Req, Res>, repeat: Repeat = Repeat.NEVER) {
         check(rules.mayServe(address)) { "$address is not declared in the manifest of '${address.service}' (serves)." }
         val switch = router(address.service).switch(address.switch)
         @Suppress("UNCHECKED_CAST")
-        val previous = switch.endpoints.putIfAbsent(address.endpoint, Served(handler as EndpointHandler<Any?, Any?>, file))
+        val previous = switch.endpoints.putIfAbsent(address.endpoint, Served(handler as EndpointHandler<Any?, Any?>, file, repeat = repeat))
         check(previous == null) { "$address already has a handler; an endpoint has exactly one." }
     }
 
@@ -295,7 +296,7 @@ class CoreRouter(
     }
 
     internal suspend fun <Req, Res> send(
-        from: Node, to: Address, request: Req, timeoutMillis: Long, trace: Trace = newTrace(), busVersion: Int = BUS_VERSION, key: String? = null,
+        from: Node, to: Address, request: Req, timeoutMillis: Long, trace: Trace = newTrace(), busVersion: Int = BUS_VERSION, key: String? = null, attempt: Int = 1, attempts: Int = 1,
     ): Reply<Res> {
         val header = PacketHeader(version = busVersion, packetId = trace.packetId, hopsAllowed = hopsAllowed, deadlineMillis = timeoutMillis, schema = (request as? Fields)?.schema ?: 1, key = key.orEmpty())
         val topic = "net:$to"
@@ -328,6 +329,8 @@ class CoreRouter(
                 peerSpeaks = (outcome.reply as? Reply.Incompatible)?.speaks.orEmpty(),
                 key = header.key,
                 repeatOf = outcome.repeatOf,
+                attempt = attempt,
+                attempts = attempts,
             )
             busLog.recordPacket(topic, from.service, "$sent\n← ${outcome.note}\n${trace.render()}", info)
             return outcome.reply
@@ -363,6 +366,36 @@ class CoreRouter(
         }
         return finish(deliver(trace, to, request, timeoutMillis, core, header.key.ifEmpty { null }?.let { "$from|$it" }))
     }
+
+    /**
+     * [send], and again when the call asked for [retry], the reply is one a retry can help (the service was busy or quarantined, or it
+     * did not answer in time) and the endpoint allows it (7.64.0): [Repeat.SAFE] always, [Repeat.ONCE] only with a [key], never otherwise.
+     * Each attempt is its own packet with its own row. [timeoutMillis] is for each attempt.
+     */
+    internal suspend fun <Req, Res> sendRetrying(
+        from: Node, to: Address, request: Req, timeoutMillis: Long, busVersion: Int, key: String?, retry: Retry?,
+    ): Reply<Res> {
+        val attempts = 1 + (retry?.times ?: 0)
+        var reply = send<Req, Res>(from, to, request, timeoutMillis, newTrace(), busVersion, key, 1, attempts)
+        if (retry == null) return reply
+        var attempt = 1
+        while (attempt < attempts && canHelp(reply) && allows(to, key)) {
+            delay(retry.delayMillis * attempt)
+            attempt++
+            reply = send(from, to, request, timeoutMillis, newTrace(), busVersion, key, attempt, attempts)
+        }
+        return reply
+    }
+
+    /** A retry can help only when the endpoint may not have seen the packet, or did not finish with it. */
+    private fun canHelp(reply: Reply<*>) = reply is Reply.Busy || reply is Reply.Unavailable || reply is Reply.TimedOut
+
+    private fun allows(to: Address, key: String?): Boolean =
+        when (routers[to.service]?.switches?.get(to.switch)?.endpoints?.get(to.endpoint)?.repeat) {
+            Repeat.SAFE -> true
+            Repeat.ONCE -> key != null
+            else -> false
+        }
 
     internal fun <Req> sendAsync(from: Node, to: Address, request: Req, busVersion: Int = BUS_VERSION): Receipt<Any?> {
         val trace = newTrace()
@@ -450,8 +483,8 @@ class Port internal constructor(private val net: CoreRouter, val node: Node, pri
      * Sends [request] to [to] and waits for the reply, at most [timeoutMillis]. The caller states the type of the answer; an endpoint
      * that answers with another type fails at the caller's first use of it, so keep one address to one type.
      */
-    suspend fun <Req, Res> call(to: Address, request: Req, timeoutMillis: Long = net.defaultTimeout, key: String? = null): Reply<Res> =
-        net.send(node, to, request, timeoutMillis, busVersion = busVersion, key = key)
+    suspend fun <Req, Res> call(to: Address, request: Req, timeoutMillis: Long = net.defaultTimeout, key: String? = null, retry: Retry? = null): Reply<Res> =
+        net.sendRetrying(node, to, request, timeoutMillis, busVersion, key, retry)
 
     /** Sends [request] to [to] and does not wait: the [Receipt] says at once how far it has got and can be awaited for the ending. */
     fun <Req> post(to: Address, request: Req): Receipt<Any?> = net.sendAsync(node, to, request, busVersion)
