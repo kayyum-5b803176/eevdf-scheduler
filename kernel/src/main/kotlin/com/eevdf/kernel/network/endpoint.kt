@@ -159,8 +159,17 @@ sealed class Reply<out T> {
  * are listed in the log ([unread]). A field that is missing or of the wrong type is a [MalformedPacket], which the network turns
  * into `Reply.Malformed` and does not count as a failure of the receiving service.
  */
-class Fields private constructor(private val values: Map<String, Any>) {
+class Fields private constructor(private val values: Map<String, Any>, val schema: Int = 1) {
     private val read = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** The same fields written as layout number [number] (7.58.0): the sender bumps it when it changes what a payload holds. Starts at 1. */
+    fun withSchema(number: Int): Fields {
+        require(number in 1..0xFFFF) { "schema $number does not fit in two bytes" }
+        return Fields(values, number)
+    }
+
+    /** The values as they are, for the codec. */
+    internal val raw: Map<String, Any> get() = values
 
     /** Every field name the sender put in. */
     val names: Set<String> get() = values.keys
@@ -270,6 +279,8 @@ data class PacketHeader(
     val replyTo: Long = 0,
     val hopsAllowed: Int = DEFAULT_HOPS_ALLOWED,
     val deadlineMillis: Long,
+    /** The layout of the payload (7.58.0), not the bus version: the sender bumps it when it changes the fields. Starts at 1. */
+    val schema: Int = 1,
 )
 
 /**
@@ -292,5 +303,100 @@ object Envelope {
         if (bytes.size < SIZE || bytes[0] != MARK_1 || bytes[1] != MARK_2) return null
         val version = ((bytes[2].toInt() and 0xFF) shl 8) or (bytes[3].toInt() and 0xFF)
         return version.takeIf { it > 0 }
+    }
+}
+
+/** The most a packet may weigh as bytes (7.58.0): below Binder's roughly 1 MB limit. Bigger data is handed over as a file, not inside a packet. */
+const val MAX_PACKET_BYTES = 512 * 1024
+
+/** What [PayloadCodec.decode] made of some bytes. */
+sealed class Decoded {
+    class Packet(val header: PacketHeader, val fields: Fields) : Decoded()
+
+    /** A bus packet in a version this side does not speak; [version] is read from the [Envelope] and nothing else was read. */
+    class Incompatible(val version: Int) : Decoded()
+
+    /** Not a packet this side can read: [reason] says why (not a bus packet, cut off, a type it does not know, too big). */
+    class Invalid(val reason: String) : Decoded()
+}
+
+/**
+ * A packet as bytes and back (7.58.0): the [Envelope], then the header, then the fields, so a packet can leave the process (a Binder
+ * call to another app). Numbers are big-endian. A text is a length and its UTF-8 bytes; a field is its name, one type byte
+ * (1 text, 2 whole number, 3 decimal, 4 yes/no) and its value. A reader never throws for bad bytes: it answers [Decoded.Invalid].
+ */
+object PayloadCodec {
+    private const val TEXT: Int = 1
+    private const val WHOLE: Int = 2
+    private const val DECIMAL: Int = 3
+    private const val YES_NO: Int = 4
+
+    fun encode(header: PacketHeader, fields: Fields): ByteArray {
+        val bytes = java.io.ByteArrayOutputStream()
+        val out = java.io.DataOutputStream(bytes)
+        out.write(Envelope.write(header.version))
+        out.writeShort(header.schema)
+        out.writeLong(header.packetId)
+        out.writeLong(header.replyTo)
+        out.writeShort(header.hopsAllowed)
+        out.writeLong(header.deadlineMillis)
+        out.writeShort(fields.raw.size)
+        for ((name, value) in fields.raw) {
+            text(out, name)
+            when {
+                value is String -> { out.writeByte(TEXT); text(out, value) }
+                value is Boolean -> { out.writeByte(YES_NO); out.writeBoolean(value) }
+                value is Double || value is Float -> { out.writeByte(DECIMAL); out.writeDouble((value as Number).toDouble()) }
+                else -> { out.writeByte(WHOLE); out.writeLong((value as Number).toLong()) }
+            }
+        }
+        require(bytes.size() <= MAX_PACKET_BYTES) { "a packet may weigh at most $MAX_PACKET_BYTES bytes, this one ${bytes.size()}" }
+        return bytes.toByteArray()
+    }
+
+    /** The packet in [bytes]; [speaks] are the bus versions this side reads. */
+    fun decode(bytes: ByteArray, speaks: Set<Int> = setOf(BUS_VERSION)): Decoded {
+        if (bytes.size > MAX_PACKET_BYTES) return Decoded.Invalid("packet is ${bytes.size} bytes, the most allowed is $MAX_PACKET_BYTES")
+        val version = Envelope.readVersion(bytes) ?: return Decoded.Invalid("not a bus packet")
+        if (version !in speaks) return Decoded.Incompatible(version)
+        return try {
+            val input = java.io.DataInputStream(java.io.ByteArrayInputStream(bytes, Envelope.SIZE, bytes.size - Envelope.SIZE))
+            val schema = input.readUnsignedShort()
+            val header = PacketHeader(
+                version = version, schema = schema.coerceAtLeast(1), packetId = input.readLong(), replyTo = input.readLong(),
+                hopsAllowed = input.readUnsignedShort(), deadlineMillis = input.readLong(),
+            )
+            val count = input.readUnsignedShort()
+            val pairs = ArrayList<Pair<String, Any>>(count)
+            repeat(count) {
+                val name = readText(input)
+                val value: Any = when (val tag = input.readUnsignedByte()) {
+                    TEXT -> readText(input)
+                    WHOLE -> input.readLong()
+                    DECIMAL -> input.readDouble()
+                    YES_NO -> input.readBoolean()
+                    else -> return Decoded.Invalid("field '$name' has a type ($tag) this side does not know")
+                }
+                pairs += name to value
+            }
+            if (input.available() > 0) return Decoded.Invalid("${input.available()} unexpected bytes after the last field")
+            Decoded.Packet(header, Fields.of(*pairs.toTypedArray()).withSchema(header.schema))
+        } catch (e: java.io.IOException) {
+            Decoded.Invalid("the packet is cut off")
+        }
+    }
+
+    private fun text(out: java.io.DataOutputStream, value: String) {
+        val utf8 = value.toByteArray(Charsets.UTF_8)
+        out.writeInt(utf8.size)
+        out.write(utf8)
+    }
+
+    private fun readText(input: java.io.DataInputStream): String {
+        val length = input.readInt()
+        if (length < 0 || length > input.available()) throw java.io.IOException("text length $length")
+        val utf8 = ByteArray(length)
+        input.readFully(utf8)
+        return String(utf8, Charsets.UTF_8)
     }
 }

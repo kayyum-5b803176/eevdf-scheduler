@@ -35,6 +35,7 @@ object PacketSheet {
         out += Part.Line("Took", "${packet.elapsedMillis} ms")
         out += Part.Line("Kind", if (packet.local) "inside one capability" else "between capabilities")
         header(packet)?.let { out += Part.Line("Header", it) }
+        if (packet.encodedBytes > 0) out += Part.Line("Size", "${packet.encodedBytes} bytes encoded")
         if (packet.local) out += Part.Note("Stayed inside ${packet.toService}: no router, no core and no quarantine check.")
         out += Part.Rule
         out += Part.Label("Route to ${packet.endpoint}")
@@ -158,7 +159,7 @@ object PacketSheet {
     /** The header the packet carried, on one line (7.57.0); null for a row recorded without one. */
     fun header(packet: PacketInfo): String? {
         if (packet.busVersion <= 0) return null
-        return "bus v${packet.busVersion} · packet #${packet.packetId} · hops allowed ${packet.hopsAllowed} · time allowed ${packet.deadlineMillis} ms"
+        return "bus v${packet.busVersion} · schema ${packet.schema.coerceAtLeast(1)} · packet #${packet.packetId} · hops allowed ${packet.hopsAllowed} · time allowed ${packet.deadlineMillis} ms"
     }
 
     private fun sent(packet: PacketInfo): String {

@@ -3,6 +3,18 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.58.0 — bus v2, phase 2: the payload schema and the codec
+
+`versionName` 7.57.0 → 7.58.0, `versionCode` untouched. Not compiled here (174 JVM tests and the architecture guard ran; the sheet lines are checked on the device). Nothing is deleted; the kernel stays at 14 files because the new types live in `endpoint.kt`.
+
+A packet can now be written as bytes and read back, which is what leaving the process (a call to another app) needs. Callers are unchanged: `Fields.of(...)` works as before and the in-process path still hands the object over directly.
+
+- **Schema:** `Fields.withSchema(n)` names the layout of a payload (starts at 1) and the header carries it. It is not the bus version: a sender bumps it when it changes a payload's fields.
+- **`PayloadCodec`:** `encode(header, fields)` writes the fixed envelope, the header and the fields (text, whole number, decimal, yes/no); `decode(bytes, speaks)` reads them back. Bad bytes never throw: not a bus packet, cut off, a trailing byte, an unknown field type and too big all answer `Decoded.Invalid(reason)`, and a packet in a version this side does not speak answers `Decoded.Incompatible(version)` after reading only the envelope.
+- **Size limit:** `MAX_PACKET_BYTES` is 512 KB, below Binder's roughly 1 MB. Larger data is handed over as a file, not inside a packet.
+- **Same-version rules, tested:** a reader ignores fields it does not know and uses defaults for the ones that are missing, so a newer and an older build that share a bus version read each other.
+- **Bus log:** the packet sheet's Header line has the schema (`bus v2 · schema 1 · packet #41 · …`) and a Size line says how many bytes the packet would weigh if it left the process. Not shown for a payload that is not flat fields.
+
 ## 7.57.0 — bus v2, phase 1: the packet header, the envelope and the Incompatible reply
 
 `versionName` 7.56.3 → 7.57.0, `versionCode` untouched. Not compiled here (165 JVM tests and the architecture guard ran; the log lines are checked on the device). Nothing is deleted; the kernel stays at 14 files because the new types live in `endpoint.kt`.

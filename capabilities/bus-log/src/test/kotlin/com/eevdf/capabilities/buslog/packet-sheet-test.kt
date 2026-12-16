@@ -144,7 +144,7 @@ class PacketSheetTest {
         val info = record(result = PacketResult.INCOMPATIBLE, reply = "(incompatible bus: the packet is v2; core speaks v3, v4)", hops = listOf(hop("core", "STOPPED", 150))).packet!!
             .copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000, peerSpeaks = listOf(3, 4))
         val parts = PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, info), null, "t")
-        assertTrue(lines(parts).contains("Header" to "bus v2 · packet #9 · hops allowed 16 · time allowed 5000 ms"))
+        assertTrue(lines(parts).contains("Header" to "bus v2 · schema 1 · packet #9 · hops allowed 16 · time allowed 5000 ms"))
         assertEquals("● Incompatible", TrafficRowText.status(PacketResult.INCOMPATIBLE))
         assertTrue(notes(parts).contains("Peer speaks v3, v4; this packet is v2. Nothing was delivered."))
     }
@@ -152,5 +152,14 @@ class PacketSheetTest {
     @Test
     fun `a row recorded without a header has no Header line`() {
         assertFalse(lines(PacketSheet.parts(record(), null, "t")).any { it.first == "Header" })
+    }
+
+    @Test
+    fun `the sheet shows the schema and how many bytes the packet would weigh`() {
+        val info = record().packet!!.copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000, schema = 3, encodedBytes = 38)
+        val parts = PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, info), null, "t")
+        assertTrue(lines(parts).contains("Header" to "bus v2 · schema 3 · packet #9 · hops allowed 16 · time allowed 5000 ms"))
+        assertTrue(lines(parts).contains("Size" to "38 bytes encoded"))
+        assertFalse(lines(PacketSheet.parts(record(), null, "t")).any { it.first == "Size" })
     }
 }

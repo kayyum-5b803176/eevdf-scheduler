@@ -258,7 +258,7 @@ class CoreRouter(
     internal suspend fun <Req, Res> send(
         from: Node, to: Address, request: Req, timeoutMillis: Long, trace: Trace = newTrace(), busVersion: Int = BUS_VERSION,
     ): Reply<Res> {
-        val header = PacketHeader(version = busVersion, packetId = trace.packetId, deadlineMillis = timeoutMillis)
+        val header = PacketHeader(version = busVersion, packetId = trace.packetId, deadlineMillis = timeoutMillis, schema = (request as? Fields)?.schema ?: 1)
         val topic = "net:$to"
         val local = from.service == to.service
         val began = System.nanoTime()
@@ -284,6 +284,8 @@ class CoreRouter(
                 busVersion = header.version,
                 hopsAllowed = header.hopsAllowed,
                 deadlineMillis = header.deadlineMillis,
+                schema = header.schema,
+                encodedBytes = (request as? Fields)?.let { runCatching { PayloadCodec.encode(header, it).size }.getOrDefault(0) } ?: 0,
                 peerSpeaks = (outcome.reply as? Reply.Incompatible)?.speaks.orEmpty(),
             )
             busLog.recordPacket(topic, from.service, "$sent\n← ${outcome.note}\n${trace.render()}", info)

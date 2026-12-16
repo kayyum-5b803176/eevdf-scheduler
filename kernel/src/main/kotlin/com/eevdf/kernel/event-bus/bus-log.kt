@@ -72,6 +72,9 @@ data class PacketInfo(
     val busVersion: Int = 0,
     val hopsAllowed: Int = 0,
     val deadlineMillis: Long = 0,
+    /** The layout number of the payload (7.58.0), and how many bytes the packet would weigh if it left the process (0 = not a flat payload). */
+    val schema: Int = 0,
+    val encodedBytes: Int = 0,
     /** For [PacketResult.INCOMPATIBLE]: the versions the receiving side speaks. */
     val peerSpeaks: List<Int> = emptyList(),
 )
