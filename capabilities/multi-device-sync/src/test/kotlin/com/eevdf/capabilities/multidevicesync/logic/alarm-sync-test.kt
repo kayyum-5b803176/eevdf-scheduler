@@ -26,6 +26,8 @@ import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.toAlarmTimerStartRequest
 
 /**
  * One alarm across synced users and phones: the shared stop, the ring modes,
@@ -81,7 +83,7 @@ class AlarmSyncTest {
             )
             alarms.start()
             net.serve(Address("alarm-ringer", "ring-stop"), EndpointHandler<Unit, Unit> { stopRequests.add(Unit) })
-            net.serve(Address("alarm-ringer", "schedule-start"), EndpointHandler<AlarmTimerStartRequest, Unit> { starts.add(it) })
+            net.serve(Address("alarm-ringer", "schedule-start"), EndpointHandler<Fields, Unit> { starts.add(it.toAlarmTimerStartRequest()) })
             net.serve(Address("alarm-ringer", "schedule-pause"), EndpointHandler<Unit, Unit> { pauses.add(Unit) })
         }
 

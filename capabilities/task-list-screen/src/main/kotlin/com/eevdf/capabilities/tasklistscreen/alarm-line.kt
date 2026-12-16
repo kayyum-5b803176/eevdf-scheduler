@@ -8,6 +8,7 @@ import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.Reply
+import com.eevdf.kernel.network.toFields
 
 /**
  * The timer owner's line to `alarm-ringer` on the packet network (7.36.0): one named node per file (so the Traffic tab says which file
@@ -18,10 +19,10 @@ internal class AlarmLine(net: CoreRouter, file: String) {
 
     private val port = net.port(Node("task-list-screen", file))
 
-    suspend fun start(request: AlarmTimerStartRequest) = send(START, request)
+    suspend fun start(request: AlarmTimerStartRequest) = send(START, request.toFields())
     suspend fun pause() = send(PAUSE, Unit)
     suspend fun cancelScheduled() = send(CANCEL, Unit)
-    suspend fun delayStart(request: AlarmDelayStartRequest) = send(DELAY_START, request)
+    suspend fun delayStart(request: AlarmDelayStartRequest) = send(DELAY_START, request.toFields())
     suspend fun expire(request: AlarmTimerExpireRequest) = send(EXPIRE, request)
     suspend fun stop() = send(STOP, Unit)
 

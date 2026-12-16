@@ -1,5 +1,7 @@
 package com.eevdf.kernel.network
 
+import com.eevdf.kernel.eventbus.AlarmDelayStartRequest
+import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationAction
@@ -93,5 +95,33 @@ class PayloadFieldsTest {
         val packet = log.events.value.first().packet!!
         assertEquals(FOREGROUND_CLAIM_SCHEMA, packet.schema)
         assertTrue(packet.encodedBytes > 200)
+    }
+
+    @Test
+    fun `the timer-start request round trips, also through bytes, and uses the field names alarm-ringer already knows`() {
+        val request = AlarmTimerStartRequest("Tea ☕", remainingSecs = 300, taskType = "ALARM", alarmSecs = 290)
+        val fields = request.toFields()
+        assertEquals(setOf("task", "remainingSecs", "type", "alarmSecs"), fields.names)
+        assertEquals(request, fields.toAlarmTimerStartRequest())
+        val header = PacketHeader(version = BUS_VERSION, packetId = 1, deadlineMillis = 5000, schema = ALARM_REQUEST_SCHEMA)
+        val back = (PayloadCodec.decode(PayloadCodec.encode(header, fields)) as Decoded.Packet).fields
+        assertEquals(request, back.toAlarmTimerStartRequest())
+    }
+
+    @Test
+    fun `a timer-start request without the optional fields gets the typed defaults, and without the required ones is malformed`() {
+        val minimal = Fields.of("task" to "Tea", "remainingSecs" to 120)
+        assertEquals(AlarmTimerStartRequest("Tea", 120, "DEFAULT", 120), minimal.toAlarmTimerStartRequest())
+        val missing = runCatching { Fields.of("task" to "Tea").toAlarmTimerStartRequest() }.exceptionOrNull() as MalformedPacket
+        assertEquals("remainingSecs", missing.field)
+    }
+
+    @Test
+    fun `the delayed-start request round trips and reports the field it lacks`() {
+        val request = AlarmDelayStartRequest("Tea", 45)
+        assertEquals(request, request.toFields().toAlarmDelayStartRequest())
+        assertEquals(ALARM_REQUEST_SCHEMA, request.toFields().schema)
+        val missing = runCatching { Fields.of("task" to "Tea").toAlarmDelayStartRequest() }.exceptionOrNull() as MalformedPacket
+        assertEquals("delaySecs", missing.field)
     }
 }

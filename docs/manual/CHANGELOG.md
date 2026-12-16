@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.60.0 — bus v2: the timer-arming alarm requests travel as flat fields
+
+`versionName` 7.59.0 → 7.60.0, `versionCode` untouched. Not compiled here (183 JVM tests and the architecture guard ran; the alarm is checked on the device). Nothing is deleted.
+
+`alarm-ringer/schedule-start` and `schedule-delay-start` carried Kotlin objects. They now carry flat fields. The ring-expire request (`AlarmTimerExpireRequest`) is not part of this change; it follows in its own zip.
+
+- **`payload-fields.kt`:** `AlarmTimerStartRequest.toFields()` / `Fields.toAlarmTimerStartRequest()` (`task`, `remainingSecs`, `type`, `alarmSecs`) and `AlarmDelayStartRequest.toFields()` / `Fields.toAlarmDelayStartRequest()` (`task`, `delaySecs`). The names are the ones alarm-ringer already uses inside its folders. `type` and `alarmSecs` fall back to the typed defaults; `task`, `remainingSecs` and `delaySecs` are required, and a request without them is a `Bad request` naming the field. Layout number `ALARM_REQUEST_SCHEMA = 1`.
+- **Senders:** `alarm-line.kt` (task-list-screen, used by the timer start, the resume after a sync and the wait notice) and `alarm-sync.kt` (multi-device-sync).
+- **Receiver:** the two handlers in `alarm-command-handler.kt` read the fields and then run their code exactly as before: the alarm is still armed through AlarmManager and the ring never depends on the network.
+- **Test:** `alarm-sync-test.kt` serves the fields instead of the object. Kernel tests (+3): round trip, through bytes, defaults and the missing-field cases.
+
 ## 7.59.0 — bus v2: the foreground claim travels as flat fields
 
 `versionName` 7.58.2 → 7.59.0, `versionCode` untouched. Not compiled here (180 JVM tests and the architecture guard ran; the claims are checked on the device). Nothing is deleted. The kernel ceiling in the architecture guard goes from 14 to 15 files, a deliberate decision for the one new kernel file, `network/payload-fields.kt`.

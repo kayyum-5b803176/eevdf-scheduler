@@ -14,6 +14,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.toFields
 
 /**
  * Makes an expired timer's alarm behave as ONE alarm across the synced phones.
@@ -218,7 +220,7 @@ internal class AlarmSync(
         if (run != null && run.alarmId != scheduledRunId) {
             val left = run.remainingSeconds(now)
             if (left > 0) {
-                port.call<AlarmTimerStartRequest, Unit>(SCHEDULE_START, AlarmTimerStartRequest(run.name, left, run.taskType, left))
+                port.call<Fields, Unit>(SCHEDULE_START, AlarmTimerStartRequest(run.name, left, run.taskType, left).toFields())
                 scheduledRunId = run.alarmId
             }
         } else if (run == null && scheduledRunId != null) {

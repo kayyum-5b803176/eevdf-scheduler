@@ -4,9 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.eevdf.capabilities.settingsstorage.contract.NotificationPrefs
 import com.eevdf.kernel.clock.Clock
-import com.eevdf.kernel.eventbus.AlarmDelayStartRequest
 import com.eevdf.kernel.eventbus.AlarmTimerExpireRequest
-import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
@@ -21,6 +19,8 @@ import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.Reply
 import kotlinx.coroutines.withTimeoutOrNull
+import com.eevdf.kernel.network.toAlarmTimerStartRequest
+import com.eevdf.kernel.network.toAlarmDelayStartRequest
 
 /**
  * Subscribes to the 6 alarm command topics.
@@ -67,7 +67,8 @@ class AlarmCommandHandler(
             }
             NotificationPrefs.isAppExcluded(context, pkg)
         })
-        net.serve(SCHEDULE_START, "alarm-command-handler.kt", EndpointHandler<AlarmTimerStartRequest, Unit> { req ->
+        net.serve(SCHEDULE_START, "alarm-command-handler.kt", EndpointHandler<Fields, Unit> { fields ->
+            val req = fields.toAlarmTimerStartRequest()
             tell(SCREEN_CANCEL_MISSED)
             check(tell(SCHEDULE_ARM, Fields.of("task" to req.taskName, "secs" to req.alarmSecs, "type" to req.taskType))) {
                 "the timer alarm for ${req.taskName} could not be armed"
@@ -104,7 +105,8 @@ class AlarmCommandHandler(
             tell(RING_CANCEL_SCHEDULED)
             Unit
         })
-        net.serve(SCHEDULE_DELAY_START, "alarm-command-handler.kt", EndpointHandler<AlarmDelayStartRequest, Unit> { req ->
+        net.serve(SCHEDULE_DELAY_START, "alarm-command-handler.kt", EndpointHandler<Fields, Unit> { fields ->
+            val req = fields.toAlarmDelayStartRequest()
             tell(SCREEN_SHOW_DELAY, Fields.of("task" to req.taskName, "secs" to req.delaySecs))
             Unit
         })

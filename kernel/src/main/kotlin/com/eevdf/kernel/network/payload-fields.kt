@@ -1,5 +1,7 @@
 package com.eevdf.kernel.network
 
+import com.eevdf.kernel.eventbus.AlarmDelayStartRequest
+import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationAction
@@ -82,6 +84,24 @@ fun Fields.toForegroundServiceRequest(): ForegroundServiceRequest {
     val launch = if (has("launch.className")) ServiceLaunch(string("launch.className"), string("launch.action")) else null
     return ForegroundServiceRequest(ownerId = ownerId, type = type, content = content, launch = launch)
 }
+
+/** The layout of the alarm requests as fields; bump when a field is renamed or changes meaning. */
+const val ALARM_REQUEST_SCHEMA = 1
+
+/** The timer-start request (7.60.0): `task`, `remainingSecs`, `type` and `alarmSecs`, the names alarm-ringer already uses inside its folders. */
+fun AlarmTimerStartRequest.toFields(): Fields =
+    Fields.of("task" to taskName, "remainingSecs" to remainingSecs, "type" to taskType, "alarmSecs" to alarmSecs).withSchema(ALARM_REQUEST_SCHEMA)
+
+/** Reads it back; `type` and `alarmSecs` fall back to the typed defaults, `task` and `remainingSecs` are required. */
+fun Fields.toAlarmTimerStartRequest(): AlarmTimerStartRequest {
+    val remaining = long("remainingSecs")
+    return AlarmTimerStartRequest(taskName = string("task"), remainingSecs = remaining, taskType = stringOr("type", "DEFAULT"), alarmSecs = longOr("alarmSecs", remaining))
+}
+
+/** The delayed-start request (7.60.0): `task` and `delaySecs`. */
+fun AlarmDelayStartRequest.toFields(): Fields = Fields.of("task" to taskName, "delaySecs" to delaySecs).withSchema(ALARM_REQUEST_SCHEMA)
+
+fun Fields.toAlarmDelayStartRequest(): AlarmDelayStartRequest = AlarmDelayStartRequest(taskName = string("task"), delaySecs = long("delaySecs"))
 
 private const val EXTRA = "content.fullScreen.extra."
 
