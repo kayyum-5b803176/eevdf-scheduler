@@ -438,6 +438,12 @@ data class Multicast(val domain: String, val name: String) {
     override fun toString() = "multicast/$domain/$name"
 }
 
+/** The multicast addresses the app uses (7.68.0), in one place so a publisher and its subscribers, which never see each other, agree on the name. */
+object Multicasts {
+    /** The timer started, paused or moved to another task. Fields: `running` (yes/no) and `task` (the current task's id, empty when none). A hint: the truth is `task-list-screen/timer-state`. */
+    val TIMER_RUNNING_CHANGED = Multicast("timer", "running-changed")
+}
+
 /** What one member did with its copy of a multicast: [reply] is `Ok` when it handled it, otherwise how and where it did not (see its trace). */
 class MemberDelivery(val member: Address, val reply: Reply<Unit>, val atMicros: Long)
 

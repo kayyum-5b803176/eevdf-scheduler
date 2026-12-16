@@ -31,6 +31,7 @@ import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.eventbus.TimerStateSnapshot
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
@@ -148,7 +149,7 @@ internal class WakeState(
     internal suspend fun refreshCurrentIfUnknown() {
         if (currentKnown) return
         val snap = try {
-            withTimeoutOrNull(WakeIds.CURRENT_WAIT_MS) { bus.request(Topics.TIMER_STATE_REQUESTED, Unit, WakeIds.CAPABILITY_ID) }
+            withTimeoutOrNull(WakeIds.CURRENT_WAIT_MS) { net.port(Node("task-wake", "wake-state.kt")).call<Unit, TimerStateSnapshot>(Address("task-list-screen", "timer-state"), Unit, WakeIds.CURRENT_WAIT_MS).orNull() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

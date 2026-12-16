@@ -5,6 +5,8 @@ import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Multicast
+import com.eevdf.kernel.network.Multicasts
 
 object TaskListScreenManifest : CapabilityManifest {
     override val capabilityId = "task-list-screen"
@@ -64,6 +66,9 @@ object TaskListScreenManifest : CapabilityManifest {
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.TIMER_STATE_REQUESTED,
     )
+    // 7.68.0: the timer's answer over the packet network, and its announcement as a multicast (the truth is the answer).
+    override val serves: Set<Address> = setOf(Address("task-list-screen", "timer-state"))
+    override val multicastPublishes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // The list screen is the user's main view, not a dependency of other

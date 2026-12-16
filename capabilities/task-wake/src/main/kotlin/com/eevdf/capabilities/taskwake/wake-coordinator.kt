@@ -31,6 +31,9 @@ import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.EndpointHandler
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
@@ -119,7 +122,11 @@ class WakeCoordinator(
         bus.subscribe(Topics.WAKE_PROFILE_SET, WakeIds.CAPABILITY_ID) { scheduled.setProfile(it.taskId, it.profile) }
         bus.subscribe(Topics.CARD_ACTION, WakeIds.CAPABILITY_ID) { action -> onCardAction(action) }
         // The timer started, paused or moved to another task: what is running (and so which end could come) has changed.
-        bus.subscribe(Topics.TIMER_RUNNING_CHANGED, WakeIds.CAPABILITY_ID) { classEnd.onRunStateMaybeChanged() }
+        // Bus v2 (7.68.0): heard as a multicast. A hint: onRunStateMaybeChanged asks the owner for the truth (`timer-state`) every time, so a
+        // missed copy (`fields.missedCopies`) needs nothing more than the next one, or the next question.
+        val timerChanged = Address("task-wake", "timer-changed")
+        s.net.serve(timerChanged, "wake-coordinator.kt", EndpointHandler<Fields, Unit> { _ -> classEnd.onRunStateMaybeChanged() })
+        s.net.subscribe(Multicasts.TIMER_RUNNING_CHANGED, timerChanged)
         WakePrefs.registerChangeListener(appContext, wakeSettingsListener)
         bus.subscribe(Topics.CLASS_TASK_WOKE, WakeIds.CAPABILITY_ID) { classWake.onClassWoke(it) }
         // Off the bus's thread: it asks the timer's owner what runs (up to CURRENT_WAIT_MS), and a handler must end inside the bus's 5 s.

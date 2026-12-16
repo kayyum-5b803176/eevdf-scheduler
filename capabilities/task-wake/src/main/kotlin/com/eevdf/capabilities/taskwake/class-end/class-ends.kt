@@ -31,6 +31,7 @@ import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.eventbus.TimerStateSnapshot
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
@@ -74,7 +75,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
     /** What is running now and since when, asked of the timer's owner (answered from memory). An unanswered question keeps what was known. */
     override suspend fun refreshRunState() {
         val answer = try {
-            withTimeoutOrNull(WakeIds.CURRENT_WAIT_MS) { bus.request(Topics.TIMER_STATE_REQUESTED, Unit, WakeIds.CAPABILITY_ID) }
+            withTimeoutOrNull(WakeIds.CURRENT_WAIT_MS) { port.call<Unit, TimerStateSnapshot>(Address("task-list-screen", "timer-state"), Unit, WakeIds.CURRENT_WAIT_MS).orNull() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.68.0 — the timer owner on bus v2: `timer-state` as unicast, `running-changed` as multicast
+
+`versionName` 7.67.0 → 7.68.0, `versionCode` untouched. Not compiled for Android here (the kernel was compiled and run in the JVM harness: 225 tests, including the manifest truth test, and the architecture guard passed). Nothing is deleted. This is the first real use of multicast.
+
+- **Unicast, `task-list-screen/timer-state`:** the timer owner answers "what is current, is it running" over the packet network. task-wake asks it this way (`wake-state.kt`, `class-end/class-ends.kt`, from the folder's switch as its manifest now declares). If it does not answer in time the callers do what they did before for an unanswered question (keep what was known, or read the database).
+- **Multicast, `timer/running-changed`:** the owner sends it when the timer starts, stops or moves to another task, with fields `running` and `task`. task-wake joins it (endpoint `task-wake/timer-changed`) and no longer subscribes to the bus v1 topic. It is a hint: task-wake asks `timer-state` every time it hears one, so a missed copy is repaired by the next copy or question. The name is agreed in one place, `Multicasts.TIMER_RUNNING_CHANGED`.
+- **Bus v1 is kept on purpose:** the owner still publishes `timer.running-changed` and answers `timer.state-requested` on bus v1, because the timer screen's own view model and call-autoswitch read them. Nothing is removed.
+- **Not moved yet:** the three requests (start, pause, select) and call-autoswitch. Its flow is written against the bus and has its own tests, so it should change in its own step. Membership rounds are not started (a member leaves when its capability stops); starting them needs the members to report, which comes later.
+- **Manifests:** task-list-screen `serves` the answer and `multicastPublishes` the name; task-wake `calls` the answer (also in the class-end folder's switch list), serves its endpoint and `multicastSubscribes`.
+
 ## 7.67.0 — bus v2: multicast sequence numbers, gap detection and repair
 
 `versionName` 7.66.0 → 7.67.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 224 tests, and the architecture guard passed). Nothing is deleted. Nothing in the app uses multicast yet, so the app behaves exactly as before.

@@ -340,3 +340,10 @@ class MulticastSequenceTest {
         assertEquals(1L, strict.port(owner).multicast(group, "typed").also { it.await() }.sequence)
     }
 }
+
+class MulticastNamesTest {
+    @Test
+    fun `the timer's multicast has one agreed name`() {
+        assertEquals("multicast/timer/running-changed", Multicasts.TIMER_RUNNING_CHANGED.toString())
+    }
+}

@@ -2,6 +2,8 @@ package com.eevdf.capabilities.taskwake
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Multicast
+import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
@@ -74,6 +76,8 @@ object TaskWakeManifest : CapabilityManifest {
         Address("app-foreground", "user-in-front"),
         Address("foreground-service", "claim-start"),
         Address("foreground-service", "claim-stop"),
+        // 7.68.0: the timer owner's answer, asked over the packet network.
+        Address("task-list-screen", "timer-state"),
     )
     // 7.51.0: what `alert/` answers when the other folders (and the coordinator) send it a local packet with flat fields. They are served by
     // `alert/alert-endpoints.kt`; the senders are `scheduled/scheduled-wakes.kt`, `class-wake/class-wakes.kt` and `wake-coordinator.kt`.
@@ -97,7 +101,10 @@ object TaskWakeManifest : CapabilityManifest {
         Address("task-wake", "class-end", "announce"),
         Address("task-wake", "class-end", "run-state-changed"),
         Address("task-wake", "scheduled", "select-preempting"),
+        // 7.68.0: where the timer's multicast `running-changed` arrives.
+        Address("task-wake", "timer-changed"),
     )
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED)
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         // A folder's packet leaves by its own switch file first, so each folder lists what it sends (the coordinator is in the top folder: no switch).
         "scheduled" to setOf(
@@ -129,6 +136,7 @@ object TaskWakeManifest : CapabilityManifest {
             Address("task-wake", "alert", "hide-card"),
             Address("task-wake", "alert", "ring-wake"),
             Address("task-wake", "alert", "stop"),
+            Address("task-list-screen", "timer-state"),
         ),
         "alert" to setOf(
             Address("multi-device-sync", "logic", "should-ring"),

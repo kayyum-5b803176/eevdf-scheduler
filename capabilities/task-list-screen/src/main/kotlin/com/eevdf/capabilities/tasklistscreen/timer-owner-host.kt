@@ -12,7 +12,12 @@ import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.contracts.AlarmRingingQuery
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.EndpointHandler
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Multicasts
+import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.TimerRunningState
 import com.eevdf.kernel.eventbus.TimerStateSnapshot
@@ -66,6 +71,7 @@ class TimerOwnerHost @Inject constructor(
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val port = net.port(Node("task-list-screen", "timer-owner-host.kt"))
     @Volatile private var owner: TaskViewModel? = null
 
     /** Keeps the derived LiveData the owner reads synchronously computed while no screen observes them. */
@@ -95,6 +101,8 @@ class TimerOwnerHost @Inject constructor(
                 TimerRunningState(anyTimerRunning = running, callTaskRunning = false, timerRunning = running),
                 CAPABILITY_ID,
             )
+            // Bus v2 (7.68.0): the same announcement as a multicast. A hint only; a listener that misses one asks `timer-state`.
+            port.multicast(Multicasts.TIMER_RUNNING_CHANGED, Fields.of("running" to running, "task" to (taskId ?: "")))
         }
     }
 
@@ -133,6 +141,10 @@ class TimerOwnerHost @Inject constructor(
         bus.respondTo(Topics.TIMER_STATE_REQUESTED, SUBSCRIBER_ID) { _ ->
             onOwner { vm -> snapshot(vm) }
         }
+        // Bus v2 (7.68.0): the same answer as a unicast. The bus v1 one above stays for callers not moved yet.
+        net.serve(Address("task-list-screen", "timer-state"), "timer-owner-host.kt", EndpointHandler<Unit, TimerStateSnapshot> { _ ->
+            onOwner { vm -> snapshot(vm) }
+        })
     }
 
     // ── answering ─────────────────────────────────────────────────────────────
