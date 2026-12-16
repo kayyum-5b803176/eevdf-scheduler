@@ -71,8 +71,24 @@ class TimerOwnerHost @Inject constructor(
     /** Keeps the derived LiveData the owner reads synchronously computed while no screen observes them. */
     private val noopPool = Observer<List<com.eevdf.capabilities.taskstorage.Task>> { }
 
-    private val runningObserver = Observer<TimerCardAction> { action ->
+    /** What was last announced: running or not, and which task is current. Main thread only. */
+    private var announcedRunning: Boolean? = null
+    private var announcedTaskId: String? = null
+
+    /**
+     * Announces `timer.running-changed` only when the answer to "is a timer running, and on which task" really changed.
+     *
+     * The card action is re-emitted every second while a timer runs (the countdown refreshes the current task's remaining
+     * time), so announcing on every emission filled the bus log and made task-wake re-plan and re-ask once a second. The
+     * task id is part of the comparison on purpose: task-wake also uses this topic to learn that the timer moved to another
+     * task while it kept running, which has to be announced even though `running` did not change.
+     */
+    private fun announceIfChanged(vm: TaskViewModel, action: TimerCardAction) {
         val running = action is TimerCardAction.Pause || action is TimerCardAction.Cancel
+        val taskId = vm.currentTask.value?.id
+        if (running == announcedRunning && taskId == announcedTaskId) return
+        announcedRunning = running
+        announcedTaskId = taskId
         scope.launch {
             bus.publish(
                 Topics.TIMER_RUNNING_CHANGED,
@@ -98,7 +114,7 @@ class TimerOwnerHost @Inject constructor(
     private fun create(): TaskViewModel {
         val created = TaskViewModel(application, prefs, repository, alarmQuery, bus, clock, wakeDao, net)
         // MediatorLiveData only computes while observed; the screen does this when it is there, so the owner does it itself.
-        created.timerCardAction.observeForever(runningObserver)
+        created.timerCardAction.observeForever { action -> announceIfChanged(created, action) }
         created.activeTasks.observeForever(noopPool)
         return created
     }

@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.56.3 — timer: `timer.running-changed` only when something changed
+
+`versionName` 7.56.2 → 7.56.3, `versionCode` untouched. Not compiled here (JVM tests and the architecture guard ran; the behaviour is checked on the device). Nothing is deleted.
+
+While a timer ran, the bus log showed `timer.running-changed` and two `timer.state-requested` every second, and it stopped when the timer was paused. The timer owner announced the change on every refresh of the timer card, and the card refreshes once a second as the countdown ticks.
+
+- **Fix at the source:** `TimerOwnerHost` now remembers what it last announced (running or not, and the current task id) and publishes `timer.running-changed` only when one of the two differs. The task id is part of the comparison because task-wake uses the topic to learn that the timer moved to another task while still running.
+- **Effect:** one announcement per start, pause or task switch. task-wake no longer asks `timer.state-requested`, re-plans the class end and evaluates the wakes every second, which also saves battery.
+- Bus v1 stays as it is; moving the timer owner to bus v2 waits until the packet protocol has the missing parts.
+
 ## 7.56.2 — bus log: status circles are coloured
 
 `versionName` 7.56.1 → 7.56.2, `versionCode` untouched. Not compiled here (156 JVM tests and the architecture guard ran; the colours themselves are checked on the device). Nothing is deleted.
