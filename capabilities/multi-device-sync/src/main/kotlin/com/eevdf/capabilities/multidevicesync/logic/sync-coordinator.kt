@@ -776,7 +776,7 @@ class SyncCoordinator(
                 link.connect(s.peerAddress!!)
             } catch (_: java.io.IOException) {
                 // Out of range, Bluetooth off there, or the app not open there.
-                // Routine: back off quietly instead of filling the event log.
+                // Routine: back off quietly instead of filling the bus log.
                 retryMs = minOf(retryMs * 2, BT_RETRY_MAX_MS)
                 if (!linkOpen()) setBtStatus("Not reachable — is the app open on ${s.peerName ?: "the other phone"}?")
                 return

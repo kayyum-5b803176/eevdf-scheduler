@@ -101,7 +101,7 @@ internal object AlertCalls {
     const val RING_TIMEOUT_MS = 10_000L
 }
 
-/** Sends [to] with [fields] and waits for its answer; a failure is written to the log (the event log shows the packet) and nothing else stops. */
+/** Sends [to] with [fields] and waits for its answer; a failure is written to the log (the bus log shows the packet) and nothing else stops. */
 internal suspend fun Port.tellAlert(to: Address, vararg fields: Pair<String, Any>) = tellAlertWithin(to, AlertCalls.RING_TIMEOUT_MS, *fields)
 
 /** [tellAlert] with its own time limit. */

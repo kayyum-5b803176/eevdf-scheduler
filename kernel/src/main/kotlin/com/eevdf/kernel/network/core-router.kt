@@ -1,7 +1,7 @@
 package com.eevdf.kernel.network
 
 import com.eevdf.kernel.crashguard.runIsolated
-import com.eevdf.kernel.eventbus.BusEventLog
+import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.eventbus.PacketHop
 import com.eevdf.kernel.eventbus.PacketInfo
 import com.eevdf.kernel.eventbus.PacketResult
@@ -48,7 +48,7 @@ const val GROUP_SERVICE = "group"
  */
 class CoreRouter(
     private val supervisor: Supervisor,
-    private val eventLog: BusEventLog,
+    private val busLog: BusLog,
     private val rules: AccessRules = AccessRules.OPEN,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val defaultTimeoutMillis: Long = DEFAULT_CALL_TIMEOUT_MILLIS,
@@ -275,7 +275,7 @@ class CoreRouter(
                 hops = trace.hops.map { PacketHop(it.name, it.state.name, it.kind, it.atMicros, if (it.leftMicros >= 0) it.leftMicros - it.atMicros else -1) },
                 problemHop = trace.stoppedAt?.name ?: trace.lostAt,
             )
-            eventLog.recordPacket(topic, from.service, "$sent\n← ${outcome.note}\n${trace.render()}", info)
+            busLog.recordPacket(topic, from.service, "$sent\n← ${outcome.note}\n${trace.render()}", info)
             return outcome.reply
         }
 
@@ -309,11 +309,11 @@ class CoreRouter(
         val topic = "net:$group"
         val head = newTrace()
         val members = groups[group.toString()]?.toList().orEmpty()
-        eventLog.record(topic, from.service, "→ $payload  [from $from, packet #${head.packetId}, ${members.size} members]")
+        busLog.record(topic, from.service, "→ $payload  [from $from, packet #${head.packetId}, ${members.size} members]")
 
         egress(from, group, head)?.let { refusal ->
             refusal.reply.trace = head
-            eventLog.record(topic, group.service, "← ${refusal.note}\n${head.render()}")
+            busLog.record(topic, group.service, "← ${refusal.note}\n${head.render()}")
             return Broadcast(group, head.packetId, refusal.reply, emptyList())
         }
         arrive(head, core)
@@ -325,13 +325,13 @@ class CoreRouter(
                     val trace = head.fork()
                     val outcome = deliver<Req, Unit>(trace, member, payload, timeoutMillis, core)
                     outcome.reply.trace = trace
-                    eventLog.record(topic, member.service, "← [to $member] ${outcome.note}\n${trace.render()}")
+                    busLog.record(topic, member.service, "← [to $member] ${outcome.note}\n${trace.render()}")
                     Delivery(member, outcome.reply)
                 }
             }.awaitAll()
         }
         val handled = deliveries.count { it.reply is Reply.Ok }
-        eventLog.record(topic, group.service, "← handled by $handled of ${members.size}  [packet #${head.packetId}]")
+        busLog.record(topic, group.service, "← handled by $handled of ${members.size}  [packet #${head.packetId}]")
         return Broadcast(group, head.packetId, null, deliveries)
     }
 
@@ -352,7 +352,7 @@ class CoreRouter(
                 arrive(trace, core)
                 val outcome = deliver<Any?, Unit>(trace, member, last.value, defaultTimeoutMillis, core)
                 outcome.reply.trace = trace
-                eventLog.record("net:$group", member.service, "← [retained value to $member] ${outcome.note}\n${trace.render()}")
+                busLog.record("net:$group", member.service, "← [retained value to $member] ${outcome.note}\n${trace.render()}")
             }
         }
     }
@@ -362,7 +362,7 @@ class CoreRouter(
 
     internal val defaultTimeout get() = defaultTimeoutMillis
 
-    /** Every registered endpoint with its counters, sorted by address. Read-only, for the event-log screen. */
+    /** Every registered endpoint with its counters, sorted by address. Read-only, for the bus-log screen. */
     fun stats(): List<RouteStats> = routers.values.flatMap { it.stats() }.sortedBy { it.address }
 
     /** Every registered address, sorted. */

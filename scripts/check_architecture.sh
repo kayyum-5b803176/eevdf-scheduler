@@ -37,7 +37,7 @@ fi
 # should ever be raised casually — raising it is the reviewed decision rule 1
 # asks for.
 KERNEL_FILES=$(find kernel/src/main -name '*.kt' | wc -l | tr -d ' ')
-# Ceiling 10 (was 9, raised in v7.26.1): the 10 shipped files are the bus (bus, topics, bus-event-log), the
+# Ceiling 10 (was 9, raised in v7.26.1): the 10 shipped files are the bus (bus, topics, bus-log), the
 # supervisor (supervisor, health-monitor), the clock, crash isolation (2 files), the alarm-ringing contract and
 # LatestValue, the sanctioned replacement for state shared between capabilities. FakeBus is a test fixture and no
 # longer counts: it moved to kernel/src/testFixtures.

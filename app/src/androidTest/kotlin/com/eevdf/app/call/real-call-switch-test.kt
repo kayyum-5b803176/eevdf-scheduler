@@ -258,7 +258,7 @@ class RealCallSwitchTest {
                     "arrive. Check the Phone permission and the phone's battery / auto-start restrictions for the debug app."
             else ->
                 "The receiver DID see the call (last call state = $lastState) but the switch did not happen: " +
-                    "look at CallSwitchHandler and the timer owner (TimerOwnerHost) in Logcat, and the event log: timer.state-requested, scheduler.task-select-requested."
+                    "look at CallSwitchHandler and the timer owner (TimerOwnerHost) in Logcat, and the bus log: timer.state-requested, scheduler.task-select-requested."
         }
         return "$headline\n$hint\n" +
             "detection=${AutoSwitchPrefs.isCallDetectionEnabled(context)} " +

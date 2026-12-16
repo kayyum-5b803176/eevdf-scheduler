@@ -125,7 +125,7 @@ object Topics {
 
     // ── Sync (published by multi-device-sync unless noted) ───────────────────
     //
-    // Every step of a sync is a topic, so the event-log screen shows what
+    // Every step of a sync is a topic, so the bus-log screen shows what
     // actually happened — what was written to the card, what arrived, what
     // went wrong — not just that "a sync ran".
 
@@ -160,7 +160,7 @@ object Topics {
 
     /**
      * An exchange with the other phone over Bluetooth finished. Published by
-     * multi-device-sync; read by the event log. What arrived is merged by the
+     * multi-device-sync; read by the bus log. What arrived is merged by the
      * normal sync that follows (and reported through [SYNC_REMOTE_APPLIED]).
      */
     val SYNC_DEVICE_EXCHANGED = Topic<SyncDeviceExchanged>("sync.device-exchanged")
@@ -219,7 +219,7 @@ object Topics {
      */
     val SYSTEM_RESTORE_REQUESTED = Topic<RestoreRequest>("system.restore-requested")
 
-    /** One line from each participant saying what it restored — here only for the event-log screen. */
+    /** One line from each participant saying what it restored — here only for the bus-log screen. */
     val SYSTEM_RESTORE_REPORTED = Topic<String>("system.restore-reported")
 
     // ── Overlay commands (published by task-list-screen, subscribed by ───────
@@ -254,7 +254,7 @@ object Topics {
     // ── Sound / vibration (published+subscribed by capabilities/sound and ────
     // capabilities/vibration respectively — the two capabilities never call
     // each other or anything else directly; every trigger and every actual
-    // playback action is a topic, specifically so the event-log screen shows
+    // playback action is a topic, specifically so the bus-log screen shows
     // the real thing that happened, not just the upstream request for it.
 
     /**
@@ -277,7 +277,7 @@ object Topics {
      * playing — whether triggered by [ALARM_RINGING] or [SOUND_CUE_REQUESTED].
      * Payload: a short human-readable description of what started, e.g.
      * `"alarm:ALARM"` or `"cue:EXECUTE"` — not itself meant to be parsed by
-     * another capability, just to be legible in the event log.
+     * another capability, just to be legible in the bus log.
      */
     val SOUND_STARTED = Topic<String>("sound.started")
 
@@ -342,7 +342,7 @@ object Topics {
     /**
      * A request was acted on: the service is foreground and showing the owner's notification.
      * The payload names the notification (id, title, text) and any worker service started
-     * for it, so the event log shows what the user is actually looking at. Sent after each
+     * for it, so the bus log shows what the user is actually looking at. Sent after each
      * request that changed what is shown or asked for a launch.
      */
     val FOREGROUND_SERVICE_STARTED = Topic<ForegroundServiceStarted>("foreground-service.started")

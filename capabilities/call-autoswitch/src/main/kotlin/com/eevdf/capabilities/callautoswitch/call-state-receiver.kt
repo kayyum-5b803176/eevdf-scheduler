@@ -24,7 +24,7 @@ import javax.inject.Inject
  * timer owner over the event bus. Nothing here — and nothing in this capability — writes tasks or the database.
  *
  * ── Flow ──────────────────────────────────────────────────────────────────────
- *   PHONE_STATE → this receiver ─ phone.call-state-changed (for the event log and the "overlay shown" marker)
+ *   PHONE_STATE → this receiver ─ phone.call-state-changed (for the bus log and the "overlay shown" marker)
  *                               └ CallSwitchHandler.handle → timer.* / scheduler.* requests → timer owner
  *
  * The broadcast is held open with goAsync() until the handler has finished, so the process stays up for the few

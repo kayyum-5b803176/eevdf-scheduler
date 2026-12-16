@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.56.1 — bus log: the capability is renamed, and the status dot comes first
+
+`versionName` 7.56.0 → 7.56.1, `versionCode` untouched. Not compiled here (154 JVM tests, including the manifest truth test, and the architecture guard ran). The old files are removed by `scripts/apply-7.56.1-deletions.sh` (24 files, safe to run twice). Nothing else is deleted.
+
+The goal is one name for the page and one for the two buses, so no later change has to rename them again.
+
+- **`event-log` is now `bus-log`:** the folder `capabilities/bus-log`, the package and namespace `com.eevdf.capabilities.buslog`, `BusLogActivity` (`bus-log-activity.kt`), `BusLogManifest` with the capability id `bus-log`, and the screen file `bus-log.screen.yaml`. The Gradle module path, the composition list, `AppRoutes.BUS_LOG` / `busLog()` and the main menu item (`action_bus_log`) follow.
+- **The kernel's log store follows the same words:** `BusEventLog` is `BusLog` and `BusEventRecord` is `BusRecord` (`bus-log.kt`, `bus-log-test.kt`). It holds the records of both buses, so "event" in its name was the confusing part. The file count of the kernel is unchanged.
+- **Every remaining "event log" in comments and manual pages now reads "bus log"**, except past CHANGELOG entries and old deletion scripts, which record history.
+- **The row title reads icon, version, name:** `● v2 claim-start`, `○ v1 app.foreground-changed`.
+
 ## 7.56.0 — bus log: a bus version on every row, and a version filter
 
 `versionName` 7.55.1 → 7.56.0, `versionCode` untouched. Not compiled here (JVM tests for the filter and the row text ran; the screen engine and the sheet are built on the device). Nothing is deleted.

@@ -209,7 +209,7 @@ Switch on Settings → Platform → Alarm → "Foreground user only" in user A, 
 
 ## Restore after reboot (by hand, realme / ColorOS and an Android 12 phone)
 
-Settings → Platform → Alarm → "Restore alarms after reboot" on (default). Watch logcat tags `BootRestorer` and the event log (`system.restore-reported`). After every reboot **unlock the phone** first: nothing is restored before the first unlock.
+Settings → Platform → Alarm → "Restore alarms after reboot" on (default). Watch logcat tags `BootRestorer` and the bus log (`system.restore-reported`). After every reboot **unlock the phone** first: nothing is restored before the first unlock.
 
 1. Start a 10-minute timer, reboot, unlock. The alarm icon is back in the status bar, the countdown notification is back, and the timer rings at the original time.
 2. A scheduled wake and a class wake 10 minutes ahead, reboot, unlock: both fire on time. Same with the realme autostart switched **off** (the bubble accessibility service starts the process; `reason=PROCESS_START` in the log).

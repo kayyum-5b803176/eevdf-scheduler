@@ -1,6 +1,6 @@
 package com.eevdf.kernel.network
 
-import com.eevdf.kernel.eventbus.BusEventLog
+import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.eventbus.PacketResult
 import com.eevdf.kernel.supervisor.Supervisor
 import kotlinx.coroutines.delay
@@ -16,7 +16,7 @@ class PacketRecordTest {
 
     private val mode = Address("storage", "call-switch", "mode")
     private val sender = Node("autoswitch", "calls", "Handler")
-    private val log = BusEventLog()
+    private val log = BusLog()
     private val net = CoreRouter(Supervisor(), log)
 
     private fun packet() = log.events.value.first().packet!!
@@ -95,7 +95,7 @@ class PacketRecordTest {
         assertEquals(PacketResult.FAILED, packet().result)
         assertTrue(packet().reply, packet().reply.contains("disk full"))
 
-        val strict = BusEventLog()
+        val strict = BusLog()
         val rules = AccessRules.fromManifests(emptyList())
         val locked = CoreRouter(Supervisor(), strict, rules)
         locked.port(sender).call<Unit, Boolean>(mode, Unit)

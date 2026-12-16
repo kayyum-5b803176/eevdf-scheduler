@@ -220,23 +220,23 @@ class CardSpecTest {
             assertTrue("$gone is still there", !File(root(), "capabilities/task-wake/src/main/res/layout/$gone").exists())
     }
 
-    @Test fun `the event log is a screen file with three list tabs, a toolbar filter with a count and an overflow menu`() {
-        val act = repoFile("capabilities/event-log/src/main/kotlin/com/eevdf/capabilities/eventlog/event-log-activity.kt").readText()
-        assertTrue("the event log is not a ScreenActivity", "class EventLogActivity : ScreenActivity()" in act)
+    @Test fun `the bus log is a screen file with three list tabs, a toolbar filter with a count and an overflow menu`() {
+        val act = repoFile("capabilities/bus-log/src/main/kotlin/com/eevdf/capabilities/buslog/bus-log-activity.kt").readText()
+        assertTrue("the bus log is not a ScreenActivity", "class BusLogActivity : ScreenActivity()" in act)
         assertTrue("the version button is not on the toolbar", "screen.action(\"versions\").count" in act && "OptionSheet.showMany(" in act)
-        assertTrue("the event log does not open the searchable sheet", "OptionSheet.showManySearchable(" in act)
-        assertTrue("the event log still builds its own views", listOf("setContentView", "R.layout.", "LayoutInflater", "findViewById", "BadgeActionView(", "PanelRow").none { it in act })
-        assertTrue("the event log does not read the bus routes and health", "bus.routes()" in act && "bus.health()" in act)
+        assertTrue("the bus log does not open the searchable sheet", "OptionSheet.showManySearchable(" in act)
+        assertTrue("the bus log still builds its own views", listOf("setContentView", "R.layout.", "LayoutInflater", "findViewById", "BadgeActionView(", "PanelRow").none { it in act })
+        assertTrue("the bus log does not read the bus routes and health", "bus.routes()" in act && "bus.health()" in act)
         assertTrue("the filter count is not on the toolbar action", "screen.action(\"filter\").count" in act)
         assertTrue("Clear log is not in the overflow menu", "screen.menuItem(\"clear\")" in act)
-        val screen = Screens.parse(repoFile("capabilities/event-log/src/main/assets/screens/event-log.screen.yaml").readText())
+        val screen = Screens.parse(repoFile("capabilities/bus-log/src/main/assets/screens/bus-log.screen.yaml").readText())
         assertEquals(listOf("Traffic", "Map", "Rules"), screen.tabs.map { it.label })
         assertEquals(listOf("traffic", "map", "rules"), screen.tabs.map { it.items.single().id })
         assertTrue("a tab is not a list", screen.tabs.all { it.items.single().type == "list" })
         assertEquals(listOf("action:versions", "action:filter", "item:clear", "item:about"), screen.toolbar.map { "${it.type}:${it.id}" })
         assertTrue("the screen has a bottom bar", screen.bar.isEmpty())
         for (gone in listOf("res/layout/activity_event_log.xml", "res/layout/item_event_log_entry.xml", "res/menu/menu_event_log.xml"))
-            assertTrue("$gone is still there", !File(root(), "capabilities/event-log/src/main/$gone").exists())
+            assertTrue("$gone is still there", !File(root(), "capabilities/bus-log/src/main/$gone").exists())
     }
 
     @Test fun `a screen file's toolbar and list are checked by the parser`() {

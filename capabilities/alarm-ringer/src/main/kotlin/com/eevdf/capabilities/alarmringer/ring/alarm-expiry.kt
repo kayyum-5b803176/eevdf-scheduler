@@ -30,7 +30,7 @@ import kotlinx.coroutines.CancellationException
  *  4. Hand the decision to the service in memory ([AlarmRingHandoff]).
  *  5. Ask `foreground-service`, over the bus, to show the "Timer expired" notification and keep the
  *     process alive — with [AlarmForegroundService] to start once it is showing. This is the event
- *     you see in the event log as `foreground-service.start-requested` / `.started`.
+ *     you see in the bus log as `foreground-service.start-requested` / `.started`.
  *
  * The service then rings (publishes `alarm.ringing`, broadcast, full-screen fallback). Nothing here
  * or there builds or posts a notification.

@@ -16,7 +16,7 @@ object AlarmRingerManifest : CapabilityManifest {
         // The countdown / delay / expired notifications are claims on `foreground-service`.
         Topics.NOTIFICATION_CANCEL_REQUESTED,
         Topics.NOTIFICATION_POST_REQUESTED,   // the silent "Missed timer" notice after a boot (v6.82.0)
-        Topics.SYSTEM_RESTORE_REPORTED,       // what it restored, for the event-log screen
+        Topics.SYSTEM_RESTORE_REPORTED,       // what it restored, for the bus-log screen
     )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.TIMER_EXPIRED,

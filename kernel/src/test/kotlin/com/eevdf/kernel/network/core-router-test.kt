@@ -1,6 +1,6 @@
 package com.eevdf.kernel.network
 
-import com.eevdf.kernel.eventbus.BusEventLog
+import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.supervisor.Supervisor
@@ -19,7 +19,7 @@ class CoreRouterTest {
     private val mode = Address("storage", "call-switch", "mode")
     private val sender = Node("autoswitch", "calls", "Handler")
     private val supervisor = Supervisor()
-    private val log = BusEventLog()
+    private val log = BusLog()
 
     private fun router(rules: AccessRules = AccessRules.OPEN) = CoreRouter(supervisor, log, rules)
 

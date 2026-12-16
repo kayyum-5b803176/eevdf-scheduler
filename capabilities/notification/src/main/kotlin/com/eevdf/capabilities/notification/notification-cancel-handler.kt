@@ -9,7 +9,7 @@ import com.eevdf.kernel.eventbus.Topics
  * This capability's ONLY bus wiring — mirrors `sound`'s `SoundCueHandler`/
  * `vibration`'s `VibrationCueHandler` exactly: subscribe to a request topic,
  * do the one real action, publish that it happened. This is what gives
- * `notification` the same event-log visibility `sound`/`vibration` already
+ * `notification` the same bus-log visibility `sound`/`vibration` already
  * had — every cancel now shows up as a `notification.cancel-requested` /
  * `notification.cancelled` pair, not silently.
  *

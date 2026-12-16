@@ -42,7 +42,7 @@ internal class SyncEngine(
 ) {
     private var tables: Map<String, TableInfo> = emptyMap()
 
-    /** Counters for one [apply] call, reported to the UI and the event log. */
+    /** Counters for one [apply] call, reported to the UI and the bus log. */
     data class ApplyResult(
         var applied: Int = 0,
         var ignoredOlder: Int = 0,

@@ -1,0 +1,173 @@
+package com.eevdf.capabilities.buslog
+
+import com.eevdf.capabilities.buslog.PacketSheet.Part
+import com.eevdf.kernel.network.LevelStats
+import com.eevdf.kernel.network.Priority
+import com.eevdf.kernel.network.ResourceProfile
+import com.eevdf.kernel.network.RouteStats
+import com.eevdf.kernel.supervisor.CapabilityHealth
+import com.eevdf.kernel.supervisor.HealthMonitor
+
+/**
+ * The Map tab as a network monitor (7.50.0): the core and each capability's router as a three-line row, and for each router a sheet
+ * with its switches and nodes and their counters. Pure: counters in, rows and parts out. Counters run from the start of the app.
+ */
+object NetworkMap {
+
+    enum class Level { OK, ATTENTION, PROBLEM }
+
+    /** One row of the list; [service] is empty for the core. */
+    class Row(val service: String, val title: String, val kind: String, val metric: String, val info: String, val note: String, val level: Level)
+
+    class NodeStat(val name: String, val received: Long, val failed: Long, val lost: Long, val malformed: Long) {
+        val troubled: Boolean get() = failed + lost + malformed > 0
+    }
+
+    class SwitchStat(val name: String, val received: Long, val dropped: Long, val nodes: List<NodeStat>)
+
+    /** Everything one capability's router knows, joined from the kernel's counters. */
+    class RouterStat(
+        val service: String, val received: Long, val refused: Long, val busy: Long, val queued: Int,
+        val switches: List<SwitchStat>, val profile: ResourceProfile, val quarantined: Boolean, val failuresInARow: Int,
+    ) {
+        val nodes: Int get() = switches.sumOf { it.nodes.size }
+        val namedSwitches: Int get() = switches.count { it.name.isNotEmpty() }
+        val nodeFailed: Long get() = switches.sumOf { s -> s.nodes.sumOf { it.failed } }
+        val nodeLost: Long get() = switches.sumOf { s -> s.nodes.sumOf { it.lost } }
+        val nodeMalformed: Long get() = switches.sumOf { s -> s.nodes.sumOf { it.malformed } }
+        val reasons: List<String>
+            get() = listOfNotNull(
+                "$busy refused as busy".takeIf { busy > 0 },
+                "$queued waiting".takeIf { queued > 0 },
+                "$nodeFailed failed".takeIf { nodeFailed > 0 },
+                "$nodeLost never answered".takeIf { nodeLost > 0 },
+                "$nodeMalformed bad requests".takeIf { nodeMalformed > 0 },
+            )
+        val level: Level get() = if (quarantined) Level.PROBLEM else if (reasons.isNotEmpty()) Level.ATTENTION else Level.OK
+    }
+
+    class CoreStat(val passed: Long, val refused: Long, val routers: List<RouterStat>)
+
+    /** Joins the kernel's hop counters, node counters, manifest profiles and health into one model. */
+    fun build(
+        levels: List<LevelStats>, nodes: List<RouteStats>, profile: (String) -> ResourceProfile, health: Map<String, HealthMonitor.Status>,
+    ): CoreStat {
+        val core = levels.firstOrNull { it.name == "core" }
+        val services = (levels.mapNotNull { it.name.substringBefore("/", "").takeIf { s -> s.isNotEmpty() && it.name != "core" } } +
+            nodes.map { it.address.substringBefore("/") }).toSortedSet()
+        val routers = services.map { service ->
+            val router = levels.firstOrNull { it.name == "$service/manifest.kt" }
+            val switchLevels = levels.filter { it.name.startsWith("$service/") && it.name.endsWith("-switch.kt") }
+                .associateBy { it.name.split("/").getOrElse(1) { "" } }
+            val mine = nodes.filter { it.address.substringBefore("/") == service }.map { stat ->
+                val parts = stat.address.split("/")
+                val switch = if (parts.size >= 3) parts[1] else ""
+                switch to NodeStat(parts.last(), stat.received, stat.failed, stat.lost, stat.malformed)
+            }
+            val switchNames = (switchLevels.keys + mine.map { it.first }).toSortedSet()
+            val status = health[service]
+            RouterStat(
+                service = service, received = router?.received ?: 0, refused = router?.dropped ?: 0, busy = router?.busy ?: 0, queued = router?.queued ?: 0,
+                switches = switchNames.map { name ->
+                    SwitchStat(name, switchLevels[name]?.received ?: 0, switchLevels[name]?.dropped ?: 0, mine.filter { it.first == name }.map { it.second }.sortedBy { it.name })
+                },
+                profile = profile(service),
+                quarantined = status?.health == CapabilityHealth.UNAVAILABLE,
+                failuresInARow = status?.consecutiveFailures ?: 0,
+            )
+        }
+        return CoreStat((core?.received ?: 0) - (core?.dropped ?: 0), core?.dropped ?: 0, routers)
+    }
+
+    // ── The list ──────────────────────────────────────────────────────────
+
+    /** The core first, then the routers with problems, then the rest by name. */
+    fun rows(model: CoreStat): List<Row> {
+        val routers = model.routers.sortedWith(compareBy({ -it.level.ordinal }, { it.service }))
+        val switches = model.routers.sumOf { it.namedSwitches }
+        val coreRow = Row(
+            "", "core", "core", "${glyph(if (model.refused > 0) Level.ATTENTION else Level.OK)} ${model.passed} passed · ${model.refused} refused",
+            "${plural(model.routers.size, "router")} · ${plural(switches, "switch", "switches")} · ${plural(model.routers.sumOf { it.nodes }, "node")}", "",
+            if (model.refused > 0) Level.ATTENTION else Level.OK,
+        )
+        return listOf(coreRow) + routers.map { router ->
+            val metric = if (router.quarantined) "${glyph(Level.PROBLEM)} quarantined"
+            else "${glyph(router.level)} ${router.received} in · ${router.refused} refused · ${router.queued} waiting"
+            val priority = when (router.profile.priority) {
+                Priority.CRITICAL -> " · critical"
+                Priority.BULK -> " · bulk, ${router.profile.maxConcurrent} at once"
+                Priority.NORMAL -> ""
+            }
+            Row(
+                router.service, router.service, "router", metric,
+                "${plural(router.namedSwitches, "switch", "switches")} · ${plural(router.nodes, "node")}$priority",
+                when {
+                    router.quarantined -> "Quarantined after ${router.failuresInARow} failures in a row: the core refuses its packets"
+                    else -> router.reasons.joinToString(" · ")
+                },
+                router.level,
+            )
+        }
+    }
+
+    // ── The sheets ────────────────────────────────────────────────────────
+
+    fun routerSheet(router: RouterStat): List<Part> {
+        val out = mutableListOf<Part>()
+        out += Part.Title(router.service)
+        out += Part.Note(if (router.quarantined) "✕ Quarantined: ${router.failuresInARow} failures in a row" else "${glyph(router.level)} Available")
+        out += Part.Line("Router", "${router.received} in · ${router.refused} refused · ${router.queued} waiting")
+        out += Part.Line(
+            "Priority",
+            when (router.profile.priority) {
+                Priority.CRITICAL -> "critical (never queued or refused)"
+                Priority.NORMAL -> "normal"
+                Priority.BULK -> "bulk (waits behind the others)"
+            },
+        )
+        out += Part.Line("Slots", "${router.profile.maxConcurrent} at once · ${router.profile.queue} waiting")
+        if (router.reasons.isNotEmpty()) out += Part.Note(router.reasons.joinToString(" · "))
+        for (switch in router.switches) {
+            out += Part.Rule
+            out += Part.Label(
+                if (switch.name.isEmpty()) "Top folder (no switch)" else "Switch ${switch.name} · ${switch.received} in · ${switch.dropped} dropped",
+            )
+            for (node in switch.nodes) {
+                out += Part.Line(
+                    (if (node.troubled) "▲ " else "") + node.name,
+                    "${node.received} got · ${node.failed} failed · ${node.lost} lost" + if (node.malformed > 0) " · ${node.malformed} bad" else "",
+                )
+            }
+        }
+        return out
+    }
+
+    fun coreSheet(model: CoreStat): List<Part> {
+        val out = mutableListOf<Part>()
+        out += Part.Title("core")
+        out += Part.Note("${glyph(if (model.refused > 0) Level.ATTENTION else Level.OK)} Joins every capability's router")
+        out += Part.Line("Passed", "${model.passed}")
+        out += Part.Line("Refused", "${model.refused}")
+        out += Part.Rule
+        out += Part.Label("Routers")
+        for (router in model.routers.sortedBy { it.service }) {
+            out += Part.Line((if (router.level != Level.OK) "${glyph(router.level)} " else "") + router.service, "${router.received} in · ${router.refused} refused")
+        }
+        return out
+    }
+
+    /** The sheet as plain text, for Copy. */
+    fun text(parts: List<Part>): String = parts.joinToString("\n") {
+        when (it) {
+            is Part.Title -> it.text
+            is Part.Label -> "\n${it.text}"
+            is Part.Line -> "  ${it.label}  ${it.value}"
+            is Part.Note -> it.text
+            Part.Rule -> ""
+        }
+    }.trim()
+
+    private fun glyph(level: Level) = when (level) { Level.OK -> "●"; Level.ATTENTION -> "▲"; Level.PROBLEM -> "✕" }
+
+    private fun plural(n: Int, one: String, many: String = "${one}s") = if (n == 1) "1 $one" else "$n $many"
+}

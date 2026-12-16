@@ -77,7 +77,7 @@ class Trace(val packetId: Long, private val began: Long = System.nanoTime()) {
     /** The hop that refused or failed the packet, or null. */
     val stoppedAt: Hop? get() = steps.lastOrNull()?.takeIf { it.state == HopState.STOPPED || it.state == HopState.FAILED }
 
-    /** Text for the event log: one line per hop, `✓` passed, `✗` stopped or failed, `●` lost. */
+    /** Text for the bus log: one line per hop, `✓` passed, `✗` stopped or failed, `●` lost. */
     fun render(): String {
         if (steps.isNotEmpty() && steps.all { it.state == HopState.PASSED }) return "packet #$packetId  all ${steps.size} hops passed"
         return "packet #$packetId\n" + steps.joinToString("\n") { hop ->

@@ -3,7 +3,7 @@ package com.eevdf.capabilities.multidevicesync.logic
 import com.eevdf.kernel.eventbus.AlarmRingingEvent
 import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
 import com.eevdf.kernel.eventbus.EventBus
-import com.eevdf.kernel.eventbus.BusEventLog
+import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
@@ -58,7 +58,7 @@ class AlarmSyncTest {
     ) {
         val db = JdbcSyncDb(File(root, "$name.db").absolutePath)
         val bus = EventBus(Supervisor())
-        val net = CoreRouter(Supervisor(), BusEventLog())   // open rules; the test plays alarm-ringer
+        val net = CoreRouter(Supervisor(), BusLog())   // open rules; the test plays alarm-ringer
         val lock = Mutex()
         val engine: SyncEngine
         val session: SyncSession

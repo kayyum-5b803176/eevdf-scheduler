@@ -9,7 +9,7 @@ import com.eevdf.capabilities.bootreceiver.BootReceiverManifest
 import com.eevdf.capabilities.callautoswitch.CallAutoswitchManifest
 import com.eevdf.capabilities.countdowntimer.CountdownTimerManifest
 import com.eevdf.capabilities.designsystem.DesignSystemManifest
-import com.eevdf.capabilities.eventlog.EventLogManifest
+import com.eevdf.capabilities.buslog.BusLogManifest
 import com.eevdf.capabilities.featuretoggles.FeatureTogglesManifest
 import com.eevdf.capabilities.filemanager.FileManagerManifest
 import com.eevdf.capabilities.foregroundservice.ForegroundServiceManifest
@@ -35,7 +35,7 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
 
 /**
  * Every capability's manifest, in one list (7.30.0). The composition layer is the one place allowed to know the full list of
- * capabilities (rule 6), so it hands the list to the bus once, at start-up; the event-log screen's Rules tab reads it back.
+ * capabilities (rule 6), so it hands the list to the bus once, at start-up; the bus-log screen's Rules tab reads it back.
  * Adding capability N+1 adds one line here. A manifest that is missing from this list shows up on the Rules tab as undeclared.
  */
 object AllManifests {
@@ -49,7 +49,7 @@ object AllManifests {
         CallAutoswitchManifest,
         CountdownTimerManifest,
         DesignSystemManifest,
-        EventLogManifest,
+        BusLogManifest,
         FeatureTogglesManifest,
         FileManagerManifest,
         ForegroundServiceManifest,

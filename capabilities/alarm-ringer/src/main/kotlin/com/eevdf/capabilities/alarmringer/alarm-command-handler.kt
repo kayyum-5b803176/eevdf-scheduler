@@ -30,12 +30,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * the bus with plain-data content ([ScreenSwitch.timer]). Starting a
  * timer sends the claim, pausing releases it, and a second start (or a delay
  * turning into a countdown) re-sends it, which updates the notification in
- * place. Every step is visible in the event log as `foreground-service.*`.
+ * place. Every step is visible in the bus log as `foreground-service.*`.
  *
  * AlarmManager scheduling stays in `schedule/`; the expiry (ring decision, the expired notification as a claim) and the worker that
  * rings are in `ring/`; the notifications are built in `screen/`. Since 7.46.0 the commands below reach those folders as local
  * packets with flat [Fields] (`schedule/arm`, `ring/ring-now`, `screen/show-timer`, ...), each answered by that folder's own endpoint
- * file, so this file names none of their classes. A step that does not get through is logged here and in the event log, and the
+ * file, so this file names none of their classes. A step that does not get through is logged here and in the bus log, and the
  * next steps still run, except that a timer whose alarm could not be armed is reported as failed. Restore (below) and the
  * excluded-app question still reach the folders through their switch files ([ScheduleSwitch], [RingSwitch], [ScreenSwitch], [DecideSwitch]).
  */
@@ -196,7 +196,7 @@ class AlarmCommandHandler(
     }
 
     /**
-     * Sends [fields] to [to], a folder of this capability, and waits for the answer. A reply that is not Ok is logged here (the event log
+     * Sends [fields] to [to], a folder of this capability, and waits for the answer. A reply that is not Ok is logged here (the bus log
      * shows the packet and where it stopped); true means it was handled.
      */
     private suspend fun tell(to: Address, fields: Fields = Fields.EMPTY): Boolean {

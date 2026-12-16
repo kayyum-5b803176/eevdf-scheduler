@@ -22,7 +22,7 @@ import android.widget.Toast
  * The overflow menu is tab-aware: [syncTabVisibility] decides which items
  * show on which of the three tabs (Queue/Schedule share a base sequence plus
  * their own drill-down toggle; the third tab shows Clear Completed on
- * Completed and just Settings + Event Log on Sleep / Wait, so the 3-dot
+ * Completed and just Settings + Bus log on Sleep / Wait, so the 3-dot
  * button is never left with nothing in it) — see the comment above that
  * function for the full breakdown.
  */
@@ -41,7 +41,7 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
         activity.autoScrollMenuItem   = menu.findItem(R.id.action_auto_scroll)
         activity.autoScrollMenuItem?.isChecked = activity.viewModel.autoScrollEnabled.value ?: false
         activity.settingsMenuItem       = menu.findItem(R.id.action_settings)
-        activity.eventLogMenuItem       = menu.findItem(R.id.action_event_log)
+        activity.busLogMenuItem       = menu.findItem(R.id.action_bus_log)
         activity.clearCompletedMenuItem = menu.findItem(R.id.action_clear_completed)
         syncTabVisibility()
 
@@ -166,8 +166,8 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
                 activity.startActivity(AppRoutes.settings(activity))
                 true
             }
-            R.id.action_event_log -> {
-                activity.startActivity(AppRoutes.eventLog(activity))
+            R.id.action_bus_log -> {
+                activity.startActivity(AppRoutes.busLog(activity))
                 true
             }
             else -> false
@@ -177,13 +177,13 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
     // ── Tab-aware overflow menu ───────────────────────────────────────────────
     //
     // Queue (tab 0) and Schedule (tab 1) share one base sequence — Settings,
-    // Event Log, Allow Edit, Auto Scroll, Enable Group, Global Rotate — with
+    // Bus log, Allow Edit, Auto Scroll, Enable Group, Global Rotate — with
     // each tab appending its own drill-down toggle after that sequence.
     //
     // The third tab shows less, depending on its mode:
     //   • Completed — only Clear Completed; none of the settings-ish toggles are
     //     relevant there.
-    //   • Sleep / Wait — Settings and Event Log only. They are app-wide, not tied to
+    //   • Sleep / Wait — Settings and Bus log only. They are app-wide, not tied to
     //     any list, so they are always relevant; the list toggles stay hidden as on
     //     Completed, and Clear Completed is hidden (it would clear completed tasks
     //     the person cannot see).
@@ -211,7 +211,7 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
         // App-wide items: shown everywhere except Completed proper. This is what keeps the
         // overflow button alive on Sleep and Wait (see above).
         activity.settingsMenuItem?.isVisible      = !onCompleted
-        activity.eventLogMenuItem?.isVisible      = !onCompleted
+        activity.busLogMenuItem?.isVisible      = !onCompleted
 
         // List toggles: Queue / Schedule only — hidden on the whole third tab, whatever its mode.
         activity.allowEditMenuItem?.isVisible     = !onThirdTab

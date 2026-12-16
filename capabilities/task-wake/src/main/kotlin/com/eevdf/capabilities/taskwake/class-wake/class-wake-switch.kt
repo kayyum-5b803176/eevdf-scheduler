@@ -99,7 +99,7 @@ internal object ClassWakeCalls {
     const val TIMEOUT_MS = 10_000L
 }
 
-/** Sends [to] and waits for its answer; a failure is written to the log (the event log shows the packet) and nothing else stops. */
+/** Sends [to] and waits for its answer; a failure is written to the log (the bus log shows the packet) and nothing else stops. */
 internal suspend fun Port.tellClassWake(to: Address) {
     val reply = call<Fields, Unit>(to, Fields.EMPTY, ClassWakeCalls.TIMEOUT_MS)
     if (reply !is Reply.Ok<*>) Log.w("TaskWakeClassWake", "$to did not get through: $reply")

@@ -9,7 +9,7 @@ import com.eevdf.kernel.eventbus.Topics
  * This capability's ONLY bus wiring. [SoundManager] is never called from
  * anywhere else — every trigger arrives here as a topic, and every real
  * playback action this handler causes is itself published back out as a
- * topic, so the event-log screen shows the actual thing that happened, not
+ * topic, so the bus-log screen shows the actual thing that happened, not
  * just the request for it.
  *
  * WHY [Topics.SOUND_STOPPED] ONLY FOLLOWS [Topics.ALARM_STOPPED]

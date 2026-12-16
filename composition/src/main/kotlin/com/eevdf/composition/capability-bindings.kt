@@ -45,7 +45,7 @@ import com.eevdf.capabilities.taskstorage.TaskMembershipDao
 import com.eevdf.capabilities.taskstorage.logic.BackupCheckpointHandler
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.clock.SystemClock
-import com.eevdf.kernel.eventbus.BusEventLog
+import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.AccessRules
 import com.eevdf.kernel.network.CoreRouter
@@ -100,17 +100,17 @@ object CapabilityBindings {
 
     @Provides
     @Singleton
-    fun provideEventBus(supervisor: Supervisor, log: BusEventLog): EventBus = EventBus(supervisor, log).also { it.declare(AllManifests.all) }
+    fun provideEventBus(supervisor: Supervisor, log: BusLog): EventBus = EventBus(supervisor, log).also { it.declare(AllManifests.all) }
 
-    /** The one event log the old bus and the packet network both write to, so the Traffic tab shows both. */
+    /** The one bus log the old bus and the packet network both write to, so the Traffic tab shows both. */
     @Provides
     @Singleton
-    fun provideBusEventLog(): BusEventLog = BusEventLog()
+    fun provideBusLog(): BusLog = BusLog()
 
     /** The packet network's core (7.32.0). Its access rules are the manifests' `calls` and `serves`. */
     @Provides
     @Singleton
-    fun provideCoreRouter(supervisor: Supervisor, log: BusEventLog): CoreRouter =
+    fun provideCoreRouter(supervisor: Supervisor, log: BusLog): CoreRouter =
         CoreRouter(supervisor, log, AccessRules.fromManifests(AllManifests.all))
 
     @Provides

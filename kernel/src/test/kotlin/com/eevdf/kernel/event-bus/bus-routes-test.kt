@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The bus's read-only views for the event-log screen: who receives each topic, and the supervisor's health. They change nothing. */
+/** The bus's read-only views for the bus-log screen: who receives each topic, and the supervisor's health. They change nothing. */
 class BusRoutesTest {
 
     private val tick  = Topic<Unit>("test.timer.tick")

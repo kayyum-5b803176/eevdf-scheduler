@@ -11,7 +11,7 @@ import com.eevdf.kernel.network.Reply
 
 /**
  * One file's way to `foreground-service`'s claims (7.38.0): a node, named by the file that sends (and its folder, when it is in a sub-folder). The timer, expired and
- * restore claims are made and released through it, so each shows in the event log as `net:foreground-service/claim-...` with the
+ * restore claims are made and released through it, so each shows in the bus log as `net:foreground-service/claim-...` with the
  * file's name as the sender. A claim that does not get through is logged here and by the network; the AlarmManager path still fires.
  */
 internal class ClaimLine private constructor(private val port: Port) {

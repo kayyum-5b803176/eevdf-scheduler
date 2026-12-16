@@ -37,7 +37,7 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.TASK_SELECT_REQUESTED,
         Topics.WAKE_ALERT_REQUESTED,
         Topics.WAKE_ALERT_STOP_REQUESTED,
-        Topics.SYSTEM_RESTORE_REPORTED,     // what it restored, for the event-log screen
+        Topics.SYSTEM_RESTORE_REPORTED,     // what it restored, for the bus-log screen
         // Class wakes: its own realtime-window / deadline-period transitions (task-storage publishes the sleep and slot ones).
         Topics.CLASS_TASK_WOKE,
         // The mirror: a window closed / a budget spent while it ran (its own alarm, a re-plan). Heard by itself, which raises the card.

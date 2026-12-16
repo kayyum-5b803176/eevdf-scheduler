@@ -14,7 +14,7 @@ class ScreenColors(
 )
 
 /**
- * A plain screen (a toolbar over a list, such as the event log) in the look's colors: the page, the toolbar and its title and icons, and
+ * A plain screen (a toolbar over a list, such as the bus log) in the look's colors: the page, the toolbar and its title and icons, and
  * the colors its rows read from [colors]. Material 2 has none of its own, so it gets the app's own colors back; this both sets and
  * restores, and is called every time the screen comes to the front.
  */

@@ -58,7 +58,7 @@ include(
     ":capabilities:settings-screens",
     ":capabilities:stats-screens",
     ":capabilities:multi-device-sync",
-    ":capabilities:event-log",
+    ":capabilities:bus-log",
     ":capabilities:task-wake",
     ":capabilities:timer-card",
     ":capabilities:file-manager",

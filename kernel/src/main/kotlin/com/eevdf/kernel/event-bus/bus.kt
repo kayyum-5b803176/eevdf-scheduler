@@ -92,13 +92,13 @@ data class RequestTopic<Req, Res>(val name: String)
 
 /**
  * One topic and the capabilities that receive it, as the bus holds them right now: a [Topic]'s subscribers (0 to many) or a
- * [RequestTopic]'s one answerer ([isRequest]). Read-only, for the event-log screen's Map and Rules tabs.
+ * [RequestTopic]'s one answerer ([isRequest]). Read-only, for the bus-log screen's Map and Rules tabs.
  */
 data class BusRoute(val topicName: String, val receivers: List<String>, val isRequest: Boolean)
 
 /**
  * One topic as the capabilities' manifests declare it (7.30.0): who sends it and who receives it. For a [RequestTopic], [senders]
- * are the capabilities that ask it and [receivers] the ones that answer it. Read-only, for the event-log screen's Rules tab.
+ * are the capabilities that ask it and [receivers] the ones that answer it. Read-only, for the bus-log screen's Rules tab.
  */
 data class DeclaredRoute(val topicName: String, val senders: List<String>, val receivers: List<String>, val isRequest: Boolean)
 
@@ -109,7 +109,7 @@ data class DeclaredRoute(val topicName: String, val senders: List<String>, val r
  * another, and an unavailable capability is simply skipped rather than
  * blocking the publish.
  */
-class EventBus(private val supervisor: Supervisor, private val eventLog: BusEventLog = BusEventLog()) {
+class EventBus(private val supervisor: Supervisor, private val busLog: BusLog = BusLog()) {
 
     private data class Subscription<T>(val capabilityId: String, val handler: Handler<T>)
     private data class Responder<Req, Res>(val capabilityId: String, val handler: RequestHandler<Req, Res>)
@@ -131,17 +131,17 @@ class EventBus(private val supervisor: Supervisor, private val eventLog: BusEven
 
     /**
      * Read-only diagnostic feed of every [publish]/[request]/[respondTo]
-     * call, newest first — see [BusEventLog]. Not itself a bus channel;
-     * introspection only, for the event-log screen.
+     * call, newest first — see [BusLog]. Not itself a bus channel;
+     * introspection only, for the bus-log screen.
      */
-    val log: StateFlow<List<BusEventRecord>> get() = eventLog.events
+    val log: StateFlow<List<BusRecord>> get() = busLog.events
 
-    /** Wipes the event log — see [BusEventLog.clear]. */
-    fun clearLog() = eventLog.clear()
+    /** Wipes the bus log — see [BusLog.clear]. */
+    fun clearLog() = busLog.clear()
 
     /**
      * Every topic that has a receiver right now and who receives it, sorted by topic name. A read-only view of the bus's own routing
-     * table for the event-log screen; not a channel (rule 3), and it changes nothing.
+     * table for the bus-log screen; not a channel (rule 3), and it changes nothing.
      */
     fun routes(): List<BusRoute> = snapshot {
         val subscribed = subscriptions.entries.map { (topic, subs) ->
@@ -153,7 +153,7 @@ class EventBus(private val supervisor: Supervisor, private val eventLog: BusEven
         (subscribed + answered).sortedBy { it.topicName }
     }
 
-    /** The supervisor's live health of every capability it has seen, for the event-log screen's Map tab. */
+    /** The supervisor's live health of every capability it has seen, for the bus-log screen's Map tab. */
     fun health(): Map<String, HealthMonitor.Status> = supervisor.status()
 
     @Volatile private var manifests: List<CapabilityManifest> = emptyList()
@@ -163,7 +163,7 @@ class EventBus(private val supervisor: Supervisor, private val eventLog: BusEven
 
     /**
      * Every topic the manifests mention with its declared senders and receivers, sorted by topic name. What the code is *allowed* to
-     * do, as against [routes] (who receives right now) and [log] (what was sent). Read-only, for the event-log screen's Rules tab.
+     * do, as against [routes] (who receives right now) and [log] (what was sent). Read-only, for the bus-log screen's Rules tab.
      */
     fun declared(): List<DeclaredRoute> {
         val all = manifests
@@ -256,18 +256,18 @@ class EventBus(private val supervisor: Supervisor, private val eventLog: BusEven
      * delivery to any other subscriber, nor to the publisher.
      *
      * [publisherId] is mandatory: an event with no attributable source
-     * defeats the entire point of the event-log screen — "who called this"
+     * defeats the entire point of the bus-log screen — "who called this"
      * has to be answerable for every single record, not most of them.
      */
     suspend fun <T> publish(topic: Topic<T>, payload: T, publisherId: String) = coroutineScope {
         // Recorded unconditionally — including topics with zero live
-        // subscribers — so the event-log screen reflects everything
+        // subscribers — so the bus-log screen reflects everything
         // actually published, not just what something happened to be
         // listening for. toString() rather than the typed payload: this is
         // a diagnostic record for a human to read, not a re-dispatch.
         // Unit payloads (pure signal topics like backup.export-requested)
         // record as an empty string rather than the unhelpful "kotlin.Unit".
-        eventLog.record(topic.name, publisherId, if (payload == Unit) "" else payload.toString())
+        busLog.record(topic.name, publisherId, if (payload == Unit) "" else payload.toString())
         if (topic.retained) lastValue[topic.name] = payload
         @Suppress("UNCHECKED_CAST")
         val subs = subscriptions[topic] as? List<Subscription<T>> ?: return@coroutineScope
@@ -290,21 +290,21 @@ class EventBus(private val supervisor: Supervisor, private val eventLog: BusEven
      * caller too.
      *
      * Both the outgoing request and the returned answer are recorded into
-     * the event log as separate entries under the same topic name, one
+     * the bus log as separate entries under the same topic name, one
      * attributed to [requesterId] and one to the responder's own capability
      * id — so a full request/response round trip is visible after the fact,
      * not just the fact that a topic named "…requested" fired.
      */
     suspend fun <Req, Res> request(topic: RequestTopic<Req, Res>, payload: Req, requesterId: String): Res? {
-        eventLog.record(topic.name, requesterId, "→ $payload")
+        busLog.record(topic.name, requesterId, "→ $payload")
 
         @Suppress("UNCHECKED_CAST")
         val responder = responders[topic] as? Responder<Req, Res> ?: run {
-            eventLog.record(topic.name, requesterId, "← (no responder registered)")
+            busLog.record(topic.name, requesterId, "← (no responder registered)")
             return null
         }
         if (!supervisor.isAvailable(responder.capabilityId)) {
-            eventLog.record(topic.name, responder.capabilityId, "← (unavailable)")
+            busLog.record(topic.name, responder.capabilityId, "← (unavailable)")
             return null
         }
 
@@ -316,7 +316,7 @@ class EventBus(private val supervisor: Supervisor, private val eventLog: BusEven
         }
         // A null answer is ambiguous to the caller: "nothing to say" and "the answerer crashed or hung" both read as null. The log
         // tells them apart, so a failed request is findable in the Traffic tab (7.31.0).
-        eventLog.record(topic.name, responder.capabilityId, if (answered) "← $result" else "← (failed or timed out)")
+        busLog.record(topic.name, responder.capabilityId, if (answered) "← $result" else "← (failed or timed out)")
         return result
     }
 }

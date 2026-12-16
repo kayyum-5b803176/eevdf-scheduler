@@ -178,7 +178,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
 - **Clocks:** stamps already follow cause and effect (an edit made after
   seeing the other phone's change always wins, whatever the clocks say). Timer
   start times are wall-clock data, so a difference over 2 s is reported on the
-  sync screen and in the event log.
+  sync screen and in the bus log.
 - **Two phones.** The deletion rule assumes exactly two phones in the group.
 
 ## 5d. One alarm across phones (6.42.0)
@@ -223,11 +223,11 @@ sync then reads them, so the merge engine does not know a second phone exists.
 | `sync.now-requested` | task-list-screen | multi-device-sync |
 | `sync.status-changed` (retained) | multi-device-sync | task-list-screen (toolbar dot) |
 | `sync.remote-applied` | multi-device-sync | task-list-screen (`SyncReconcileDelegate`) |
-| `sync.local-published` / `sync.failed` / `sync.maintenance` | multi-device-sync | event log |
+| `sync.local-published` / `sync.failed` / `sync.maintenance` | multi-device-sync | bus log |
 | `backup.restore-requested` | backup-restore | multi-device-sync |
 | `backup.restore-finished` | multi-device-sync | backup-restore |
 | `backup.safety-copies-requested` (request) | backup-restore | multi-device-sync |
-| `sync.device-exchanged` | multi-device-sync | event log |
+| `sync.device-exchanged` | multi-device-sync | bus log |
 | `alarm.should-ring-requested` (request) | alarm-ringer | multi-device-sync |
 | `alarm.ringing` / `alarm.stopped` | alarm-ringer | multi-device-sync (+ sound, vibration, task list) |
 | `alarm.stop-requested` / `alarm.timer-start-requested` / `alarm.timer-pause-requested` | multi-device-sync (also task-list-screen) | alarm-ringer |

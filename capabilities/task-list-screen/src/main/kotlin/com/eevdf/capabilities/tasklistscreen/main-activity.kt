@@ -183,7 +183,7 @@ class MainActivity : AppCompatActivity() {
     internal var allowEditMenuItem:    MenuItem? = null
     internal var autoScrollMenuItem:   MenuItem? = null
     internal var settingsMenuItem:      MenuItem? = null
-    internal var eventLogMenuItem:      MenuItem? = null
+    internal var busLogMenuItem:      MenuItem? = null
     internal var clearCompletedMenuItem: MenuItem? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {

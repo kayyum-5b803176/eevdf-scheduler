@@ -1,6 +1,6 @@
 package com.eevdf.kernel.network
 
-import com.eevdf.kernel.eventbus.BusEventLog
+import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.supervisor.Supervisor
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -15,7 +15,7 @@ class FieldsTest {
     private val mode = Address("storage", "call-switch", "mode")
     private val sender = Node("autoswitch", "calls", "Handler")
     private val supervisor = Supervisor()
-    private val log = BusEventLog()
+    private val log = BusLog()
 
     private fun network(): CoreRouter = CoreRouter(supervisor, log).also {
         it.serve(mode, "mode-handler.kt", EndpointHandler<Fields, Boolean> { f -> f.string("task"); f.long("secs"); true })

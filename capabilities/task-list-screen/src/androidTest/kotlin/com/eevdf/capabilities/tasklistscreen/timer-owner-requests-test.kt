@@ -14,7 +14,7 @@ import com.eevdf.kernel.contracts.AlarmRingingQuery
 import com.eevdf.kernel.contracts.RingingAlarm
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.CoreRouter
-import com.eevdf.kernel.eventbus.BusEventLog
+import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.TimerStateSnapshot
 import com.eevdf.kernel.eventbus.Topics
@@ -87,7 +87,7 @@ class TimerOwnerRequestsTest {
             bus = bus,
             clock = SystemClock(),
             wakeDao = db.taskWakeDao(),
-            net = CoreRouter(Supervisor(), BusEventLog()),   // open rules: no alarm-ringer here, so alarm commands find no route
+            net = CoreRouter(Supervisor(), BusLog()),   // open rules: no alarm-ringer here, so alarm commands find no route
         )
         host.start()
 
