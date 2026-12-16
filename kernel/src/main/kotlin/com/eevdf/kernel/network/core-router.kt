@@ -460,29 +460,43 @@ class CoreRouter(
         }
     }
 
-    /** The members of each multicast address (7.65.0): endpoints that joined, in the order they joined. */
-    private val multicasts = ConcurrentHashMap<Multicast, CopyOnWriteArrayList<Address>>()
+    private val multicastGroups = MulticastGroups()
 
     /**
      * Makes the endpoint [member] (already served) a member of [group] (7.65.0). The member's service must list [group] in its manifest's
-     * `multicastSubscribes`. Joining twice is the same as once. Members join and leave while the app runs.
+     * `multicastSubscribes`. Joining twice is the same as once. Members join and leave while the app runs. Returns false when the group
+     * already has [MulticastRules.MAX_MEMBERS] members: the newcomer is told no and the group goes on as it was (7.66.0).
      */
-    fun subscribe(group: Multicast, member: Address) {
+    fun subscribe(group: Multicast, member: Address): Boolean {
         check(rules.maySubscribe(member.service, group)) { "'${member.service}' does not declare $group in multicastSubscribes." }
         check(routers[member.service]?.switches?.get(member.switch)?.endpoints?.containsKey(member.endpoint) == true) {
             "$member is not served, so it cannot join $group."
         }
-        multicasts.getOrPut(group) { CopyOnWriteArrayList() }.addIfAbsent(member)
+        return multicastGroups.join(group, member)
     }
 
     /** Takes [member] out of [group]; nothing happens if it was not in it. */
-    fun unsubscribe(group: Multicast, member: Address) { multicasts[group]?.remove(member) }
+    fun unsubscribe(group: Multicast, member: Address) = multicastGroups.leave(group, member)
 
     /** Takes every endpoint of [service] out of every multicast, for a capability that stops. */
-    fun unsubscribeAll(service: String) { multicasts.values.forEach { members -> members.removeAll { it.service == service } } }
+    fun unsubscribeAll(service: String) = multicastGroups.leaveAll(service)
 
-    /** Who is in [group] now. */
-    fun membersOf(group: Multicast): List<Address> = multicasts[group]?.toList().orEmpty()
+    /** Who is in [group] now, suspended members included. */
+    fun membersOf(group: Multicast): List<Address> = multicastGroups.members(group).map { it.address }
+
+    /** Who in [group] is skipped now because its last copies failed (7.66.0); they return when they report. */
+    fun suspendedIn(group: Multicast): List<Address> = multicastGroups.members(group).filter { it.suspended }.map { it.address }
+
+    /** [member] reports it is still there (7.66.0): its lease is renewed and a suspension ends. */
+    fun report(group: Multicast, member: Address) = multicastGroups.report(group, member)
+
+    /** One round of membership (7.66.0): members that did not report since the last round miss it, and a third miss in a row drops them. */
+    fun membershipRound() = multicastGroups.round()
+
+    /** Runs [membershipRound] every [periodMillis] until [scope] ends. Not started by the core itself; whoever owns members starts it. */
+    fun startMembershipRounds(periodMillis: Long = MulticastRules.ROUND_MILLIS) {
+        scope.launch { while (true) { delay(periodMillis); membershipRound() } }
+    }
 
     /**
      * One multicast send (7.65.0). The packet leaves the sender's switch and router (which must list [group] in `multicastPublishes`),
@@ -509,11 +523,24 @@ class CoreRouter(
             return MulticastReceipt(head.packetId, 0, refused, kotlinx.coroutines.CompletableDeferred(emptyList()))
         }
         arrive(head, core)
+        if (!multicastGroups.enter(group)) {
+            val refused = Reply.Busy("core").also { it.trace = head }
+            record(PacketResult.BUSY, "(busy: ${MulticastRules.MAX_SENDS_IN_FLIGHT} sends to $group are still being delivered)", emptyList())
+            return MulticastReceipt(head.packetId, 0, refused, kotlinx.coroutines.CompletableDeferred(emptyList()))
+        }
 
-        val members = membersOf(group)
-        val copies = members.map { member ->
+        val seats = multicastGroups.members(group)
+        val members = seats.map { it.address }
+        val copies = seats.map { seat ->
+            val member = seat.address
             scope.async {
                 val trace = head.fork()
+                if (seat.suspended) {
+                    val reply = Reply.Unavailable("core").also { it.trace = trace }
+                    return@async MemberDelivery(member, reply, 0L) to MemberResult(
+                        "$member", member.service, PacketResult.UNAVAILABLE, 0L, "(suspended: its last ${MulticastRules.SUSPEND_AFTER} copies failed)", null,
+                    )
+                }
                 val outcome = try {
                     deliver<Req, Unit>(trace, member, payload, timeoutMillis, core)
                 } catch (e: CancellationException) {
@@ -522,6 +549,7 @@ class CoreRouter(
                     Outcome(Reply.Failed(e.message ?: e::class.java.simpleName), "(failed: ${e.message ?: e::class.java.simpleName})")
                 }
                 outcome.reply.trace = trace
+                multicastGroups.ended(seat, outcome.reply is Reply.Ok)
                 MemberDelivery(member, outcome.reply, trace.hops.lastOrNull()?.atMicros ?: 0L) to MemberResult(
                     "$member", member.service, resultOf(outcome.reply), trace.hops.lastOrNull()?.atMicros ?: 0L, outcome.note,
                     trace.stoppedAt?.name ?: trace.lostAt,
@@ -529,7 +557,7 @@ class CoreRouter(
             }
         }
         val done = scope.async {
-            val ended = copies.awaitAll()
+            val ended = try { copies.awaitAll() } finally { multicastGroups.exit(group) }
             val missed = ended.count { it.first.reply !is Reply.Ok }
             record(null, if (members.isEmpty()) "no members" else "delivered to ${members.size - missed} of ${members.size}", ended.map { it.second })
             ended.map { it.first }

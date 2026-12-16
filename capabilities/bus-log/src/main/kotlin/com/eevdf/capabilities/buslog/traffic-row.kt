@@ -39,11 +39,13 @@ object TrafficRowText {
         val missed = m.members.filter { it.result != PacketResult.OK }
         val got = m.members.size - missed.size
         val state = when {
+            m.refused == PacketResult.BUSY -> "Busy"
             m.refused != null -> "Not allowed"
             m.members.isEmpty() -> "no members"
             else -> "$got of ${m.members.size}"
         }
         val note = when {
+            m.refused == PacketResult.BUSY -> "Busy: too many sends of ${m.name} are still being delivered"
             m.refused != null -> "Not allowed: ${m.fromService} is not the declared publisher of ${m.name}"
             missed.isEmpty() -> ""
             else -> "${missed.size} did not get it: " + missed.joinToString(", ") { "${it.service} (${word(it.result).lowercase()})" }
@@ -53,7 +55,7 @@ object TrafficRowText {
             metric = "Multicast · $state · ${m.elapsedMillis} ms · ${m.fromService}",
             info = compact(m.request),
             note = note,
-            tone = when { m.refused != null -> RowTone.PROBLEM; missed.isNotEmpty() -> RowTone.ATTENTION; else -> RowTone.OK },
+            tone = when { m.refused == PacketResult.BUSY -> RowTone.ATTENTION; m.refused != null -> RowTone.PROBLEM; missed.isNotEmpty() -> RowTone.ATTENTION; else -> RowTone.OK },
         )
     }
 

@@ -156,3 +156,99 @@ class MulticastTest {
         assertTrue(last["good"] is Reply.Ok)
     }
 }
+
+/** Soft-state membership, suspension and limits (7.66.0). */
+class MulticastHealthTest {
+    private val group = Multicast("timer", "running-changed")
+    private val owner = Node("task-list-screen", "timer-owner-host.kt")
+    private val log = BusLog()
+    private val net = CoreRouter(Supervisor(), log)
+    private val got = java.util.concurrent.ConcurrentHashMap<String, AtomicInteger>()
+    private val payload = Fields.of("running" to true)
+
+    private fun member(service: String, handler: suspend (Fields) -> Unit = {}): Address {
+        val a = Address(service, "timer-changed")
+        net.serve(a, "$service.kt", EndpointHandler<Fields, Unit> { got.getOrPut(service) { AtomicInteger() }.incrementAndGet(); handler(it) })
+        assertTrue(net.subscribe(group, a))
+        return a
+    }
+
+    @Test
+    fun `a member that never reports is dropped on the third missed round, one that reports stays`() {
+        val quiet = member("quiet"); val alive = member("alive")
+        repeat(6) { net.membershipRound(); net.report(group, alive) }
+        assertEquals(listOf(alive), net.membersOf(group))
+        assertFalse(quiet in net.membersOf(group))
+    }
+
+    @Test
+    fun `a member keeps its place for two missed rounds`() {
+        val m = member("slowpoke")
+        net.membershipRound(); net.membershipRound()
+        assertEquals(listOf(m), net.membersOf(group))
+    }
+
+    @Test
+    fun `a copy that was delivered also counts as a report`() = runBlocking<Unit> {
+        val m = member("busybody")
+        repeat(5) { net.port(owner).multicast(group, payload).await(); net.membershipRound() }
+        assertEquals(listOf(m), net.membersOf(group))
+    }
+
+    @Test
+    fun `three failed copies in a row suspend a member, it is skipped, and a report brings it back`() = runBlocking<Unit> {
+        var broken = true
+        val m = member("flaky") { if (broken) error("boom") }
+        member("fine")
+        repeat(3) { net.port(owner).multicast(group, payload).await() }
+        assertEquals(listOf(m), net.suspendedIn(group))
+        val before = got["flaky"]!!.get()
+        val skipped = net.port(owner).multicast(group, payload).await().associate { it.member.service to it.reply }
+        assertTrue(skipped["flaky"] is Reply.Unavailable)
+        assertEquals("a suspended member gets no copy", before, got["flaky"]!!.get())
+        assertTrue(skipped["fine"] is Reply.Ok)
+        val row = log.events.value.first().multicast!!
+        assertTrue(row.members.first { it.service == "flaky" }.note.contains("suspended"))
+
+        broken = false
+        net.report(group, m)
+        assertTrue(net.suspendedIn(group).isEmpty())
+        // the supervisor's own quarantine is a separate rule and may still refuse it; what ends here is the group's suspension
+        net.port(owner).multicast(group, payload).await()
+        assertFalse(log.events.value.first().multicast!!.members.any { it.note.contains("suspended") })
+    }
+
+    @Test
+    fun `one success between failures keeps a member from being suspended`() = runBlocking<Unit> {
+        var fail = true
+        member("sometimes") { if (fail) error("boom") }
+        repeat(2) { net.port(owner).multicast(group, payload).await() }
+        fail = false
+        net.port(owner).multicast(group, payload).await()
+        fail = true
+        repeat(2) { net.port(owner).multicast(group, payload).await() }
+        assertTrue(net.suspendedIn(group).isEmpty())
+    }
+
+    @Test
+    fun `a full group tells the next member no and goes on as it was`() = runBlocking<Unit> {
+        repeat(MulticastRules.MAX_MEMBERS) { member("m$it") }
+        val extra = Address("extra", "timer-changed")
+        net.serve(extra, "extra.kt", EndpointHandler<Fields, Unit> { })
+        assertFalse(net.subscribe(group, extra))
+        assertEquals(MulticastRules.MAX_MEMBERS, net.membersOf(group).size)
+        assertTrue(net.subscribe(group, Address("m0", "timer-changed")))
+        assertTrue(net.port(owner).multicast(group, payload).await().all { it.reply is Reply.Ok })
+    }
+
+    @Test
+    fun `too many sends still being delivered are refused as busy, and the slot comes back`() = runBlocking<Unit> {
+        member("slow") { delay(400) }
+        val open = (1..MulticastRules.MAX_SENDS_IN_FLIGHT).map { net.port(owner).multicast(group, payload) }
+        val over = net.port(owner).multicast(group, payload)
+        assertTrue(over.refused is Reply.Busy)
+        assertEquals(PacketResult.BUSY, log.events.value.first().multicast!!.refused)
+        open.forEach { it.await() }
+        assertNull(net.port(owner).multicast(group, payload).also { it.await() }.refused)
+    }
+}

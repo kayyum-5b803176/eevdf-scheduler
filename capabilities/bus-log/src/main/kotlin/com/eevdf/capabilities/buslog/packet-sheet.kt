@@ -68,7 +68,7 @@ object PacketSheet {
         out += Part.Line("Packet", "#${m.packetId}")
         out += Part.Rule
         out += Part.Label("Members")
-        if (m.refused != null) out += Part.Note(row.note, RowTone.PROBLEM)
+        if (m.refused != null) out += Part.Note(row.note, row.tone)
         else if (m.members.isEmpty()) out += Part.Note("Nobody has joined ${m.address}.")
         m.members.forEachIndexed { index, member ->
             val ok = member.result == PacketResult.OK

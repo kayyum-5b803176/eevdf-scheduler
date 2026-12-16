@@ -442,3 +442,79 @@ class MulticastReceipt internal constructor(
 
     suspend fun await(): List<MemberDelivery> = result.await()
 }
+
+/** The numbers that keep a multicast group healthy (7.66.0); one place, so the rules are easy to read and to test. */
+object MulticastRules {
+    /** A member is asked to report again this often. */
+    const val ROUND_MILLIS = 30_000L
+    /** A member that missed this many rounds in a row is dropped from its group. */
+    const val MISSED_ROUNDS = 3
+    /** A member whose copies failed this many times in a row is skipped until it reports again. */
+    const val SUSPEND_AFTER = 3
+    /** The most members one group takes; the next to join is told no instead of crowding the others. */
+    const val MAX_MEMBERS = 32
+    /** The most sends of one group still being delivered at the same time; the next is refused as Busy. */
+    const val MAX_SENDS_IN_FLIGHT = 64
+}
+
+/**
+ * The members of the multicast groups (7.65.0, soft state 7.66.0). Membership is a lease: a member stays only while it reports, as IGMP
+ * hosts do. A member whose copies keep failing is [suspended] (skipped, group-only) until it reports again. All state is here, in memory.
+ */
+internal class MulticastGroups {
+    class Seat(val address: Address) {
+        @Volatile var failures = 0
+        @Volatile var suspended = false
+        @Volatile var reported = true
+        @Volatile var missedRounds = 0
+    }
+
+    private val seats = java.util.concurrent.ConcurrentHashMap<Multicast, java.util.concurrent.CopyOnWriteArrayList<Seat>>()
+    private val inFlight = java.util.concurrent.ConcurrentHashMap<Multicast, java.util.concurrent.atomic.AtomicInteger>()
+
+    /** True when [member] is in [group] after this: already there, or added. False when the group is full. */
+    fun join(group: Multicast, member: Address): Boolean {
+        val list = seats.getOrPut(group) { java.util.concurrent.CopyOnWriteArrayList() }
+        synchronized(list) {
+            list.firstOrNull { it.address == member }?.let { report(it); return true }
+            if (list.size >= MulticastRules.MAX_MEMBERS) return false
+            list.add(Seat(member))
+            return true
+        }
+    }
+
+    fun leave(group: Multicast, member: Address) { seats[group]?.removeAll { it.address == member } }
+
+    fun leaveAll(service: String) { seats.values.forEach { list -> list.removeAll { it.address.service == service } } }
+
+    fun members(group: Multicast): List<Seat> = seats[group]?.toList().orEmpty()
+
+    /** [member] says it is still there: its lease is renewed and a suspension ends. */
+    fun report(group: Multicast, member: Address) { seats[group]?.firstOrNull { it.address == member }?.let { report(it) } }
+
+    private fun report(seat: Seat) { seat.reported = true; seat.missedRounds = 0; seat.failures = 0; seat.suspended = false }
+
+    /** What a copy did: success clears the count, a failure counts, and the third in a row suspends the member. */
+    fun ended(seat: Seat, ok: Boolean) {
+        if (ok) { seat.failures = 0; seat.reported = true; return }
+        seat.failures += 1
+        if (seat.failures >= MulticastRules.SUSPEND_AFTER) seat.suspended = true
+    }
+
+    /** One round of asking: a member that did not report since the last round misses it; the third miss in a row drops it. */
+    fun round() {
+        for (list in seats.values) for (seat in list.toList()) {
+            if (seat.reported) { seat.reported = false; seat.missedRounds = 0 }
+            else if (++seat.missedRounds >= MulticastRules.MISSED_ROUNDS) list.remove(seat)
+        }
+    }
+
+    /** Takes one place for a send of [group]; false when too many are still being delivered. */
+    fun enter(group: Multicast): Boolean {
+        val n = inFlight.getOrPut(group) { java.util.concurrent.atomic.AtomicInteger() }
+        if (n.incrementAndGet() > MulticastRules.MAX_SENDS_IN_FLIGHT) { n.decrementAndGet(); return false }
+        return true
+    }
+
+    fun exit(group: Multicast) { inFlight[group]?.decrementAndGet() }
+}

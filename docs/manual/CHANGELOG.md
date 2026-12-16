@@ -3,6 +3,18 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.66.0 — bus v2: multicast membership that looks after itself
+
+`versionName` 7.65.0 → 7.66.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 219 tests, and the architecture guard passed). Nothing is deleted. Nothing in the app uses multicast yet, so the app behaves exactly as before.
+
+A multicast group now cleans up after members that disappear or break, and one group cannot crowd the others. The numbers are in one place, `MulticastRules`.
+
+- **Membership is a lease (like IGMP):** `CoreRouter.report(group, member)` renews it. `membershipRound()` runs one round; a member that did not report since the last round misses it, and the third miss in a row drops it. A delivered copy counts as a report. `startMembershipRounds()` runs a round every 30 s; nothing starts it yet.
+- **Suspend after 3:** a member whose last 3 copies failed is skipped (no copy sent, shown as "suspended" in the bus log) until it reports again. A success in between resets the count. It touches only that group; the member's other work is unchanged.
+- **Limits per group:** at most 32 members (the next `subscribe` returns false, the group goes on as it was) and at most 64 sends still being delivered (the next is refused as Busy, shown as an orange row).
+- **Bus log:** a Busy refusal reads "Busy: too many sends of … are still being delivered"; a suspended member appears in the Members list.
+- **Still to come:** sequence numbers and repair for a missed copy (7.67.0).
+
 ## 7.65.0 — bus v2: a true multicast, apart from unicast
 
 `versionName` 7.64.0 → 7.65.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 212 tests, and the architecture guard passed). Nothing is deleted. Nothing in the app sends or joins a multicast yet, so the app behaves exactly as before; the timer owner moves onto it in 7.68.0.
