@@ -17,6 +17,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** How long a call waits for its endpoint unless the caller sets another time. */
 const val DEFAULT_CALL_TIMEOUT_MILLIS = 5_000L
@@ -86,7 +87,7 @@ class CoreRouter(
     private class Box(val value: Any?)
 
     /** How one hop group ended: the reply and the note for the log. */
-    private class Outcome<out Res>(val reply: Reply<Res>, val note: String)
+    private class Outcome<out Res>(val reply: Reply<Res>, val note: String, val repeatOf: Long = 0)
 
     /** Members of each group address, and the last value of a retained group. */
     private val groups = ConcurrentHashMap<String, CopyOnWriteArrayList<Address>>()
@@ -146,7 +147,7 @@ class CoreRouter(
      * endpoint), or the sender's own folder switch for a packet inside one capability (7.40.0: no router, no core, no quarantine
      * check; null when the sender is in the top folder, so the first hop is the destination's switch or its endpoint).
      */
-    private suspend fun <Req, Res> deliver(trace: Trace, to: Address, request: Req, timeoutMillis: Long, last: Counters?): Outcome<Res> {
+    private suspend fun <Req, Res> deliver(trace: Trace, to: Address, request: Req, timeoutMillis: Long, last: Counters?, repeatKey: String? = null): Outcome<Res> {
         val local = last !== core
         val inRouter = if (local) router(to.service) else routers[to.service]
         var at: Counters? = last
@@ -182,6 +183,23 @@ class CoreRouter(
             return Outcome(Reply.Unrecognized(stopHere()), "(unrecognized: '${to.service}' does not know '${to.endpoint}'; it answers: $knows)")
         }
 
+        // A call that carries a key this endpoint has already answered is answered again from memory (7.62.0): no slot, no handler.
+        var claim: Repeats.Claim? = null
+        if (repeatKey != null) {
+            var taken = served.repeats.claim(repeatKey, trace.packetId)
+            if (!taken.first) {
+                val earlier = withTimeoutOrNull(timeoutMillis) { taken.entry.result.await() }
+                if (earlier != null) {
+                    trace.passed()
+                    @Suppress("UNCHECKED_CAST")
+                    return Outcome(Reply.Ok(earlier.value as Res), "${earlier.note}  (repeat: answered from memory, the handler did not run again)", repeatOf = taken.entry.packetId)
+                }
+                // The first call failed or did not end in time: this one runs for real (and is the one a later repeat waits for, if the key is free).
+                taken = served.repeats.claim(repeatKey, trace.packetId)
+            }
+            claim = taken
+        }
+
         // Admission (7.44.0): a packet from another capability takes one of the service's slots, waiting in its bounded lane when all are
         // busy, and is refused with Busy when the lane is full. The endpoint never sees a refused packet and the service is not blamed.
         // A packet inside one capability (local) is never held back by its own limit, and a critical one is never queued or refused.
@@ -197,11 +215,22 @@ class CoreRouter(
             val waited = (System.nanoTime() - began) / 1_000_000
             limit = (timeoutMillis - waited).coerceAtLeast(1)
         }
-        return try {
-            run(trace, to, request, served, inRouter.profile.budgetMillis.takeIf { !local && it > 0 }, limit, timeoutMillis)
-        } finally {
-            if (!local) inRouter.gate.leave(priority)
+        val outcome = try {
+            try {
+                run<Req, Res>(trace, to, request, served, inRouter.profile.budgetMillis.takeIf { !local && it > 0 }, limit, timeoutMillis)
+            } finally {
+                if (!local) inRouter.gate.leave(priority)
+            }
+        } catch (e: Throwable) {
+            // Cancelled or crashed: nothing worked, so a repeat must run for real and not wait for this one.
+            if (claim != null && claim.first) served.repeats.finish(repeatKey!!, claim.entry, null)
+            throw e
         }
+        if (claim != null && claim.first) {
+            val ok = (outcome.reply as? Reply.Ok<*>)?.value
+            served.repeats.finish(repeatKey!!, claim.entry, if (outcome.reply is Reply.Ok<*>) Repeats.Entry.Answer(ok, outcome.note) else null)
+        }
+        return outcome
     }
 
     /** Hands the packet to the endpoint's code under the bus's isolation, for at most [limit] ms (and the service's [budget], when set). */
@@ -256,9 +285,9 @@ class CoreRouter(
     }
 
     internal suspend fun <Req, Res> send(
-        from: Node, to: Address, request: Req, timeoutMillis: Long, trace: Trace = newTrace(), busVersion: Int = BUS_VERSION,
+        from: Node, to: Address, request: Req, timeoutMillis: Long, trace: Trace = newTrace(), busVersion: Int = BUS_VERSION, key: String? = null,
     ): Reply<Res> {
-        val header = PacketHeader(version = busVersion, packetId = trace.packetId, deadlineMillis = timeoutMillis, schema = (request as? Fields)?.schema ?: 1)
+        val header = PacketHeader(version = busVersion, packetId = trace.packetId, deadlineMillis = timeoutMillis, schema = (request as? Fields)?.schema ?: 1, key = key.orEmpty())
         val topic = "net:$to"
         val local = from.service == to.service
         val began = System.nanoTime()
@@ -287,6 +316,8 @@ class CoreRouter(
                 schema = header.schema,
                 encodedBytes = (request as? Fields)?.let { runCatching { PayloadCodec.encode(header, it).size }.getOrDefault(0) } ?: 0,
                 peerSpeaks = (outcome.reply as? Reply.Incompatible)?.speaks.orEmpty(),
+                key = header.key,
+                repeatOf = outcome.repeatOf,
             )
             busLog.recordPacket(topic, from.service, "$sent\n← ${outcome.note}\n${trace.render()}", info)
             return outcome.reply
@@ -302,7 +333,7 @@ class CoreRouter(
                     return finish(Outcome(Reply.Denied(by), "(denied by $by: the folder does not declare $to in switchCalls)"))
                 }
             }
-            return finish(deliver(trace, to, request, timeoutMillis, outSwitch))
+            return finish(deliver(trace, to, request, timeoutMillis, outSwitch, header.key.ifEmpty { null }?.let { "$from|$it" }))
         }
         egress(from, to, trace)?.let { return finish(it) }
         arrive(trace, core)
@@ -312,7 +343,7 @@ class CoreRouter(
             val list = speaks.sorted()
             return finish(Outcome(Reply.Incompatible(list), "(incompatible bus: the packet is v${header.version}; $by speaks ${list.joinToString(", ") { "v$it" }})"))
         }
-        return finish(deliver(trace, to, request, timeoutMillis, core))
+        return finish(deliver(trace, to, request, timeoutMillis, core, header.key.ifEmpty { null }?.let { "$from|$it" }))
     }
 
     internal fun <Req> sendAsync(from: Node, to: Address, request: Req, busVersion: Int = BUS_VERSION): Receipt<Any?> {
@@ -401,8 +432,8 @@ class Port internal constructor(private val net: CoreRouter, val node: Node, pri
      * Sends [request] to [to] and waits for the reply, at most [timeoutMillis]. The caller states the type of the answer; an endpoint
      * that answers with another type fails at the caller's first use of it, so keep one address to one type.
      */
-    suspend fun <Req, Res> call(to: Address, request: Req, timeoutMillis: Long = net.defaultTimeout): Reply<Res> =
-        net.send(node, to, request, timeoutMillis, busVersion = busVersion)
+    suspend fun <Req, Res> call(to: Address, request: Req, timeoutMillis: Long = net.defaultTimeout, key: String? = null): Reply<Res> =
+        net.send(node, to, request, timeoutMillis, busVersion = busVersion, key = key)
 
     /** Sends [request] to [to] and does not wait: the [Receipt] says at once how far it has got and can be awaited for the ending. */
     fun <Req> post(to: Address, request: Req): Receipt<Any?> = net.sendAsync(node, to, request, busVersion)

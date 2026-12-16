@@ -75,6 +75,9 @@ data class PacketInfo(
     /** The layout number of the payload (7.58.0), and how many bytes the packet would weigh if it left the process (0 = not a flat payload). */
     val schema: Int = 0,
     val encodedBytes: Int = 0,
+    /** The idempotency key the call carried (7.62.0), and the packet whose answer this one repeated (0 = it ran for real). */
+    val key: String = "",
+    val repeatOf: Long = 0,
     /** For [PacketResult.INCOMPATIBLE]: the versions the receiving side speaks. */
     val peerSpeaks: List<Int> = emptyList(),
 )

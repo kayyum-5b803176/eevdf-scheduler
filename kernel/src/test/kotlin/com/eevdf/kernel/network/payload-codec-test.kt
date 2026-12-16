@@ -12,7 +12,7 @@ import org.junit.Test
 /** A packet as bytes and back (7.58.0). */
 class PayloadCodecTest {
 
-    private val header = PacketHeader(version = 2, packetId = 41, replyTo = 7, hopsAllowed = 16, deadlineMillis = 5000, schema = 3)
+    private val header = PacketHeader(version = 2, packetId = 41, replyTo = 7, hopsAllowed = 16, deadlineMillis = 5000, schema = 3, key = "wake-3101")
 
     private fun packet(bytes: ByteArray, speaks: Set<Int> = setOf(2)) = PayloadCodec.decode(bytes, speaks) as Decoded.Packet
 
@@ -33,7 +33,7 @@ class PayloadCodecTest {
     fun `an empty payload is the envelope plus the header and nothing else`() {
         val bytes = PayloadCodec.encode(header, Fields.EMPTY)
         assertArrayEquals(Envelope.write(2), bytes.copyOfRange(0, Envelope.SIZE))
-        assertEquals(Envelope.SIZE + 2 + 8 + 8 + 2 + 8 + 2, bytes.size)
+        assertEquals(Envelope.SIZE + 2 + 8 + 8 + 2 + 8 + 4 + "wake-3101".length + 2, bytes.size)
         assertTrue(packet(bytes).fields.names.isEmpty())
     }
 

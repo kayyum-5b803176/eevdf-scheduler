@@ -281,6 +281,8 @@ data class PacketHeader(
     val deadlineMillis: Long,
     /** The layout of the payload (7.58.0), not the bus version: the sender bumps it when it changes the fields. Starts at 1. */
     val schema: Int = 1,
+    /** The sender's idempotency key (7.62.0), empty for none: a call that repeats it is answered from the endpoint's memory, not run again. */
+    val key: String = "",
 )
 
 /**
@@ -340,6 +342,7 @@ object PayloadCodec {
         out.writeLong(header.replyTo)
         out.writeShort(header.hopsAllowed)
         out.writeLong(header.deadlineMillis)
+        text(out, header.key)
         out.writeShort(fields.raw.size)
         for ((name, value) in fields.raw) {
             text(out, name)
@@ -364,7 +367,7 @@ object PayloadCodec {
             val schema = input.readUnsignedShort()
             val header = PacketHeader(
                 version = version, schema = schema.coerceAtLeast(1), packetId = input.readLong(), replyTo = input.readLong(),
-                hopsAllowed = input.readUnsignedShort(), deadlineMillis = input.readLong(),
+                hopsAllowed = input.readUnsignedShort(), deadlineMillis = input.readLong(), key = readText(input),
             )
             val count = input.readUnsignedShort()
             val pairs = ArrayList<Pair<String, Any>>(count)

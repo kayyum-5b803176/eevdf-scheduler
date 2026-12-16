@@ -65,7 +65,7 @@ internal class Counters(val name: String) {
 }
 
 /** An endpoint a service has registered, with its own counters. */
-internal class Served(val handler: EndpointHandler<Any?, Any?>, val file: String = "") {
+internal class Served(val handler: EndpointHandler<Any?, Any?>, val file: String = "", val repeats: Repeats = Repeats()) {
     val received = AtomicLong()
     val failed = AtomicLong()
     val lost = AtomicLong()
@@ -153,3 +153,45 @@ internal class Router(val service: String, val profile: ResourceProfile = Resour
 
     fun levels(): List<LevelStats> = listOf(counters.stats().copy(queued = gate.queuedNow, busy = gate.refused.get())) + switches.values.filter { it.name.isNotEmpty() }.map { it.counters.stats() }
 }
+
+/**
+ * What one endpoint remembers of the calls that carried an idempotency key (7.62.0): the last [capacity] answers, each kept [windowMillis].
+ * A call with a key it has already answered is answered again from here and the handler does not run a second time. Only an answer
+ * that worked is kept, so a retry after a failure or a timeout runs for real; a repeat that arrives while the first is still running
+ * waits for it. Nothing here runs a handler. [now] is in nanoseconds and is injectable for tests.
+ */
+internal class Repeats(
+    private val capacity: Int = REPEAT_CAPACITY,
+    private val windowMillis: Long = REPEAT_WINDOW_MILLIS,
+    private val now: () -> Long = System::nanoTime,
+) {
+    /** One call with a key: whose packet it was, and, once it ends, what it answered (null when it did not work). */
+    class Entry(val packetId: Long, val at: Long) {
+        class Answer(val value: Any?, val note: String)
+        val result = kotlinx.coroutines.CompletableDeferred<Answer?>()
+    }
+
+    /** [entry] is this call's (the first) or the earlier one's (a repeat). */
+    class Claim(val entry: Entry, val first: Boolean)
+
+    private val lock = Any()
+    private val entries = object : LinkedHashMap<String, Entry>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>) = size > capacity
+    }
+
+    /** Takes [key] for packet [packetId]: the first call with it, or a repeat of a call still in the window and not known to have failed. */
+    fun claim(key: String, packetId: Long): Claim = synchronized(lock) {
+        val old = entries[key]
+        val stale = old != null && (now() - old.at) / 1_000_000 > windowMillis
+        if (old == null || stale) Claim(Entry(packetId, now()).also { entries[key] = it }, first = true) else Claim(old, first = false)
+    }
+
+    /** The first call ended: keep its answer when it worked, forget the key when it did not. */
+    fun finish(key: String, entry: Entry, answer: Entry.Answer?) {
+        if (answer == null) synchronized(lock) { if (entries[key] === entry) entries.remove(key) }
+        entry.result.complete(answer)
+    }
+}
+
+const val REPEAT_CAPACITY = 256
+const val REPEAT_WINDOW_MILLIS = 60_000L

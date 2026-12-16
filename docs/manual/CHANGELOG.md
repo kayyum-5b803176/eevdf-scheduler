@@ -3,6 +3,18 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.62.0 — bus v2, phase 3a: a repeated call is answered from memory
+
+`versionName` 7.61.0 → 7.62.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 191 tests, and the architecture guard passed). Nothing is deleted. No sender uses the new key yet, so nothing changes in the app until a later step opts a call in.
+
+A call can now carry an idempotency key, so a retry cannot run the same work twice (a ring, a timer start).
+
+- **`Port.call(to, request, timeoutMillis, key)`:** `key` is optional. The key is part of the packet header (the header bytes carry it, so it travels with the packet).
+- **Per endpoint memory (`Repeats`, in `router.kt`):** the last 256 answers, each kept 60 s, scoped to the sender (the same key from another file is a different call). A call whose key the endpoint has already answered gets the same answer, takes no slot and does not run the handler again.
+- **Only an answer that worked is kept.** A call that failed, timed out or was cancelled is forgotten, so the retry runs for real. A repeat that arrives while the first is still running waits for it (at most its own time limit) and gets its answer.
+- **Bus log:** the row says `Ok · repeat · 0 ms · …`; the packet sheet shows `Key` and `Repeat  answered from memory (packet #41)`, and the log text says the handler did not run again.
+- **Tests (+7):** same key runs once, no key or another key or another sender runs for real, a failure is not remembered, a repeat waits for a slow first, the window and the capacity, the key in the header bytes, and the sheet and row.
+
 ## 7.61.0 — bus v2: the ring-expire request travels as flat fields
 
 `versionName` 7.60.0 → 7.61.0, `versionCode` untouched. Not compiled here (184 JVM tests and the architecture guard ran; the ring is checked on the device). Nothing is deleted.

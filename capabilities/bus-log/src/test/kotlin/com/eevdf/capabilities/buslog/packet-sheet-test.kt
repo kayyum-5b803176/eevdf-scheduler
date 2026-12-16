@@ -167,4 +167,14 @@ class PacketSheetTest {
         assertEquals("38 bytes encoded", PacketSheet.size(typed.copy(encodedBytes = 38, request = "{task=Tea}")))
         assertTrue("every header row is short enough to keep its label", PacketSheet.header(typed).all { it.second.length <= 12 })
     }
+
+    @Test
+    fun `a repeated call shows its key and which packet it was answered from`() {
+        val info = record().packet!!.copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000, key = "wake-1", repeatOf = 41)
+        val parts = PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, info), null, "t")
+        assertTrue(lines(parts).contains("Key" to "wake-1"))
+        assertTrue(lines(parts).contains("Repeat" to "answered from memory (packet #41)"))
+        assertTrue(TrafficRowText.of(BusRecord(1, "net:x/y", "a", "full", 0, info), null).metric.startsWith("Ok · repeat · "))
+        assertFalse(lines(PacketSheet.parts(record(), null, "t")).any { it.first == "Key" || it.first == "Repeat" })
+    }
 }

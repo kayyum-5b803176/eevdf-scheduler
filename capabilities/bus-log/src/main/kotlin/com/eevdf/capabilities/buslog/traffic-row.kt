@@ -25,7 +25,7 @@ object TrafficRowText {
         val packet = record.packet ?: return busEvent(record, receiverCount)
         return Row(
             title = "$DOT ${TrafficFilter.Version.V2.tag} ${packet.endpoint}",
-            metric = "${word(packet.result)} · ${packet.elapsedMillis} ms · ${route(packet)}",
+            metric = "${word(packet.result)}${if (packet.repeatOf > 0) " · repeat" else ""} · ${packet.elapsedMillis} ms · ${route(packet)}",
             info = compact(packet.request),
             note = note(packet),
             tone = toneOf(packet.result),
