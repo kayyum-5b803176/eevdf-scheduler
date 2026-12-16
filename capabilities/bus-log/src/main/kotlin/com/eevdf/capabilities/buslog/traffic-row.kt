@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.buslog
 
 import com.eevdf.kernel.eventbus.BusRecord
+import com.eevdf.kernel.eventbus.MulticastInfo
 import com.eevdf.kernel.eventbus.PacketInfo
 import com.eevdf.kernel.eventbus.PacketResult
 import com.eevdf.capabilities.designsystem.screens.RowTone
@@ -22,6 +23,7 @@ object TrafficRowText {
     internal val ignored = Regex("\\(ignored fields: ([^)]*)\\)")
 
     fun of(record: BusRecord, receiverCount: Int?): Row {
+        record.multicast?.let { return multicast(it) }
         val packet = record.packet ?: return busEvent(record, receiverCount)
         return Row(
             title = "$DOT ${TrafficFilter.Version.V2.tag} ${packet.endpoint}",
@@ -29,6 +31,29 @@ object TrafficRowText {
             info = compact(packet.request),
             note = note(packet),
             tone = toneOf(packet.result),
+        )
+    }
+
+    /** One multicast send (7.65.0): `Multicast 3 of 3`, the members that did not get their copy in the note, orange when some missed, red when refused. */
+    private fun multicast(m: MulticastInfo): Row {
+        val missed = m.members.filter { it.result != PacketResult.OK }
+        val got = m.members.size - missed.size
+        val state = when {
+            m.refused != null -> "Not allowed"
+            m.members.isEmpty() -> "no members"
+            else -> "$got of ${m.members.size}"
+        }
+        val note = when {
+            m.refused != null -> "Not allowed: ${m.fromService} is not the declared publisher of ${m.name}"
+            missed.isEmpty() -> ""
+            else -> "${missed.size} did not get it: " + missed.joinToString(", ") { "${it.service} (${word(it.result).lowercase()})" }
+        }
+        return Row(
+            title = "$DOT ${TrafficFilter.Version.V2.tag} ${m.name}",
+            metric = "Multicast · $state · ${m.elapsedMillis} ms · ${m.fromService}",
+            info = compact(m.request),
+            note = note,
+            tone = when { m.refused != null -> RowTone.PROBLEM; missed.isNotEmpty() -> RowTone.ATTENTION; else -> RowTone.OK },
         )
     }
 

@@ -19,6 +19,8 @@ class AccessRules private constructor(
     private val calls: Map<String, Set<Address>>,
     private val serves: Map<String, Set<Address>>,
     private val joins: Map<String, Set<Address>>,
+    private val publishes: Map<String, Set<Multicast>>,
+    private val subscribes: Map<String, Set<Multicast>>,
     private val critical: Set<Address>,
     private val profiles: Map<String, ResourceProfile>,
 ) {
@@ -35,6 +37,12 @@ class AccessRules private constructor(
     /** May [service] join the group address [group]? */
     fun mayJoin(service: String, group: Address): Boolean = !enforcing || joins[service]?.contains(group) == true
 
+    /** May [service] send to the multicast address [group] (7.65.0)? Only its declared publisher may. */
+    fun mayPublish(service: String, group: Multicast): Boolean = !enforcing || publishes[service]?.contains(group) == true
+
+    /** May [service] join the multicast address [group] (7.65.0)? */
+    fun maySubscribe(service: String, group: Multicast): Boolean = !enforcing || subscribes[service]?.contains(group) == true
+
     /** What [service] may use under load (7.44.0); the defaults when its manifest says nothing. */
     fun profile(service: String): ResourceProfile = profiles[service] ?: ResourceProfile()
 
@@ -42,7 +50,7 @@ class AccessRules private constructor(
     fun isCritical(address: Address): Boolean = address in critical
 
     companion object {
-        val OPEN = AccessRules(false, emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptySet(), emptyMap())
+        val OPEN = AccessRules(false, emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptySet(), emptyMap())
 
         fun fromManifests(manifests: List<CapabilityManifest>): AccessRules = AccessRules(
             enforcing = true,
@@ -50,6 +58,8 @@ class AccessRules private constructor(
             calls = manifests.associate { it.capabilityId to it.calls },
             serves = manifests.associate { it.capabilityId to it.serves },
             joins = manifests.associate { it.capabilityId to it.joins },
+            publishes = manifests.associate { it.capabilityId to it.multicastPublishes },
+            subscribes = manifests.associate { it.capabilityId to it.multicastSubscribes },
             critical = manifests.flatMap { it.critical }.toSet(),
             profiles = manifests.associate { it.capabilityId to it.profile },
         )

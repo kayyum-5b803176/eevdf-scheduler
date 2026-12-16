@@ -32,6 +32,8 @@ data class BusRecord(
     val timestampMs: Long,
     /** Set (7.47.0) on the row of a packet-network send: what it was and how it ended, as data, so a screen needs no text parsing. */
     val packet: PacketInfo? = null,
+    /** Set (7.65.0) on the row of a multicast send: one row for the packet and what each member did with its copy. */
+    val multicast: MulticastInfo? = null,
 )
 
 /** How one packet ended (7.47.0): one value per kind of reply the network can give. */
@@ -85,6 +87,29 @@ data class PacketInfo(
     val peerSpeaks: List<Int> = emptyList(),
 )
 
+/** What one member did with its copy of a multicast (7.65.0): [result] is how it ended, [atMicros] how long after sending its copy arrived. */
+data class MemberResult(
+    val address: String, val service: String, val result: PacketResult, val atMicros: Long, val note: String, val problemHop: String?,
+)
+
+/**
+ * One multicast send as data (7.65.0), recorded with its log row. The sender sent one packet to [address]; the core made one copy per
+ * member and each copy ended its own way ([members]). [refused] is set when the sender was not allowed to send it, so nobody was tried.
+ */
+data class MulticastInfo(
+    val packetId: Long,
+    /** The multicast address, for example `multicast/timer/running-changed`. */
+    val address: String,
+    /** The last part of the address: what it is about. */
+    val name: String,
+    val fromService: String,
+    val fromNode: String,
+    val request: String,
+    val elapsedMillis: Long,
+    val refused: PacketResult?,
+    val members: List<MemberResult>,
+)
+
 /**
  * Bounded, thread-safe record of the most recent events published on
  * [EventBus], newest first. Exists purely for the bus-log screen — reading
@@ -122,6 +147,11 @@ class BusLog(
     @Synchronized
     fun recordPacket(topicName: String, publisherId: String, payload: String, packet: PacketInfo, nowMs: Long = clock.nowEpochMillis()) =
         add(BusRecord(nextId.getAndIncrement(), topicName, publisherId, payload, nowMs, packet))
+
+    /** Records a multicast send (7.65.0): one row, with [multicast] as data and [payload] as the full text for Copy. */
+    @Synchronized
+    fun recordMulticast(topicName: String, publisherId: String, payload: String, multicast: MulticastInfo, nowMs: Long = clock.nowEpochMillis()) =
+        add(BusRecord(nextId.getAndIncrement(), topicName, publisherId, payload, nowMs, multicast = multicast))
 
     private fun add(record: BusRecord) {
         val updated = listOf(record) + _events.value

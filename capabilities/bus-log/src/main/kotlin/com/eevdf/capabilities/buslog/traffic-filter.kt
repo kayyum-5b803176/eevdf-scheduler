@@ -23,7 +23,7 @@ object TrafficFilter {
     }
 
     /** Which bus a row belongs to: a row with a packet is v2, any other is a v1 event. */
-    fun versionOf(record: BusRecord): Version = if (record.packet != null) Version.V2 else Version.V1
+    fun versionOf(record: BusRecord): Version = if (record.packet != null || record.multicast != null) Version.V2 else Version.V1
 
     /** What the filter sheet has chosen: [topics] empty means every topic; [versions] empty means both buses. */
     class Choice(
@@ -38,7 +38,8 @@ object TrafficFilter {
 
     /** Did this row not go through? A packet by its result; any other row by the lost/stopped/failed hop its text records. */
     fun isProblem(record: BusRecord): Boolean =
-        record.packet?.let { it.result != PacketResult.OK } ?: TrafficNote.of(record.payload).isNotEmpty()
+        record.multicast?.let { it.refused != null || it.members.any { m -> m.result != PacketResult.OK } }
+            ?: record.packet?.let { it.result != PacketResult.OK } ?: TrafficNote.of(record.payload).isNotEmpty()
 
     private fun isRoutineInside(record: BusRecord): Boolean =
         record.packet?.let { it.local && it.result == PacketResult.OK } ?: false
@@ -52,7 +53,7 @@ object TrafficFilter {
 
     /** The counts for the last five minutes up to [nowMs]. */
     fun summary(records: List<BusRecord>, nowMs: Long): Summary {
-        val packets = records.filter { it.packet != null && it.timestampMs >= nowMs - WINDOW_MILLIS }
+        val packets = records.filter { (it.packet != null || it.multicast != null) && it.timestampMs >= nowMs - WINDOW_MILLIS }
         return Summary(packets.size, packets.count { isProblem(it) }, packets.count { isRoutineInside(it) })
     }
 

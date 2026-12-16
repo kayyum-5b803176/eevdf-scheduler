@@ -2,6 +2,8 @@ package com.eevdf.kernel.network
 
 import com.eevdf.kernel.crashguard.runIsolated
 import com.eevdf.kernel.eventbus.BusLog
+import com.eevdf.kernel.eventbus.MemberResult
+import com.eevdf.kernel.eventbus.MulticastInfo
 import com.eevdf.kernel.eventbus.PacketHop
 import com.eevdf.kernel.eventbus.PacketInfo
 import com.eevdf.kernel.eventbus.PacketResult
@@ -458,6 +460,83 @@ class CoreRouter(
         }
     }
 
+    /** The members of each multicast address (7.65.0): endpoints that joined, in the order they joined. */
+    private val multicasts = ConcurrentHashMap<Multicast, CopyOnWriteArrayList<Address>>()
+
+    /**
+     * Makes the endpoint [member] (already served) a member of [group] (7.65.0). The member's service must list [group] in its manifest's
+     * `multicastSubscribes`. Joining twice is the same as once. Members join and leave while the app runs.
+     */
+    fun subscribe(group: Multicast, member: Address) {
+        check(rules.maySubscribe(member.service, group)) { "'${member.service}' does not declare $group in multicastSubscribes." }
+        check(routers[member.service]?.switches?.get(member.switch)?.endpoints?.containsKey(member.endpoint) == true) {
+            "$member is not served, so it cannot join $group."
+        }
+        multicasts.getOrPut(group) { CopyOnWriteArrayList() }.addIfAbsent(member)
+    }
+
+    /** Takes [member] out of [group]; nothing happens if it was not in it. */
+    fun unsubscribe(group: Multicast, member: Address) { multicasts[group]?.remove(member) }
+
+    /** Takes every endpoint of [service] out of every multicast, for a capability that stops. */
+    fun unsubscribeAll(service: String) { multicasts.values.forEach { members -> members.removeAll { it.service == service } } }
+
+    /** Who is in [group] now. */
+    fun membersOf(group: Multicast): List<Address> = multicasts[group]?.toList().orEmpty()
+
+    /**
+     * One multicast send (7.65.0). The packet leaves the sender's switch and router (which must list [group] in `multicastPublishes`),
+     * reaches the core, and the core makes one copy per member. Each copy runs on its own, so a member that is slow, quarantined, busy or
+     * throws loses only its own copy; the sender is not held and nothing is thrown at it. The one log row is written when the last copy ends.
+     */
+    internal fun <Req> multicastFrom(from: Node, group: Multicast, payload: Req, timeoutMillis: Long): MulticastReceipt {
+        val head = newTrace()
+        val topic = "net:$group"
+        val began = System.nanoTime()
+        fun elapsedMillis() = (System.nanoTime() - began) / 1_000_000
+        fun record(refused: PacketResult?, note: String, results: List<MemberResult>) {
+            val info = MulticastInfo(head.packetId, "$group", group.name, from.service, "$from", "$payload", elapsedMillis(), refused, results)
+            busLog.recordMulticast(topic, from.service, "→ $payload  [from $from, packet #${head.packetId}, multicast]\n← $note", info)
+        }
+
+        if (from.switch.isNotEmpty()) arrive(head, router(from.service).switch(from.switch).counters)
+        val outRouter = router(from.service)
+        arrive(head, outRouter.counters)
+        if (!rules.mayPublish(from.service, group)) {
+            val by = stop(head, outRouter.counters)
+            val refused = Reply.Denied(by).also { it.trace = head }
+            record(PacketResult.DENIED, "(denied by $by: '${from.service}' does not declare $group in multicastPublishes)", emptyList())
+            return MulticastReceipt(head.packetId, 0, refused, kotlinx.coroutines.CompletableDeferred(emptyList()))
+        }
+        arrive(head, core)
+
+        val members = membersOf(group)
+        val copies = members.map { member ->
+            scope.async {
+                val trace = head.fork()
+                val outcome = try {
+                    deliver<Req, Unit>(trace, member, payload, timeoutMillis, core)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Outcome(Reply.Failed(e.message ?: e::class.java.simpleName), "(failed: ${e.message ?: e::class.java.simpleName})")
+                }
+                outcome.reply.trace = trace
+                MemberDelivery(member, outcome.reply, trace.hops.lastOrNull()?.atMicros ?: 0L) to MemberResult(
+                    "$member", member.service, resultOf(outcome.reply), trace.hops.lastOrNull()?.atMicros ?: 0L, outcome.note,
+                    trace.stoppedAt?.name ?: trace.lostAt,
+                )
+            }
+        }
+        val done = scope.async {
+            val ended = copies.awaitAll()
+            val missed = ended.count { it.first.reply !is Reply.Ok }
+            record(null, if (members.isEmpty()) "no members" else "delivered to ${members.size - missed} of ${members.size}", ended.map { it.second })
+            ended.map { it.first }
+        }
+        return MulticastReceipt(head.packetId, members.size, null, done)
+    }
+
     /** The last value sent to [group] with `retain = true`, or null. */
     fun lastValue(group: Address): Any? = retained[group.toString()]?.value
 
@@ -488,6 +567,14 @@ class Port internal constructor(private val net: CoreRouter, val node: Node, pri
 
     /** Sends [request] to [to] and does not wait: the [Receipt] says at once how far it has got and can be awaited for the ending. */
     fun <Req> post(to: Address, request: Req): Receipt<Any?> = net.sendAsync(node, to, request, busVersion)
+
+    /**
+     * Sends [payload] once to the multicast address [group] (7.65.0) and does not wait: the core makes one copy per member, each on its own
+     * with at most [timeoutMillis]. The sender never knows who the members are and gets no reply, only a [MulticastReceipt] (how many copies,
+     * and [MulticastReceipt.await] for each one's ending). A sender that is not the declared publisher is refused, never thrown at.
+     */
+    fun <Req> multicast(group: Multicast, payload: Req, timeoutMillis: Long = net.defaultTimeout): MulticastReceipt =
+        net.multicastFrom(node, group, payload, timeoutMillis)
 
     /**
      * Sends [payload] to every member of the group address [group] and waits for each, at most [timeoutMillis] per member. With

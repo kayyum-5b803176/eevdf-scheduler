@@ -39,6 +39,12 @@ interface CapabilityManifest {
     /** Group addresses (`Address("group", domain, name)`) this capability's endpoints belong to; it receives each group send there (7.35.0). */
     val joins: Set<com.eevdf.kernel.network.Address> get() = emptySet()
 
+    /** Multicast addresses this capability may send to (7.65.0); anything else it sends is refused as Not allowed. The publisher is declared by its owner. */
+    val multicastPublishes: Set<com.eevdf.kernel.network.Multicast> get() = emptySet()
+
+    /** Multicast addresses this capability's endpoints may join (7.65.0); a join for anything else fails at start-up. */
+    val multicastSubscribes: Set<com.eevdf.kernel.network.Multicast> get() = emptySet()
+
     /** Served addresses that must always be tried, even while the supervisor has quarantined the service (the alarm path, 7.35.0). */
     val critical: Set<com.eevdf.kernel.network.Address> get() = emptySet()
 

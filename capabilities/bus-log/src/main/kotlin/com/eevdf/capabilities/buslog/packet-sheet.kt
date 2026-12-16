@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.buslog
 
 import com.eevdf.kernel.eventbus.BusRecord
+import com.eevdf.kernel.eventbus.MulticastInfo
 import com.eevdf.kernel.eventbus.PacketHop
 import com.eevdf.kernel.eventbus.PacketInfo
 import com.eevdf.kernel.eventbus.PacketResult
@@ -24,6 +25,7 @@ object PacketSheet {
 
     /** [sentAt] is the time the packet was sent, already formatted; [receiverCount] is for a bus event. */
     fun parts(record: BusRecord, receiverCount: Int?, sentAt: String): List<Part> {
+        record.multicast?.let { return multicast(record, it, sentAt) }
         val packet = record.packet ?: return busEvent(record, receiverCount)
         val row = TrafficRowText.of(record, receiverCount)
         val out = mutableListOf<Part>()
@@ -50,6 +52,31 @@ object PacketSheet {
         out += Part.Label("Answer")
         out += Part.Note(answer(packet, row))
         TrafficRowText.ignored.find(packet.reply)?.let { out += Part.Note("The receiver ignored: ${it.groupValues[1]}") }
+        return out
+    }
+
+    /** The sheet of a multicast send (7.65.0): who sent it, when, and one line for each member with how its copy ended. */
+    private fun multicast(record: BusRecord, m: MulticastInfo, sentAt: String): List<Part> {
+        val row = TrafficRowText.of(record, null)
+        val out = mutableListOf<Part>()
+        out += Part.Title(m.name)
+        out += Part.Note("● " + row.metric.substringAfter("Multicast · ").substringBefore(" · "), row.tone)
+        out += Part.Line("From", m.fromService)
+        out += Part.Line("Sent", sentAt)
+        out += Part.Line("Took", "${m.elapsedMillis} ms")
+        out += Part.Line("Kind", "multicast")
+        out += Part.Line("Packet", "#${m.packetId}")
+        out += Part.Rule
+        out += Part.Label("Members")
+        if (m.refused != null) out += Part.Note(row.note, RowTone.PROBLEM)
+        else if (m.members.isEmpty()) out += Part.Note("Nobody has joined ${m.address}.")
+        m.members.forEachIndexed { index, member ->
+            val ok = member.result == PacketResult.OK
+            val value = if (ok) member.atMicros.ms() else "${TrafficRowText.status(member.result)}  ${member.atMicros.ms()}"
+            out += Part.Line("${index + 1}  ${member.service}", value, if (ok) RowTone.NONE else TrafficRowText.toneOf(member.result))
+        }
+        out += Part.Label("Sent")
+        out += Part.Note(m.request.trim().ifEmpty { "Nothing" }.take(REQUEST_LIMIT))
         return out
     }
 

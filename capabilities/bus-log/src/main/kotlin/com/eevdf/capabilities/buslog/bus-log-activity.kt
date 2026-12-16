@@ -139,7 +139,7 @@ class BusLogActivity : ScreenActivity() {
      * log holds for the row on the clipboard.
      */
     private fun showDetail(record: BusRecord, receiverCount: Int?) {
-        val sentAt = preciseTimeFormat.format(Date(record.timestampMs - (record.packet?.elapsedMillis ?: 0L)))
+        val sentAt = preciseTimeFormat.format(Date(record.timestampMs - (record.packet?.elapsedMillis ?: record.multicast?.elapsedMillis ?: 0L)))
         showParts(PacketSheet.parts(record, receiverCount, sentAt), record.payload)
     }
 

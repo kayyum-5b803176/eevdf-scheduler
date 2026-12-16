@@ -3,6 +3,20 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.65.0 — bus v2: a true multicast, apart from unicast
+
+`versionName` 7.64.0 → 7.65.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 212 tests, and the architecture guard passed). Nothing is deleted. Nothing in the app sends or joins a multicast yet, so the app behaves exactly as before; the timer owner moves onto it in 7.68.0.
+
+Bus v2 now has two kinds of sending, as IP has: **unicast** (`Port.call`, one address, one reply) and **multicast** (one name many endpoints can join, no reply). The old "group" API (`broadcast`, `join`, `joins`) is untouched and unused; it goes away once multicast is seen working.
+
+- **`Multicast(domain, name)`:** its own type, not an `Address`, so a unicast call to a multicast name or a multicast to one endpoint does not compile. Shown as `multicast/timer/running-changed`.
+- **`Port.multicast(group, payload, timeoutMillis)`:** fire and forget. It returns a `MulticastReceipt` at once (packet id, how many copies, `refused` if not allowed, `await()` for each member's ending). The sender never learns who the members are.
+- **One isolated copy per member:** each copy has its own slot and time limit, so a member that is slow, busy, quarantined or throws loses only its own copy. Nothing is thrown at the sender.
+- **Membership at run time:** `CoreRouter.subscribe / unsubscribe / unsubscribeAll(service) / membersOf`. A capability that stops leaves everything. Joining twice is the same as once.
+- **Declared publisher and subscriber:** manifest fields `multicastPublishes` and `multicastSubscribes` (empty by default), checked in `AccessRules`. A sender that is not the publisher is answered Not allowed; a join without the declaration fails at start-up.
+- **Bus log:** one row for the send, `● v2 running-changed`, metric `Multicast · 3 of 3 · 4 ms · sender`, orange when a member missed its copy, red when refused. The sheet has a Members list with each member's ending. The Version filter and the problems filter count these rows.
+- **Not yet (planned):** members that stop answering are dropped by a periodic check and per-group limits (7.66.0); sequence numbers and repair for a missed copy (7.67.0).
+
 ## 7.64.0 — bus v2, phase 3c: the retry rule per endpoint
 
 `versionName` 7.63.0 → 7.64.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 204 tests, and the architecture guard passed). Nothing is deleted. Nothing in the app asks for a retry or declares a rule yet, so the app behaves exactly as before; this is the mechanism the next steps use.

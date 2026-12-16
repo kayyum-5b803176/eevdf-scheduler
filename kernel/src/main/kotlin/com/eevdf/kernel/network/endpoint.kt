@@ -416,3 +416,29 @@ enum class Repeat { SAFE, ONCE, NEVER }
 data class Retry(val times: Int = 2, val delayMillis: Long = 200) {
     init { require(times in 1..5) { "a call may be retried 1 to 5 times, not $times" } }
 }
+
+/**
+ * Where a multicast goes (7.65.0): one name that many endpoints can join, `domain/name`. It is its own type, not an [Address], so a
+ * unicast call to it, or a multicast to an endpoint, does not compile. The sender never learns who the members are.
+ */
+data class Multicast(val domain: String, val name: String) {
+    override fun toString() = "multicast/$domain/$name"
+}
+
+/** What one member did with its copy of a multicast: [reply] is `Ok` when it handled it, otherwise how and where it did not (see its trace). */
+class MemberDelivery(val member: Address, val reply: Reply<Unit>, val atMicros: Long)
+
+/**
+ * What [Port.multicast] hands back at once (7.65.0): the packet's id, how many copies were made ([members]) and, when the sender was not
+ * allowed to send it, the [refused] reply (nobody was tried). The copies go on in the background and never hold the sender; [await] waits
+ * for all of them and returns each member's own result.
+ */
+class MulticastReceipt internal constructor(
+    val packetId: Long, val members: Int, val refused: Reply<Nothing>?,
+    private val result: kotlinx.coroutines.Deferred<List<MemberDelivery>>,
+) {
+    /** Every copy has ended. */
+    val done: Boolean get() = result.isCompleted
+
+    suspend fun await(): List<MemberDelivery> = result.await()
+}
