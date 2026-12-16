@@ -3,6 +3,19 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.67.0 — bus v2: multicast sequence numbers, gap detection and repair
+
+`versionName` 7.66.0 → 7.67.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 224 tests, and the architecture guard passed). Nothing is deleted. Nothing in the app uses multicast yet, so the app behaves exactly as before.
+
+A multicast is a hint and unicast is the truth. A member that misses a copy can now find out, and the plan is that it then asks the owner for the real state with an ordinary call.
+
+- **Numbers:** every multicast send gets a number, counted per publisher and group (1, 2, 3 …). A refused send uses none. A late joiner is not told it missed what came before it joined.
+- **Copies carry them:** a flat-field payload arrives with `fields.sequence` (the send's number) and `fields.missedCopies` (how many copies this member missed just before, because they failed, it was suspended, or they were lost). The names start with `multicast.` and are not listed as "ignored fields".
+- **`SequenceWatch`:** for a member that wants to check itself. `accept(fields)` says how many were skipped and whether a copy is old or a repeat, so it can be ignored.
+- **Repair:** the member sees a gap and asks the owner by unicast (for the timer, `timer/state`, in 7.68.0). The core does not repair for it, because only the member knows what its state is.
+- **Bus log:** the sheet shows the send's number and, for a member that missed copies, "(missed N before)". Typed payloads get a number in the log but cannot carry it.
+- **Scope:** only this app exists as a scope for now, so no scope switch is added; the hop limit already bounds how far a packet goes. Other apps come with the link phase.
+
 ## 7.66.0 — bus v2: multicast membership that looks after itself
 
 `versionName` 7.65.0 → 7.66.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 219 tests, and the architecture guard passed). Nothing is deleted. Nothing in the app uses multicast yet, so the app behaves exactly as before.

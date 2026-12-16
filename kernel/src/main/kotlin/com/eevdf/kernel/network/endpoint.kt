@@ -175,7 +175,17 @@ class Fields private constructor(private val values: Map<String, Any>, val schem
     val names: Set<String> get() = values.keys
 
     /** The names nobody has read yet (after the handler ran: what the receiver ignored). */
-    fun unread(): Set<String> = values.keys - read
+    fun unread(): Set<String> = values.keys.filter { it !in read && !it.startsWith(MULTICAST_PREFIX) }.toSet()
+
+    /** The same fields with the multicast numbers added (7.67.0): this send's [sequence] and how many copies this member [missed] before it. */
+    internal fun withMulticast(sequence: Long, missed: Long): Fields =
+        Fields(values + (SEQUENCE_FIELD to sequence) + (MISSED_FIELD to missed), schema)
+
+    /** The number of the multicast this copy came from, counted per publisher and group; null when it did not come by multicast. */
+    val sequence: Long? get() = (values[SEQUENCE_FIELD] as? Number)?.toLong()
+
+    /** How many copies of this group this member missed just before this one (failed, suspended or lost); 0 when none or not a multicast. */
+    val missedCopies: Long get() = (values[MISSED_FIELD] as? Number)?.toLong() ?: 0L
 
     fun string(name: String): String = need(name, "text") { it as? String }
     fun long(name: String): Long = need(name, "a whole number") { (it as? Number)?.takeIf { n -> n !is Double && n !is Float }?.toLong() }
@@ -197,6 +207,9 @@ class Fields private constructor(private val values: Map<String, Any>, val schem
 
     companion object {
         val EMPTY = Fields(emptyMap())
+        private const val MULTICAST_PREFIX = "multicast."
+        private const val SEQUENCE_FIELD = "multicast.seq"
+        private const val MISSED_FIELD = "multicast.missed"
 
         /** Builds a payload; a value that is not a text, number or yes/no is refused at once, so a sender cannot smuggle an object in. */
         fun of(vararg pairs: Pair<String, Any>): Fields {
@@ -434,7 +447,7 @@ class MemberDelivery(val member: Address, val reply: Reply<Unit>, val atMicros: 
  * for all of them and returns each member's own result.
  */
 class MulticastReceipt internal constructor(
-    val packetId: Long, val members: Int, val refused: Reply<Nothing>?,
+    val packetId: Long, val members: Int, val refused: Reply<Nothing>?, val sequence: Long,
     private val result: kotlinx.coroutines.Deferred<List<MemberDelivery>>,
 ) {
     /** Every copy has ended. */
@@ -467,7 +480,21 @@ internal class MulticastGroups {
         @Volatile var suspended = false
         @Volatile var reported = true
         @Volatile var missedRounds = 0
+        /** The last multicast number this member received, for each publisher (7.67.0). */
+        val lastSequence = java.util.concurrent.ConcurrentHashMap<String, Long>()
     }
+
+    private val sequences = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
+
+    /** The next number for [publisher]'s sends to [group]: 1, 2, 3 … A refused send does not use one. */
+    fun nextSequence(publisher: String, group: Multicast): Long =
+        sequences.getOrPut("$publisher|$group") { java.util.concurrent.atomic.AtomicLong() }.incrementAndGet()
+
+    /** How many numbers [seat] skipped before [sequence] from [publisher]; 0 for a first copy (a late joiner missed nothing it asked for). */
+    fun missedBefore(seat: Seat, publisher: String, sequence: Long): Long = seat.lastSequence[publisher]?.let { (sequence - it - 1).coerceAtLeast(0) } ?: 0L
+
+    /** [seat] received [sequence] from [publisher]. */
+    fun received(seat: Seat, publisher: String, sequence: Long) { seat.lastSequence.merge(publisher, sequence) { old, new -> maxOf(old, new) } }
 
     private val seats = java.util.concurrent.ConcurrentHashMap<Multicast, java.util.concurrent.CopyOnWriteArrayList<Seat>>()
     private val inFlight = java.util.concurrent.ConcurrentHashMap<Multicast, java.util.concurrent.atomic.AtomicInteger>()
@@ -517,4 +544,25 @@ internal class MulticastGroups {
     }
 
     fun exit(group: Multicast) { inFlight[group]?.decrementAndGet() }
+}
+
+/**
+ * The receiving side of sequence numbers (7.67.0), for a member that wants to notice a gap itself, as TCP's receiver does. Keep one per
+ * group and publisher. A multicast is a hint and unicast is the truth: on a gap, [accept] says how many were skipped and the member
+ * asks the owner for the real state with an ordinary unicast call, then carries on.
+ */
+class SequenceWatch {
+    private var last: Long? = null
+
+    /** What a copy turned out to be: [stale] when it is old or a repeat (ignore it), [missed] copies skipped before it (0 when none). */
+    class Verdict(val stale: Boolean, val missed: Long) { val gap: Boolean get() = missed > 0 }
+
+    @Synchronized
+    fun accept(fields: Fields): Verdict {
+        val n = fields.sequence ?: return Verdict(stale = false, missed = 0)
+        val before = last
+        if (before != null && n <= before) return Verdict(stale = true, missed = 0)
+        last = n
+        return Verdict(stale = false, missed = if (before == null) 0 else n - before - 1)
+    }
 }

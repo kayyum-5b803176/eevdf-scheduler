@@ -66,13 +66,15 @@ object PacketSheet {
         out += Part.Line("Took", "${m.elapsedMillis} ms")
         out += Part.Line("Kind", "multicast")
         out += Part.Line("Packet", "#${m.packetId}")
+        if (m.sequence > 0) out += Part.Line("Number", "${m.sequence} from ${m.fromService}")
         out += Part.Rule
         out += Part.Label("Members")
         if (m.refused != null) out += Part.Note(row.note, row.tone)
         else if (m.members.isEmpty()) out += Part.Note("Nobody has joined ${m.address}.")
         m.members.forEachIndexed { index, member ->
             val ok = member.result == PacketResult.OK
-            val value = if (ok) member.atMicros.ms() else "${TrafficRowText.status(member.result)}  ${member.atMicros.ms()}"
+            val base = if (ok) member.atMicros.ms() else "${TrafficRowText.status(member.result)}  ${member.atMicros.ms()}"
+            val value = if (member.missedBefore > 0) "$base  (missed ${member.missedBefore} before)" else base
             out += Part.Line("${index + 1}  ${member.service}", value, if (ok) RowTone.NONE else TrafficRowText.toneOf(member.result))
         }
         out += Part.Label("Sent")

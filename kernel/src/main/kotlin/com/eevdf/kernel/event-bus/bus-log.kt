@@ -90,6 +90,8 @@ data class PacketInfo(
 /** What one member did with its copy of a multicast (7.65.0): [result] is how it ended, [atMicros] how long after sending its copy arrived. */
 data class MemberResult(
     val address: String, val service: String, val result: PacketResult, val atMicros: Long, val note: String, val problemHop: String?,
+    /** How many copies this member missed just before this one (7.67.0). */
+    val missedBefore: Long = 0,
 )
 
 /**
@@ -108,6 +110,8 @@ data class MulticastInfo(
     val elapsedMillis: Long,
     val refused: PacketResult?,
     val members: List<MemberResult>,
+    /** This send's number, counted per publisher and group (7.67.0); 0 when refused before it got one. */
+    val sequence: Long = 0,
 )
 
 /**

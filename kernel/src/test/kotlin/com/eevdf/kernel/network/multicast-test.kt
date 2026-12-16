@@ -252,3 +252,91 @@ class MulticastHealthTest {
         assertNull(net.port(owner).multicast(group, payload).also { it.await() }.refused)
     }
 }
+
+/** Sequence numbers, gap detection and the repair hint (7.67.0). */
+class MulticastSequenceTest {
+    private val group = Multicast("timer", "running-changed")
+    private val owner = Node("task-list-screen", "timer-owner-host.kt")
+    private val log = BusLog()
+    private val net = CoreRouter(Supervisor(), log)
+    private val seen = java.util.concurrent.CopyOnWriteArrayList<Pair<Long?, Long>>()
+    private val watch = SequenceWatch()
+    private val verdicts = java.util.concurrent.CopyOnWriteArrayList<SequenceWatch.Verdict>()
+    private var failNext = false
+
+    private fun member(service: String = "task-wake"): Address {
+        val a = Address(service, "timer-changed")
+        net.serve(a, "$service.kt", EndpointHandler<Fields, Unit> {
+            if (failNext) error("boom")
+            seen += it.sequence to it.missedCopies; verdicts += watch.accept(it); it.boolean("running")
+        })
+        net.subscribe(group, a)
+        return a
+    }
+
+    private fun send(who: Node = owner, running: Boolean = true) = net.port(who).multicast(group, Fields.of("running" to running))
+
+    @Test
+    fun `each copy carries the send's number, counted per publisher`() = runBlocking<Unit> {
+        member()
+        send().await(); send().await()
+        send(Node("other", "o.kt")).await()
+        assertEquals(listOf<Long?>(1, 2, 1), seen.map { it.first })
+        assertTrue(seen.all { it.second == 0L })
+        assertEquals(2L, log.events.value[1].multicast!!.sequence)
+    }
+
+    @Test
+    fun `a member that missed a copy is told how many, and the log says so`() = runBlocking<Unit> {
+        member()
+        send().await()
+        failNext = true; send().await(); send().await()
+        failNext = false
+        send().await()
+        assertEquals(listOf<Long?>(1, 4), seen.map { it.first })
+        assertEquals(2L, seen.last().second)
+        assertEquals(2L, log.events.value.first().multicast!!.members.single().missedBefore)
+    }
+
+    @Test
+    fun `the member's own watch sees the same gap and ignores a stale or repeated copy`() {
+        val w = SequenceWatch()
+        fun f(n: Long) = Fields.of("running" to true).withMulticast(n, 0)
+        assertEquals(0L, w.accept(f(5)).missed)
+        assertTrue(w.accept(f(8)).gap)
+        assertEquals(2L, SequenceWatch().also { it.accept(f(1)) }.accept(f(4)).missed)
+        assertTrue(w.accept(f(8)).stale)
+        assertTrue(w.accept(f(6)).stale)
+        assertFalse(w.accept(f(9)).gap)
+        assertFalse(w.accept(Fields.of("running" to true)).stale)
+    }
+
+    @Test
+    fun `a member that joins late missed nothing, and the reserved fields are not reported as ignored`() = runBlocking<Unit> {
+        send().await(); send().await()
+        member()
+        send().await()
+        assertEquals(listOf<Long?>(3), seen.map { it.first })
+        assertEquals(0L, seen.single().second)
+        assertTrue(Fields.of("a" to 1).withMulticast(1, 0).unread() == setOf("a"))
+    }
+
+    @Test
+    fun `a refused send uses no number, and a typed payload still gets one in the log`() = runBlocking<Unit> {
+        val rules = AccessRules.fromManifests(listOf(object : CapabilityManifest {
+            override val capabilityId = "task-list-screen"
+            override val publishes: Set<Topic<*>> = emptySet()
+            override val subscribes: Set<Topic<*>> = emptySet()
+            override val multicastPublishes = setOf(group)
+            override fun fallbackWhenUnavailable(topic: Topic<*>) {}
+        }, object : CapabilityManifest {
+            override val capabilityId = "stranger"
+            override val publishes: Set<Topic<*>> = emptySet()
+            override val subscribes: Set<Topic<*>> = emptySet()
+            override fun fallbackWhenUnavailable(topic: Topic<*>) {}
+        }))
+        val strict = CoreRouter(Supervisor(), log, rules)
+        assertEquals(0L, strict.port(Node("stranger", "x.kt")).multicast(group, "hello").sequence)
+        assertEquals(1L, strict.port(owner).multicast(group, "typed").also { it.await() }.sequence)
+    }
+}

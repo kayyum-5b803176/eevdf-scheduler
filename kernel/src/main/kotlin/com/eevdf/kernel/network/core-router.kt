@@ -505,11 +505,12 @@ class CoreRouter(
      */
     internal fun <Req> multicastFrom(from: Node, group: Multicast, payload: Req, timeoutMillis: Long): MulticastReceipt {
         val head = newTrace()
+        var sequence = 0L
         val topic = "net:$group"
         val began = System.nanoTime()
         fun elapsedMillis() = (System.nanoTime() - began) / 1_000_000
         fun record(refused: PacketResult?, note: String, results: List<MemberResult>) {
-            val info = MulticastInfo(head.packetId, "$group", group.name, from.service, "$from", "$payload", elapsedMillis(), refused, results)
+            val info = MulticastInfo(head.packetId, "$group", group.name, from.service, "$from", "$payload", elapsedMillis(), refused, results, sequence)
             busLog.recordMulticast(topic, from.service, "→ $payload  [from $from, packet #${head.packetId}, multicast]\n← $note", info)
         }
 
@@ -520,15 +521,16 @@ class CoreRouter(
             val by = stop(head, outRouter.counters)
             val refused = Reply.Denied(by).also { it.trace = head }
             record(PacketResult.DENIED, "(denied by $by: '${from.service}' does not declare $group in multicastPublishes)", emptyList())
-            return MulticastReceipt(head.packetId, 0, refused, kotlinx.coroutines.CompletableDeferred(emptyList()))
+            return MulticastReceipt(head.packetId, 0, refused, 0L, kotlinx.coroutines.CompletableDeferred(emptyList()))
         }
         arrive(head, core)
         if (!multicastGroups.enter(group)) {
             val refused = Reply.Busy("core").also { it.trace = head }
             record(PacketResult.BUSY, "(busy: ${MulticastRules.MAX_SENDS_IN_FLIGHT} sends to $group are still being delivered)", emptyList())
-            return MulticastReceipt(head.packetId, 0, refused, kotlinx.coroutines.CompletableDeferred(emptyList()))
+            return MulticastReceipt(head.packetId, 0, refused, 0L, kotlinx.coroutines.CompletableDeferred(emptyList()))
         }
 
+        sequence = multicastGroups.nextSequence(from.service, group)
         val seats = multicastGroups.members(group)
         val members = seats.map { it.address }
         val copies = seats.map { seat ->
@@ -541,8 +543,11 @@ class CoreRouter(
                         "$member", member.service, PacketResult.UNAVAILABLE, 0L, "(suspended: its last ${MulticastRules.SUSPEND_AFTER} copies failed)", null,
                     )
                 }
+                val missed = multicastGroups.missedBefore(seat, from.service, sequence)
+                @Suppress("UNCHECKED_CAST")
+                val copy = if (payload is Fields) payload.withMulticast(sequence, missed) as Req else payload
                 val outcome = try {
-                    deliver<Req, Unit>(trace, member, payload, timeoutMillis, core)
+                    deliver<Req, Unit>(trace, member, copy, timeoutMillis, core)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -550,9 +555,10 @@ class CoreRouter(
                 }
                 outcome.reply.trace = trace
                 multicastGroups.ended(seat, outcome.reply is Reply.Ok)
+                if (outcome.reply is Reply.Ok) multicastGroups.received(seat, from.service, sequence)
                 MemberDelivery(member, outcome.reply, trace.hops.lastOrNull()?.atMicros ?: 0L) to MemberResult(
                     "$member", member.service, resultOf(outcome.reply), trace.hops.lastOrNull()?.atMicros ?: 0L, outcome.note,
-                    trace.stoppedAt?.name ?: trace.lostAt,
+                    trace.stoppedAt?.name ?: trace.lostAt, missed,
                 )
             }
         }
@@ -562,7 +568,7 @@ class CoreRouter(
             record(null, if (members.isEmpty()) "no members" else "delivered to ${members.size - missed} of ${members.size}", ended.map { it.second })
             ended.map { it.first }
         }
-        return MulticastReceipt(head.packetId, members.size, null, done)
+        return MulticastReceipt(head.packetId, members.size, null, sequence, done)
     }
 
     /** The last value sent to [group] with `retain = true`, or null. */
