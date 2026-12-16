@@ -243,7 +243,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
             val running = visible[rs.taskId]
             val classTask = visible[p.taskId]
             if (running != null && classTask != null && s.isInside(running, classTask.id, visible)) {
-                bus.publish(Topics.TIMER_PAUSE_REQUESTED, Unit, WakeIds.CAPABILITY_ID)
+                port.post(Address("task-list-screen", "timer-pause"), Unit)
             }
         }
         classStore.dismiss(episode, System.currentTimeMillis())       // answered: not asked again for this episode

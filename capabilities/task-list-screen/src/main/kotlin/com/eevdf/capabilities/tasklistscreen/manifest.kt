@@ -67,7 +67,13 @@ object TaskListScreenManifest : CapabilityManifest {
         Topics.TIMER_STATE_REQUESTED,
     )
     // 7.68.0: the timer's answer over the packet network, and its announcement as a multicast (the truth is the answer).
-    override val serves: Set<Address> = setOf(Address("task-list-screen", "timer-state"))
+    override val serves: Set<Address> = setOf(
+        Address("task-list-screen", "timer-state"),
+        // 7.69.0: the three requests, as unicasts (task-wake sends them; call-autoswitch still uses bus v1).
+        Address("task-list-screen", "timer-select"),
+        Address("task-list-screen", "timer-start"),
+        Address("task-list-screen", "timer-pause"),
+    )
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

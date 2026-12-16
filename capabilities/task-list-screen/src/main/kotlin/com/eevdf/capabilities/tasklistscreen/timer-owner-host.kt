@@ -141,7 +141,16 @@ class TimerOwnerHost @Inject constructor(
         bus.respondTo(Topics.TIMER_STATE_REQUESTED, SUBSCRIBER_ID) { _ ->
             onOwner { vm -> snapshot(vm) }
         }
-        // Bus v2 (7.68.0): the same answer as a unicast. The bus v1 one above stays for callers not moved yet.
+        // Bus v2 (7.68.0, requests 7.69.0): the same answers as unicasts. The bus v1 ones above stay for callers not moved yet.
+        net.serve(Address("task-list-screen", "timer-select"), "timer-owner-host.kt", EndpointHandler<TaskSelectRequest, Unit> { request ->
+            onOwner { vm -> select(vm, request) }
+        })
+        net.serve(Address("task-list-screen", "timer-start"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
+            onOwner { vm -> vm.startTimer(); Unit }
+        })
+        net.serve(Address("task-list-screen", "timer-pause"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
+            onOwner { vm -> vm.pauseTimer(); Unit }
+        })
         net.serve(Address("task-list-screen", "timer-state"), "timer-owner-host.kt", EndpointHandler<Unit, TimerStateSnapshot> { _ ->
             onOwner { vm -> snapshot(vm) }
         })

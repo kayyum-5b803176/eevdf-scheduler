@@ -78,6 +78,9 @@ object TaskWakeManifest : CapabilityManifest {
         Address("foreground-service", "claim-stop"),
         // 7.68.0: the timer owner's answer, asked over the packet network.
         Address("task-list-screen", "timer-state"),
+        // 7.69.0: pause (class-end card) and select (wake, return), sent without waiting as before.
+        Address("task-list-screen", "timer-pause"),
+        Address("task-list-screen", "timer-select"),
     )
     // 7.51.0: what `alert/` answers when the other folders (and the coordinator) send it a local packet with flat fields. They are served by
     // `alert/alert-endpoints.kt`; the senders are `scheduled/scheduled-wakes.kt`, `class-wake/class-wakes.kt` and `wake-coordinator.kt`.
@@ -108,6 +111,7 @@ object TaskWakeManifest : CapabilityManifest {
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         // A folder's packet leaves by its own switch file first, so each folder lists what it sends (the coordinator is in the top folder: no switch).
         "scheduled" to setOf(
+            Address("task-list-screen", "timer-select"),
             Address("task-wake", "class-end", "run-state-changed"),
             Address("task-wake", "alert", "post-missed"),
             Address("task-wake", "alert", "post-notice"),
@@ -137,6 +141,7 @@ object TaskWakeManifest : CapabilityManifest {
             Address("task-wake", "alert", "ring-wake"),
             Address("task-wake", "alert", "stop"),
             Address("task-list-screen", "timer-state"),
+            Address("task-list-screen", "timer-pause"),
         ),
         "alert" to setOf(
             Address("multi-device-sync", "logic", "should-ring"),

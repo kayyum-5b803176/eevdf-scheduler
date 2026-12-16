@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.69.0 — task-wake sends select and pause to the timer owner over bus v2
+
+`versionName` 7.68.0 → 7.69.0, `versionCode` untouched. Not compiled for Android here (kernel and bus log: 225 tests in the JVM harness, architecture guard passed). Nothing is deleted. 7.68.0 was tested on the device: all working, and the multicast shows in the bus log.
+
+- **Owner serves three more unicasts:** `task-list-screen/timer-select`, `timer-start` and `timer-pause`, doing exactly what the bus v1 requests do (same code path). The v1 requests are still answered, for `call-autoswitch` and the on-device test.
+- **task-wake uses them:** the wake preempt and the return after it (`scheduled/scheduled-wakes.kt`) send `timer-select`, and a class-end card's Pause (`class-end/class-ends.kt`) sends `timer-pause`. They are sent without waiting, as the bus v1 publishes were, so the wake's lock is not held longer. A failed send shows in the bus log.
+- **Manifests:** task-list-screen serves the three; task-wake calls them, and its `scheduled` and `class-end` switch lists carry them.
+- **Not moved yet:** `call-autoswitch` (start, pause, select, state), in its own step because its flow has tests written against the bus.
+
 ## 7.68.0 — the timer owner on bus v2: `timer-state` as unicast, `running-changed` as multicast
 
 `versionName` 7.67.0 → 7.68.0, `versionCode` untouched. Not compiled for Android here (the kernel was compiled and run in the JVM harness: 225 tests, including the manifest truth test, and the architecture guard passed). Nothing is deleted. This is the first real use of multicast.
