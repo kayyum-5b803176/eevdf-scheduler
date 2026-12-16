@@ -24,7 +24,7 @@ object TrafficRowText {
     fun of(record: BusEventRecord, receiverCount: Int?): Row {
         val packet = record.packet ?: return busEvent(record, receiverCount)
         return Row(
-            title = "${glyph(packet.result)} ${packet.endpoint}",
+            title = "${TrafficFilter.Version.V2.tag} ${glyph(packet.result)} ${packet.endpoint}",
             metric = "${word(packet.result)} · ${packet.elapsedMillis} ms · ${route(packet)}",
             info = compact(packet.request),
             note = note(packet),
@@ -34,7 +34,7 @@ object TrafficRowText {
     private fun busEvent(record: BusEventRecord, receiverCount: Int?): Row {
         val to = receiverCount?.let { " → $it receiver" + if (it == 1) "" else "s" }.orEmpty()
         return Row(
-            title = "$BUS_EVENT ${record.topicName}",
+            title = "${TrafficFilter.Version.V1.tag} $BUS_EVENT ${record.topicName}",
             metric = "by ${record.publisherId}$to",
             info = record.payload.ifBlank { "(no payload)" },
             note = TrafficNote.of(record.payload),

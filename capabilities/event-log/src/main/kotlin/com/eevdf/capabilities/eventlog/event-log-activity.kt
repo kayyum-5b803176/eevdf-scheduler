@@ -67,7 +67,10 @@ class EventLogActivity : ScreenActivity() {
     private var problemsOnly = false
     private var showInside = false
 
-    private fun choice() = TrafficFilter.Choice(selectedTopics.toSet(), problemsOnly, showInside)
+    /** The bus versions the toolbar's layers button narrows to (7.56.0); empty means both, as the topics do. */
+    private val selectedVersions = mutableSetOf<TrafficFilter.Version>()
+
+    private fun choice() = TrafficFilter.Choice(selectedTopics.toSet(), problemsOnly, showInside, selectedVersions.toSet())
 
     private var currentTab = 0
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -75,6 +78,7 @@ class EventLogActivity : ScreenActivity() {
 
     override fun onScreen(screen: ScreenHandle) {
         this.screen = screen
+        screen.action("versions").onClick { showVersionSheet() }
         screen.action("filter").onClick { showFilterSheet() }
         screen.menuItem("clear").onClick { confirmClearLog() }
         screen.menuItem("about").onClick { showAbout() }
@@ -102,7 +106,7 @@ class EventLogActivity : ScreenActivity() {
     private fun confirmClearLog() {
         val count = allRecords.size
         AlertDialog.Builder(this)
-            .setTitle("Clear event log?")
+            .setTitle("Clear bus log?")
             .setMessage("This removes all $count recorded events from this screen. It can't be undone.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Clear") { _, _ ->
@@ -176,6 +180,14 @@ class EventLogActivity : ScreenActivity() {
      * come first (7.48.0): "Only problems" keeps what did not go through, and "Show packets inside one capability" brings back the
      * routine packets inside one capability, which are hidden by default ([TrafficFilter]).
      */
+    private fun showVersionSheet() {
+        OptionSheet.showMany(this, TrafficFilter.versionOptions, TrafficFilter.versionsMarked(selectedVersions)) { now ->
+            selectedVersions.clear()
+            selectedVersions.addAll(TrafficFilter.versionsOf(now))
+            refresh()
+        }
+    }
+
     private fun showFilterSheet() {
         val known = allRecords.map { it.topicName }.distinct().sorted()
         OptionSheet.showManySearchable(this, TrafficFilter.options(known), TrafficFilter.marked(choice()), hint = "Search topics") { now ->
@@ -201,7 +213,7 @@ class EventLogActivity : ScreenActivity() {
     private fun showTraffic(routes: List<BusRoute>) {
         val receivers = routes.associate { it.topicName to it.receivers.size }
         val visible = TrafficFilter.visible(allRecords, choice())
-        val summary = TrafficFilter.summary(allRecords, System.currentTimeMillis())
+        val summary = TrafficFilter.summary(allRecords.filter { selectedVersions.isEmpty() || TrafficFilter.versionOf(it) in selectedVersions }, System.currentTimeMillis())
         val summaryText = TrafficFilter.summaryText(summary, showInside)
         val rows = visible.map { record -> trafficRow(record, receivers[record.topicName]) }
         screen.list("traffic").rows(
@@ -209,6 +221,7 @@ class EventLogActivity : ScreenActivity() {
             if (allRecords.isEmpty()) "No events yet" else "Nothing matches the filter",
         )
 
+        screen.action("versions").count = TrafficFilter.versionBadge(selectedVersions)
         screen.action("filter").count = TrafficFilter.badge(choice(), allRecords.map { it.topicName }.toHashSet())
     }
 
@@ -260,6 +273,7 @@ class EventLogActivity : ScreenActivity() {
         selectedTopics.addAll(topics)
         problemsOnly = false
         showInside = true
+        selectedVersions.clear()
         screen.tabs.select(0)
         refresh()
     }

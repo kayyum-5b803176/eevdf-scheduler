@@ -17,7 +17,11 @@ import com.eevdf.capabilities.designsystem.R
  * sizes are named dimens. [ink] and [behindInk] override the bar's colors for a bar the screen draws itself (the icon and badge color,
  * and the color of the number on the badge); a bar the look does not color leaves them out and takes the look's.
  */
-class BadgeActionView(context: Context, ink: Int? = null, behindInk: Int? = null) : FrameLayout(context) {
+class BadgeActionView(
+    context: Context, ink: Int? = null, behindInk: Int? = null,
+    /** The icon (the filter funnel unless a screen file names another with `icon`) and the accessibility text the button starts from. */
+    iconRes: Int = R.drawable.ic_filter_24, private val label: String = "Filter",
+) : FrameLayout(context) {
 
     private val palette = ScreenChrome.colors(context)
     private val icon = ImageView(context)
@@ -25,14 +29,14 @@ class BadgeActionView(context: Context, ink: Int? = null, behindInk: Int? = null
 
     init {
         val size = resources.getDimensionPixelSize(R.dimen.app_btn_icon)
-        icon.setImageResource(R.drawable.ic_filter_24)
+        icon.setImageResource(iconRes)
         icon.scaleType = ImageView.ScaleType.CENTER
         icon.imageTintList = ColorStateList.valueOf(ink ?: palette.onBar)
         val ripple = TypedValue()
         if (context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)) foreground = context.getDrawable(ripple.resourceId)
         isClickable = true
         isFocusable = true
-        contentDescription = "Filter"
+        contentDescription = label
         addView(icon, LayoutParams(size, size))
 
         val badgeSize = resources.getDimensionPixelSize(R.dimen.app_badge_size)
@@ -56,7 +60,7 @@ class BadgeActionView(context: Context, ink: Int? = null, behindInk: Int? = null
     fun setCount(count: Int) {
         badge.text = if (count > MAX) "$MAX+" else count.toString()
         badge.visibility = if (count > 0) VISIBLE else GONE
-        contentDescription = if (count > 0) "Filter, $count chosen" else "Filter"
+        contentDescription = if (count > 0) "$label, $count chosen" else label
     }
 
     private companion object { const val MAX = 99 }

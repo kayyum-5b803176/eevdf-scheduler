@@ -3,6 +3,19 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.56.0 — bus log: a bus version on every row, and a version filter
+
+`versionName` 7.55.1 → 7.56.0, `versionCode` untouched. Not compiled here (JVM tests for the filter and the row text ran; the screen engine and the sheet are built on the device). Nothing is deleted.
+
+The two buses now have one name each, everywhere the app shows them: **bus v1** is the events (a fact published to everyone who listens) and **bus v2** is the packets (a request to one address, with a reply). The event log is called the **bus log**.
+
+- **Every row says its version** (`traffic-row.kt`): `v2 ● claim-start` for a packet, `v1 ○ app.foreground-changed` for an event. A v1 row has no result, so it keeps the hollow dot.
+- **A version filter** on the bus log's toolbar (`event-log.screen.yaml`, `event-log-activity.kt`): a new button with a count badge opens a bottom sheet with `v1 · Events` and `v2 · Packets`. Nothing chosen shows both, and choosing both is stored as nothing chosen, the way the topics work. It narrows first; the existing filter then narrows what is left. The "Last 5 minutes" row counts only the versions shown. The sheet has no title, like the other option sheets.
+- **`traffic-filter.kt`:** `Version`, `versionOf` (a row with a packet is v2), `versions` in `Choice`, and the sheet helpers, with tests.
+- **Screen engine** (`screen-parser.kt`, `toolbar-menu.kt`, `badge-action-view.kt`): a toolbar `action` can take an optional `icon` (`filter`, the default, or `layers`, the project's existing layers drawable). The badge button takes its icon and its accessibility text from the screen file. No icon was added or changed.
+- **Names:** the screen title, the Clear dialog and the main menu entry now read "Bus log". Code names (the `event-log` folder, package and capability id) are unchanged; renaming them is its own later change. The Traffic tab keeps its name.
+- **Not part of this change:** the Rules tab still lists v1 topics only; showing v2 addresses there comes later.
+
 ## 7.55.1 — task-wake: a wake ring never sounds without its notification
 
 `versionName` 7.55.0 → 7.55.1, `versionCode` untouched. Not compiled here. Nothing is deleted.

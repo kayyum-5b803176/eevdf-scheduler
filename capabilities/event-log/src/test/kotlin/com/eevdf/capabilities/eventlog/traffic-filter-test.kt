@@ -95,4 +95,33 @@ class TrafficFilterTest {
         assertEquals(0, TrafficFilter.badge(TrafficFilter.Choice(topics = known), known))
         assertEquals(3, TrafficFilter.badge(TrafficFilter.Choice(topics = setOf("a", "b"), problemsOnly = true), known))
     }
+
+    @Test
+    fun `a row with a packet is bus v2 and any other row is a bus v1 event`() {
+        assertEquals(TrafficFilter.Version.V2, TrafficFilter.versionOf(packet(1)))
+        assertEquals(TrafficFilter.Version.V1, TrafficFilter.versionOf(bus(5)))
+    }
+
+    @Test
+    fun `the version choice narrows to one bus and nothing chosen shows both`() {
+        assertEquals(listOf(5L, 6L), ids(TrafficFilter.visible(all, TrafficFilter.Choice(versions = setOf(TrafficFilter.Version.V1)))))
+        assertEquals(listOf(1L, 3L, 4L), ids(TrafficFilter.visible(all, TrafficFilter.Choice(versions = setOf(TrafficFilter.Version.V2)))))
+        assertEquals(ids(TrafficFilter.visible(all, TrafficFilter.Choice())), ids(TrafficFilter.visible(all, TrafficFilter.Choice(versions = TrafficFilter.Version.values().toSet()))))
+    }
+
+    @Test
+    fun `the version sheet marks and unmarks, and both marked is stored as none`() {
+        assertEquals(listOf("v1 · Events", "v2 · Packets"), TrafficFilter.versionOptions)
+        assertEquals(setOf("v2 · Packets"), TrafficFilter.versionsMarked(setOf(TrafficFilter.Version.V2)))
+        assertEquals(setOf(TrafficFilter.Version.V2), TrafficFilter.versionsOf(setOf("v2 · Packets")))
+        assertEquals(emptySet<TrafficFilter.Version>(), TrafficFilter.versionsOf(TrafficFilter.versionOptions.toSet()))
+        assertEquals(emptySet<TrafficFilter.Version>(), TrafficFilter.versionsOf(emptySet()))
+    }
+
+    @Test
+    fun `the version badge counts one narrowed version and is zero for none or both`() {
+        assertEquals(0, TrafficFilter.versionBadge(emptySet()))
+        assertEquals(1, TrafficFilter.versionBadge(setOf(TrafficFilter.Version.V1)))
+        assertEquals(0, TrafficFilter.versionBadge(TrafficFilter.Version.values().toSet()))
+    }
 }

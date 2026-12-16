@@ -16,8 +16,20 @@ object TrafficFilter {
     const val PROBLEMS_ONLY = "Only problems"
     const val SHOW_INSIDE = "Show packets inside one capability"
 
-    /** What the filter sheet has chosen: [topics] empty means every topic. */
-    class Choice(val topics: Set<String> = emptySet(), val problemsOnly: Boolean = false, val showInside: Boolean = false)
+    /** The two buses, told apart in the log (7.56.0): v1 is the events (published facts), v2 is the packets (a request with a reply). */
+    enum class Version(val tag: String, val option: String) {
+        V1("v1", "v1 · Events"),
+        V2("v2", "v2 · Packets"),
+    }
+
+    /** Which bus a row belongs to: a row with a packet is v2, any other is a v1 event. */
+    fun versionOf(record: BusEventRecord): Version = if (record.packet != null) Version.V2 else Version.V1
+
+    /** What the filter sheet has chosen: [topics] empty means every topic; [versions] empty means both buses. */
+    class Choice(
+        val topics: Set<String> = emptySet(), val problemsOnly: Boolean = false, val showInside: Boolean = false,
+        val versions: Set<Version> = emptySet(),
+    )
 
     /** The packet counts of a time window: all packets, those that did not go through, and routine local ones left out of the list. */
     class Summary(val packets: Int, val problems: Int, val hiddenInside: Int)
@@ -32,7 +44,8 @@ object TrafficFilter {
         record.packet?.let { it.local && it.result == PacketResult.OK } ?: false
 
     fun visible(records: List<BusEventRecord>, choice: Choice): List<BusEventRecord> = records.filter { record ->
-        (choice.topics.isEmpty() || record.topicName in choice.topics) &&
+        (choice.versions.isEmpty() || versionOf(record) in choice.versions) &&
+            (choice.topics.isEmpty() || record.topicName in choice.topics) &&
             (!choice.problemsOnly || isProblem(record)) &&
             (choice.showInside || !isRoutineInside(record))
     }
@@ -51,6 +64,19 @@ object TrafficFilter {
         if (!showInside && summary.hiddenInside > 0) parts += "${summary.hiddenInside} inside one capability hidden"
         return parts.joinToString(" · ")
     }
+
+    /** The version sheet's rows, and what it has marked. */
+    val versionOptions: List<String> = Version.values().map { it.option }
+    fun versionsMarked(versions: Set<Version>): Set<String> = versions.map { it.option }.toSet()
+
+    /** The versions a marked set means; both marked is the same as none marked, so it is stored as none. */
+    fun versionsOf(marked: Set<String>): Set<Version> {
+        val chosen = Version.values().filter { it.option in marked }.toSet()
+        return if (chosen.size == Version.values().size) emptySet() else chosen
+    }
+
+    /** The number on the toolbar's version button: how many versions are narrowed to (zero when none or both). */
+    fun versionBadge(versions: Set<Version>): Int = if (versions.size == Version.values().size) 0 else versions.size
 
     /** The sheet's options: the two choices, then every topic the log holds. */
     fun options(topics: List<String>): List<String> = listOf(PROBLEMS_ONLY, SHOW_INSIDE) + topics

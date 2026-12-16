@@ -53,7 +53,7 @@ internal class ToolbarMenu(private val entries: List<ToolbarEntry>) {
             val item = menu.add(Menu.NONE, BASE_ID + i, i, entry.label)
             if (entry.type == "action") {
                 item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-                val view = BadgeActionView(context, ink, bar)
+                val view = BadgeActionView(context, ink, bar, iconOf(entry.icon), entry.label)
                 item.actionView = view
                 actions[entry.id]?.attach(view)
             } else {
@@ -69,6 +69,12 @@ internal class ToolbarMenu(private val entries: List<ToolbarEntry>) {
         val entry = entries.getOrNull(menuId - BASE_ID)?.takeIf { it.type == "item" } ?: return false
         items[entry.id]?.run?.invoke()
         return true
+    }
+
+    /** The drawable of an action's `icon`: the filter funnel unless the screen file names another icon the engine knows. */
+    private fun iconOf(icon: String?): Int = when (icon) {
+        "layers" -> R.drawable.outline_layers_24
+        else -> R.drawable.ic_filter_24
     }
 
     private companion object { const val BASE_ID = 0x7e000000 }
