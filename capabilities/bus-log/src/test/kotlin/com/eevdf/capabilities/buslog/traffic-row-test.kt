@@ -120,4 +120,12 @@ class TrafficRowTest {
         for (r in listOf(PacketResult.DENIED, PacketResult.UNAVAILABLE, PacketResult.FAILED)) assertEquals(r.name, RowTone.PROBLEM, tone(r))
         assertTrue("a packet row has the same circle for every reply", PacketResult.values().all { TrafficRowText.status(it).startsWith("● ") })
     }
+
+    @Test
+    fun `a packet that broke its own limit says it never left`() {
+        val failed = TrafficRowText.of(packet(PacketResult.FAILED, "(failed: hop limit: the route needs 6 hops and the packet allows 4)"), null)
+        assertEquals("Failed before sending: hop limit: the route needs 6 hops and the packet allows 4", failed.note)
+        val late = TrafficRowText.of(packet(PacketResult.NO_ANSWER, "(timed out: no time allowed)"), null)
+        assertEquals("Timed out before sending: no time allowed", late.note)
+    }
 }

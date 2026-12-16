@@ -3,6 +3,18 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.63.0 — bus v2, phase 3b: the packet's own limits are enforced
+
+`versionName` 7.62.0 → 7.63.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 196 tests, and the architecture guard passed). Nothing is deleted. Real packets are not affected: the longest route is 7 hops and the limit is 16.
+
+The header has carried "hops allowed" and "time allowed" since 7.57.0, shown but not read. They are read now.
+
+- **Hops allowed:** before a packet leaves, the network counts the hops its route needs (the sender's folder switch, router, core, the destination's router and folder switch, and the endpoint). A route longer than the packet allows is refused with `Failed`, "hop limit: the route needs 6 hops and the packet allows 4". Nothing runs and no service is blamed. `CoreRouter(hopsAllowed = …)` sets the limit; the default is 16.
+- **Time allowed:** a call with no time at all (0 or less) answers `No answer` at once, "no time allowed", before anything is sent. The time a call may take was already enforced by its time limit: the handler is cancelled when it runs out, and the time spent waiting for a slot is taken off it. Nothing in that path changed.
+- **Cancelling the caller:** a test now pins that cancelling the caller cancels the work the endpoint is doing and is not counted as a failure.
+- **Bus log:** a packet refused before it left says "Failed before sending: …" or "Timed out before sending: …", not "at an unknown hop".
+- **Tests (+5):** too many hops refused with nothing run, a short route and the default fit, no time, cancellation, and the row text.
+
 ## 7.62.0 — bus v2, phase 3a: a repeated call is answered from memory
 
 `versionName` 7.61.0 → 7.62.0, `versionCode` untouched. Not compiled for Android here (the kernel and the bus log were compiled and run in the JVM harness: 191 tests, and the architecture guard passed). Nothing is deleted. No sender uses the new key yet, so nothing changes in the app until a later step opts a call in.

@@ -186,7 +186,7 @@ object PacketSheet {
         if (packet.result != PacketResult.OK) {
             return when (packet.result) {
                 PacketResult.INCOMPATIBLE -> "${TrafficRowText.incompatible(packet)}. Nothing was delivered."
-                PacketResult.NO_ANSWER -> "None. The packet reached ${packet.problemHop?.substringAfterLast("/") ?: "the node"} and never came back."
+                PacketResult.NO_ANSWER -> if (packet.problemHop == null) row.note else "None. The packet reached ${packet.problemHop?.substringAfterLast("/") ?: "the node"} and never came back."
                 else -> row.note
             }
         }

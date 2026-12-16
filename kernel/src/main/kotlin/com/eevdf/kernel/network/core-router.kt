@@ -55,6 +55,8 @@ class CoreRouter(
     private val defaultTimeoutMillis: Long = DEFAULT_CALL_TIMEOUT_MILLIS,
     /** The bus versions this side speaks (7.57.0). A packet from another capability written in any other version is answered [Reply.Incompatible]. */
     private val speaks: Set<Int> = setOf(BUS_VERSION),
+    /** The most hops a packet may travel (7.63.0); a route that needs more is refused before it is sent. */
+    private val hopsAllowed: Int = DEFAULT_HOPS_ALLOWED,
 ) {
     private val routers = ConcurrentHashMap<String, Router>()
     private val core = Counters("core")
@@ -101,6 +103,14 @@ class CoreRouter(
     }
 
     private fun newTrace() = Trace(nextPacket.incrementAndGet())
+
+    /** How many hops the packet from [from] to [to] travels: the sender's folder switch, router, core, the destination's router and folder switch, and the endpoint. */
+    private fun routeHops(from: Node, to: Address): Int {
+        val outSwitch = if (from.switch.isEmpty()) 0 else 1
+        val inSwitch = if (to.switch.isEmpty()) 0 else 1
+        return if (from.service == to.service) outSwitch + (if (inSwitch == 1 && from.switch != to.switch) 1 else 0) + 1
+        else outSwitch + 3 + inSwitch + 1
+    }
 
     private fun resultOf(reply: Reply<*>): PacketResult = when (reply) {
         is Reply.Ok<*> -> PacketResult.OK
@@ -287,7 +297,7 @@ class CoreRouter(
     internal suspend fun <Req, Res> send(
         from: Node, to: Address, request: Req, timeoutMillis: Long, trace: Trace = newTrace(), busVersion: Int = BUS_VERSION, key: String? = null,
     ): Reply<Res> {
-        val header = PacketHeader(version = busVersion, packetId = trace.packetId, deadlineMillis = timeoutMillis, schema = (request as? Fields)?.schema ?: 1, key = key.orEmpty())
+        val header = PacketHeader(version = busVersion, packetId = trace.packetId, hopsAllowed = hopsAllowed, deadlineMillis = timeoutMillis, schema = (request as? Fields)?.schema ?: 1, key = key.orEmpty())
         val topic = "net:$to"
         val local = from.service == to.service
         val began = System.nanoTime()
@@ -322,6 +332,14 @@ class CoreRouter(
             busLog.recordPacket(topic, from.service, "$sent\n← ${outcome.note}\n${trace.render()}", info)
             return outcome.reply
         }
+
+        // The packet's own limits are checked before it leaves (7.63.0): a route longer than its hops allowed, and no time at all.
+        val needed = routeHops(from, to)
+        if (needed > header.hopsAllowed) {
+            val why = "hop limit: the route needs $needed hops and the packet allows ${header.hopsAllowed}"
+            return finish(Outcome(Reply.Failed(why), "(failed: $why)"))
+        }
+        if (timeoutMillis <= 0) return finish(Outcome(Reply.TimedOut(0), "(timed out: no time allowed)"))
 
         if (local) {
             // Inside one capability the packet goes switch to switch and never leaves it: no router, no core, no quarantine check.

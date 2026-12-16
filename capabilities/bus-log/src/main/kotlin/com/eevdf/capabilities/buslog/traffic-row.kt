@@ -82,11 +82,11 @@ object TrafficRowText {
         val reason = reasonOf(packet.reply)
         return when (packet.result) {
             PacketResult.OK -> ignored.find(packet.reply)?.let { "The receiver ignored: ${it.groupValues[1]}" }.orEmpty()
-            PacketResult.NO_ANSWER -> "Lost at $where: entered, never answered"
+            PacketResult.NO_ANSWER -> if (packet.problemHop == null) "Timed out before sending: ${reason.removePrefix("timed out: ")}" else "Lost at $where: entered, never answered"
             PacketResult.NO_ROUTE -> "No route at $where"
             PacketResult.DENIED -> "Not allowed by $where"
             PacketResult.UNAVAILABLE -> "${packet.toService} is quarantined (stopped at $where)"
-            PacketResult.FAILED -> "Failed at $where: $reason"
+            PacketResult.FAILED -> if (packet.problemHop == null) "Failed before sending: $reason" else "Failed at $where: $reason"
             PacketResult.BUSY, PacketResult.UNRECOGNIZED, PacketResult.MALFORMED -> reason
             PacketResult.INCOMPATIBLE -> incompatible(packet)
         }
