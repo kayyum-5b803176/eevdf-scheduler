@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.58.1 — bus log: the packet header is shown as short rows
+
+`versionName` 7.58.0 → 7.58.1, `versionCode` untouched. Not compiled here (JVM tests and the architecture guard ran; the sheet is checked on the device). Nothing is deleted.
+
+On the device the packet sheet showed the header as one long line with no "Header" label, and no Size row. A row gives its label whatever width the value leaves, and the header value was long enough to squeeze the label away.
+
+- **Header:** five short rows in the packet sheet: Bus version, Schema, Packet, Hops allowed, Time allowed.
+- **Size:** always shown for a packet with a header. It says how many bytes the packet would weigh when it is flat fields, and "not flat fields" for a typed payload (for example `claim-stop`), which cannot be written as bytes yet.
+
 ## 7.58.0 — bus v2, phase 2: the payload schema and the codec
 
 `versionName` 7.57.0 → 7.58.0, `versionCode` untouched. Not compiled here (174 JVM tests and the architecture guard ran; the sheet lines are checked on the device). Nothing is deleted; the kernel stays at 14 files because the new types live in `endpoint.kt`.

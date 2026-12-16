@@ -34,8 +34,8 @@ object PacketSheet {
         out += Part.Line("Sent", sentAt)
         out += Part.Line("Took", "${packet.elapsedMillis} ms")
         out += Part.Line("Kind", if (packet.local) "inside one capability" else "between capabilities")
-        header(packet)?.let { out += Part.Line("Header", it) }
-        if (packet.encodedBytes > 0) out += Part.Line("Size", "${packet.encodedBytes} bytes encoded")
+        for ((label, value) in header(packet)) out += Part.Line(label, value)
+        if (packet.busVersion > 0) out += Part.Line("Size", if (packet.encodedBytes > 0) "${packet.encodedBytes} bytes encoded" else "not flat fields")
         if (packet.local) out += Part.Note("Stayed inside ${packet.toService}: no router, no core and no quarantine check.")
         out += Part.Rule
         out += Part.Label("Route to ${packet.endpoint}")
@@ -156,10 +156,16 @@ object PacketSheet {
         }
     }
 
-    /** The header the packet carried, on one line (7.57.0); null for a row recorded without one. */
-    fun header(packet: PacketInfo): String? {
-        if (packet.busVersion <= 0) return null
-        return "bus v${packet.busVersion} · schema ${packet.schema.coerceAtLeast(1)} · packet #${packet.packetId} · hops allowed ${packet.hopsAllowed} · time allowed ${packet.deadlineMillis} ms"
+    /** The header the packet carried, one short row each (7.58.1: one long row squeezed its own label away); none for a row recorded without one. */
+    fun header(packet: PacketInfo): List<Pair<String, String>> {
+        if (packet.busVersion <= 0) return emptyList()
+        return listOf(
+            "Bus version" to "v${packet.busVersion}",
+            "Schema" to "${packet.schema.coerceAtLeast(1)}",
+            "Packet" to "#${packet.packetId}",
+            "Hops allowed" to "${packet.hopsAllowed}",
+            "Time allowed" to "${packet.deadlineMillis} ms",
+        )
     }
 
     private fun sent(packet: PacketInfo): String {
