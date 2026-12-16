@@ -58,7 +58,7 @@ class PacketSheetTest {
         val parts = PacketSheet.parts(record(PacketResult.NO_ANSWER, reply = "(timed out after 1000 ms)", hops = hops, problemHop = "multi-device-sync/logic/should-ring.kt"), null, "t")
         assertEquals("7  node  should-ring.kt" to "* * *", route(parts).last())
         assertTrue(notes(parts).contains("stopped at hop 7 · 1000 ms"))
-        assertTrue(notes(parts).contains("▲ No answer"))
+        assertTrue(notes(parts).contains("● No answer"))
         assertTrue(notes(parts).contains("None. The packet reached should-ring.kt and never came back."))
     }
 
@@ -72,7 +72,7 @@ class PacketSheetTest {
         )
         assertEquals(
             listOf(
-                "1  node  call-it.kt" to "0.00 ms", "2  switch  call-switch" to "0.04 ms", "3  router  storage" to "0.09 ms", "4  core  core" to "0.15 ms  ✕ denied",
+                "1  node  call-it.kt" to "0.00 ms", "2  switch  call-switch" to "0.04 ms", "3  router  storage" to "0.09 ms", "4  core  core" to "0.15 ms  ● denied",
                 "5  router  alarm-ringer" to "not reached", "6  switch  schedule" to "not reached", "7  node  arm" to "not reached",
             ),
             route(parts),
@@ -89,7 +89,9 @@ class PacketSheetTest {
             null, "t",
         )
         assertTrue(route(parts).contains("7  node  x" to "not reached"))
-        assertTrue(route(parts).contains("6  switch  ops" to "1.20 ms  ✕ not recognized"))
+        assertTrue(route(parts).contains("6  switch  ops" to "1.20 ms  ● not recognized"))
+        val stopped = parts.filterIsInstance<PacketSheet.Part.Line>().first { it.label == "6  switch  ops" }
+        assertEquals("the hop where it stopped is coloured, orange for a reply that needs attention", com.eevdf.capabilities.designsystem.screens.RowTone.ATTENTION, stopped.tone)
         assertTrue(notes(parts).contains("'calc' does not know 'x'; it answers: add"))
     }
 

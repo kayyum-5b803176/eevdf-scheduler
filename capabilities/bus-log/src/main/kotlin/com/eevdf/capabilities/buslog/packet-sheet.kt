@@ -4,6 +4,7 @@ import com.eevdf.kernel.eventbus.BusRecord
 import com.eevdf.kernel.eventbus.PacketHop
 import com.eevdf.kernel.eventbus.PacketInfo
 import com.eevdf.kernel.eventbus.PacketResult
+import com.eevdf.capabilities.designsystem.screens.RowTone
 
 /**
  * What the sheet that opens when a Traffic row is tapped says (7.49.0), as a list of parts the screen draws one by one. The route is a
@@ -15,8 +16,9 @@ object PacketSheet {
     sealed class Part {
         class Title(val text: String) : Part()
         class Label(val text: String) : Part()
-        class Line(val label: String, val value: String) : Part()
-        class Note(val text: String) : Part()
+        /** [tone] colours the status circle in the label or the value, when there is one. */
+        class Line(val label: String, val value: String, val tone: RowTone = RowTone.NONE) : Part()
+        class Note(val text: String, val tone: RowTone = RowTone.NONE) : Part()
         object Rule : Part()
     }
 
@@ -26,7 +28,7 @@ object PacketSheet {
         val row = TrafficRowText.of(record, receiverCount)
         val out = mutableListOf<Part>()
         out += Part.Title(packet.endpoint)
-        out += Part.Note(TrafficRowText.status(packet.result))
+        out += Part.Note(TrafficRowText.status(packet.result), TrafficRowText.toneOf(packet.result))
         out += Part.Line("From", packet.fromService)
         out += Part.Line("To", packet.toService)
         out += Part.Line("Sent", sentAt)
@@ -37,7 +39,7 @@ object PacketSheet {
         out += Part.Label("Route to ${packet.endpoint}")
         val route = route(packet)
         out += Part.Note(routeSummary(packet, route))
-        for (hop in route) out += Part.Line("${hop.number}  ${hop.kind}  ${hop.name}", hop.time)
+        for (hop in route) out += Part.Line("${hop.number}  ${hop.kind}  ${hop.name}", hop.time, hop.tone)
         out += Part.Label("Sent")
         out += Part.Note(sent(packet))
         out += Part.Label("Answer")
@@ -58,7 +60,10 @@ object PacketSheet {
     }
 
     /** One line of the route, as a traceroute shows it: the hop's number, what it is, its own name (never its whole path) and its time. */
-    class RouteHop(val number: Int, val kind: String, val name: String, val time: String, val reached: Boolean, val stopped: Boolean)
+    class RouteHop(
+        val number: Int, val kind: String, val name: String, val time: String, val reached: Boolean, val stopped: Boolean,
+        val tone: RowTone = RowTone.NONE,
+    )
 
     /**
      * The route as a traceroute: the sending file, then every hop the packet reached, then the hops it should have reached and did not
@@ -66,8 +71,8 @@ object PacketSheet {
      */
     fun route(packet: PacketInfo): List<RouteHop> {
         val out = mutableListOf<RouteHop>()
-        fun add(kind: String, name: String, time: String, reached: Boolean, stopped: Boolean = false) =
-            out.add(RouteHop(out.size + 1, kind, name, time, reached, stopped))
+        fun add(kind: String, name: String, time: String, reached: Boolean, stopped: Boolean = false, tone: RowTone = RowTone.NONE) =
+            out.add(RouteHop(out.size + 1, kind, name, time, reached, stopped, tone))
         val from = packet.fromNode.split("/")
         add("node", from.last(), 0L.ms(), reached = true)
         for (hop in packet.hops) {
@@ -80,7 +85,9 @@ object PacketSheet {
                 problem -> "${hop.atMicros.ms()}$ran  ${problemWord(packet.result, hop.state)}"
                 else -> "${hop.atMicros.ms()}$ran"
             }
-            add(kind.lowercase(), leaf(hop.name, kind), time, reached = true, stopped = problem || lost)
+            // A stopped hop is coloured by how the packet ended; a hop that failed on a packet that still got an answer is red.
+            val tone = if (!problem) RowTone.NONE else if (hop.state == "FAILED") RowTone.PROBLEM else TrafficRowText.toneOf(packet.result).takeIf { it != RowTone.OK } ?: RowTone.PROBLEM
+            add(kind.lowercase(), leaf(hop.name, kind), time, reached = true, stopped = problem || lost, tone = tone)
         }
         for ((kind, name) in expected(packet).drop(out.size)) add(kind, name, "not reached", reached = false)
         return out
@@ -135,14 +142,14 @@ object PacketSheet {
     }
 
     private fun problemWord(result: PacketResult, state: String): String = when {
-        state == "FAILED" -> "✕ failed"
+        state == "FAILED" -> "● failed"
         else -> when (result) {
-            PacketResult.DENIED -> "✕ denied"
-            PacketResult.UNAVAILABLE -> "✕ unavailable"
-            PacketResult.BUSY -> "✕ busy"
-            PacketResult.NO_ROUTE -> "✕ no route"
-            PacketResult.UNRECOGNIZED -> "✕ not recognized"
-            else -> "✕ stopped"
+            PacketResult.DENIED -> "● denied"
+            PacketResult.UNAVAILABLE -> "● unavailable"
+            PacketResult.BUSY -> "● busy"
+            PacketResult.NO_ROUTE -> "● no route"
+            PacketResult.UNRECOGNIZED -> "● not recognized"
+            else -> "● stopped"
         }
     }
 

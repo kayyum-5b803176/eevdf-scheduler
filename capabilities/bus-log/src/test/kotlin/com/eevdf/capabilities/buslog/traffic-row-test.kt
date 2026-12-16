@@ -1,11 +1,13 @@
 package com.eevdf.capabilities.buslog
 
+import com.eevdf.capabilities.designsystem.screens.RowTone
 import com.eevdf.kernel.eventbus.BusRecord
 import com.eevdf.kernel.eventbus.PacketHop
 import com.eevdf.kernel.eventbus.PacketInfo
 import com.eevdf.kernel.eventbus.PacketResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrafficRowTest {
@@ -47,7 +49,7 @@ class TrafficRowTest {
     @Test
     fun `no answer names the capability and folder where the packet was last seen, never a file`() {
         val row = TrafficRowText.of(packet(PacketResult.NO_ANSWER, "(timed out after 1000 ms)", "multi-device-sync/logic/should-ring", to = "multi-device-sync", ms = 1000), null)
-        assertEquals("▲ v2 claim-start", row.title)
+        assertEquals("● v2 claim-start", row.title)
         assertEquals("No answer · 1000 ms · alarm-ringer → multi-device-sync", row.metric)
         assertEquals("Lost at multi-device-sync › logic: entered, never answered", row.note)
     }
@@ -55,7 +57,7 @@ class TrafficRowTest {
     @Test
     fun `an unrecognized request says what the service does answer`() {
         val row = TrafficRowText.of(packet(PacketResult.UNRECOGNIZED, "(unrecognized: 'storage' does not know 'mode-v2'; it answers: mode)", "storage/call-switch/call-switch-switch.kt"), null)
-        assertEquals("▲ v2 claim-start", row.title)
+        assertEquals("● v2 claim-start", row.title)
         assertEquals("Not recognized · 12 ms · alarm-ringer → foreground-service", row.metric)
         assertEquals("'storage' does not know 'mode-v2'; it answers: mode", row.note)
     }
@@ -69,10 +71,10 @@ class TrafficRowTest {
     @Test
     fun `failed, not allowed and unavailable are problems`() {
         val failed = TrafficRowText.of(packet(PacketResult.FAILED, "(failed: boom)", "foreground-service/claims/claim-start"), null)
-        assertEquals("✕ v2 claim-start", failed.title)
+        assertEquals("● v2 claim-start", failed.title)
         assertEquals("Failed at foreground-service › claims: boom", failed.note)
         val denied = TrafficRowText.of(packet(PacketResult.DENIED, "(denied by alarm-ringer/manifest.kt: x)", "alarm-ringer/manifest.kt"), null)
-        assertEquals("✕ v2 claim-start", denied.title)
+        assertEquals("● v2 claim-start", denied.title)
         assertEquals("Not allowed by alarm-ringer", denied.note)
         val unavailable = TrafficRowText.of(packet(PacketResult.UNAVAILABLE, "(unavailable: x)", "foreground-service/manifest.kt"), null)
         assertEquals("foreground-service is quarantined (stopped at foreground-service)", unavailable.note)
@@ -96,6 +98,7 @@ class TrafficRowTest {
         assertEquals("by app-foreground → 3 receivers", row.metric)
         assertEquals("true", row.info)
         assertEquals("by app-foreground → 1 receiver", TrafficRowText.of(event, 1).metric)
+        assertEquals("a fine event is blue", RowTone.EVENT, row.tone)
         assertEquals("by app-foreground", TrafficRowText.of(event, null).metric)
         assertEquals("(no payload)", TrafficRowText.of(BusRecord(3, "t", "p", "", 0), null).info)
     }
@@ -107,5 +110,14 @@ class TrafficRowTest {
         assertEquals("a › b", TrafficRowText.where("a/b/b-switch.kt"))
         assertEquals("an unknown hop", TrafficRowText.where(null))
         assertFalse(TrafficRowText.where("a/b/c.kt").contains(".kt"))
+    }
+
+    @Test
+    fun `every reply has one tone - green worked, orange needs attention, red failed`() {
+        val tone = TrafficRowText::toneOf
+        assertEquals(RowTone.OK, tone(PacketResult.OK))
+        for (r in listOf(PacketResult.BUSY, PacketResult.NO_ANSWER, PacketResult.UNRECOGNIZED, PacketResult.MALFORMED, PacketResult.NO_ROUTE)) assertEquals(r.name, RowTone.ATTENTION, tone(r))
+        for (r in listOf(PacketResult.DENIED, PacketResult.UNAVAILABLE, PacketResult.FAILED)) assertEquals(r.name, RowTone.PROBLEM, tone(r))
+        assertTrue("a packet row has the same circle for every reply", PacketResult.values().all { TrafficRowText.status(it).startsWith("● ") })
     }
 }

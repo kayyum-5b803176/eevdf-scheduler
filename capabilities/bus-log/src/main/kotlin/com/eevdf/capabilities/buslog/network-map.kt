@@ -7,6 +7,7 @@ import com.eevdf.kernel.network.ResourceProfile
 import com.eevdf.kernel.network.RouteStats
 import com.eevdf.kernel.supervisor.CapabilityHealth
 import com.eevdf.kernel.supervisor.HealthMonitor
+import com.eevdf.capabilities.designsystem.screens.RowTone
 
 /**
  * The Map tab as a network monitor (7.50.0): the core and each capability's router as a three-line row, and for each router a sheet
@@ -86,20 +87,20 @@ object NetworkMap {
         val routers = model.routers.sortedWith(compareBy({ -it.level.ordinal }, { it.service }))
         val switches = model.routers.sumOf { it.namedSwitches }
         val coreRow = Row(
-            "", "core", "core", "${glyph(if (model.refused > 0) Level.ATTENTION else Level.OK)} ${model.passed} passed · ${model.refused} refused",
+            "", "$DOT core", "core", "${model.passed} passed · ${model.refused} refused",
             "${plural(model.routers.size, "router")} · ${plural(switches, "switch", "switches")} · ${plural(model.routers.sumOf { it.nodes }, "node")}", "",
             if (model.refused > 0) Level.ATTENTION else Level.OK,
         )
         return listOf(coreRow) + routers.map { router ->
-            val metric = if (router.quarantined) "${glyph(Level.PROBLEM)} quarantined"
-            else "${glyph(router.level)} ${router.received} in · ${router.refused} refused · ${router.queued} waiting"
+            val metric = if (router.quarantined) "quarantined"
+            else "${router.received} in · ${router.refused} refused · ${router.queued} waiting"
             val priority = when (router.profile.priority) {
                 Priority.CRITICAL -> " · critical"
                 Priority.BULK -> " · bulk, ${router.profile.maxConcurrent} at once"
                 Priority.NORMAL -> ""
             }
             Row(
-                router.service, router.service, "router", metric,
+                router.service, "$DOT ${router.service}", "router", metric,
                 "${plural(router.namedSwitches, "switch", "switches")} · ${plural(router.nodes, "node")}$priority",
                 when {
                     router.quarantined -> "Quarantined after ${router.failuresInARow} failures in a row: the core refuses its packets"
@@ -115,7 +116,7 @@ object NetworkMap {
     fun routerSheet(router: RouterStat): List<Part> {
         val out = mutableListOf<Part>()
         out += Part.Title(router.service)
-        out += Part.Note(if (router.quarantined) "✕ Quarantined: ${router.failuresInARow} failures in a row" else "${glyph(router.level)} Available")
+        out += Part.Note(if (router.quarantined) "$DOT Quarantined: ${router.failuresInARow} failures in a row" else "$DOT Available", toneOf(router.level))
         out += Part.Line("Router", "${router.received} in · ${router.refused} refused · ${router.queued} waiting")
         out += Part.Line(
             "Priority",
@@ -134,8 +135,9 @@ object NetworkMap {
             )
             for (node in switch.nodes) {
                 out += Part.Line(
-                    (if (node.troubled) "▲ " else "") + node.name,
+                    (if (node.troubled) "$DOT " else "") + node.name,
                     "${node.received} got · ${node.failed} failed · ${node.lost} lost" + if (node.malformed > 0) " · ${node.malformed} bad" else "",
+                    if (node.troubled) RowTone.ATTENTION else RowTone.NONE,
                 )
             }
         }
@@ -145,13 +147,13 @@ object NetworkMap {
     fun coreSheet(model: CoreStat): List<Part> {
         val out = mutableListOf<Part>()
         out += Part.Title("core")
-        out += Part.Note("${glyph(if (model.refused > 0) Level.ATTENTION else Level.OK)} Joins every capability's router")
+        out += Part.Note("$DOT Joins every capability's router", if (model.refused > 0) RowTone.ATTENTION else RowTone.OK)
         out += Part.Line("Passed", "${model.passed}")
         out += Part.Line("Refused", "${model.refused}")
         out += Part.Rule
         out += Part.Label("Routers")
         for (router in model.routers.sortedBy { it.service }) {
-            out += Part.Line((if (router.level != Level.OK) "${glyph(router.level)} " else "") + router.service, "${router.received} in · ${router.refused} refused")
+            out += Part.Line((if (router.level != Level.OK) "$DOT " else "") + router.service, "${router.received} in · ${router.refused} refused", if (router.level != Level.OK) toneOf(router.level) else RowTone.NONE)
         }
         return out
     }
@@ -167,7 +169,10 @@ object NetworkMap {
         }
     }.trim()
 
-    private fun glyph(level: Level) = when (level) { Level.OK -> "●"; Level.ATTENTION -> "▲"; Level.PROBLEM -> "✕" }
+    /** The one status circle of the Map and its sheets; its colour ([toneOf]) says whether the router is fine, needs attention or is out. */
+    private const val DOT = "●"
+
+    fun toneOf(level: Level): RowTone = when (level) { Level.OK -> RowTone.OK; Level.ATTENTION -> RowTone.ATTENTION; Level.PROBLEM -> RowTone.PROBLEM }
 
     private fun plural(n: Int, one: String, many: String = "${one}s") = if (n == 1) "1 $one" else "$n $many"
 }

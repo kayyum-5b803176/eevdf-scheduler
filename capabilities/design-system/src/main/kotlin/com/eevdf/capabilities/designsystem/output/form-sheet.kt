@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.R
+import com.eevdf.capabilities.designsystem.screens.RowTone
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
@@ -68,19 +69,25 @@ object FormSheet {
         fun title(value: String) = add(text(value, R.dimen.app_text_size_lg, R.color.app_text_title, bold = true).apply { setPadding(padding, 0, padding, small) })
 
         /** A paragraph of explanation. */
-        fun note(value: String) = add(text(value, R.dimen.app_text_size_sm, R.color.app_text_body).apply { setPadding(padding, small, padding, small) })
+        fun note(value: String, tone: RowTone = RowTone.NONE) =
+            add(text(value, R.dimen.app_text_size_sm, R.color.app_text_body).apply { text = ToneColors.mark(context, value, tone, anywhere = true); setPadding(padding, small, padding, small) })
 
         /** A small caption above the next row. */
         fun label(value: String) = add(text(value, R.dimen.app_text_size_sm, R.color.app_text_label).apply { setPadding(padding, small * 2, padding, 0) })
 
         /** A read-only line: [label] left, [value] right in monospace. */
-        fun line(label: String, value: String) {
+        fun line(label: String, value: String, tone: RowTone = RowTone.NONE) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(padding, small, padding, small)
             }
-            row.addView(text(label, R.dimen.app_text_size_sm, R.color.app_text_body), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(text(value, R.dimen.app_text_size_sm, R.color.app_text_title, mono = true))
+            // The tone colours the status mark wherever it is: the label's when the label starts with one, otherwise the value's.
+            val markInLabel = label.any { it == '●' || it == '○' }
+            row.addView(
+                text(label, R.dimen.app_text_size_sm, R.color.app_text_body).apply { if (markInLabel) text = ToneColors.mark(context, label, tone, anywhere = true) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            row.addView(text(value, R.dimen.app_text_size_sm, R.color.app_text_title, mono = true).apply { if (!markInLabel) text = ToneColors.mark(context, value, tone, anywhere = true) })
             add(row)
         }
 

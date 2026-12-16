@@ -25,6 +25,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import com.eevdf.capabilities.designsystem.screens.RowTone
 
 /**
  * Read-only diagnostic screen over the kernel bus, with three tabs of rows. The page is `assets/screens/bus-log.screen.yaml`; this
@@ -150,8 +151,8 @@ class BusLogActivity : ScreenActivity() {
                 when (part) {
                     is PacketSheet.Part.Title -> title(part.text)
                     is PacketSheet.Part.Label -> label(part.text)
-                    is PacketSheet.Part.Line -> line(part.label, part.value)
-                    is PacketSheet.Part.Note -> note(part.text)
+                    is PacketSheet.Part.Line -> line(part.label, part.value, part.tone)
+                    is PacketSheet.Part.Note -> note(part.text, part.tone)
                     PacketSheet.Part.Rule -> hairline()
                 }
             }
@@ -228,7 +229,8 @@ class BusLogActivity : ScreenActivity() {
     /** The first row: how the last five minutes went, so one look says whether something needs attention. */
     private fun summaryRow(summary: TrafficFilter.Summary, text: String) = ListRow(
         key = SUMMARY_KEY,
-        title = "Last 5 minutes",
+        title = "● Last 5 minutes",
+        tone = if (summary.problems > 0) RowTone.ATTENTION else RowTone.OK,
         subtitle = text,
         note = if (summary.problems > 0 && !problemsOnly) "Open the filter and choose \"${TrafficFilter.PROBLEMS_ONLY}\" to see them" else "",
     )
@@ -242,6 +244,7 @@ class BusLogActivity : ScreenActivity() {
             subtitle = text.metric,
             body = text.info,
             note = text.note,
+            tone = text.tone,
             onClick = { showDetail(record, receiverCount) },
         )
     }
@@ -252,6 +255,7 @@ class BusLogActivity : ScreenActivity() {
         val rows = NetworkMap.rows(model).map { row ->
             ListRow(
                 key = row.title, title = row.title, trailing = row.kind, subtitle = row.metric, body = row.info, note = row.note,
+                tone = NetworkMap.toneOf(row.level),
                 onClick = {
                     val router = model.routers.firstOrNull { it.service == row.service }
                     if (router == null) showParts(NetworkMap.coreSheet(model), NetworkMap.text(NetworkMap.coreSheet(model)))
@@ -282,8 +286,9 @@ class BusLogActivity : ScreenActivity() {
         val seen = allRecords.groupBy { it.topicName }.mapValues { (_, records) -> records.map { it.publisherId } }
         val rows = RulesView.rows(bus.declared(), routes, seen).map { rule ->
             ListRow(
-                key = rule.topic, title = rule.topic, trailing = if (rule.isRequest) "request" else "",
+                key = rule.topic, title = "● ${rule.topic}", trailing = if (rule.isRequest) "request" else "",
                 subtitle = rule.sender, body = rule.receiver, note = rule.note, expanded = true,
+                tone = if (rule.note.isEmpty()) RowTone.OK else RowTone.ATTENTION,
             )
         }
         screen.list("rules").rows(rows)

@@ -3,6 +3,20 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.56.2 — bus log: status circles are coloured
+
+`versionName` 7.56.1 → 7.56.2, `versionCode` untouched. Not compiled here (156 JVM tests and the architecture guard ran; the colours themselves are checked on the device). Nothing is deleted.
+
+Every status in the bus log was black and white. The circle that starts a row now has a colour, in every tab.
+
+- **One meaning for each colour:** green worked or healthy, orange needs attention, red failed or refused or quarantined, blue an event (v1) that is fine. The shape is a filled circle for every packet (v2) and the hollow one for an event (v1), as before; the triangle and the cross are gone. The reply word, the note line and the router counters stay in text, so a colour is never the only signal.
+- **Traffic:** a packet's circle is coloured by its reply (`TrafficRowText.toneOf`: Ok green; Busy, No answer, Not recognized, Bad request and No route orange; Not allowed, Unavailable and Failed red). A v1 event is blue, or orange when it carries a problem. The "Last 5 minutes" row has a circle too, orange when something did not go through.
+- **Map:** the circle moved from the second line to the start of the title, as in Traffic, coloured by the router's state (green fine, orange needs attention, red quarantined).
+- **Rules:** a circle before each topic, green when the manifests, receivers and senders agree and orange when they disagree.
+- **Sheets:** the status line and the hop where a packet stopped, and the Map's router and core sheets, show the same coloured circle.
+- **Design system:** `ListRow` takes an optional `tone` and `FormSheet.note` and `line` take one; with none, text looks exactly as before. `RowTone` (pure), `ToneColors` and eight named colours (`app_tone_*`): a darker shade for a light page and a lighter one for a dark page, chosen by the look's page colour.
+- **Help texts** of the three tabs describe the colours instead of `● ▲ ✕ ○`.
+
 ## 7.56.1 — bus log: the capability is renamed, and the status dot comes first
 
 `versionName` 7.56.0 → 7.56.1, `versionCode` untouched. Not compiled here (154 JVM tests, including the manifest truth test, and the architecture guard ran). The old files are removed by `scripts/apply-7.56.1-deletions.sh` (24 files, safe to run twice). Nothing else is deleted.

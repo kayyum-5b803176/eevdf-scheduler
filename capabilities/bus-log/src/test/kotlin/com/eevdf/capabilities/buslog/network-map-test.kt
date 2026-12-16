@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.buslog
 
+import com.eevdf.capabilities.designsystem.screens.RowTone
 import com.eevdf.capabilities.buslog.PacketSheet.Part
 import com.eevdf.kernel.network.LevelStats
 import com.eevdf.kernel.network.Priority
@@ -34,20 +35,20 @@ class NetworkMapTest {
     @Test
     fun `the core comes first and sums the whole network`() {
         val core = rows().first()
-        assertEquals("core", core.title)
-        assertEquals("▲ 1201 passed · 3 refused", core.metric)
+        assertEquals("● core", core.title)
+        assertEquals("1201 passed · 3 refused", core.metric)
         assertEquals("3 routers · 3 switches · 4 nodes", core.info)
     }
 
     @Test
     fun `routers with problems come first, then the rest by name`() {
-        assertEquals(listOf("core", "storage", "multi-device-sync", "alarm-ringer"), rows().map { it.title })
+        assertEquals(listOf("● core", "● storage", "● multi-device-sync", "● alarm-ringer"), rows().map { it.title })
     }
 
     @Test
     fun `a healthy router is a dot with its counts, its size and its priority`() {
         val row = rows().first { it.service == "alarm-ringer" }
-        assertEquals("● 612 in · 0 refused · 0 waiting", row.metric)
+        assertEquals("612 in · 0 refused · 0 waiting", row.metric)
         assertEquals("2 switches · 2 nodes · critical", row.info)
         assertEquals("", row.note)
     }
@@ -56,7 +57,7 @@ class NetworkMapTest {
     fun `a router that refused or lost packets is marked and says why`() {
         val row = rows().first { it.service == "multi-device-sync" }
         assertEquals(NetworkMap.Level.ATTENTION, row.level)
-        assertEquals("▲ 88 in · 2 refused · 1 waiting", row.metric)
+        assertEquals("88 in · 2 refused · 1 waiting", row.metric)
         assertEquals("1 switch · 1 node · bulk, 4 at once", row.info)
         assertEquals("2 refused as busy · 1 waiting · 1 failed · 2 never answered · 1 bad requests", row.note)
     }
@@ -65,7 +66,7 @@ class NetworkMapTest {
     fun `a quarantined router is a problem and says the core refuses its packets`() {
         val row = rows().first { it.service == "storage" }
         assertEquals(NetworkMap.Level.PROBLEM, row.level)
-        assertEquals("✕ quarantined", row.metric)
+        assertEquals("quarantined", row.metric)
         assertEquals("0 switches · 1 node", row.info)
         assertEquals("Quarantined after 3 failures in a row: the core refuses its packets", row.note)
     }
@@ -77,7 +78,7 @@ class NetworkMapTest {
         val labels = sheet.filterIsInstance<Part.Label>().map { it.text }
         assertEquals(listOf("Switch logic · 88 in · 0 dropped"), labels)
         val lines = sheet.filterIsInstance<Part.Line>().associate { it.label to it.value }
-        assertEquals("88 got · 1 failed · 2 lost · 1 bad", lines["▲ should-ring"])
+        assertEquals("88 got · 1 failed · 2 lost · 1 bad", lines["● should-ring"])
         assertEquals("bulk (waits behind the others)", lines["Priority"])
         assertEquals("4 at once · 8 waiting", lines["Slots"])
     }
@@ -86,7 +87,7 @@ class NetworkMapTest {
     fun `a node in the top folder sits under a no-switch heading`() {
         val sheet = NetworkMap.routerSheet(model().routers.first { it.service == "storage" })
         assertTrue(sheet.filterIsInstance<Part.Label>().any { it.text == "Top folder (no switch)" })
-        assertTrue(sheet.filterIsInstance<Part.Note>().any { it.text.startsWith("✕ Quarantined") })
+        assertTrue(sheet.filterIsInstance<Part.Note>().any { it.text.startsWith("● Quarantined") })
     }
 
     @Test
@@ -96,14 +97,21 @@ class NetworkMapTest {
         assertEquals("Passed" to "1201", lines[0])
         assertEquals("Refused" to "3", lines[1])
         assertTrue(lines.contains("alarm-ringer" to "612 in · 0 refused"))
-        assertTrue(lines.contains("▲ multi-device-sync" to "88 in · 2 refused"))
+        assertTrue(lines.contains("● multi-device-sync" to "88 in · 2 refused"))
     }
 
     @Test
     fun `an empty network still gives the core row and the sheet copies as text`() {
         val empty = NetworkMap.build(emptyList(), emptyList(), { ResourceProfile() }, emptyMap())
-        assertEquals(listOf("core"), NetworkMap.rows(empty).map { it.title })
-        assertEquals("● 0 passed · 0 refused", NetworkMap.rows(empty).first().metric)
+        assertEquals(listOf("● core"), NetworkMap.rows(empty).map { it.title })
+        assertEquals("0 passed · 0 refused", NetworkMap.rows(empty).first().metric)
         assertTrue(NetworkMap.text(NetworkMap.coreSheet(model())).contains("  alarm-ringer  612 in · 0 refused"))
+    }
+
+    @Test
+    fun `a level is coloured green, orange or red`() {
+        assertEquals(RowTone.OK, NetworkMap.toneOf(NetworkMap.Level.OK))
+        assertEquals(RowTone.ATTENTION, NetworkMap.toneOf(NetworkMap.Level.ATTENTION))
+        assertEquals(RowTone.PROBLEM, NetworkMap.toneOf(NetworkMap.Level.PROBLEM))
     }
 }

@@ -3,6 +3,7 @@ package com.eevdf.capabilities.buslog
 import com.eevdf.kernel.eventbus.BusRecord
 import com.eevdf.kernel.eventbus.PacketInfo
 import com.eevdf.kernel.eventbus.PacketResult
+import com.eevdf.capabilities.designsystem.screens.RowTone
 
 /**
  * The words of one Traffic row (7.47.0): the title, the metric line, the extra line and the note for a problem. A packet row says in
@@ -12,11 +13,10 @@ import com.eevdf.kernel.eventbus.PacketResult
 object TrafficRowText {
 
     /** The row's four texts; [info] is the short extra line, [note] is empty unless something needs attention. */
-    class Row(val title: String, val metric: String, val info: String, val note: String)
+    class Row(val title: String, val metric: String, val info: String, val note: String, val tone: RowTone = RowTone.NONE)
 
-    private const val GOOD = "●"
-    private const val ATTENTION = "▲"
-    private const val PROBLEM = "✕"
+    /** Every packet has the same filled circle; its colour ([toneOf]) says how the reply went. An event (bus v1) has the hollow one. */
+    private const val DOT = "●"
     private const val BUS_EVENT = "○"
     private const val INFO_LIMIT = 80
     internal val ignored = Regex("\\(ignored fields: ([^)]*)\\)")
@@ -24,10 +24,11 @@ object TrafficRowText {
     fun of(record: BusRecord, receiverCount: Int?): Row {
         val packet = record.packet ?: return busEvent(record, receiverCount)
         return Row(
-            title = "${glyph(packet.result)} ${TrafficFilter.Version.V2.tag} ${packet.endpoint}",
+            title = "$DOT ${TrafficFilter.Version.V2.tag} ${packet.endpoint}",
             metric = "${word(packet.result)} · ${packet.elapsedMillis} ms · ${route(packet)}",
             info = compact(packet.request),
             note = note(packet),
+            tone = toneOf(packet.result),
         )
     }
 
@@ -38,16 +39,18 @@ object TrafficRowText {
             metric = "by ${record.publisherId}$to",
             info = record.payload.ifBlank { "(no payload)" },
             note = TrafficNote.of(record.payload),
+            tone = if (TrafficNote.of(record.payload).isEmpty()) RowTone.EVENT else RowTone.ATTENTION,
         )
     }
 
-    /** The result as the row shows it: the dot and the word, for example `▲ No answer`. */
-    fun status(result: PacketResult) = "${glyph(result)} ${word(result)}"
+    /** The result as the row shows it: the dot and the word, for example `● No answer` (the dot is coloured by [toneOf]). */
+    fun status(result: PacketResult) = "$DOT ${word(result)}"
 
-    private fun glyph(result: PacketResult) = when (result) {
-        PacketResult.OK -> GOOD
-        PacketResult.BUSY, PacketResult.NO_ANSWER, PacketResult.UNRECOGNIZED, PacketResult.MALFORMED, PacketResult.NO_ROUTE -> ATTENTION
-        PacketResult.DENIED, PacketResult.UNAVAILABLE, PacketResult.FAILED -> PROBLEM
+    /** How a reply is coloured: green when it worked, orange when it needs attention, red when it failed or was refused. */
+    fun toneOf(result: PacketResult): RowTone = when (result) {
+        PacketResult.OK -> RowTone.OK
+        PacketResult.BUSY, PacketResult.NO_ANSWER, PacketResult.UNRECOGNIZED, PacketResult.MALFORMED, PacketResult.NO_ROUTE -> RowTone.ATTENTION
+        PacketResult.DENIED, PacketResult.UNAVAILABLE, PacketResult.FAILED -> RowTone.PROBLEM
     }
 
     private fun word(result: PacketResult) = when (result) {

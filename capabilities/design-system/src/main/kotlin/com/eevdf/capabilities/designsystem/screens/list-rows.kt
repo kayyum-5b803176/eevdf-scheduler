@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.eevdf.capabilities.designsystem.R
 import com.eevdf.capabilities.designsystem.output.ScreenChrome
 import com.eevdf.capabilities.designsystem.output.ScreenColors
+import com.eevdf.capabilities.designsystem.output.ToneColors
 
 /**
  * One row of a `list`: a [title] with a [trailing] text at its end (a time, a state), a smaller [subtitle], and a [body] that shows
@@ -39,9 +40,11 @@ class ListRow(
     val actionLabel: String? = null,
     val onClick: (() -> Unit)? = null,
     val onAction: (() -> Unit)? = null,
+    /** The colour of the title's first character, its status mark; [RowTone.NONE] keeps the title as plain text. */
+    val tone: RowTone = RowTone.NONE,
 ) {
     internal fun sameAs(o: ListRow) = title == o.title && trailing == o.trailing && subtitle == o.subtitle && body == o.body && note == o.note &&
-        expanded == o.expanded && actionLabel == o.actionLabel
+        expanded == o.expanded && actionLabel == o.actionLabel && tone == o.tone
 }
 
 /** A `list`: give it rows, or a note for when there are none. [help] is the screen file's explanation of the list. */
@@ -114,7 +117,7 @@ internal class ListRowAdapter(private val colors: ScreenColors) : RecyclerView.A
 
     override fun onBindViewHolder(h: VH, position: Int) {
         val row = rows[position]
-        h.title.text = row.title
+        h.title.text = ToneColors.mark(h.title.context, row.title, row.tone)
         h.trailing.text = row.trailing
         h.trailing.visibility = if (row.trailing.isEmpty()) View.GONE else View.VISIBLE
         h.subtitle.text = row.subtitle

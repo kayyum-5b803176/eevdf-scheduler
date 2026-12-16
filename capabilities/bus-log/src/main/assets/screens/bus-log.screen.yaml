@@ -17,7 +17,7 @@ tabs:
           help: |-
             Everything sent on the app, newest first, updating live. Each row has three lines: what was asked and when, then how it ended (and how long it took, and who sent it to whom), then what was sent.
 
-            ● worked, ▲ needs attention (busy, no answer, request not recognized or malformed, no route), ✕ failed or refused, ○ a bus event. An orange line under a row says where it stopped and why.
+            The circle at the start of a row is coloured by how it ended: green worked, orange needs attention (busy, no answer, request not recognized or malformed, no route), red failed or refused. A hollow circle is a v1 event (blue when it is fine, orange when it carries a problem). An orange line under a row says where it stopped and why.
 
             The first row sums up the last five minutes. Packets that went through and stayed inside one capability (the alarm's own steps, for example) are hidden to keep the list short; the first row says how many.
 
@@ -32,7 +32,7 @@ tabs:
           id: map
           empty: No router yet
           help: |-
-            Bus v2 (the packets) as a network monitor. The first row is the core, which joins every capability. Each other row is a capability's router. Three lines each: its name and what it is; how many packets came in, were refused or are waiting (a dot says fine, needs attention or quarantined); and how many switches and nodes it has, with its priority.
+            Bus v2 (the packets) as a network monitor. The first row is the core, which joins every capability. Each other row is a capability's router. Three lines each: its name and what it is; how many packets came in, were refused or are waiting (the circle before its name is green when it is fine, orange when it needs attention and red when it is quarantined); and how many switches and nodes it has, with its priority.
 
             Routers with a problem come first. Tap a row to open its sheet: its switches and nodes with their counters, and Show its traffic, which opens the Traffic tab with only its packets. Counters run from the start of the app.
 
@@ -45,4 +45,4 @@ tabs:
           help: |-
             Read only. For each topic: the senders and receivers that the capabilities' manifests declare. A request topic shows who asks it and who answers it.
 
-            An orange line marks a topic where the manifests, the live receivers and the senders seen in the log disagree. The rules are set at development; nothing here can change them.
+            The circle before a topic is green when the manifests, the live receivers and the senders seen in the log agree, and orange, with a line under it, when they disagree. The rules are set at development; nothing here can change them.
