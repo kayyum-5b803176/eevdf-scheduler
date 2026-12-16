@@ -16,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.toFields
 
 /**
  * Runs the file manager's long jobs (copy, move, delete, zip, extract) off the main thread, one at a time, in a scope
@@ -73,7 +75,7 @@ object FileJobs {
                     if (!claimed || percent >= lastPercent + 5) {
                         claimed = true
                         lastPercent = percent
-                        scope.launch { port.call<ForegroundServiceRequest, ForegroundClaimResult>(CLAIM_START, claim(jobTitle, percent)) }
+                        scope.launch { port.call<Fields, ForegroundClaimResult>(CLAIM_START, claim(jobTitle, percent).toFields()) }
                     }
                 }
             }

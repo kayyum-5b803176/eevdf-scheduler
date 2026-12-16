@@ -15,11 +15,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.toForegroundServiceRequest
 
 /**
  * This capability's bus wiring. Features ask; the answer comes back as an event:
  *
- *   foreground-service/claim-start (ForegroundServiceRequest) → reply HELD | REFUSED; later the event started (owner, notification)
+ *   foreground-service/claim-start (the request as flat fields) → reply HELD | REFUSED; later the event started (owner, notification)
  *                                                               or refused (owner)
  *   foreground-service/claim-stop  (owner)                    → reply Unit; the event stopped (owner)
  *
@@ -126,7 +128,7 @@ class ForegroundServiceController(
     init {
         ForegroundServiceHub.notificationFactory = notificationFactory
         ForegroundServiceHub.listener = serviceListener
-        net.serve(CLAIM_START, "foreground-service-controller.kt", EndpointHandler<ForegroundServiceRequest, ForegroundClaimResult> { start(it) })
+        net.serve(CLAIM_START, "foreground-service-controller.kt", EndpointHandler<Fields, ForegroundClaimResult> { start(it.toForegroundServiceRequest()) })
         net.serve(CLAIM_STOP, "foreground-service-controller.kt", EndpointHandler<String, Unit> { stop(it) })
     }
 

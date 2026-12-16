@@ -26,6 +26,8 @@ import com.eevdf.kernel.eventbus.SyncRemoteApplied
 import com.eevdf.kernel.eventbus.SyncStatus
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.toFields
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -653,11 +655,9 @@ class SyncCoordinator(
             if (keepAliveOn()) {
                 val peer = bluetoothSettings()?.peerName ?: lastPeerName ?: "the other phone"
                 lastPeerName = peer
-                claimPort.call<ForegroundServiceRequest, ForegroundClaimResult>(
-                    CLAIM_START,
+                claimPort.call<Fields, ForegroundClaimResult>(CLAIM_START,
                     ForegroundServiceRequest(
-                        ownerId = LINK_OWNER,
-                        type = ForegroundServiceType.CONNECTED_DEVICE,
+                        ownerId = LINK_OWNER, type = ForegroundServiceType.CONNECTED_DEVICE,
                         content = NotificationContent(
                             id = LINK_NOTIFICATION_ID,
                             channelId = LINK_CHANNEL_ID,
@@ -669,7 +669,7 @@ class SyncCoordinator(
                             ongoing = true,
                             opensApp = true,
                         ),
-                    ),
+                    ).toFields(),
                 )
             } else {
                 claimPort.call<String, Unit>(CLAIM_STOP, LINK_OWNER)

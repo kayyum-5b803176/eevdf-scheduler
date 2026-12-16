@@ -48,6 +48,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.toFields
 
 /** The code of the `alert/` folder (7.43.0): the wake card, the alert (ring, notification, wake lock) and the screens. Reached only through [AlertSwitch]. */
 internal class AlertWakes(private val s: WakeState) : AlertSwitch {
@@ -107,9 +109,9 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
             // full-screen page on with the Lock Screen Overlay setting (see WakeAlertPolicy).
             val style = WakeAlertPolicy.decide(silent, isExcludedAppInFront(), NotificationPrefs.isLockScreenOverlayEnabled(appContext))
             val content = WakeNotificationContent.alert(taskId, title, text, style.suppressBanner, style.attachFullScreenIntent, pause)
-            val claim = port.call<ForegroundServiceRequest, ForegroundClaimResult>(
+            val claim = port.call<Fields, ForegroundClaimResult>(
                 WakeIds.CLAIM_START,
-                ForegroundServiceRequest(ownerId = WakeIds.ALERT_OWNER, type = ForegroundServiceType.SPECIAL_USE, content = content),
+                ForegroundServiceRequest(ownerId = WakeIds.ALERT_OWNER, type = ForegroundServiceType.SPECIAL_USE, content = content).toFields(),
             )
             // A ring never sounds without its notice (7.55.1): the claim's notification IS the notice, so when the claim did not
             // hold (refused by Android, or no answer) the same content is posted as an ordinary notification instead.

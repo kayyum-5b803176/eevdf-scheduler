@@ -8,6 +8,8 @@ import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.Port
 import com.eevdf.kernel.network.Reply
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.toFields
 
 /**
  * One file's way to `foreground-service`'s claims (7.38.0): a node, named by the file that sends (and its folder, when it is in a sub-folder). The timer, expired and
@@ -22,7 +24,7 @@ internal class ClaimLine private constructor(private val port: Port) {
     constructor(net: CoreRouter, folder: String, file: String) : this(net.port(Node("alarm-ringer", folder, file)))
 
     suspend fun start(request: ForegroundServiceRequest): Reply<ForegroundClaimResult> {
-        val reply = port.call<ForegroundServiceRequest, ForegroundClaimResult>(START, request)
+        val reply = port.call<Fields, ForegroundClaimResult>(START, request.toFields())
         if (reply !is Reply.Ok<*>) Log.w(TAG, "claim ${request.ownerId} did not get through: $reply")
         return reply
     }

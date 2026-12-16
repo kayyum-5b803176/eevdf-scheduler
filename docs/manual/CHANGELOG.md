@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.59.0 — bus v2: the foreground claim travels as flat fields
+
+`versionName` 7.58.2 → 7.59.0, `versionCode` untouched. Not compiled here (180 JVM tests and the architecture guard ran; the claims are checked on the device). Nothing is deleted. The kernel ceiling in the architecture guard goes from 14 to 15 files, a deliberate decision for the one new kernel file, `network/payload-fields.kt`.
+
+`foreground-service/claim-start` carried a Kotlin object, which cannot be written as bytes. It now carries flat fields, so the busiest packets between capabilities can later leave the process. The address, the reply (`HELD` or `REFUSED`), the priority and the controller's logic are unchanged.
+
+- **`payload-fields.kt`:** `ForegroundServiceRequest.toFields()` and `Fields.toForegroundServiceRequest()`. A nested part has a dotted name (`content.title`, `content.action.label`, `content.fullScreen.extra.<key>`, `launch.className`); enums travel by name; a part or value that is not set is left out and the reader uses the typed default. A missing required field or an unknown enum name is a `Bad request` naming the field, not a failure of the controller. Layout number `FOREGROUND_CLAIM_SCHEMA = 1`.
+- **Senders:** alarm-ringer (`claim-line.kt`), task-wake (`alert-wakes.kt`), file-manager (`file-jobs.kt`) and multi-device-sync (`sync-coordinator.kt`, line count unchanged) send the fields. **Receiver:** the foreground-service controller reads the fields and builds the same object as before.
+- **Bus log:** a claim now shows its Size in bytes and schema 1 in the packet sheet instead of "typed object".
+- **Tests (+6):** round trip with and without every optional part, through the byte codec, left-out parts, typed defaults for an older sender, malformed field and enum, and a claim over a real router.
+
 ## 7.58.2 — bus log: the Size row says what it means
 
 `versionName` 7.58.1 → 7.58.2, `versionCode` untouched. Not compiled here (JVM tests and the architecture guard ran). Nothing is deleted. Wording only; no behaviour changes.
