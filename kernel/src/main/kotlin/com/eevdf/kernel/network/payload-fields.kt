@@ -1,6 +1,7 @@
 package com.eevdf.kernel.network
 
 import com.eevdf.kernel.eventbus.AlarmDelayStartRequest
+import com.eevdf.kernel.eventbus.AlarmTimerExpireRequest
 import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
@@ -102,6 +103,11 @@ fun Fields.toAlarmTimerStartRequest(): AlarmTimerStartRequest {
 fun AlarmDelayStartRequest.toFields(): Fields = Fields.of("task" to taskName, "delaySecs" to delaySecs).withSchema(ALARM_REQUEST_SCHEMA)
 
 fun Fields.toAlarmDelayStartRequest(): AlarmDelayStartRequest = AlarmDelayStartRequest(taskName = string("task"), delaySecs = long("delaySecs"))
+
+/** The ring-expire request (7.61.0): `task` and `type`, the names `ring/ring-now` already reads. `type` falls back to the typed default. */
+fun AlarmTimerExpireRequest.toFields(): Fields = Fields.of("task" to taskName, "type" to taskType).withSchema(ALARM_REQUEST_SCHEMA)
+
+fun Fields.toAlarmTimerExpireRequest(): AlarmTimerExpireRequest = AlarmTimerExpireRequest(taskName = string("task"), taskType = stringOr("type", "DEFAULT"))
 
 private const val EXTRA = "content.fullScreen.extra."
 

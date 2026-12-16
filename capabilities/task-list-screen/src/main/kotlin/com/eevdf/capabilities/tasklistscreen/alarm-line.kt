@@ -23,7 +23,7 @@ internal class AlarmLine(net: CoreRouter, file: String) {
     suspend fun pause() = send(PAUSE, Unit)
     suspend fun cancelScheduled() = send(CANCEL, Unit)
     suspend fun delayStart(request: AlarmDelayStartRequest) = send(DELAY_START, request.toFields())
-    suspend fun expire(request: AlarmTimerExpireRequest) = send(EXPIRE, request)
+    suspend fun expire(request: AlarmTimerExpireRequest) = send(EXPIRE, request.toFields())
     suspend fun stop() = send(STOP, Unit)
 
     private suspend fun <Req> send(to: Address, request: Req): Reply<Unit> {

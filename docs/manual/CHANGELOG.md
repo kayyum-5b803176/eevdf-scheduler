@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.61.0 — bus v2: the ring-expire request travels as flat fields
+
+`versionName` 7.60.0 → 7.61.0, `versionCode` untouched. Not compiled here (184 JVM tests and the architecture guard ran; the ring is checked on the device). Nothing is deleted.
+
+`alarm-ringer/ring-expire`, the request that makes an expired timer ring, carried a Kotlin object. It now carries flat fields: `task` and `type` (the names `ring/ring-now` already reads; `type` falls back to `DEFAULT`, `task` is required). With this, every alarm request that carries data is flat fields.
+
+- **Sender:** `alarm-line.kt` (task-list-screen), used by the countdown's expiry and the wait notice. **Receiver:** the handler in `alarm-command-handler.kt` reads the fields and then runs the same steps in the same order (hide the timer, cancel the saved schedule, cancel the missed notice, ring now). The ring never depends on the network and a ring never sounds without its notification, as before.
+- **A request without `task`:** `Bad request` naming the field and nothing rings from this packet. The timer's own expiry path and the AlarmManager alarm are separate and unchanged.
+- **Test (+1):** round trip, through bytes, the default and the missing field.
+
 ## 7.60.0 — bus v2: the timer-arming alarm requests travel as flat fields
 
 `versionName` 7.59.0 → 7.60.0, `versionCode` untouched. Not compiled here (183 JVM tests and the architecture guard ran; the alarm is checked on the device). Nothing is deleted.

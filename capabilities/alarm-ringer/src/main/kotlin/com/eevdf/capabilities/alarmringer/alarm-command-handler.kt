@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import com.eevdf.capabilities.settingsstorage.contract.NotificationPrefs
 import com.eevdf.kernel.clock.Clock
-import com.eevdf.kernel.eventbus.AlarmTimerExpireRequest
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
@@ -21,6 +20,7 @@ import com.eevdf.kernel.network.Reply
 import kotlinx.coroutines.withTimeoutOrNull
 import com.eevdf.kernel.network.toAlarmTimerStartRequest
 import com.eevdf.kernel.network.toAlarmDelayStartRequest
+import com.eevdf.kernel.network.toAlarmTimerExpireRequest
 
 /**
  * Subscribes to the 6 alarm command topics.
@@ -81,7 +81,8 @@ class AlarmCommandHandler(
             tell(SCREEN_HIDE_TIMER)
             Unit
         })
-        net.serve(RING_EXPIRE, "alarm-command-handler.kt", EndpointHandler<AlarmTimerExpireRequest, Unit> { req ->
+        net.serve(RING_EXPIRE, "alarm-command-handler.kt", EndpointHandler<Fields, Unit> { fields ->
+            val req = fields.toAlarmTimerExpireRequest()
             // Release the countdown first, in the same main-thread step as the expired alarm's
             // claim below, so the expired notification becomes the foreground service's own at
             // once instead of first appearing as a second, plain notification and being updated.

@@ -1,6 +1,7 @@
 package com.eevdf.kernel.network
 
 import com.eevdf.kernel.eventbus.AlarmDelayStartRequest
+import com.eevdf.kernel.eventbus.AlarmTimerExpireRequest
 import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
@@ -123,5 +124,18 @@ class PayloadFieldsTest {
         assertEquals(ALARM_REQUEST_SCHEMA, request.toFields().schema)
         val missing = runCatching { Fields.of("task" to "Tea").toAlarmDelayStartRequest() }.exceptionOrNull() as MalformedPacket
         assertEquals("delaySecs", missing.field)
+    }
+
+    @Test
+    fun `the ring-expire request round trips, also through bytes, and defaults its type`() {
+        val request = AlarmTimerExpireRequest("Tea ☕", "ALARM")
+        assertEquals(setOf("task", "type"), request.toFields().names)
+        assertEquals(request, request.toFields().toAlarmTimerExpireRequest())
+        val header = PacketHeader(version = BUS_VERSION, packetId = 2, deadlineMillis = 5000, schema = ALARM_REQUEST_SCHEMA)
+        val back = (PayloadCodec.decode(PayloadCodec.encode(header, request.toFields())) as Decoded.Packet).fields
+        assertEquals(request, back.toAlarmTimerExpireRequest())
+        assertEquals(AlarmTimerExpireRequest("Tea", "DEFAULT"), Fields.of("task" to "Tea").toAlarmTimerExpireRequest())
+        val missing = runCatching { Fields.of("type" to "ALARM").toAlarmTimerExpireRequest() }.exceptionOrNull() as MalformedPacket
+        assertEquals("task", missing.field)
     }
 }
