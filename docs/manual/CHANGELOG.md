@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.58.2 — bus log: the Size row says what it means
+
+`versionName` 7.58.1 → 7.58.2, `versionCode` untouched. Not compiled here (JVM tests and the architecture guard ran). Nothing is deleted. Wording only; no behaviour changes.
+
+The Size row said "not flat fields" for every packet that is not flat fields, including one that carries nothing, and the words did not say what to do.
+
+- **"no payload"** for a packet that carries nothing (`Unit`).
+- **"typed object, can't leave this app yet"** for a packet that carries a Kotlin object or a single value. These are converted to flat fields in the next zips, one capability at a time, before the app-to-app link.
+- Flat fields still show `N bytes encoded`.
+
 ## 7.58.1 — bus log: the packet header is shown as short rows
 
 `versionName` 7.58.0 → 7.58.1, `versionCode` untouched. Not compiled here (JVM tests and the architecture guard ran; the sheet is checked on the device). Nothing is deleted.

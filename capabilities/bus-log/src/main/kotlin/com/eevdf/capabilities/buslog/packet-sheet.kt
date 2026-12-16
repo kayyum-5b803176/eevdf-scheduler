@@ -35,7 +35,7 @@ object PacketSheet {
         out += Part.Line("Took", "${packet.elapsedMillis} ms")
         out += Part.Line("Kind", if (packet.local) "inside one capability" else "between capabilities")
         for ((label, value) in header(packet)) out += Part.Line(label, value)
-        if (packet.busVersion > 0) out += Part.Line("Size", if (packet.encodedBytes > 0) "${packet.encodedBytes} bytes encoded" else "not flat fields")
+        if (packet.busVersion > 0) out += Part.Line("Size", size(packet))
         if (packet.local) out += Part.Note("Stayed inside ${packet.toService}: no router, no core and no quarantine check.")
         out += Part.Rule
         out += Part.Label("Route to ${packet.endpoint}")
@@ -166,6 +166,13 @@ object PacketSheet {
             "Hops allowed" to "${packet.hopsAllowed}",
             "Time allowed" to "${packet.deadlineMillis} ms",
         )
+    }
+
+    /** What the packet would weigh as bytes (7.58.2): its size when it is flat fields, "no payload" when it carries nothing, otherwise a typed object that cannot be written as bytes yet. */
+    fun size(packet: PacketInfo): String = when {
+        packet.encodedBytes > 0 -> "${packet.encodedBytes} bytes encoded"
+        packet.request.trim().let { it.isEmpty() || it == "Unit" || it == "kotlin.Unit" } -> "no payload"
+        else -> "typed object, can't leave this app yet"
     }
 
     private fun sent(packet: PacketInfo): String {

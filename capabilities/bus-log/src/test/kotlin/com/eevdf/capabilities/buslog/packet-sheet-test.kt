@@ -161,7 +161,10 @@ class PacketSheetTest {
         assertTrue(lines(parts).contains("Schema" to "3"))
         assertTrue(lines(parts).contains("Size" to "38 bytes encoded"))
         val typed = record().packet!!.copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000)
-        assertTrue("a typed payload says so", lines(PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, typed), null, "t")).contains("Size" to "not flat fields"))
+        assertTrue("a typed payload says so", lines(PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, typed), null, "t")).contains("Size" to "typed object, can't leave this app yet"))
+        assertEquals("no payload", PacketSheet.size(typed.copy(request = "Unit")))
+        assertEquals("no payload", PacketSheet.size(typed.copy(request = "kotlin.Unit")))
+        assertEquals("38 bytes encoded", PacketSheet.size(typed.copy(encodedBytes = 38, request = "{task=Tea}")))
         assertTrue("every header row is short enough to keep its label", PacketSheet.header(typed).all { it.second.length <= 12 })
     }
 }
