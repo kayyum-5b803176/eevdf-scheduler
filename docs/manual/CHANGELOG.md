@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.70.1 — call-autoswitch: say why a phone call is ignored
+
+`versionName` 7.70.0 → 7.70.1, `versionCode` untouched. Not compiled for Android here (syntax checked). Nothing is deleted. No behaviour changes.
+
+A phone call that reached the app but never started a switch left no trace, and one that did not reach it left none either (reported on the device: a call came in, only the saved-mode row appeared in the bus log, and no `phone.call-state-changed` row). The receiver's logic is the same as in 6.80.0, so this step only makes the cause visible.
+
+- **Logcat, tag `CallState`:** a line for every phone broadcast that reaches `CallStateReceiver`, a line for each reason it stops (call detection off, no INT slot, no state in the broadcast), the state change it saw (`IDLE -> RINGING: call started`, or "no new start or end"), and whether the switch finished or ran out of its 8 s.
+- **Reading it:** no `CallState` line at all when a call comes means Android did not deliver the broadcast to the app (a phone permission, battery or auto-start restriction). A line that says "ignored" names the setting. "no new start or end" means a stale remembered state is hiding the start.
+
 ## 7.70.0 — call-autoswitch asks the timer owner over bus v2
 
 `versionName` 7.69.0 → 7.70.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM harness: the kernel and bus log (225 tests), the existing call-switch flow tests (29) and 3 new ones over bus v2, all passing, and the architecture guard passed. Nothing is deleted. 7.69.0 was tested on the device: all working.

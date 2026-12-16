@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.telephony.TelephonyManager
+import android.util.Log
 import com.eevdf.capabilities.settingsstorage.contract.AutoSwitchPrefs
 import com.eevdf.kernel.eventbus.CallState
 import com.eevdf.kernel.eventbus.EventBus
@@ -47,14 +48,17 @@ class CallStateReceiver : BroadcastReceiver() {
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     override fun onReceive(context: Context, intent: Intent) {
+        // 7.70.1: every phone broadcast that reaches this receiver says so in Logcat (tag CallState), and so does every reason it stops,
+        // because a call that never reaches the switch used to leave no trace at all.
+        Log.i(TAG, "broadcast ${intent.action} state=${intent.getStringExtra(TelephonyManager.EXTRA_STATE)}")
         if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
 
         // Feature guard — do nothing if call detection is disabled
-        if (!AutoSwitchPrefs.isCallDetectionEnabled(context)) return
+        if (!AutoSwitchPrefs.isCallDetectionEnabled(context)) { Log.i(TAG, "ignored: call detection is off"); return }
         // Guard — do nothing if no interrupt slot has been assigned for call detection
-        if (AutoSwitchPrefs.getCallSlot(context) == null) return
+        if (AutoSwitchPrefs.getCallSlot(context) == null) { Log.i(TAG, "ignored: no INT slot chosen for calls"); return }
 
-        val newState  = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
+        val newState  = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: run { Log.i(TAG, "ignored: no state in the broadcast"); return }
         val prevState = AutoSwitchPrefs.getLastCallState(context)
 
         val event: CallState? = when (newState) {
@@ -67,6 +71,7 @@ class CallStateReceiver : BroadcastReceiver() {
             else -> null
         }
 
+        Log.i(TAG, "state $prevState -> $newState: " + (event?.let { "call ${it.name.lowercase()}" } ?: "no new start or end"))
         AutoSwitchPrefs.saveLastCallState(context, newState)
         if (event != null) announce(event)
     }
@@ -76,7 +81,9 @@ class CallStateReceiver : BroadcastReceiver() {
         scope.launch {
             try {
                 bus.publish(Topics.PHONE_CALL_STATE_CHANGED, state, CAPABILITY_ID)
-                withTimeoutOrNull(HANDLE_TIMEOUT_MS) { callSwitchHandler.handle(state) }
+                val finished = withTimeoutOrNull(HANDLE_TIMEOUT_MS) { callSwitchHandler.handle(state) }
+                if (finished == null) Log.w(TAG, "the switch for $state did not finish in ${HANDLE_TIMEOUT_MS} ms")
+                else Log.i(TAG, "the switch for $state finished")
             } finally {
                 pending.finish()
             }
@@ -85,6 +92,7 @@ class CallStateReceiver : BroadcastReceiver() {
 
     private companion object {
         const val CAPABILITY_ID = "call-autoswitch"
+        const val TAG = "CallState"
 
         /** Under the ~10 s Android allows a receiver that called goAsync(). */
         const val HANDLE_TIMEOUT_MS = 8_000L
