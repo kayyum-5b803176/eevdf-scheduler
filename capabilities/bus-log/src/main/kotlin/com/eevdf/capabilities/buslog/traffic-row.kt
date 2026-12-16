@@ -49,7 +49,7 @@ object TrafficRowText {
     /** How a reply is coloured: green when it worked, orange when it needs attention, red when it failed or was refused. */
     fun toneOf(result: PacketResult): RowTone = when (result) {
         PacketResult.OK -> RowTone.OK
-        PacketResult.BUSY, PacketResult.NO_ANSWER, PacketResult.UNRECOGNIZED, PacketResult.MALFORMED, PacketResult.NO_ROUTE -> RowTone.ATTENTION
+        PacketResult.BUSY, PacketResult.NO_ANSWER, PacketResult.UNRECOGNIZED, PacketResult.MALFORMED, PacketResult.NO_ROUTE, PacketResult.INCOMPATIBLE -> RowTone.ATTENTION
         PacketResult.DENIED, PacketResult.UNAVAILABLE, PacketResult.FAILED -> RowTone.PROBLEM
     }
 
@@ -63,6 +63,7 @@ object TrafficRowText {
         PacketResult.DENIED -> "Not allowed"
         PacketResult.UNAVAILABLE -> "Unavailable"
         PacketResult.FAILED -> "Failed"
+        PacketResult.INCOMPATIBLE -> "Incompatible"
     }
 
     private fun route(packet: PacketInfo) =
@@ -87,7 +88,14 @@ object TrafficRowText {
             PacketResult.UNAVAILABLE -> "${packet.toService} is quarantined (stopped at $where)"
             PacketResult.FAILED -> "Failed at $where: $reason"
             PacketResult.BUSY, PacketResult.UNRECOGNIZED, PacketResult.MALFORMED -> reason
+            PacketResult.INCOMPATIBLE -> incompatible(packet)
         }
+    }
+
+    /** Which versions the two sides speak, for the note line: `Peer speaks v3, v4; this packet is v2`. */
+    fun incompatible(packet: PacketInfo): String {
+        val peer = packet.peerSpeaks.joinToString(", ") { "v$it" }.ifEmpty { "another version" }
+        return "Peer speaks $peer; this packet is v${packet.busVersion}"
     }
 
     /** The network's note without its brackets and its leading label: `(busy: x)` becomes `x`. */

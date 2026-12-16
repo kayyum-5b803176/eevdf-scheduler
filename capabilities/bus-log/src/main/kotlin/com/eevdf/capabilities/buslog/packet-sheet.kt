@@ -34,6 +34,7 @@ object PacketSheet {
         out += Part.Line("Sent", sentAt)
         out += Part.Line("Took", "${packet.elapsedMillis} ms")
         out += Part.Line("Kind", if (packet.local) "inside one capability" else "between capabilities")
+        header(packet)?.let { out += Part.Line("Header", it) }
         if (packet.local) out += Part.Note("Stayed inside ${packet.toService}: no router, no core and no quarantine check.")
         out += Part.Rule
         out += Part.Label("Route to ${packet.endpoint}")
@@ -149,8 +150,15 @@ object PacketSheet {
             PacketResult.BUSY -> "● busy"
             PacketResult.NO_ROUTE -> "● no route"
             PacketResult.UNRECOGNIZED -> "● not recognized"
+            PacketResult.INCOMPATIBLE -> "● incompatible"
             else -> "● stopped"
         }
+    }
+
+    /** The header the packet carried, on one line (7.57.0); null for a row recorded without one. */
+    fun header(packet: PacketInfo): String? {
+        if (packet.busVersion <= 0) return null
+        return "bus v${packet.busVersion} · packet #${packet.packetId} · hops allowed ${packet.hopsAllowed} · time allowed ${packet.deadlineMillis} ms"
     }
 
     private fun sent(packet: PacketInfo): String {
@@ -161,6 +169,7 @@ object PacketSheet {
     private fun answer(packet: PacketInfo, row: TrafficRowText.Row): String {
         if (packet.result != PacketResult.OK) {
             return when (packet.result) {
+                PacketResult.INCOMPATIBLE -> "${TrafficRowText.incompatible(packet)}. Nothing was delivered."
                 PacketResult.NO_ANSWER -> "None. The packet reached ${packet.problemHop?.substringAfterLast("/") ?: "the node"} and never came back."
                 else -> row.note
             }

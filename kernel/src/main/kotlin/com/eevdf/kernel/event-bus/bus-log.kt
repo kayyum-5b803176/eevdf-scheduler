@@ -35,7 +35,7 @@ data class BusRecord(
 )
 
 /** How one packet ended (7.47.0): one value per kind of reply the network can give. */
-enum class PacketResult { OK, BUSY, NO_ANSWER, UNRECOGNIZED, MALFORMED, NO_ROUTE, DENIED, UNAVAILABLE, FAILED }
+enum class PacketResult { OK, BUSY, NO_ANSWER, UNRECOGNIZED, MALFORMED, NO_ROUTE, DENIED, UNAVAILABLE, FAILED, INCOMPATIBLE }
 
 /**
  * One hop a packet reached and how it left it: [state] is `ENTERED`, `PASSED`, `STOPPED` or `FAILED`; [kind] is `NODE`, `SWITCH`,
@@ -68,6 +68,12 @@ data class PacketInfo(
     val reply: String,
     val hops: List<PacketHop>,
     val problemHop: String?,
+    /** The header (7.57.0): the bus version the packet was written in, the hops it was allowed and the time the sender allowed. 0 = not recorded. */
+    val busVersion: Int = 0,
+    val hopsAllowed: Int = 0,
+    val deadlineMillis: Long = 0,
+    /** For [PacketResult.INCOMPATIBLE]: the versions the receiving side speaks. */
+    val peerSpeaks: List<Int> = emptyList(),
 )
 
 /**

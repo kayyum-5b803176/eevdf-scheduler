@@ -139,4 +139,18 @@ class PacketSheetTest {
         val event = BusRecord(4, "net:group/g", "a", "← handled by 0 of 1\n  ✗ a/x  STOPPED", 0)
         assertTrue(notes(PacketSheet.parts(event, null, "t")).contains("Stopped at a/x"))
     }
+    @Test
+    fun `the sheet shows the header the packet carried, and an Incompatible packet says who speaks what`() {
+        val info = record(result = PacketResult.INCOMPATIBLE, reply = "(incompatible bus: the packet is v2; core speaks v3, v4)", hops = listOf(hop("core", "STOPPED", 150))).packet!!
+            .copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000, peerSpeaks = listOf(3, 4))
+        val parts = PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, info), null, "t")
+        assertTrue(lines(parts).contains("Header" to "bus v2 · packet #9 · hops allowed 16 · time allowed 5000 ms"))
+        assertEquals("● Incompatible", TrafficRowText.status(PacketResult.INCOMPATIBLE))
+        assertTrue(notes(parts).contains("Peer speaks v3, v4; this packet is v2. Nothing was delivered."))
+    }
+
+    @Test
+    fun `a row recorded without a header has no Header line`() {
+        assertFalse(lines(PacketSheet.parts(record(), null, "t")).any { it.first == "Header" })
+    }
 }

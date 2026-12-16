@@ -52,6 +52,8 @@ class CoreRouter(
     private val rules: AccessRules = AccessRules.OPEN,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val defaultTimeoutMillis: Long = DEFAULT_CALL_TIMEOUT_MILLIS,
+    /** The bus versions this side speaks (7.57.0). A packet from another capability written in any other version is answered [Reply.Incompatible]. */
+    private val speaks: Set<Int> = setOf(BUS_VERSION),
 ) {
     private val routers = ConcurrentHashMap<String, Router>()
     private val core = Counters("core")
@@ -60,6 +62,9 @@ class CoreRouter(
 
     /** The sending end for [node]: everything it sends leaves through its switch and its router. */
     fun port(node: Node): Port = Port(this, node)
+
+    /** As above for a sender that writes its packets in bus version [busVersion] (a peer on another version; the default is this build's). */
+    internal fun port(node: Node, busVersion: Int): Port = Port(this, node, busVersion)
 
     /**
      * Registers [handler] as the one thing at [address]. A second handler for the same address, or an address the service's manifest
@@ -106,6 +111,7 @@ class CoreRouter(
         is Reply.Denied -> PacketResult.DENIED
         is Reply.Unavailable -> PacketResult.UNAVAILABLE
         is Reply.Failed -> PacketResult.FAILED
+        is Reply.Incompatible -> PacketResult.INCOMPATIBLE
     }
 
     private fun arrive(trace: Trace, hop: Counters) { hop.arrive(); trace.enter(hop.name) }
@@ -250,8 +256,9 @@ class CoreRouter(
     }
 
     internal suspend fun <Req, Res> send(
-        from: Node, to: Address, request: Req, timeoutMillis: Long, trace: Trace = newTrace(),
+        from: Node, to: Address, request: Req, timeoutMillis: Long, trace: Trace = newTrace(), busVersion: Int = BUS_VERSION,
     ): Reply<Res> {
+        val header = PacketHeader(version = busVersion, packetId = trace.packetId, deadlineMillis = timeoutMillis)
         val topic = "net:$to"
         val local = from.service == to.service
         val began = System.nanoTime()
@@ -274,6 +281,10 @@ class CoreRouter(
                 reply = outcome.note,
                 hops = trace.hops.map { PacketHop(it.name, it.state.name, it.kind, it.atMicros, if (it.leftMicros >= 0) it.leftMicros - it.atMicros else -1) },
                 problemHop = trace.stoppedAt?.name ?: trace.lostAt,
+                busVersion = header.version,
+                hopsAllowed = header.hopsAllowed,
+                deadlineMillis = header.deadlineMillis,
+                peerSpeaks = (outcome.reply as? Reply.Incompatible)?.speaks.orEmpty(),
             )
             busLog.recordPacket(topic, from.service, "$sent\n← ${outcome.note}\n${trace.render()}", info)
             return outcome.reply
@@ -293,12 +304,18 @@ class CoreRouter(
         }
         egress(from, to, trace)?.let { return finish(it) }
         arrive(trace, core)
+        // The core reads the header first (7.57.0): a packet in a bus version this side does not speak goes no further.
+        if (header.version !in speaks) {
+            val by = stop(trace, core)
+            val list = speaks.sorted()
+            return finish(Outcome(Reply.Incompatible(list), "(incompatible bus: the packet is v${header.version}; $by speaks ${list.joinToString(", ") { "v$it" }})"))
+        }
         return finish(deliver(trace, to, request, timeoutMillis, core))
     }
 
-    internal fun <Req> sendAsync(from: Node, to: Address, request: Req): Receipt<Any?> {
+    internal fun <Req> sendAsync(from: Node, to: Address, request: Req, busVersion: Int = BUS_VERSION): Receipt<Any?> {
         val trace = newTrace()
-        return Receipt(trace, scope.async { send<Req, Any?>(from, to, request, defaultTimeoutMillis, trace) })
+        return Receipt(trace, scope.async { send<Req, Any?>(from, to, request, defaultTimeoutMillis, trace, busVersion) })
     }
 
     /**
@@ -376,17 +393,17 @@ class CoreRouter(
 }
 
 /** A node's way onto the network. Everything sent through it leaves by the node's switch and router. */
-class Port internal constructor(private val net: CoreRouter, val node: Node) {
+class Port internal constructor(private val net: CoreRouter, val node: Node, private val busVersion: Int = BUS_VERSION) {
 
     /**
      * Sends [request] to [to] and waits for the reply, at most [timeoutMillis]. The caller states the type of the answer; an endpoint
      * that answers with another type fails at the caller's first use of it, so keep one address to one type.
      */
     suspend fun <Req, Res> call(to: Address, request: Req, timeoutMillis: Long = net.defaultTimeout): Reply<Res> =
-        net.send(node, to, request, timeoutMillis)
+        net.send(node, to, request, timeoutMillis, busVersion = busVersion)
 
     /** Sends [request] to [to] and does not wait: the [Receipt] says at once how far it has got and can be awaited for the ending. */
-    fun <Req> post(to: Address, request: Req): Receipt<Any?> = net.sendAsync(node, to, request)
+    fun <Req> post(to: Address, request: Req): Receipt<Any?> = net.sendAsync(node, to, request, busVersion)
 
     /**
      * Sends [payload] to every member of the group address [group] and waits for each, at most [timeoutMillis] per member. With

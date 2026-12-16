@@ -3,6 +3,18 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.57.0 — bus v2, phase 1: the packet header, the envelope and the Incompatible reply
+
+`versionName` 7.56.3 → 7.57.0, `versionCode` untouched. Not compiled here (165 JVM tests and the architecture guard ran; the log lines are checked on the device). Nothing is deleted; the kernel stays at 14 files because the new types live in `endpoint.kt`.
+
+First step of the bus-version work: each packet now says which bus version it is written in, and a side that does not speak that version says so instead of guessing.
+
+- **`PacketHeader`:** bus version, packet id, reply-to (0 for a packet that starts a conversation), hops allowed (16) and the time the sender allows. `BUS_VERSION = 2` (bus v1 is the event bus, bus v2 is the packet network). Only the version is acted on in this phase; the other fields are carried and shown, and the later phases (dedupe, deadlines, hop limit) will read them.
+- **`Envelope`:** the fixed four bytes at the front of every packet in every bus version: `E`, `V`, then the version in two bytes. It never changes, so a side that speaks another version can still read "bus packet, version N" and answer.
+- **`Reply.Incompatible(speaks)`:** the core reads the version of a packet that leaves a capability. If the receiving side does not speak it, the packet stops at the core and the reply lists the versions that side does speak, so a sender that speaks one of them can send again in it. Nothing is delivered and the receiving service is not blamed (no quarantine). `CoreRouter(speaks = …)` defaults to this build's version, so today nothing changes for the app.
+- **Bus log:** the new reply is orange, "Incompatible", with the note "Peer speaks v3, v4; this packet is v2". The packet sheet has a Header line: `bus v2 · packet #41 · hops allowed 16 · time allowed 5000 ms`.
+- **Tests:** envelope bytes and round trip, a newer layout still shows its version, Incompatible stops at the core, two-version receiver takes either, no quarantine, header in the log and in the sheet (+9).
+
 ## 7.56.3 — timer: `timer.running-changed` only when something changed
 
 `versionName` 7.56.2 → 7.56.3, `versionCode` untouched. Not compiled here (JVM tests and the architecture guard ran; the behaviour is checked on the device). Nothing is deleted.

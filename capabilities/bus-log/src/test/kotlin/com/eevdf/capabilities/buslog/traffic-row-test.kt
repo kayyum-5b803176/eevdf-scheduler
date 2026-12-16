@@ -116,7 +116,7 @@ class TrafficRowTest {
     fun `every reply has one tone - green worked, orange needs attention, red failed`() {
         val tone = TrafficRowText::toneOf
         assertEquals(RowTone.OK, tone(PacketResult.OK))
-        for (r in listOf(PacketResult.BUSY, PacketResult.NO_ANSWER, PacketResult.UNRECOGNIZED, PacketResult.MALFORMED, PacketResult.NO_ROUTE)) assertEquals(r.name, RowTone.ATTENTION, tone(r))
+        for (r in listOf(PacketResult.BUSY, PacketResult.NO_ANSWER, PacketResult.UNRECOGNIZED, PacketResult.MALFORMED, PacketResult.NO_ROUTE, PacketResult.INCOMPATIBLE)) assertEquals(r.name, RowTone.ATTENTION, tone(r))
         for (r in listOf(PacketResult.DENIED, PacketResult.UNAVAILABLE, PacketResult.FAILED)) assertEquals(r.name, RowTone.PROBLEM, tone(r))
         assertTrue("a packet row has the same circle for every reply", PacketResult.values().all { TrafficRowText.status(it).startsWith("● ") })
     }

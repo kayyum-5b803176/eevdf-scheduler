@@ -143,6 +143,12 @@ sealed class Reply<out T> {
      */
     data class Malformed(val field: String, val reason: String) : Reply<Nothing>()
 
+    /**
+     * The packet is written in a bus version the receiving side does not speak (7.57.0). [speaks] lists the versions the receiver does
+     * speak, so a sender that speaks one of them can send again in it. Nothing was delivered and nothing is blamed: no quarantine.
+     */
+    data class Incompatible(val speaks: List<Int>) : Reply<Nothing>()
+
     /** The answer, or null for every other ending. */
     fun orNull(): T? = (this as? Ok<T>)?.value
 }
@@ -235,4 +241,56 @@ class Broadcast(val group: Address, val packetId: Long, val refused: Reply<Nothi
 
     /** Every member handled it, and the sender was not refused. (A group with no members trivially counts.) */
     val allHandled: Boolean get() = refused == null && missed.isEmpty()
+}
+
+/**
+ * The bus version this build speaks (7.57.0). Bus v1 is the event bus and bus v2 is the packet network, so the packet network is 2.
+ * The number changes only when the [Envelope] or the [PacketHeader] changes in a way an old reader cannot parse, never on an app release.
+ */
+const val BUS_VERSION = 2
+
+/** How many hops a packet is allowed. A packet today goes through at most seven; the limit is carried now and enforced later. */
+const val DEFAULT_HOPS_ALLOWED = 16
+
+/**
+ * What every packet carries in front of its payload (7.57.0).
+ *
+ *  • [version]: the bus version the sender wrote the packet in.
+ *  • [packetId]: the id of this packet, the same number the log shows as `#41`.
+ *  • [replyTo]: the id of the packet this one answers; 0 for a packet that starts a conversation.
+ *  • [hopsAllowed]: the most hops the packet may travel.
+ *  • [deadlineMillis]: how long the sender allows, counted from the send.
+ *
+ * Only [version] is acted on today (a receiver that does not speak it answers [Reply.Incompatible]). The rest is carried and shown in
+ * the log so the later phases (dedupe, deadlines, hop limit) have a place to read them from.
+ */
+data class PacketHeader(
+    val version: Int,
+    val packetId: Long,
+    val replyTo: Long = 0,
+    val hopsAllowed: Int = DEFAULT_HOPS_ALLOWED,
+    val deadlineMillis: Long,
+)
+
+/**
+ * The fixed front of every packet in every bus version, four bytes: the marker `E`, `V`, then the bus version as two bytes. It never
+ * changes. A receiver reads only this first, so an app that speaks another version can still see "this is a bus packet, version N" and
+ * answer [Reply.Incompatible] without understanding anything else in it.
+ */
+object Envelope {
+    const val SIZE = 4
+    private const val MARK_1 = 'E'.code.toByte()
+    private const val MARK_2 = 'V'.code.toByte()
+
+    fun write(version: Int): ByteArray {
+        require(version in 1..0xFFFF) { "bus version $version does not fit in two bytes" }
+        return byteArrayOf(MARK_1, MARK_2, (version shr 8).toByte(), version.toByte())
+    }
+
+    /** The bus version in [bytes], or null when they do not start with an envelope (too short, or not a bus packet). */
+    fun readVersion(bytes: ByteArray): Int? {
+        if (bytes.size < SIZE || bytes[0] != MARK_1 || bytes[1] != MARK_2) return null
+        val version = ((bytes[2].toInt() and 0xFF) shl 8) or (bytes[3].toInt() and 0xFF)
+        return version.takeIf { it > 0 }
+    }
 }
