@@ -90,7 +90,7 @@ class OverlayCommandHandler(
     }
 
     private suspend fun onBubbleShown() {
-        val state = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID) ?: return
+        val state = callSwitch.timerState() ?: return
         val taskId = state.taskId
         if (taskId != null && state.interruptSlot == AutoSwitchPrefs.getCallSlot(context)) {
             bus.publish(Topics.OVERLAY_SHOWN, taskId, CAPABILITY_ID)

@@ -60,6 +60,8 @@ internal class CallSwitchFlow(
     private val switchOn: suspend () -> Boolean = { true },
     /** Saves the mode; returns when it is written. */
     private val saveSwitchOn: suspend (Boolean) -> Unit = {},
+    /** How the four requests reach the timer's owner: bus v1 by default (the tests), bus v2 in the app (7.70.0). */
+    private val timer: TimerOwner = BusTimerOwner(bus),
 ) {
 
     suspend fun onCallStarted() {
@@ -95,7 +97,7 @@ internal class CallSwitchFlow(
      * when no INT task holds the slot or the timer owner does not answer: then nothing was switched.
      */
     private suspend fun switchToCallTask(slot: String, message: String): Boolean {
-        val before = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
+        val before = timer.state()
 
         // Remember what this interrupts — whatever is current, the call task included (it is treated like any other task, so a
         // call ends back on it in the state it had, never closing or pausing it for good).
@@ -105,14 +107,10 @@ internal class CallSwitchFlow(
             store.begin(null, null, null, false)
         }
 
-        bus.publish(
-            Topics.TASK_SELECT_REQUESTED,
-            TaskSelectRequest(interruptSlot = slot, message = message),
-            CAPABILITY_ID,
-        )
+        timer.select(TaskSelectRequest(interruptSlot = slot, message = message))
         // No INT task holds the slot (or it is hidden): the request was ignored and nothing changed. Pausing and starting now
         // would stop the user's task for nothing — so only go on if the call task really is current.
-        val after = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
+        val after = timer.state()
         if (!CallSwitchRules.callTaskIsCurrent(after, slot)) {
             store.clear()
             return false
@@ -120,8 +118,8 @@ internal class CallSwitchFlow(
         // First pause, then start: whatever was running stops (when the call task itself was running, this is what makes
         // the start clean), then the call task starts. Selecting a different task already paused the old one; this is then
         // a no-op for the owner.
-        bus.publish(Topics.TIMER_PAUSE_REQUESTED, Unit, CAPABILITY_ID)
-        bus.publish(Topics.TIMER_START_REQUESTED, Unit, CAPABILITY_ID)
+        timer.pause()
+        timer.start()
         return true
     }
 
@@ -131,27 +129,25 @@ internal class CallSwitchFlow(
         store.clear()
         if (!memory.active) return
 
-        bus.publish(Topics.TIMER_PAUSE_REQUESTED, Unit, CAPABILITY_ID)   // the call task: its run is credited by the owner
+        timer.pause()   // the call task: its run is credited by the owner
         val previous = memory.taskId
         if (previous != null) {
-            bus.publish(
-                Topics.TASK_SELECT_REQUESTED,
+            timer.select(
                 TaskSelectRequest(
                     taskId = previous, symlinkId = memory.symlinkId, membershipId = memory.membershipId,
                     message = message,
                 ),
-                CAPABILITY_ID,
             )
             // If that task is gone, finished or asleep the request was ignored; then there is nothing to resume.
             if (memory.wasRunning) {
-                val after = bus.request(Topics.TIMER_STATE_REQUESTED, Unit, CAPABILITY_ID)
+                val after = timer.state()
                 if (CallSwitchRules.previousIsCurrent(after, previous)) {
-                    bus.publish(Topics.TIMER_START_REQUESTED, Unit, CAPABILITY_ID)
+                    timer.start()
                 }
             }
         } else {
             // Nothing was selected before the switch: close the card again.
-            bus.publish(Topics.TASK_SELECT_REQUESTED, TaskSelectRequest(none = true, message = noTaskMessage), CAPABILITY_ID)
+            timer.select(TaskSelectRequest(none = true, message = noTaskMessage))
         }
     }
 

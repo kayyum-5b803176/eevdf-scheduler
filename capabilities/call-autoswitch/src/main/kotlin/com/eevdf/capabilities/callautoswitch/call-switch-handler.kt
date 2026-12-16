@@ -32,6 +32,12 @@ class CallSwitchHandler @Inject constructor(
     /** This file's way onto the packet network: out through the `call-switch` switch of this capability's router. */
     private val port = net.port(NODE)
 
+    /** The timer's owner, asked by unicast over the packet network (7.70.0). */
+    private val timer: TimerOwner = PortTimerOwner(port)
+
+    /** What is current and whether it runs, from the timer's owner; null when it does not answer. */
+    suspend fun timerState() = timer.state()
+
     private val flow = CallSwitchFlow(
         bus = bus,
         store = PrefsCallReturnStore(context),
@@ -39,6 +45,7 @@ class CallSwitchHandler @Inject constructor(
         detectionEnabled = { AutoSwitchPrefs.isCallDetectionEnabled(context) },
         switchOn = { isSwitchOn() },
         saveSwitchOn = { on -> port.call<Boolean, Boolean>(MODE_SET, on) },
+        timer = timer,
     )
 
     /**

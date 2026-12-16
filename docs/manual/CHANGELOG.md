@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.70.0 — call-autoswitch asks the timer owner over bus v2
+
+`versionName` 7.69.0 → 7.70.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM harness: the kernel and bus log (225 tests), the existing call-switch flow tests (29) and 3 new ones over bus v2, all passing, and the architecture guard passed. Nothing is deleted. 7.69.0 was tested on the device: all working.
+
+- **`TimerOwner` link (new file `timer-owner-link.kt`):** the four things the call switch asks of the timer owner (state, select, pause, start) go through one small interface. `PortTimerOwner` sends them as unicasts to `task-list-screen/timer-state`, `timer-select`, `timer-pause` and `timer-start`; `BusTimerOwner` is the old bus v1 way, kept as the default of `CallSwitchFlow` so its 29 tests run unchanged.
+- **The app uses bus v2:** `CallSwitchHandler` hands the flow a `PortTimerOwner`, and the hover bubble's "is the call task current?" question (`OverlayCommandHandler`) goes by the same link (`CallSwitchHandler.timerState()`).
+- **Order:** each request is answered when the owner has done it, and the calls run one after another under the call switch's lock, so "select, then pause, then start" happens in that order. An owner that does not answer leaves a request unanswered and gives no state, so nothing is started, as before.
+- **Manifest:** call-autoswitch declares the four addresses in `calls`.
+- **Bus v1 timer requests are now unused by the app** (the owner still answers them). They can be removed in a later step once you say so.
+
 ## 7.69.0 — task-wake sends select and pause to the timer owner over bus v2
 
 `versionName` 7.68.0 → 7.69.0, `versionCode` untouched. Not compiled for Android here (kernel and bus log: 225 tests in the JVM harness, architecture guard passed). Nothing is deleted. 7.68.0 was tested on the device: all working, and the multicast shows in the bus log.

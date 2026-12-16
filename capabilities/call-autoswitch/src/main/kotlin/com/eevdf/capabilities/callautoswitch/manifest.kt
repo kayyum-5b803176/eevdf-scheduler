@@ -39,6 +39,11 @@ object CallAutoswitchManifest : CapabilityManifest {
         // The saved call-switch mode, answered by task-storage (packet network, 7.32.0).
         Address("task-storage", "call-switch-mode"),
         Address("task-storage", "call-switch-mode-set"),
+        // 7.70.0: the timer owner's answer and its three requests, as unicasts (they were bus v1 requests).
+        Address("task-list-screen", "timer-state"),
+        Address("task-list-screen", "timer-select"),
+        Address("task-list-screen", "timer-start"),
+        Address("task-list-screen", "timer-pause"),
     )
     // The folder (switch) that sends them: a packet leaves the `call-switch` switch only if it is listed here (7.33.0).
 
