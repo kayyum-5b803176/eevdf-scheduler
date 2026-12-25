@@ -39,6 +39,26 @@ object Timeline {
 
     private val ORDER = compareBy<Press>({ it.at }, { it.place }, { it.number })
 
+    // ── What a screen shows ───────────────────────────────────────────────────
+
+    /** One run for showing. [end] is the time it ended, or now while it [running]. [endedOn]: the other place that ended it, if one did. */
+    data class Part(
+        val taskId: String, val task: String, val start: Long, val end: Long, val running: Boolean,
+        val place: String, val device: String, val profile: Long, val endedOn: String?,
+    )
+
+    /** The runs that touch the asked time, oldest first, and when the very first press was made (null: none yet). */
+    data class Answer(val parts: List<Part>, val firstPressAt: Long?)
+
+    fun parts(runs: List<Run>, names: Map<String, String>, from: Long, to: Long, now: Long): List<Part> =
+        runs.filter { it.start < to && (it.end ?: now) > from }.map { run ->
+            Part(
+                run.taskId, names[run.taskId] ?: "Deleted task", run.start, run.end ?: maxOf(now, run.start), run.end == null,
+                run.startedBy.place, run.startedBy.device, run.startedBy.profile,
+                run.endedBy?.takeIf { it.place != run.startedBy.place }?.device,
+            )
+        }
+
     // ── Comparison with the old history, until the timeline replaces it ───────
 
     data class SavedRun(val taskId: String, val start: Long, val seconds: Long)

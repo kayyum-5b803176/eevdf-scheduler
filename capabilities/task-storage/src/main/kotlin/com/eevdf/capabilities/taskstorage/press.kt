@@ -62,6 +62,9 @@ data class Press(
     }
 }
 
+/** A task's id and name, without the rest of its row. */
+data class TaskName(val id: String, val name: String)
+
 @Dao
 interface PressDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -73,6 +76,19 @@ interface PressDao {
     @Query("SELECT * FROM presses WHERE at >= :from")
     suspend fun since(from: Long): List<Press>
 
+    @Query("SELECT * FROM presses WHERE at >= :from AND at < :to")
+    suspend fun between(from: Long, to: Long): List<Press>
+
+    /** Every START ends what ran before, so nothing earlier than this one can matter at [from]. */
+    @Query("SELECT MAX(at) FROM presses WHERE action = 'START' AND at < :from")
+    suspend fun lastStartBefore(from: Long): Long?
+
+    @Query("SELECT MIN(at) FROM presses")
+    suspend fun firstPressAt(): Long?
+
+    @Query("SELECT id, name FROM tasks")
+    suspend fun taskNames(): List<TaskName>
+
     @Query("SELECT MIN(at) FROM presses WHERE place = :place")
     suspend fun firstAt(place: String): Long?
 }
@@ -80,7 +96,7 @@ interface PressDao {
 /**
  * Serves `task-storage/press` (7.71.0): saves one press, numbered in the order it arrives. The reply comes after the row is saved.
  *
- * Until 7.72.0 the old history stays the one the app shows. After each press the calculated runs are compared with it, and a difference
+ * Until B2b (7.73.0) the old history stays the one the app shows. After each press the calculated runs are compared with it, and a difference
  * is written to Logcat, tag `Timeline`. The comparison can never fail a press.
  */
 class PressResponder(private val appContext: Context, private val dao: PressDao, private val runs: RunLogDao, net: CoreRouter) {
@@ -92,6 +108,17 @@ class PressResponder(private val appContext: Context, private val dao: PressDao,
         net.serve(PRESS, "press.kt", EndpointHandler<Fields, Unit> { fields ->
             withContext(Dispatchers.IO) { oneAtATime.withLock { save(fields) } }
         })
+        // The calculated timeline between two times (7.72.0). Read only.
+        net.serve(TIMELINE, "press.kt", EndpointHandler<Fields, Timeline.Answer> { asked ->
+            withContext(Dispatchers.IO) { timeline(asked.long("from"), asked.long("to"), asked.long("now")) }
+        })
+    }
+
+    private suspend fun timeline(from: Long, to: Long, now: Long): Timeline.Answer {
+        // Up to now, not only up to [to]: the press that ended the last run of the day may be tomorrow's.
+        val presses = dao.between(dao.lastStartBefore(from) ?: from, maxOf(to, now) + 1)
+        val names = dao.taskNames().associate { it.id to it.name }
+        return Timeline.Answer(Timeline.parts(Timeline.runs(presses, now), names, from, to, now), dao.firstPressAt())
     }
 
     private suspend fun save(fields: Fields) {
@@ -145,5 +172,6 @@ class PressResponder(private val appContext: Context, private val dao: PressDao,
         const val MARGIN_MS = 24 * 3_600_000L
         const val SETTLED_MS = 60_000L   // the old history is saved a moment after the press
         val PRESS = Address("task-storage", "press")
+        val TIMELINE = Address("task-storage", "timeline")
     }
 }

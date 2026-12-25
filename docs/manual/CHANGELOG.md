@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.72.0 — Timeline page
+
+`versionName` 7.71.0 → 7.72.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the day log, the timeline rules, the screen file, the manifest truth test; the architecture guard passed. Nothing is deleted. The database layout does not change. The page only reads.
+
+- **Main menu > Timeline** (new capability `timeline-screen`): one day at a time, with previous and next. The chart has one row per device and profile used that day; the log lists every run with its times, task, place, length and, when another device ended it, which one. Tapping a bar shows its line. Times without a run are listed as "Nothing recorded".
+- **Data:** `task-storage/timeline` (bus v2) answers with the runs calculated from the presses. Only presses since 7.71.0 are there.
+- **Design system:** `DayChart`, drawn in the saved theme's colors and sizes from dimens.xml.
+- B2b (history and totals from the presses) moves to 7.73.0.
+
 ## 7.71.0 — every Start / Stop press is saved (B2a)
 
 `versionName` 7.70.3 → 7.71.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the timeline rules, the 36 → 37 migration against the exported schema, the manifest truth test; the architecture guard passed. Nothing is deleted. No screen changes, and no number the app shows changes yet.

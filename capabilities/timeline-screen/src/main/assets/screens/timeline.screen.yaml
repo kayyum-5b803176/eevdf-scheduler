@@ -1,0 +1,22 @@
+# The timeline page (main menu > Timeline): one day, which task ran when, on which device and profile. The day card has the previous
+# and next icons, the chart has one row per device and profile used that day, and the log lists the same runs with their times.
+screen: timeline
+title: Timeline
+body:
+  - menu:
+      id: day
+      label: Day
+  - panel:
+      id: chart
+      label: Devices and profiles
+      help: |-
+        One row for each device and profile used on this day. A bar is a run. Tap a bar to see it in the log.
+
+        Only what was started or stopped since version 7.71.0 is here. Another device appears after it has that version and has synced.
+  - panel:
+      id: log
+      label: Log
+      help: |-
+        Every run of the day, oldest first: when, which task, where and how long. "ended on" names the device that ended it when it was another one.
+
+        "Nothing recorded" is a time when no task ran on any device this one knows about.

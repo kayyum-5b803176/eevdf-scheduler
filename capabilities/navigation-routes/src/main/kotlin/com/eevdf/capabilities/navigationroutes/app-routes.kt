@@ -43,11 +43,12 @@ public object AppRoutes {
     public const val LINKS: String       = "com.eevdf.capabilities.linksscreen.LinksActivity"
     public const val FORK: String        = "com.eevdf.capabilities.forkscreen.ForkActivity"
     public const val BUS_LOG: String   = "com.eevdf.capabilities.buslog.BusLogActivity"
+    public const val TIMELINE: String  = "com.eevdf.capabilities.timelinescreen.TimelineActivity"
     public const val BUBBLE_CALIBRATION: String = "com.eevdf.capabilities.accessibility.BubbleCalibrationActivity"
     public const val FILE_MANAGER: String = "com.eevdf.capabilities.filemanager.FileManagerActivity"
 
     /** Every route, for the resolution test. Keep in step with the constants. */
-    public val ALL_ROUTES: List<String> = listOf(MAIN, ADD_TASK, STATS, SETTINGS, BACKUP, AUTO_SWITCH, SYNC, LINKS, FORK, BUS_LOG, BUBBLE_CALIBRATION, FILE_MANAGER)
+    public val ALL_ROUTES: List<String> = listOf(MAIN, ADD_TASK, STATS, SETTINGS, BACKUP, AUTO_SWITCH, SYNC, LINKS, FORK, BUS_LOG, TIMELINE, BUBBLE_CALIBRATION, FILE_MANAGER)
 
     /**
      * Builds an explicit Intent for [className] within this application.
@@ -68,6 +69,7 @@ public object AppRoutes {
     public fun links(context: Context): Intent = intent(context, LINKS)
     public fun fork(context: Context): Intent = intent(context, FORK)
     public fun busLog(context: Context): Intent = intent(context, BUS_LOG)
+    public fun timeline(context: Context): Intent = intent(context, TIMELINE)
 
     /** The in-app file manager. Callers use [FileManagerRoute.intent], which fills in what to show and what to return. */
     public fun fileManager(context: Context): Intent = intent(context, FILE_MANAGER)

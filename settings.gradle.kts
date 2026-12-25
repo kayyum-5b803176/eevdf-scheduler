@@ -57,6 +57,7 @@ include(
     ":capabilities:call-autoswitch",
     ":capabilities:settings-screens",
     ":capabilities:stats-screens",
+    ":capabilities:timeline-screen",
     ":capabilities:multi-device-sync",
     ":capabilities:bus-log",
     ":capabilities:task-wake",

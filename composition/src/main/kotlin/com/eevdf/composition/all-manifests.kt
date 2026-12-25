@@ -29,6 +29,7 @@ import com.eevdf.capabilities.tasklistscreen.TaskListScreenManifest
 import com.eevdf.capabilities.taskscheduling.TaskSchedulingManifest
 import com.eevdf.capabilities.taskstorage.TaskStorageManifest
 import com.eevdf.capabilities.taskwake.TaskWakeManifest
+import com.eevdf.capabilities.timelinescreen.TimelineScreenManifest
 import com.eevdf.capabilities.timercard.TimerCardManifest
 import com.eevdf.capabilities.vibration.VibrationManifest
 import com.eevdf.kernel.eventbus.CapabilityManifest
@@ -69,6 +70,7 @@ object AllManifests {
         TaskSchedulingManifest,
         TaskStorageManifest,
         TaskWakeManifest,
+        TimelineScreenManifest,
         TimerCardManifest,
         VibrationManifest,
     )

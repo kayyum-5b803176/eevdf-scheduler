@@ -15,6 +15,8 @@ object TaskStorageManifest : CapabilityManifest {
         Address("task-storage", "call-switch-mode-set"),
         // Saves one Start / Stop press (7.71.0).
         Address("task-storage", "press"),
+        // The timeline calculated from the presses, between two times (7.72.0).
+        Address("task-storage", "timeline"),
         // One checked copy of the database for backup-restore (7.70.2).
         Address("task-storage", "backup-copy"),
     )

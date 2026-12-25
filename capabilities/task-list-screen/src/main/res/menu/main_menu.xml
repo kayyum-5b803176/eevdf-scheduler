@@ -33,6 +33,11 @@
         app:showAsAction="never" />
 
     <item
+        android:id="@+id/action_timeline"
+        android:title="Timeline"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/action_bus_log"
         android:title="Bus log"
         app:showAsAction="never" />

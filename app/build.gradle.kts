@@ -38,7 +38,7 @@ android {
         minSdk = 31
         targetSdk = 34
         versionCode = 1
-        versionName = "7.71.0"
+        versionName = "7.72.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -151,6 +151,7 @@ dependencies {
     implementation(project(":capabilities:stats-screens"))
     implementation(project(":capabilities:multi-device-sync"))
     implementation(project(":capabilities:bus-log"))
+    implementation(project(":capabilities:timeline-screen"))
     implementation(project(":capabilities:task-wake"))   // wake receivers (manifest fragment) + host activity
     implementation(project(":capabilities:timer-card"))  // the card above the list (its controller is started here)
     implementation(project(":capabilities:file-manager"))  // the in-app file manager (export, import, sync folder, free browsing)
