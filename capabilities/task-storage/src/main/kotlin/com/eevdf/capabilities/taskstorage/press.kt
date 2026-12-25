@@ -3,9 +3,11 @@ package com.eevdf.capabilities.taskstorage
 import android.content.Context
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.AtomicFile
 import android.util.Log
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -13,14 +15,22 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
-import com.eevdf.capabilities.runhistory.RunLogDao
+import com.eevdf.capabilities.runhistory.TimelineRun
+import com.eevdf.kernel.clock.Clock
+import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -46,7 +56,7 @@ data class Press(
     val elapsed: Long,
     /** Which start of the device [elapsed] counts from. */
     val boot: Long,
-    /** [START] or [STOP]. */
+    /** [START], [STOP], or [BEGIN]: from here on history and totals come from the presses. */
     val action: String,
     val taskId: String,
     /** START: the run ends by itself after this long. 0 for a STOP. */
@@ -55,8 +65,11 @@ data class Press(
     val device: String,
     /** The Android user number, to show to the person. */
     val profile: Long,
+    /** START: the second placement the task was run through, or empty. Its groups get the time. */
+    @ColumnInfo(defaultValue = "") val door: String = "",
 ) {
     companion object {
+        const val BEGIN = "BEGIN"
         const val START = "START"
         const val STOP = "STOP"
     }
@@ -89,29 +102,116 @@ interface PressDao {
     @Query("SELECT id, name FROM tasks")
     suspend fun taskNames(): List<TaskName>
 
-    @Query("SELECT MIN(at) FROM presses WHERE place = :place")
-    suspend fun firstAt(place: String): Long?
+    // ── For the ledger ──
+
+    @Query("SELECT * FROM presses WHERE action = 'BEGIN' ORDER BY at, id LIMIT 1")
+    suspend fun firstBegin(): Press?
+
+    @Query("SELECT COUNT(*) FROM presses WHERE at < :at")
+    suspend fun countBefore(at: Long): Long
+
+    @Query("SELECT MIN(startTimeEpoch) FROM tasks WHERE isRunning = 1 AND startTimeEpoch > 0")
+    suspend fun runningSince(): Long?
+
+    @Query("SELECT id, parentId FROM tasks")
+    suspend fun parents(): List<TaskParent>
+
+    @Query("SELECT * FROM timeline_run")
+    suspend fun runs(): List<TimelineRun>
+
+    @Query("SELECT * FROM timeline_run WHERE startEpoch >= :from")
+    suspend fun runsSince(from: Long): List<TimelineRun>
+
+    @Query("SELECT * FROM timeline_run WHERE startEpoch < :before ORDER BY startEpoch DESC LIMIT 1")
+    suspend fun lastRunBefore(before: Long): TimelineRun?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putRuns(rows: List<TimelineRun>)
+
+    @Query("DELETE FROM timeline_run WHERE id IN (:ids)")
+    suspend fun deleteRuns(ids: List<String>)
+
+    @Query("SELECT * FROM total_base WHERE beginId = :beginId")
+    suspend fun bases(beginId: String): List<TotalBase>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun putBases(rows: List<TotalBase>)
+
+    /** A task that came by sync after its runs were already calculated here. */
+    @Query("SELECT COUNT(*) FROM tasks WHERE runCount = 0 AND id IN (SELECT taskId FROM timeline_run)")
+    suspend fun tasksMissingTotals(): Int
+
+    @Query("""
+        SELECT id, taskId, startEpoch, durationSecs FROM run_log AS r
+        WHERE startEpoch + durationSecs * 1000 > :after AND EXISTS (
+            SELECT 1 FROM presses AS p
+            WHERE p.action = 'START' AND p.taskId = r.taskId AND p.at BETWEEN r.startEpoch - 2000 AND r.startEpoch + 2000)
+    """)
+    suspend fun oldRowsWithPress(after: Long): List<OldRow>
+
+    @Query("DELETE FROM run_log WHERE id IN (:ids)")
+    suspend fun deleteOldRows(ids: List<Long>)
+
+    @Query("""
+        SELECT startEpoch + durationSecs * 1000 AS endAt, loadSnapshotCognitive AS c, loadSnapshotPhysical AS p, loadSnapshotEmotional AS e
+        FROM (SELECT taskId, startEpoch, durationSecs, loadSnapshotCognitive, loadSnapshotPhysical, loadSnapshotEmotional FROM run_log
+              UNION ALL
+              SELECT taskId, startEpoch, durationSecs, loadSnapshotCognitive, loadSnapshotPhysical, loadSnapshotEmotional FROM timeline_run)
+        WHERE taskId = :taskId AND startEpoch < :before ORDER BY startEpoch DESC LIMIT 1
+    """)
+    suspend fun lastRowBefore(taskId: String, before: Long): LoadRow?
 }
 
 /**
- * Serves `task-storage/press` (7.71.0): saves one press, numbered in the order it arrives. The reply comes after the row is saved.
+ * Serves `task-storage/press` (7.71.0): saves one press, numbered in the order it arrives, and brings history and totals in line with it
+ * ([TimelineLedger], 7.73.0). The reply comes after the press is saved; the figures follow in the same breath and can never fail it.
  *
- * Until B2b (7.73.0) the old history stays the one the app shows. After each press the calculated runs are compared with it, and a difference
- * is written to Logcat, tag `Timeline`. The comparison can never fail a press.
+ * The figures are also worked out when the app starts, when a slice runs out, and when sync or a restored backup brought presses.
  */
-class PressResponder(private val appContext: Context, private val dao: PressDao, private val runs: RunLogDao, net: CoreRouter) {
+class PressResponder(private val appContext: Context, private val db: TaskDatabase, private val clock: Clock, bus: EventBus, net: CoreRouter) {
 
+    private val dao = db.pressDao()
+    private val ledger = TimelineLedger(db)
     private val oneAtATime = Mutex()
-    private val alreadyLogged = HashSet<String>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var sliceEnd: Job? = null
 
     init {
         net.serve(PRESS, "press.kt", EndpointHandler<Fields, Unit> { fields ->
             withContext(Dispatchers.IO) { oneAtATime.withLock { save(fields) } }
+            later(everything = false, why = "press")
         })
         // The calculated timeline between two times (7.72.0). Read only.
         net.serve(TIMELINE, "press.kt", EndpointHandler<Fields, Timeline.Answer> { asked ->
             withContext(Dispatchers.IO) { timeline(asked.long("from"), asked.long("to"), asked.long("now")) }
         })
+        bus.subscribe(Topics.SYNC_REMOTE_APPLIED, "task-storage") { event ->
+            val restored = event.source == "restore"
+            if (restored || event.tables.any { it in SHARED }) later(everything = "total_base" in event.tables, why = event.source, restored = restored)
+        }
+        later(everything = true, why = "start")
+    }
+
+    /** On its own: a long calculation must not hold up whoever told us. */
+    private fun later(everything: Boolean, why: String, restored: Boolean = false) {
+        scope.launch { oneAtATime.withLock { refresh(everything, why, restored) } }
+    }
+
+    private suspend fun refresh(everything: Boolean, why: String, restored: Boolean) {
+        try {
+            val here = readPlace().first
+            val now = clock.nowEpochMillis()
+            val done = ledger.refresh(now, everything, restored, mine = { it.place == here }) { at ->
+                add(Press.BEGIN, "", 0, at, SystemClock.elapsedRealtime(), "")
+            }
+            Log.i(TAG, "$why: ${done.changedRuns} runs changed")
+            sliceEnd?.cancel()
+            sliceEnd = done.nextEnd?.let { end ->
+                scope.launch { delay((end - now).coerceAtLeast(0) + 500); later(everything = false, why = "slice end") }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "history could not be worked out ($why); the presses are saved and the next one tries again", e)
+        }
     }
 
     private suspend fun timeline(from: Long, to: Long, now: Long): Timeline.Answer {
@@ -122,30 +222,28 @@ class PressResponder(private val appContext: Context, private val dao: PressDao,
     }
 
     private suspend fun save(fields: Fields) {
+        val press = add(
+            fields.string("action"), fields.string("taskId"), fields.long("limitMs"), fields.long("at"), fields.long("elapsed"),
+            fields.stringOr("door", ""),
+        )
+        Log.i(TAG, "press ${press.number} ${press.action}")
+    }
+
+    private suspend fun add(action: String, taskId: String, limitMs: Long, at: Long, elapsed: Long, door: String): Press {
         val (place, last) = readPlace()
         // The file outlives a restore of an older backup, so a number is never used twice.
         val number = maxOf(last, dao.lastNumber(place) ?: 0L) + 1
+        val resolver = appContext.contentResolver
         val press = Press(
-            id = "$place:$number", place = place, number = number,
-            at = fields.long("at"), elapsed = fields.long("elapsed"),
-            boot = Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, 0).toLong(),
-            action = fields.string("action"), taskId = fields.string("taskId"), limitMs = fields.long("limitMs"),
-            device = Settings.Global.getString(appContext.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL,
-            profile = (Process.myUid() / UIDS_PER_USER).toLong(),
+            id = "$place:$number", place = place, number = number, at = at, elapsed = elapsed,
+            boot = Settings.Global.getInt(resolver, Settings.Global.BOOT_COUNT, 0).toLong(),
+            action = action, taskId = taskId, limitMs = limitMs,
+            device = Settings.Global.getString(resolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL,
+            profile = (Process.myUid() / UIDS_PER_USER).toLong(), door = door,
         )
         dao.insert(press)
         writePlace(place, number)
-        try { compare(press) } catch (e: Exception) { Log.w(TAG, "comparison failed", e) }
-    }
-
-    private suspend fun compare(press: Press) {
-        val from = maxOf(press.at - COMPARE_MS, dao.firstAt(press.place) ?: return)
-        val calculated = Timeline.runs(dao.since(press.at - COMPARE_MS - MARGIN_MS), press.at)
-        val saved = runs.getEntriesInRange(from, press.at).map { Timeline.SavedRun(it.taskId, it.startEpoch, it.durationSecs) }
-        val differences = Timeline.differences(saved, calculated, from, press.at - SETTLED_MS)
-        if (alreadyLogged.size > 500) alreadyLogged.clear()
-        differences.filter { alreadyLogged.add(it) }.forEach { Log.w(TAG, it) }
-        Log.i(TAG, "press ${press.number} ${press.action}: ${differences.size} differences in the last 48 h")
+        return press
     }
 
     // ── This place's id and last number. In no-backup storage: a copy on another device must not become the same place. ──
@@ -155,7 +253,7 @@ class PressResponder(private val appContext: Context, private val dao: PressDao,
     private fun readPlace(): Pair<String, Long> {
         val lines = try { placeFile().readFully().toString(Charsets.UTF_8).lines() } catch (e: java.io.IOException) { emptyList() }
         val place = lines.getOrNull(0)?.takeIf { it.isNotBlank() }
-        return if (place == null) UUID.randomUUID().toString().take(PLACE_LENGTH) to 0L else place to (lines.getOrNull(1)?.toLongOrNull() ?: 0L)
+        return if (place == null) (UUID.randomUUID().toString().take(PLACE_LENGTH) to 0L).also { writePlace(it.first, 0L) } else place to (lines.getOrNull(1)?.toLongOrNull() ?: 0L)
     }
 
     private fun writePlace(place: String, number: Long) {
@@ -168,9 +266,8 @@ class PressResponder(private val appContext: Context, private val dao: PressDao,
         const val TAG = "Timeline"
         const val UIDS_PER_USER = 100_000
         const val PLACE_LENGTH = 13
-        const val COMPARE_MS = 48 * 3_600_000L
-        const val MARGIN_MS = 24 * 3_600_000L
-        const val SETTLED_MS = 60_000L   // the old history is saved a moment after the press
+        /** Tables whose arrival can change history or totals. */
+        val SHARED = setOf("presses", "total_base", "tasks", "run_log")
         val PRESS = Address("task-storage", "press")
         val TIMELINE = Address("task-storage", "timeline")
     }

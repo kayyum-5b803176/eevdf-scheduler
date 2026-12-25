@@ -81,6 +81,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
             task.id,
             limitMs = if (task.taskType == "NOTIFICATION") vm.notice.plannedMs(effectiveTask, effectiveRemaining, delaySecs, pressedMs)
             else TaskTimerState.remainingMs(TimerStartEvent.from(effectiveTask.timerState, pressedMs).toRunning, effectiveTask.timeSliceSeconds * 1000L, pressedMs),
+            door = vm.activeRunMembershipId,
         )
 
         if (delaySecs > 0) {

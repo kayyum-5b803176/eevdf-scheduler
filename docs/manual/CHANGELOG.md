@@ -3,6 +3,21 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.73.0 — history and totals come from the presses (B2b)
+
+`versionName` 7.72.0 → 7.73.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the ledger with its real SQL (update, several devices, late syncs, restore, a year of data), the update on a copy of a real backup, the sync engine and restore tests, the 37 → 38 migration, the manifest truth test; the architecture guard passed. No screen changes. Old history is kept.
+
+- **Database 37 → 38:** new tables `timeline_run` (calculated runs) and `total_base` (each task's total at the shared beginning), new column `presses.door` (the second placement a task was run through). Room writes the final `38.json` at the first build: commit that file.
+- **One writer:** `TimelineLedger` is the only place that writes history and totals. A finished timer no longer writes either, and `TaskDao.update` keeps the stored totals, so an old copy of a task can never put an old total back.
+- **Beginning:** the first device that starts 7.73.0 saves a BEGIN press and the current totals. History before it stays as it is. When two devices begin before they meet, the earlier one counts everywhere.
+- **Late presses** correct the runs and totals they touch. Tested: every device ends with the same numbers, no two runs overlap.
+- **Groups** get a run's time when it is first seen; moving a task later does not move its past.
+- **Sync:** `presses` and `total_base` are shared; `timeline_run`, `totalRunTime` and `runCount` are calculated on each device. A history row that a device on an older version still sends is replaced when the presses know the run.
+- **Sync fix:** rows written into a new table before sync woke up at the first start after an update were never sent. They are now; without this the starting totals would have stayed on one device.
+- **Restore:** a Replace from an older backup keeps that backup's totals and begins again from there.
+- **Removed, replaced by the above:** `RunLogRepository.recordRun` and the 7.71.0 comparison in Logcat. Unchanged: load, quota, deadline and scheduling figures.
+- Update every device and profile. Runs on a device below 7.71.0 have no presses and do not count in the totals of the others.
+
 ## 7.72.0 — Timeline page
 
 `versionName` 7.71.0 → 7.72.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the day log, the timeline rules, the screen file, the manifest truth test; the architecture guard passed. Nothing is deleted. The database layout does not change. The page only reads.

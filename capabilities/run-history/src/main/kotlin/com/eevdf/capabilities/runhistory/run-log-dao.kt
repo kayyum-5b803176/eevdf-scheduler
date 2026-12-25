@@ -14,7 +14,7 @@ interface RunLogDao {
     suspend fun insertLog(entry: RunLogEntry): Long
 
     /** Most recent entry across all tasks — used to detect the previous task on switch. */
-    @Query("SELECT * FROM run_log ORDER BY startEpoch DESC LIMIT 1")
+    @Query("SELECT * FROM $HISTORY ORDER BY startEpoch DESC LIMIT 1")
     suspend fun getLatestEntry(): RunLogEntry?
 
     /**
@@ -22,7 +22,7 @@ interface RunLogDao {
      * Used by [LoadEwmaReconstructor] to seed the initial EWMA state for the
      * window start when a session ended just before the analysis window opens.
      */
-    @Query("SELECT * FROM run_log WHERE (startEpoch + durationSecs * 1000) <= :epochMs ORDER BY startEpoch DESC LIMIT 1")
+    @Query("SELECT * FROM $HISTORY WHERE (startEpoch + durationSecs * 1000) <= :epochMs ORDER BY startEpoch DESC LIMIT 1")
     suspend fun getLastEntryBefore(epochMs: Long): RunLogEntry?
 
     /**
@@ -51,7 +51,7 @@ interface RunLogDao {
 
     /** All entries for a specific task within a time range (for switch-overhead analysis). */
     @Query("""
-        SELECT * FROM run_log
+        SELECT * FROM $HISTORY
         WHERE taskId = :taskId AND startEpoch >= :fromEpoch
         ORDER BY startEpoch ASC
     """)
@@ -59,7 +59,7 @@ interface RunLogDao {
 
     /** All entries within a time range, ordered by start — for cross-task switch analysis. */
     @Query("""
-        SELECT * FROM run_log
+        SELECT * FROM $HISTORY
         WHERE startEpoch >= :fromEpoch AND startEpoch <= :toEpoch
         ORDER BY startEpoch ASC
     """)

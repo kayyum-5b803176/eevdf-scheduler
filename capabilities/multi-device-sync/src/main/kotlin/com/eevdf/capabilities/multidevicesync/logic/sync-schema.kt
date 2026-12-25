@@ -104,7 +104,8 @@ internal object SyncSchema {
     private fun isInternal(name: String): Boolean =
         name.startsWith("sqlite_") || name.startsWith("_sync_") ||
             name == "android_metadata" || name == "room_master_table" ||
-            name == "task_wake" || name == "wake_return" || name == "call_switch_mode"
+            name == "task_wake" || name == "wake_return" || name == "call_switch_mode" ||
+            name == "timeline_run"   // calculated from `presses` on every device (7.73.0)
 
     /**
      * Tables merged column by column. A task is edited in one place while its
@@ -132,9 +133,12 @@ internal object SyncSchema {
      * would make two devices fight over numbers (and the engine writes rows with
      * INSERT OR REPLACE). A task that arrives with no identity gets one from
      * `TaskRepository.repairIdentities()` right after the merge.
+     *
+     * `tasks.totalRunTime / runCount` (7.73.0) are calculated on every device from `presses` and `total_base`, which are shared: two
+     * devices can no longer each add the same run, or put an old total over a new one.
      */
     val LOCAL_ONLY_COLUMNS: Map<String, Set<String>> =
-        mapOf("tasks" to setOf("lag", "eligibleTime", "virtualDeadline", "identity"))
+        mapOf("tasks" to setOf("lag", "eligibleTime", "virtualDeadline", "identity", "totalRunTime", "runCount"))
 
     /** Largest primary key the dirty table can hold; wider keys are left unsynced (none exist today). */
     const val MAX_PK_COLUMNS = 4
@@ -299,6 +303,17 @@ internal object SyncSchema {
             au to "CREATE TRIGGER ${qi(au)} AFTER UPDATE ON ${qi(t.name)} $updateGuard BEGIN ${mark("OLD")} ${mark("NEW")} END",
             ad to "CREATE TRIGGER ${qi(ad)} AFTER DELETE ON ${qi(t.name)} $guard BEGIN ${mark("OLD")} END",
         )
+    }
+
+    /**
+     * A table that was not in the schema sync last saw ([lastSchema], null before joining): rows written before the triggers existed,
+     * at the first start after an app update, are marked as changed here so they reach the other devices (7.73.0). True when it was new.
+     */
+    fun markIfNew(db: SyncDb, t: TableInfo, lastSchema: String?): Boolean {
+        if (lastSchema == null || lastSchema.split(';').any { it.startsWith(t.name + "(") }) return false
+        val keys = (0 until MAX_PK_COLUMNS).joinToString(", ") { i -> if (i < t.pk.size) "IFNULL(${qi(t.pk[i])}, '')" else "''" }
+        db.exec("INSERT OR IGNORE INTO _sync_dirty(tbl, k1, k2, k3, k4, ts) SELECT ${ql(t.name)}, $keys, $NOW_MS FROM ${qi(t.name)}")
+        return true
     }
 
     // ── Meta helpers ──────────────────────────────────────────────────────────

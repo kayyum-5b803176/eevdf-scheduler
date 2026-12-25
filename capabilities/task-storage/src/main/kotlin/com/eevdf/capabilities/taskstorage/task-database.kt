@@ -11,6 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.eevdf.capabilities.runhistory.RunDailySummary
 import com.eevdf.capabilities.runhistory.RunLogEntry
 import com.eevdf.capabilities.runhistory.RunMonthlySummary
+import com.eevdf.capabilities.runhistory.TimelineRun
 import com.eevdf.capabilities.taskstorage.Task
 
 @Database(
@@ -29,8 +30,10 @@ import com.eevdf.capabilities.taskstorage.Task
         TaskFork::class,                // ← new: "forked from" links (the process tree's PPID)
         CallSwitchMode::class,          // ← new: the hover bubble's saved green / blue mode (device-local)
         Press::class,                   // ← new: every Start / Stop press, what the timeline is calculated from
+        TimelineRun::class,             // ← new: the runs calculated from the presses (not synced)
+        TotalBase::class,               // ← new: each task's total at the shared beginning
     ],
-    version  = 37,                      // ← bumped from 36 (presses table)
+    version  = 38,                      // ← bumped from 37 (timeline_run, total_base, presses.door)
     exportSchema = true
 )
 abstract class TaskDatabase : RoomDatabase() {
@@ -646,6 +649,27 @@ abstract class TaskDatabase : RoomDatabase() {
             }
         }
 
+        /** version 37 → 38 — adds `timeline_run` and `total_base` (see [TimelineLedger]) and `presses.door`. Nothing existing is rewritten. */
+        private val MIGRATION_37_38 = object : Migration(37, 38) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `presses` ADD COLUMN `door` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `timeline_run` (" +
+                        "`id` TEXT NOT NULL, `taskId` TEXT NOT NULL, `startEpoch` INTEGER NOT NULL, `endEpoch` INTEGER NOT NULL, " +
+                        "`durationSecs` INTEGER NOT NULL, `prevTaskId` TEXT, `weekDay` INTEGER NOT NULL, `groups` TEXT NOT NULL, " +
+                        "`loadSnapshotCognitive` REAL NOT NULL, `loadSnapshotPhysical` REAL NOT NULL, `loadSnapshotEmotional` REAL NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_timeline_run_taskId` ON `timeline_run` (`taskId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_timeline_run_startEpoch` ON `timeline_run` (`startEpoch`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `total_base` (" +
+                        "`beginId` TEXT NOT NULL, `taskId` TEXT NOT NULL, `seconds` INTEGER NOT NULL, `runs` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`beginId`, `taskId`))"
+                )
+            }
+        }
+
         /** version 36 → 37 — adds `presses` (see [Press]). A table of its own, empty at first: nothing existing changes. */
         private val MIGRATION_36_37 = object : Migration(36, 37) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -822,7 +846,7 @@ abstract class TaskDatabase : RoomDatabase() {
                         MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25,
                         MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
                         MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33,
-                        MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37,
+                        MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38,
                     )
                     .build()
                 INSTANCE = instance

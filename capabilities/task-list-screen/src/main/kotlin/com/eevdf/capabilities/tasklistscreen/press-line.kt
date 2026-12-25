@@ -22,13 +22,13 @@ internal class PressLine(private val vm: TaskViewModel) {
     private val port = vm.net.port(Node("task-list-screen", "press-line.kt"))
     private val inOrder = Mutex()   // first come, first served
 
-    /** [limitMs]: how long the run lasts when nobody stops it. */
-    fun start(taskId: String, limitMs: Long) = send("START", taskId, limitMs)
+    /** [limitMs]: how long the run lasts when nobody stops it. [door]: the second placement it is run through, if any. */
+    fun start(taskId: String, limitMs: Long, door: String?) = send("START", taskId, limitMs, door)
     fun stop(taskId: String) = send("STOP", taskId, 0L)
 
-    private fun send(action: String, taskId: String, limitMs: Long) {
+    private fun send(action: String, taskId: String, limitMs: Long, door: String? = null) {
         val press = Fields.of(
-            "action" to action, "taskId" to taskId, "limitMs" to limitMs,
+            "action" to action, "taskId" to taskId, "limitMs" to limitMs, "door" to door.orEmpty(),
             "at" to vm.clock.nowEpochMillis(), "elapsed" to SystemClock.elapsedRealtime(),
         )
         vm.viewModelScope.launch {

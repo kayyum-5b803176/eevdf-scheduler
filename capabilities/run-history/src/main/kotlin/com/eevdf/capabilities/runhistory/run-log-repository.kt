@@ -20,7 +20,7 @@ import javax.inject.Singleton
  *   Tier 2 – run_daily     daily aggregates  365-day TTL  500K row cap
  *   Tier 3 – run_monthly   monthly totals    forever      ~18 MB worst-case
  *
- * Compaction is triggered lazily on every [recordRun] call but throttled to at
+ * Compaction is triggered lazily after every completed run ([compactIfDue]) but throttled to at
  * most once every 24 hours via a SharedPreferences timestamp — so it never runs
  * on the hot path during rapid task switching.
  *
@@ -47,63 +47,14 @@ class RunLogRepository @Inject constructor(
 
     // ── Public API ────────────────────────────────────────────────────────────
 
-    /**
-     * Records one completed timer session and triggers throttled compaction.
-     *
-     * @param taskId      The task that ran.
-     * @param startEpoch  Epoch ms when the session started.
-     * @param durationSecs How long it lasted.
-     */
-    /**
-     * Records one completed timer session and triggers throttled compaction.
-     *
-     * @param snapshotCognitive  EWMA cognitive value (0–7) immediately after session end.
-     * @param snapshotPhysical   EWMA physical value  (0–7) immediately after session end.
-     * @param snapshotEmotional  EWMA emotional value (0–7) immediately after session end.
-     *
-     * Snapshots must be passed AFTER [LoadAverage.advanced] has run so they
-     * reflect the state at session end, not at session start.
-     */
-    suspend fun recordRun(
-        taskId:             String,
-        startEpoch:         Long,
-        durationSecs:       Long,
-        snapshotCognitive:  Double = 0.0,
-        snapshotPhysical:   Double = 0.0,
-        snapshotEmotional:  Double = 0.0,
-    ) = withContext(Dispatchers.IO) {
-            val prevEntry  = dao.getLatestEntry()
-            val prevTaskId = resolvePrevTask(prevEntry, startEpoch)
-            val weekDay    = weekDayOf(startEpoch)
-
-            dao.insertLog(RunLogEntry(
-                taskId                = taskId,
-                startEpoch            = startEpoch,
-                durationSecs          = durationSecs,
-                prevTaskId            = prevTaskId,
-                weekDay               = weekDay,
-                loadSnapshotCognitive = snapshotCognitive,
-                loadSnapshotPhysical  = snapshotPhysical,
-                loadSnapshotEmotional = snapshotEmotional,
-            ))
-
-            // Enforce hard cap — keep newest rows
-            val count = dao.count()
-            if (count > RunLogEntry.MAX_ROWS) {
-                dao.deleteOldest(count - RunLogEntry.MAX_ROWS)
-            }
-
-            maybeCompact()
-        }
-
     // ── Compaction ────────────────────────────────────────────────────────────
 
     /**
      * Runs compaction if 24 h have elapsed since the last run, WITHOUT
      * recording a new run-log entry first.
      *
-     * [recordRun] already triggers this on every completed timer session, but
-     * a device that's idle on timers (only creating/editing/completing tasks,
+     * Every completed timer session triggers this (7.73.0: the run itself is
+     * calculated from the presses), but a device that's idle on timers (only creating/editing/completing tasks,
      * never actually running one) previously never called [maybeCompact] at
      * all — the three-tier retention/rollup this class exists to enforce
      * would silently stop happening. Wired to `task.saved` (see
@@ -237,19 +188,6 @@ class RunLogRepository @Inject constructor(
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
-
-    /**
-     * Returns the previous task ID if the gap between the previous session's
-     * end and [currentStartEpoch] is within [RunLogEntry.SWITCH_GAP_THRESHOLD_MS].
-     * Gaps larger than the threshold are not counted as context switches
-     * (the user stepped away from the app entirely).
-     */
-    private fun resolvePrevTask(prev: RunLogEntry?, currentStartEpoch: Long): String? {
-        if (prev == null) return null
-        val prevEndEpoch = prev.startEpoch + prev.durationSecs * 1_000L
-        val gap = currentStartEpoch - prevEndEpoch
-        return if (gap in 0..RunLogEntry.SWITCH_GAP_THRESHOLD_MS) prev.taskId else null
-    }
 
     /** Epoch ms of the UTC midnight at the start of the day containing [epochMs]. */
     private fun startOfDayEpoch(epochMs: Long): Long {

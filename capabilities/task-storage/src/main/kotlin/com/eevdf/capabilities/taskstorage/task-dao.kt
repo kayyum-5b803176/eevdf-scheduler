@@ -60,10 +60,14 @@ abstract class TaskDao {
      * So the identity stored in the database is read and kept here, in the same transaction as the
      * write (and stamped onto [task], so the caller's own object is current too). The identity is
      * changed only by the dedicated column writes — [setIdentity], and an insert.
+     *
+     * The run total and run count are kept the same way (7.73.0): only the timeline's ledger changes them ([setTotals]), so an old
+     * copy of the row can never put an old total back.
      */
     @Transaction
     open suspend fun update(task: Task) {
         getIdentityOf(task.id)?.let { task.identity = it }
+        getTotalsOf(task.id)?.let { task.totalRunTime = it.totalRunTime; task.runCount = it.runCount }
         updateRow(task)
     }
 
@@ -72,9 +76,23 @@ abstract class TaskDao {
     open suspend fun updateAll(tasks: List<Task>) {
         if (tasks.isEmpty()) return
         val stored = getIdentityRows().associate { it.id to it.identity }
-        tasks.forEach { t -> stored[t.id]?.let { t.identity = it } }
+        val totals = getTotals().associateBy { it.id }
+        tasks.forEach { t ->
+            stored[t.id]?.let { t.identity = it }
+            totals[t.id]?.let { t.totalRunTime = it.totalRunTime; t.runCount = it.runCount }
+        }
         updateAllRows(tasks)
     }
+
+    @Query("SELECT id, totalRunTime, runCount FROM tasks WHERE id = :id")
+    abstract suspend fun getTotalsOf(id: String): TaskTotals?
+
+    @Query("SELECT id, totalRunTime, runCount FROM tasks")
+    abstract suspend fun getTotals(): List<TaskTotals>
+
+    /** For the timeline's ledger only. */
+    @Query("UPDATE tasks SET totalRunTime = :seconds, runCount = :runs WHERE id = :id")
+    abstract suspend fun setTotals(id: String, seconds: Long, runs: Int)
 
     @Delete
     abstract suspend fun delete(task: Task)

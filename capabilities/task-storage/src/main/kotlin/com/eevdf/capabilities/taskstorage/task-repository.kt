@@ -810,7 +810,7 @@ class TaskRepository @Inject constructor(
 
     /**
      * Every SHARED (never per-placement) accounting effect of running [task]
-     * for [secondsRan]: quota, DL budget, load/EWMA, and the run-log entry.
+     * for [secondsRan]: quota, DL budget and load/EWMA.
      * Persists [task] via [dao.update] as its last step.
      *
      * Deliberately does NOT touch vruntime/eligibleTime/virtualDeadline/lag —
@@ -824,23 +824,12 @@ class TaskRepository @Inject constructor(
         applyQuotaAccounting(task, secondsRan)
         applyDlAccounting(task, secondsRan)
 
-        // applyLoadAccounting runs BEFORE recordRun so the EWMA snapshot fields
-        // on task are populated and can be passed directly to the run log entry.
         val loadFactorEntry = loadFactorDao.get(task.id)
         applyLoadAccounting(task, session, loadFactorEntry)
         dao.update(task)
 
-        // Record AFTER accounting so the log entry carries the correct EWMA snapshot.
-        if (secondsRan > 0 && !task.isGroup) {
-            runLog.recordRun(
-                taskId            = task.id,
-                startEpoch        = session.startEpochMs,
-                durationSecs      = secondsRan,
-                snapshotCognitive = task.loadAvgCognitive,
-                snapshotPhysical  = task.loadAvgPhysical,
-                snapshotEmotional = task.loadAvgEmotional,
-            )
-        }
+        // 7.73.0: the run itself, and every total, comes from the presses (TimelineLedger), never from here.
+        if (secondsRan > 0 && !task.isGroup) runLog.compactIfDue()
     }
 
     /**

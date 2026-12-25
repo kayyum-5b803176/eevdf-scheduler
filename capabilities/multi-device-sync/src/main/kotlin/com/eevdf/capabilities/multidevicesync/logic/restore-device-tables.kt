@@ -22,6 +22,7 @@ internal object DeviceTables {
         if (replace) copy(source, db, "wake_return", true, result, { it["wakeTaskId"].toString() in tasks && it["returnTaskId"].toString() in tasks }) { it }
         copy(source, db, "call_switch_mode", replace, result, { true }) { it }
         restoreNumbers(source, db, replace)
+        restoreTotals(source, db, replace, result)
     }
 
     /** A wake whose time has passed, or whose card was up, comes back switched off with its profile kept: a restore never rings for the past. */
@@ -67,6 +68,25 @@ internal object DeviceTables {
             if (!replace && (isNumbered(now) || !taken.add(wanted))) continue
             db.exec("UPDATE tasks SET identity = ? WHERE id = ?", listOf(wanted, id))
         }
+    }
+
+    /**
+     * Run totals (7.73.0). A backup made since then holds what they are calculated from. An older one only has the totals themselves, so
+     * after a Replace the calculation begins again from them, and after Add missing the tasks it brought keep theirs.
+     */
+    private fun restoreTotals(source: SyncDb, db: SyncDb, replace: Boolean, result: SyncEngine.RestoreResult) {
+        val from = SyncSchema.describe(source, "tasks") ?: return
+        val to = SyncSchema.describe(db, "tasks") ?: return
+        if (listOf("totalRunTime", "runCount").any { from.column(it) == null || to.column(it) == null }) return
+        val calculated = SyncSchema.describe(source, "total_base") != null
+        if (calculated && !replace) return
+        val onlyNew = if (replace) "" else " AND totalRunTime = 0 AND runCount = 0"
+        for (row in source.queryRows("SELECT id, totalRunTime, runCount FROM tasks")) {
+            db.exec("UPDATE tasks SET totalRunTime = ?, runCount = ? WHERE id = ?$onlyNew", listOf(row["totalRunTime"], row["runCount"], row["id"]))
+        }
+        if (!replace || SyncSchema.describe(db, "timeline_run") == null) return
+        if (calculated) copy(source, db, "timeline_run", true, result, { true }) { it }
+        else for (sql in listOf("DELETE FROM presses WHERE action = 'BEGIN'", "DELETE FROM total_base", "DELETE FROM timeline_run")) db.exec(sql)
     }
 
     private fun isNumbered(identity: String) = identity.substringAfter(':', "").trim().toIntOrNull() != null

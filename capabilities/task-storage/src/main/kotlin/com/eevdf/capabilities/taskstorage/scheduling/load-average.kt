@@ -73,7 +73,7 @@ object LoadAverage {
      *
      * Equivalent to:  value' = value · e^(−Δt/τ) + target · (1 − e^(−Δt/τ))
      */
-    private fun step(value: Double, target: Double, dtSeconds: Double, tau: Double): Double {
+    internal fun step(value: Double, target: Double, dtSeconds: Double, tau: Double): Double {
         if (dtSeconds <= 0.0) return value
         val decay = exp(-dtSeconds / tau)
         return value * decay + target * (1.0 - decay)

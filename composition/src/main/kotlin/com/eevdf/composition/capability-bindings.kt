@@ -326,8 +326,8 @@ object CapabilityBindings {
     /** task-storage: saves every Start / Stop press. Built at process start. */
     @Provides
     @Singleton
-    fun providePressResponder(@ApplicationContext context: Context, db: TaskDatabase, net: CoreRouter): PressResponder =
-        PressResponder(context, db.pressDao(), db.runLogDao(), net)
+    fun providePressResponder(@ApplicationContext context: Context, db: TaskDatabase, clock: Clock, bus: EventBus, net: CoreRouter): PressResponder =
+        PressResponder(context, db, clock, bus, net)
 
     /** task-storage: serves one checked copy of the database for a backup. Built at process start. */
     @Provides

@@ -176,12 +176,12 @@ internal class SyncEngine(
 
     /**
      * Gives a baseline entry to every row that has none. At bootstrap that is
-     * every row; later it is only the rows of a table a newer build just
-     * added (and anything written while triggers were briefly missing after
-     * a Room migration rebuilt a table).
+     * every row; later it is only what was written while triggers were briefly
+     * missing (a Room migration rebuilt a table). A table new to this build is sent.
      */
     private fun indexUnknownRows() {
         for (t in tables.values) {
+            if (SyncSchema.markIfNew(db, t, SyncSchema.getMeta(db, META_SCHEMA))) continue
             forEachLocalRow(t) { row ->
                 if (t.localIds) {
                     val lid = (row[t.pk[0]] as? Number)?.toLong() ?: return@forEachLocalRow
