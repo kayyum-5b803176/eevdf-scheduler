@@ -106,6 +106,9 @@ class MultiUserSyncActivity : ScreenActivity() {
             coordinator.syncNow()
             coordinator.refreshMembers()
         }
+        enableCard.onIcon(SkeletonIcon.TUNE) {
+            OptionSheet.showMany(this, coordinator.allParts, coordinator.chosenParts()) { chosen -> coordinator.chooseParts(chosen) }
+        }
         detailsCard.onClick {
             detailsSheet = OptionSheet.showActions(this, { detailLines(coordinator.ui.value) }, { emptyList() }, onDismiss = { detailsSheet = null })
         }

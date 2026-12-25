@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.77.0 — settings and menu options sync (B4a)
+
+`versionName` 7.76.0 → 7.77.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the settings rules (four devices with random changes, switched off and on, first device wins), the sync engine with tasks switched off and on, the earlier sync tests, the settings catalog tests, the manifest truth test; the settings sync was type-checked in full with stand-ins; the architecture guard passed. Nothing is deleted. The database layout does not change: the sync's own `shared_setting` table carries the settings.
+
+- **Sync card > icon with the sliders:** a bottom sheet with three ticks: **Tasks**, **Settings**, **Menu**. All on by default, saved per profile with the app's settings (so also in the backup), never synced themselves.
+- **Every setting is on every device; each uses what fits it** (`SettingsCatalog.reachOf`): most apply everywhere; bubble, call detection and quick switch on the same type (phone or tablet); positions, sizes and folders on the same model; a sound file where it can be opened.
+- **Menu:** Allow Edit, Auto Scroll, Enable Groups, Global Rotate and the two Drill-downs. An open main page follows at once.
+- **The newer change wins, per setting.** The first time a device only offers what it has; the device that began first counts, and any later change by the person beats every offer.
+- **Switched off** is neither sent nor used here. Changes from both sides wait with their real times and are merged when it is switched on again. While Tasks is off, this profile writes no snapshot.
+- `pathToTreeUri` moved from `sync-coordinator.kt` to `folder-path.kt`.
+
 ## 7.76.0 — a sync dot that means it (B3c)
 
 `versionName` 7.75.2 → 7.76.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the exchange and sync tests with a new one for the confirmation, the link code on a simulated radio, the architecture guard; no new compile errors against 7.75.2. Nothing is deleted. The database layout does not change.

@@ -1,5 +1,16 @@
 package com.eevdf.capabilities.settingsstorage.contract
 
+/** Where a synced setting applies (7.77.0). Every device keeps all of them; it uses the ones that fit it. */
+enum class SettingReach {
+    ALL,
+    /** Phone to phone, tablet to tablet. */
+    SAME_TYPE,
+    /** Sizes, positions and folders: only a device of the same model. */
+    SAME_MODEL,
+    /** True only here and now: never synced. */
+    NOWHERE,
+}
+
 /** What may happen to a saved setting (7.70.2). */
 enum class SettingGroup {
     /** The person's choice; the same everywhere. In the backup, and later in sync. */
@@ -36,6 +47,8 @@ object SettingsCatalog {
         "eevdf_alarm_state_v2" to SettingGroup.TEMPORARY,      // the timer alarm right now
         "eevdf_alarm_delivery_log" to SettingGroup.TEMPORARY,  // a log
         "eevdf_timer_expiry_log" to SettingGroup.TEMPORARY,    // a log
+        "sync_options" to SettingGroup.DEVICE,                 // what this profile syncs: in the backup, never synced itself
+        "settings_sync_state" to SettingGroup.TEMPORARY,       // what the settings sync last agreed on with the others
         "run_log_prefs" to SettingGroup.TEMPORARY,             // when history was last compacted
         "eevdf_sync" to SettingGroup.TEMPORARY,                // this member's sync identity: two members must never share one
     )
@@ -66,6 +79,31 @@ object SettingsCatalog {
             whole == SettingGroup.TEMPORARY || path in TEMPORARY_KEYS || TEMPORARY_PREFIXES.any { path.startsWith(it) } -> SettingGroup.TEMPORARY
             whole == SettingGroup.DEVICE || path in DEVICE_KEYS || DEVICE_PREFIXES.any { path.startsWith(it) } -> SettingGroup.DEVICE
             else -> SettingGroup.SHARED
+        }
+    }
+
+    /** The on / off options of the main menu, which can be synced or not on their own. */
+    val MENU: Set<String> = setOf(
+        "eevdf_prefs/allow_edit_enabled", "eevdf_prefs/auto_scroll_enabled", "eevdf_prefs/groups_enabled",
+        "eevdf_prefs/global_rotate_enabled", "eevdf_prefs/queue_list_style", "eevdf_prefs/schedule_list_style",
+    )
+
+    /** A chosen sound: synced to all, but only used where the file can be opened. */
+    val SOUND_FILES: Set<String> = DEVICE_KEYS
+
+    private val SAME_TYPE_KEYS = setOf(
+        "auto_switch_prefs/bubble_enabled", "auto_switch_prefs/bubble_draggable", "auto_switch_prefs/bubble_app_list",
+        "auto_switch_prefs/call_detection_enabled", "auto_switch_prefs/quick_switch_enabled",
+    )
+
+    fun reachOf(file: String, key: String): SettingReach {
+        val path = "$file/$key"
+        return when {
+            file == "sync_options" || !isBackedUp(file, key) -> SettingReach.NOWHERE
+            path in SAME_TYPE_KEYS -> SettingReach.SAME_TYPE
+            path in SOUND_FILES -> SettingReach.ALL
+            file == "eevdf_file_manager" || DEVICE_PREFIXES.any { path.startsWith(it) } -> SettingReach.SAME_MODEL
+            else -> SettingReach.ALL
         }
     }
 

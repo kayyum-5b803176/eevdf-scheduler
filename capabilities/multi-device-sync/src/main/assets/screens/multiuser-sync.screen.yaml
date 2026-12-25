@@ -19,6 +19,8 @@ tabs:
 
             First time: switch sync on FIRST in the user whose data is most up to date.
 
+            The icon with the sliders chooses what this user syncs. Tasks: tasks, history and timeline. Settings: every setting of the app; sizes and positions are used only on a device of the same model, bubble and calls only on the same type (phone or tablet). Menu: the on and off options of the main menu. What is switched off is neither sent nor used here, and nothing is lost: it is merged when you switch it on again.
+
             The dot on the sync icon of the main page: green, another device confirmed that it has everything (or no other device is chosen). Orange, syncing, or no other device has the newest changes yet. Red, a problem. Grey, sync is off.
       - status:
           id: folder

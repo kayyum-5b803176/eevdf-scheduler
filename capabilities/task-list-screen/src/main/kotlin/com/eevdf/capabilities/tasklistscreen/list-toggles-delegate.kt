@@ -202,4 +202,23 @@ internal class ListTogglesDelegate(private val prefs: SharedPreferences) {
         prefs.edit().putString(KEY_SCHEDULE_LIST_STYLE, next.name).apply()
         _scheduleListStyle.value = next
     }
+
+    // ── Changed from outside (7.77.0) ─────────────────────────────────────────
+    //
+    // Sync can bring one of these from another device while the page is open. Android calls the listener on the main thread and holds it
+    // weakly, so it is kept here. A change made here finds the value already set and does nothing.
+
+    private val fromOutside = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        fun <T> follow(live: MutableLiveData<T>, value: T) { if (live.value != value) live.value = value }
+        when (key) {
+            KEY_GROUPS -> follow(_groupsEnabled, prefs.getBoolean(KEY_GROUPS, false))
+            KEY_GLOBAL_ROTATE -> follow(_globalRotateEnabled, prefs.getBoolean(KEY_GLOBAL_ROTATE, false))
+            KEY_ALLOW_EDIT -> follow(_allowEditEnabled, prefs.getBoolean(KEY_ALLOW_EDIT, false))
+            KEY_AUTO_SCROLL -> follow(_autoScrollEnabled, prefs.getBoolean(KEY_AUTO_SCROLL, false))
+            KEY_QUEUE_LIST_STYLE -> follow(_queueListStyle, readStyle(KEY_QUEUE_LIST_STYLE))
+            KEY_SCHEDULE_LIST_STYLE -> follow(_scheduleListStyle, readStyle(KEY_SCHEDULE_LIST_STYLE))
+        }
+    }
+
+    init { prefs.registerOnSharedPreferenceChangeListener(fromOutside) }
 }

@@ -10,6 +10,7 @@ android {
 dependencies {
     implementation(project(":kernel"))
     implementation(project(":capabilities:task-storage"))
+    implementation(project(":capabilities:settings-storage"))
     implementation(project(":capabilities:design-system"))
     implementation(project(":capabilities:navigation-routes"))
     implementation(libs.androidx.documentfile)

@@ -149,6 +149,11 @@ class SyncCoordinator(
     /** When the oldest save that has not been written to the card yet happened; 0 = none waiting. */
     @Volatile private var pendingSince: Long = 0L
     private val clocks = ClockReport(appContext, net)
+    private val options = SyncOptions(appContext)
+    private val settingsSync = SettingsSync(
+        appContext, options, scope, lock, database = { engine(); db() }, place = { peerId() }, enabled = { isEnabled() },
+        now = clock::nowEpochMillis, sendSoon = { if (links.anyOpen()) quickPush() else schedulePush() },
+    )
 
     /** The live Bluetooth links to the chosen devices. */
     private val links: PhoneLinks by lazy {
@@ -215,9 +220,7 @@ class SyncCoordinator(
         scope.launch { startUp() }
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
     // Settings (called by this capability's own settings screen)
-    // ═════════════════════════════════════════════════════════════════════════
 
     fun isEnabled(): Boolean = prefs.getBoolean(KEY_ENABLED, false)
 
@@ -232,32 +235,9 @@ class SyncCoordinator(
      * [displayPath] work unchanged and an existing setup keeps working. False when the path is on no known volume.
      */
     fun setFolderPath(dir: File): Boolean {
-        val uri = pathToTreeUri(dir) ?: return false
+        val uri = pathToTreeUri(appContext, dir) ?: return false
         setFolder(uri)
         return true
-    }
-
-    private fun pathToTreeUri(dir: File): Uri? {
-        val target = try { dir.canonicalFile } catch (_: Exception) { dir.absoluteFile }
-        fun relativeTo(root: File?): String? {
-            if (root == null) return null
-            val r = try { root.canonicalFile } catch (_: Exception) { root.absoluteFile }
-            if (target.path == r.path) return ""
-            return if (target.path.startsWith(r.path + "/")) target.path.substring(r.path.length + 1) else null
-        }
-        val primary = relativeTo(Environment.getExternalStorageDirectory())
-        val docId = if (primary != null) {
-            "primary:$primary"
-        } else {
-            val sm = appContext.getSystemService(Context.STORAGE_SERVICE) as StorageManager
-            val hit = sm.storageVolumes.firstNotNullOfOrNull { v ->
-                val uuid = v.uuid
-                val rel = relativeTo(v.directory)
-                if (uuid != null && rel != null) "$uuid:$rel" else null
-            }
-            hit ?: return null
-        }
-        return Uri.parse("content://com.android.externalstorage.documents/tree/" + Uri.encode(docId))
     }
 
     fun setFolder(uri: Uri) {
@@ -280,10 +260,30 @@ class SyncCoordinator(
         prefs.edit().putBoolean(KEY_ENABLED, enabled).putString(KEY_JOIN_MODE, joinMode.name).apply()
         if (enabled) {
             requestSync(quiet = false)
+            settingsSync.check()
         } else {
             scope.launch { publishStatus(SyncPhase.DISABLED, null) }
         }
         refreshUi()
+    }
+
+    /** What can be synced, and what this profile syncs of it. */
+    val allParts: List<String> get() = SyncOptions.ALL
+    fun chosenParts(): Set<String> = options.chosen()
+
+    fun chooseParts(chosen: Set<String>) {
+        val before = options.chosen()
+        options.choose(chosen)
+        scope.launch {
+            val tasks = SyncOptions.TASKS in chosen
+            val back = if (tasks == SyncOptions.TASKS in before) emptyList() else lock.withLock {
+                val e = engine()
+                if (tasks) e.resumeTasks() else { e.tasksPaused = true; emptyList() }
+            }
+            if (back.isNotEmpty()) bus.publish(Topics.SYNC_REMOTE_APPLIED, SyncRemoteApplied("sync", back.size, back), CAPABILITY_ID)
+            settingsSync.check()
+            if (isEnabled()) syncCycle(quiet = true)
+        }
     }
 
     /** Asks for a full sync now (and an exchange with the other phone). Safe from any thread. */
@@ -322,9 +322,7 @@ class SyncCoordinator(
         }
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
     // Start-up and triggers
-    // ═════════════════════════════════════════════════════════════════════════
 
     private suspend fun startUp() {
         migrateLegacySettings()
@@ -338,6 +336,7 @@ class SyncCoordinator(
         if (isEnabled()) {
             publishStatus(SyncPhase.IDLE, null)
             syncCycle(quiet = false)
+            settingsSync.check()
         } else {
             publishStatus(SyncPhase.DISABLED, null)
         }
@@ -401,9 +400,7 @@ class SyncCoordinator(
         }
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
     // Sync
-    // ═════════════════════════════════════════════════════════════════════════
 
     /** Writes local changes to the card and nothing else. Cheap; used on every save and on leaving the screen. */
     private suspend fun pushNow() {
@@ -491,7 +488,7 @@ class SyncCoordinator(
         if (r.journalFilesRemoved > 0) report(Topics.SYNC_MAINTENANCE, "Removed ${r.journalFilesRemoved} old journal file(s) everyone has already read")
         if (r.damagedLines > 0) report(Topics.SYNC_MAINTENANCE, "Skipped ${r.damagedLines} damaged journal line(s)")
         if (r.gaps > 0) report(Topics.SYNC_MAINTENANCE, "Part of another member's journal was missing (${r.gaps})")
-        if (r.applied.parked > 0) report(Topics.SYNC_MAINTENANCE, "Kept ${r.applied.parked} change(s) this app version cannot use yet")
+        if (r.applied.parked > 0 && options.has(SyncOptions.TASKS)) report(Topics.SYNC_MAINTENANCE, "Kept ${r.applied.parked} change(s) this app version cannot use yet")
         if (repaired > 0) report(Topics.SYNC_MAINTENANCE, "Two timers were running after merging; paused $repaired")
         if (r.applied.applied > 0) {
             _ui.value = _ui.value.copy(lastAppliedChanges = r.applied.applied)
@@ -500,6 +497,7 @@ class SyncCoordinator(
                 SyncRemoteApplied("sync", r.applied.applied, r.applied.tables.toList()),
                 CAPABILITY_ID,
             )
+            if ("shared_setting" in r.applied.tables) settingsSync.check()
             // An alarm stopped elsewhere stops here; with the app closed, alarms follow the other phone.
             alarms.afterMerge()
         }
@@ -515,9 +513,7 @@ class SyncCoordinator(
         refreshUi()
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
     // Restore (backup-restore asks; this capability owns the merge engine)
-    // ═════════════════════════════════════════════════════════════════════════
 
     private suspend fun restore(request: BackupRestoreRequest) {
         var outcome = BackupRestoreResult(false, "Restore did not run")
@@ -581,9 +577,7 @@ class SyncCoordinator(
         null
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
     // The other devices (Bluetooth)
-    // ═════════════════════════════════════════════════════════════════════════
     //
     // Bluetooth copies the sync folder's files between the two phones
     // (DeviceExchange); the normal sync then reads them. It runs only while the
@@ -754,9 +748,7 @@ class SyncCoordinator(
 
     private fun kb(bytes: Long): String = if (bytes < 1024) "$bytes B" else "${bytes / 1024} KB"
 
-    // ═════════════════════════════════════════════════════════════════════════
     // Plumbing
-    // ═════════════════════════════════════════════════════════════════════════
 
     private fun db(): RoomSyncDb = RoomSyncDb(TaskDatabase.getDatabase(appContext))
 
@@ -765,6 +757,7 @@ class SyncCoordinator(
         // Created before the engine looks at the schema, so they are synced like any table.
         SharedState(db()).ensure()
         SyncEngine(db(), peerId(), clock::nowEpochMillis).also {
+            it.tasksPaused = !options.has(SyncOptions.TASKS)
             it.init()
             engine = it
         }

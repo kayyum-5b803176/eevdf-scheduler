@@ -57,9 +57,7 @@ internal class SyncEngine(
         }
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
     // Lifecycle
-    // ═════════════════════════════════════════════════════════════════════════
 
     /**
      * Call once per app start, before anything else. Creates the bookkeeping
@@ -108,6 +106,17 @@ internal class SyncEngine(
 
     fun getMeta(key: String): String? = SyncSchema.getMeta(db, key)
     fun setMeta(key: String, value: String?) = SyncSchema.setMeta(db, key, value)
+
+    /**
+     * True while this member does not sync tasks (7.77.0): every table but the shared settings. Its own changes stay marked and what the
+     * others send is parked, both with their real times, so [resumeTasks] merges them as if nothing had been paused.
+     */
+    @Volatile var tasksPaused = false
+    private val notPaused: String get() = if (tasksPaused) " AND tbl = '$SETTINGS_TABLE'" else ""
+    private fun usable(table: String): TableInfo? = tables[table]?.takeUnless { tasksPaused && table != SETTINGS_TABLE }
+
+    /** Own changes get their stamps first, then the parked ones are merged. Returns the tables that may have changed. */
+    fun resumeTasks(): List<String> = db.transaction { tasksPaused = false; capture(); replayParked(); tables.keys.toList() }
 
     private fun refreshTables() {
         tables = SyncSchema.discoverTables(db).associateBy { it.name }
@@ -203,9 +212,7 @@ internal class SyncEngine(
         }
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
     // Local changes → outbox
-    // ═════════════════════════════════════════════════════════════════════════
 
     /**
      * Turns the trigger-written "this row changed" marks into stamped journal
@@ -221,7 +228,7 @@ internal class SyncEngine(
         var produced = 0
         while (true) {
             val batch = db.queryRows(
-                "SELECT tbl, k1, k2, k3, k4, ts FROM _sync_dirty ORDER BY ts LIMIT $BATCH"
+                "SELECT tbl, k1, k2, k3, k4, ts FROM _sync_dirty WHERE 1 = 1$notPaused ORDER BY ts LIMIT $BATCH"
             )
             if (batch.isEmpty()) break
             for (d in batch) {
@@ -335,7 +342,7 @@ internal class SyncEngine(
         while (true) {
             val n = db.transaction {
                 val batch = db.queryRows(
-                    "SELECT tbl, gk FROM _sync_row WHERE ts = 0 AND del = 0 LIMIT $BATCH"
+                    "SELECT tbl, gk FROM _sync_row WHERE ts = 0 AND del = 0$notPaused LIMIT $BATCH"
                 )
                 for (m in batch) {
                     val t = tables[m["tbl"] as String]
@@ -374,7 +381,7 @@ internal class SyncEngine(
         withTriggersSilenced {
             while (true) {
                 val batch = db.queryRows(
-                    "SELECT tbl, gk FROM _sync_row WHERE ts = 0 AND del = 0 LIMIT $BATCH"
+                    "SELECT tbl, gk FROM _sync_row WHERE ts = 0 AND del = 0$notPaused LIMIT $BATCH"
                 )
                 if (batch.isEmpty()) break
                 for (m in batch) {
@@ -391,7 +398,7 @@ internal class SyncEngine(
 
     /** How many rows are still at baseline, i.e. what [announce] would send. */
     fun countUnannounced(): Long =
-        db.queryLong("SELECT COUNT(*) FROM _sync_row WHERE ts = 0 AND del = 0") ?: 0L
+        db.queryLong("SELECT COUNT(*) FROM _sync_row WHERE ts = 0 AND del = 0$notPaused") ?: 0L
 
     // ── Outbox ────────────────────────────────────────────────────────────────
 
@@ -413,11 +420,9 @@ internal class SyncEngine(
     fun outboxSize(): Long = db.queryLong("SELECT COUNT(*) FROM _sync_outbox") ?: 0L
 
     fun hasPendingLocalChanges(): Boolean =
-        (db.queryLong("SELECT EXISTS(SELECT 1 FROM _sync_dirty)") ?: 0L) != 0L || outboxSize() > 0L
+        (db.queryLong("SELECT EXISTS(SELECT 1 FROM _sync_dirty WHERE 1 = 1$notPaused)") ?: 0L) != 0L || outboxSize() > 0L
 
-    // ═════════════════════════════════════════════════════════════════════════
     // Remote changes → local rows
-    // ═════════════════════════════════════════════════════════════════════════
 
     /**
      * Merges [ops] into the live database in one transaction, then runs
@@ -456,7 +461,7 @@ internal class SyncEngine(
     }
 
     private fun applyCells(op: SyncOp.Cells, result: ApplyResult) {
-        val t = tables[op.table]
+        val t = usable(op.table)
         if (t == null) {
             park(op.table, op.key, op.cells, if (op.full) Cell("1", op.rowStamp) else null)
             result.parked++
@@ -561,7 +566,7 @@ internal class SyncEngine(
     }
 
     private fun applyDelete(op: SyncOp.Delete, result: ApplyResult) {
-        val t = tables[op.table]
+        val t = usable(op.table)
         if (t == null) {
             park(op.table, op.key, emptyMap(), Cell("0", op.stamp))
             result.parked++
@@ -674,7 +679,7 @@ internal class SyncEngine(
             for (k in keys) {
                 val table = k["tbl"] as String
                 val key = k["gk"] as String
-                val t = tables[table] ?: continue
+                val t = usable(table) ?: continue
                 val parked = loadParked(table, key)
                 val mark = parked[SyncCodec.ROW_MARK]
                 val usable = parked.filterKeys { it != SyncCodec.ROW_MARK && t.syncs(it) }
@@ -692,9 +697,7 @@ internal class SyncEngine(
         }
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
     // Read positions
-    // ═════════════════════════════════════════════════════════════════════════
 
     /** How far this member has read into [peer]'s journal: (segment, byte offset), or null if never. */
     fun cursor(peer: String): Pair<Int, Long>? =
@@ -712,9 +715,7 @@ internal class SyncEngine(
             out
         }
 
-    // ═════════════════════════════════════════════════════════════════════════
     // Snapshot export
-    // ═════════════════════════════════════════════════════════════════════════
 
     /**
      * Streams this member's complete merged state — every shared row with its
@@ -765,9 +766,7 @@ internal class SyncEngine(
         return count
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
     // Restore from a backup database
-    // ═════════════════════════════════════════════════════════════════════════
 
     enum class RestoreMode {
         /** Add what the backup has and this database lacks. Never changes or removes anything. */
@@ -1030,7 +1029,7 @@ internal class SyncEngine(
     // ═════════════════════════════════════════════════════════════════════════
 
     /** True when everything this member has done is already in its journal and the join is finished. */
-    fun isClean(): Boolean = isBootstrapped && isAnnounced && !hasPendingLocalChanges()
+    fun isClean(): Boolean = isBootstrapped && isAnnounced && !tasksPaused && !hasPendingLocalChanges()
 
     /** A short name for the table layout this build has; fingerprints are only comparable between equal ones. */
     fun schemaId(): String = digestHex(schemaSignature()).take(12)
@@ -1165,5 +1164,6 @@ internal class SyncEngine(
         private const val META_BOOTSTRAPPED = "bootstrapped"
         private const val META_ANNOUNCED = "announced"
         private const val META_SCHEMA = "schema"
+        private const val SETTINGS_TABLE = "shared_setting"
     }
 }

@@ -520,6 +520,8 @@ internal class SyncSession(
      */
     @Throws(IOException::class)
     private fun maintain(result: CycleResult) {
+        // Without the parked tasks merged and the own ones sent, a snapshot of this member would not be the whole picture.
+        if (engine.tasksPaused) return
         val me = engine.peerId
         val mySeg = engine.getMeta(META_MY_SEG)?.toIntOrNull() ?: return
         val newest = folder.snapshots().firstOrNull()

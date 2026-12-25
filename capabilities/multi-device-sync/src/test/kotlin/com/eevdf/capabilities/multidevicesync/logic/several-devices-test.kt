@@ -15,9 +15,9 @@ class SeveralDevicesTest {
     private var time = 1_700_000_000_000L
     private val root = Files.createTempDirectory("several").toFile()
 
-    private inner class Device(val name: String) {
+    private inner class Device(val name: String, extra: List<String> = emptyList()) {
         val folder = File(root, name).apply { mkdirs() }
-        val db = JdbcSyncDb(File(root, "$name.db").path).apply { exec("CREATE TABLE tasks(id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)") }
+        val db = JdbcSyncDb(File(root, "$name.db").path).apply { exec("CREATE TABLE tasks(id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)"); extra.forEach { exec(it) } }
         val engine = SyncEngine(db, name.lowercase(), { time }).also { it.init() }
         val session = SyncSession(engine, SyncFolder(folder, name.lowercase()), { time }, "test", name)
         fun join() { time += 2_000; engine.bootstrap(); session.cycle(SyncSession.JoinChoice.KEEP_MINE) }
@@ -89,6 +89,28 @@ class SeveralDevicesTest {
             val own = d.journal().filter { SyncFolder(d.folder, "radio").memberOf('j', it) == d.name.lowercase() }
             assertEquals("${d.name} on ${other.name}", own, other.journal().filter { SyncFolder(d.folder, "radio").memberOf('j', it) == d.name.lowercase() })
         }
+    }
+
+    @Test fun `with tasks switched off nothing of them goes out or comes in, settings do, and switching on again merges by real time`() {
+        val settings = listOf("CREATE TABLE shared_setting(k TEXT NOT NULL PRIMARY KEY, v TEXT)")
+        val x = Device("X", settings); val y = Device("Y", settings); val ey = y.engine
+        fun both() { x.sync(); y.sync(); meet(x, y); meet(x, y) }
+        fun name(d: Device, id: String) = d.db.queryString("SELECT name FROM tasks WHERE id = ?", listOf(id))
+        x.add("1", "one"); x.add("2", "two"); x.add("4", "four"); x.join(); y.join(); both()
+        assertEquals("124", y.tasks())
+
+        // Changes are stamped with the real clock, so real time passes between them.
+        ey.tasksPaused = true
+        y.add("1", "older, by Y"); Thread.sleep(5); x.add("1", "newer, by X")
+        x.add("2", "older, by X"); Thread.sleep(5); y.add("2", "newer, by Y"); x.add("3", "new"); x.db.exec("DELETE FROM tasks WHERE id = '4'")
+        y.db.exec("INSERT INTO shared_setting VALUES('set|theme', 'dark')")
+        both(); both()
+        assertEquals("dark", x.db.queryString("SELECT v FROM shared_setting", emptyList()))
+        assertEquals("older, by X", name(x, "2")); assertEquals("older, by Y", name(y, "1")); assertEquals("124", y.tasks())
+        assertFalse(ey.hasPendingLocalChanges())
+
+        time += 1_000; ey.resumeTasks(); both(); both()
+        for (d in listOf(x, y)) { assertEquals("newer, by X", name(d, "1")); assertEquals("newer, by Y", name(d, "2")); assertEquals("123", d.tasks()) }
     }
 
     @Test fun `the links of any number of devices never form a ring, and a device that waits gets its turn`() {
