@@ -1,0 +1,45 @@
+# How to work with the user on the eevdf scheduler (read this first in a new session)
+
+Written 2026-12-25 at versionName 7.70.1. The architecture and history are in `network-architecture-decisions.md`; this file is the working agreement.
+
+## The project
+Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kernel with the event bus (bus v1) and the packet network (bus v2). Goal: a change limited to one behaviour should not touch other files; capabilities talk only through the bus, the packet network or `AppRoutes` Intent routes, never directly. Latest working copy: version 7.70.1. Source tree is delivered to the user as zips; ask the user for the full source zip if the workspace copy is gone (it is kept at most 30 days).
+
+## Building and testing
+- Android code CANNOT be compiled in the workspace (no SDK). Only the kernel and the bus-log pure code run in a JVM harness; the flow tests of a capability can be added to a harness run by listing the pure files. The user builds every zip in Android Studio and pastes compile errors, crash logs or screenshots back.
+- Convention: when the user says "next", "continue" or "code", everything shipped before has been built and run on a device. Only the zip just handed over is uncompiled.
+- Always tell the user the Android code was not compiled. List only the few CRITICAL device tests, in simple words.
+- Checks before shipping: kernel + bus-log tests (`/tmp/runall.sh` in the old workspace: kernel main + listed bus-log pure files + tests), `bash scripts/check_architecture.sh` (PASS), a Kotlin syntax check of changed Android files. If the workspace tools are gone, rebuild an equivalent JVM run from the Gradle distribution's Kotlin compiler and JUnit jars.
+- Architecture guard facts: kernel file ceiling is 15 (all used, so new kernel types go into existing files); source files over 1000 lines are blocked except those in `scripts/file-size-baseline.txt` (that list may only shrink; `sync-coordinator.kt` must stay at 1181 lines).
+
+## Delivery rules
+- Export changed files only, folder structure preserved. Zip name `{version}_{kebab-slug}.zip`; send with SendUserFile.
+- Version: bump versionName major.minor.bug by what changed. A fix is a bug (patch) bump. NEVER touch versionCode.
+- Every released version gets an entry in `docs/manual/CHANGELOG.md`, newest first, above the previous one. Say when nothing is deleted.
+- File deletions go in `scripts/apply-<version>-deletions.sh` (`set -uo pipefail`, `cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1`, `rm -f` lines, safe to run twice, chmod +x) and the script goes in the zip. When a layout is deleted, lower `scripts/layout-ceiling.txt`.
+- Never remove something the user did not ask to remove. A reverted file must be in the next zip.
+- Uploaded files are originals: work on a copy.
+
+## Before coding
+- Always show an example UI or diagram of what is changing before coding ("text output ui" monospace mocks are accepted). "code", "next", "continue" or "all correct" confirms. "don't code" means analysis or mocks only.
+- Do work in phases and get approval so the user knows what is being done; explain why each phase is needed in simple points.
+- For risky alarm-path work show the mock and wait.
+
+## Code and UI rules
+- No hardcoded dp, padding or text sizes in code (named dimens). Pages are YAML (`*.screen.yaml` + `ScreenActivity`); activities never build views.
+- Card rule: any description on a card goes behind the `i` icon. Text/number input is per row (inline). Bottom sheets are for status, multiselect or something custom.
+- Don't change icons, only styles. Tabs show only their name, no counts.
+- A sheet `Line` gives its label whatever width the value leaves, so keep sheet values short.
+- Kotlin/Android gotchas: a Hilt qualifier cannot be a typealias; an override may not re-declare defaults; backticked test names cannot contain `:`; rename seds must cover all case forms; avoid experimental `getCompleted()`.
+
+## Naming standard
+"bus v1" = the event bus, "bus v2" = the packet network, the page is the "bus log" (tabs Traffic, Map, Rules). Retire the labels "net", "network", "event" as bus names, and retire "group": use "unicast" and "multicast".
+
+## Decisions still in force
+- Alarm rules: the ring never depends on the network (AlarmManager stays the guaranteed path); fail open; alarm endpoints are critical; a ring must never sound without its notification; alarm-ringer never creates notifications itself.
+- Cluster/ESPHome goal: nodes must not couple to each other. "Stop splitting" big files (sync-coordinator etc.) must not resume unless asked.
+- Fluent look dropped. Earlier dropped phases (ACL UI, wake host, timer card, accessibility, main page, settings dev screens) must not be resumed unless asked.
+- Multicast = hint, unicast = truth. A multicast carries no reply; a member that misses one asks the owner by unicast.
+
+## Tone
+Be honest about mistakes, don't over-apologise. End the text before each Visualizer call with one short sentence saying the drawing follows. Send a short status line when a long run of tool calls passes without text.
