@@ -121,6 +121,9 @@ class SeveralDevicesTest {
         assertFalse(z.add("x", "dz", "dx", "X", "dx"))
         now = 61_000
         assertTrue(z.add("x", "dz", "dx", "X", "dx")); assertEquals(listOf("x"), z.open())
+        // Both dialled at the same moment: one survives. The same device dialling later has lost the old link.
+        open += "x2"; assertFalse(z.add("x2", "dz", "dx", "X", "dz"))
+        now += 11_000; assertTrue(z.add("x2", "dz", "dx", "X", "dz")); assertEquals(listOf("x2"), z.open())
     }
 
     @Test fun `the device chosen before is kept, and an older version still finds it`() {

@@ -24,7 +24,7 @@ import kotlinx.coroutines.sync.withLock
  * still get each other's changes. Which links may be open together is decided by [LinkTable].
  *
  * Battery: between changes a link is silent except for a one-byte keep-alive every [KEEPALIVE_MS]. A device dials the moment its app
- * opens, so missing ones are only tried again rarely, each on its own clock ([RETRY_MIN_MS] doubling to [RETRY_MAX_MS]), one at a time:
+ * opens, so missing ones are only tried again rarely, each on its own clock ([RETRY_FIRST_MS] doubling to [RETRY_MAX_MS]), one at a time:
  * every attempt wakes the radio.
  */
 internal class PhoneLinks(
@@ -42,7 +42,7 @@ internal class PhoneLinks(
     private val onStatus: (String) -> Unit,
     private val onFailure: suspend (String) -> Unit,
 ) {
-    private class Retry(@Volatile var lastMs: Long = 0L, @Volatile var waitMs: Long = RETRY_MIN_MS)
+    private class Retry(@Volatile var lastMs: Long = 0L, @Volatile var waitMs: Long = RETRY_FIRST_MS)
 
     private val table = LinkTable<DeviceSession>(TURN_MS, clock::nowEpochMillis, { it.isOpen }, { it.close() })
     private val retries = ConcurrentHashMap<String, Retry>()
@@ -58,8 +58,8 @@ internal class PhoneLinks(
     /** Something was written to the folder: tell every linked device. */
     fun requestRound() = table.open().forEach { it.requestRound() }
 
-    /** Listens while the app is on screen, and dials the chosen devices once straight away. */
-    fun start() {
+    /** Listens while the app is on screen, and dials the chosen devices once straight away. One at a time: two listeners would lose one. */
+    @Synchronized fun start() {
         if (listenJob?.isActive == true) return
         if (!ready(settings())) return
         listenJob = scope.launch {
@@ -67,6 +67,13 @@ internal class PhoneLinks(
             try {
                 val socketServer = link.listen().also { mine = it }
                 server = socketServer
+                // The app was opened, or Bluetooth came back: the moment the other devices are most likely waiting.
+                retries.clear()
+                refused.clear()
+                scope.launch {
+                    delay((0L..DIAL_JITTER_MS).random())
+                    connect(force = true)
+                }
                 if (!anyOpen()) onStatus("Waiting for ${names(settings()?.peers.orEmpty())}")
                 while (isActive) {
                     val socket = socketServer.accept() // blocks; ends when stop() closes the server
@@ -81,16 +88,9 @@ internal class PhoneLinks(
                 if (server === mine) server = null   // after a quick stop and start it is the next one's
             }
         }
-        // Opening the app is the moment the other devices are most likely waiting.
-        retries.clear()
-        refused.clear()
-        scope.launch {
-            delay((0L..DIAL_JITTER_MS).random())
-            connect(force = true)
-        }
     }
 
-    fun stop() {
+    @Synchronized fun stop() {
         try { server?.close() } catch (_: IOException) { }
         server = null
         listenJob?.cancel()
@@ -109,6 +109,8 @@ internal class PhoneLinks(
     suspend fun connect(force: Boolean = false) {
         val s = settings() ?: return
         if (!ready(s) || !mayDial()) return
+        // Listening ended when Bluetooth went off. Called every few seconds, so it is picked up again soon after Bluetooth is back (7.75.2).
+        if (listenJob?.isActive != true) { start(); return }
         if (!dialing.compareAndSet(false, true)) return
         try {
             for (peer in s.peers) {
@@ -193,7 +195,12 @@ internal class PhoneLinks(
                 watchdog.cancel()
                 if (table.remove(session)) {
                     if (session.rounds > 0) retries[address] = Retry(clock.nowEpochMillis())
-                    else { refused += address; retries.getOrPut(address) { Retry() }.lastMs = clock.nowEpochMillis() }   // its wait goes on growing
+                    else {
+                        // Refused: linked elsewhere. Its wait grows only while this device has another link; alone, it keeps asking.
+                        refused += address
+                        if (anyOpen()) retries.getOrPut(address) { Retry() }.lastMs = clock.nowEpochMillis()
+                        else retries[address] = Retry(clock.nowEpochMillis())
+                    }
                     if (anyOpen()) showOpen()
                     else onStatus(failure ?: "Disconnected — reconnects when the app is open on both devices")
                 }
@@ -217,7 +224,7 @@ internal class PhoneLinks(
     private fun close(socket: BluetoothSocket) { try { socket.close() } catch (_: IOException) { } }
 
     private companion object {
-        const val RETRY_MIN_MS = 30L * 1000L
+        const val RETRY_FIRST_MS = 10L * 1000L
         const val RETRY_MAX_MS = 5L * 60L * 1000L
         /** One byte on an idle link this often, so a dead link is noticed. */
         const val KEEPALIVE_MS = 25L * 1000L

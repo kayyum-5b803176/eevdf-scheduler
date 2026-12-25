@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.75.2 — quick reconnection after Bluetooth was off
+
+`versionName` 7.75.1 → 7.75.2, `versionCode` untouched. The app was not compiled for Android here; the link code ran on a simulated radio. Nothing is deleted. No screen and no database layout changes.
+
+- **Listening starts again by itself.** Android ends it when Bluetooth goes off, and nothing picked it up until the app was reopened or the switch was toggled. It is now checked every 10 seconds, and the chosen devices are dialled at once.
+- **A new link replaces a dead one.** After a quick off and on the other device could still hold the old link and refuse the new one; in 7.75.0 each refusal also doubled the waiting time.
+- After a lost link the first new attempt comes after 10 seconds instead of 30.
+- Only one listener can start at a time. Two starting together lost one of them, and the device could not be reached any more.
+
 ## 7.75.1 — build fix
 
 `versionName` 7.75.0 → 7.75.1, `versionCode` untouched. 7.75.0 did not compile: the declaration of `quickPushJob` in `sync-coordinator.kt` was removed together with the link code that moved out. It is back. Nothing else changes and nothing is deleted.

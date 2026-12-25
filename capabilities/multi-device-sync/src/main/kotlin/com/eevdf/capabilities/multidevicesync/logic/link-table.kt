@@ -19,13 +19,14 @@ internal class LinkTable<T : Any>(private val turnMs: Long, private val now: () 
     private val entries = ArrayList<Entry<T>>()
 
     /**
-     * May [link] to [device] stay? When both devices dialled at the same moment, both keep the one dialled by the smaller id, so they
-     * always agree which one survives.
+     * May [link] to [device] stay? When both devices dialled at the same moment ([SAME_MOMENT_MS]), both keep the one dialled by the
+     * smaller id, so they always agree which one survives. A device that dials again later has lost its end (Bluetooth went off and on
+     * there), even if this side has not noticed yet: then the new link replaces the old one (7.75.2).
      */
     @Synchronized fun add(link: T, me: String, device: String, address: String, dialer: String): Boolean {
         entries.removeAll { !isOpen(it.link) }
         val same = entries.firstOrNull { it.device == device && it.link !== link }
-        if (same != null && same.dialer < dialer) return false
+        if (same != null && same.dialer < dialer && now() - same.since < SAME_MOMENT_MS) return false
         val taken = if (same == null && device < me) entries.firstOrNull { it.device < me } else null
         if (taken != null && now() - taken.since < turnMs) return false
         for (old in listOfNotNull(same, taken)) { entries.remove(old); close(old.link) }
@@ -46,4 +47,6 @@ internal class LinkTable<T : Any>(private val turnMs: Long, private val now: () 
     /** Dialling [device] would be refused: this device already has its one link to a smaller id. */
     @Synchronized fun wouldRefuse(me: String, device: String?): Boolean =
         device != null && device < me && entries.any { isOpen(it.link) && it.device < me && it.device != device }
+
+    private companion object { const val SAME_MOMENT_MS = 10_000L }
 }
