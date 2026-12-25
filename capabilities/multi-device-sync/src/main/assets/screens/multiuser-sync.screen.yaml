@@ -18,6 +18,8 @@ tabs:
             Each user keeps their own data. When a user opens the app it catches up with the others. A new user can never erase what the others have. If the card is missing, nothing is lost: sync resumes when it is back.
 
             First time: switch sync on FIRST in the user whose data is most up to date.
+
+            The dot on the sync icon of the main page: green, another device confirmed that it has everything (or no other device is chosen). Orange, syncing, or no other device has the newest changes yet. Red, a problem. Grey, sync is off.
       - status:
           id: folder
           label: Sync Folder

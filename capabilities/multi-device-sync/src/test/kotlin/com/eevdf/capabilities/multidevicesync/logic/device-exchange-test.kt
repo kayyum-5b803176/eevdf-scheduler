@@ -105,6 +105,30 @@ class DeviceExchangeTest {
 
     // ═════════════════════════════════════════════════════════════════════════
 
+    @Test fun `a change counts as confirmed only when the other phone's own list shows it`() {
+        val a = member("A", phoneX); a.task("t1", "Alpha"); a.join()
+        val c = member("C", phoneY); c.join()
+        exchange(); a.sync(); c.sync(); exchange(); exchange()
+        fun waiting() = Confirmation.unconfirmed(a.engine, SyncFolder(phoneX, "A"))
+        fun meet() = exchange().first.also { r -> r.confirmed?.let { Confirmation.note(a.engine, it) } }
+        meet(); assertEquals(false, waiting())
+
+        tick(); a.task("t2", "Beta"); assertEquals("saved, not written yet", true, waiting())
+        a.session.pushOnly(); assertEquals("written, not sent yet", true, waiting())
+        assertNull(meet().confirmed); assertEquals("sent, but nothing proves it arrived", true, waiting())
+        meet(); assertEquals("the other list shows it", false, waiting())
+
+        // A change made after the list was taken is not covered by it.
+        val r = exchange().first; tick(); a.task("t3", "Gamma"); a.session.pushOnly()
+        Confirmation.note(a.engine, r.confirmed!!); assertEquals(true, waiting())
+
+        // The dot waits only for devices that were chosen.
+        val folder = SyncFolder(phoneX, "A")
+        assertEquals(false, Confirmation.waiting(a.engine, folder))
+        folder.saveDeviceSettings(folder.deviceSettings().copy(bluetoothEnabled = true, peers = listOf(SyncFolder.PeerDevice("AA", "Pad"))))
+        assertEquals(true, Confirmation.waiting(a.engine, folder))
+    }
+
     @Test fun `two devices compare their steady clocks when they meet, and one that cannot yet still syncs`() {
         val (x, y) = exchange(yClockSkew = -4_000L, xSteady = DeviceExchange.Steady(65, 1_000), ySteady = DeviceExchange.Steady(43, 90_000))
         assertEquals(DeviceExchange.Clocks(1_000, time, 43, 90_000, time - 4_000, 0), x.clocks)

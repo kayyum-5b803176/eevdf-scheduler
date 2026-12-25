@@ -255,7 +255,7 @@ class MultiUserSyncActivity : ScreenActivity() {
             SyncPhase.DISABLED -> null
             SyncPhase.IDLE -> "waiting for changes"
             SyncPhase.SYNCING -> "syncing…"
-            SyncPhase.OK -> "up to date"
+            SyncPhase.OK -> if (state.waiting) "waiting for another device" else "up to date"
             SyncPhase.ERROR -> "problem"
         }
         folderCard.state = state.folderLabel ?: "No folder selected"

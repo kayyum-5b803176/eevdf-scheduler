@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.76.0 — a sync dot that means it (B3c)
+
+`versionName` 7.75.2 → 7.76.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the exchange and sync tests with a new one for the confirmation, the link code on a simulated radio, the architecture guard; no new compile errors against 7.75.2. Nothing is deleted. The database layout does not change.
+
+- **Green:** another device confirmed that it has everything. **Orange:** syncing (turning), or no other device has the newest changes yet. **Red:** a real problem, such as a missing folder. **Grey:** sync is off. Being away from the other devices is not a problem, so it is never red.
+- **What counts as confirmed:** the other device's own file list shows every byte of this user's changes. "Sent" alone does not count, so after sending there is one more short round (`Confirmation`).
+- Without a chosen Bluetooth device the dot is as before: green when the shared folder is written.
+- The Sync card says "waiting for another device" while it is orange, and its help explains the colours.
+
 ## 7.75.2 — quick reconnection after Bluetooth was off
 
 `versionName` 7.75.1 → 7.75.2, `versionCode` untouched. The app was not compiled for Android here; the link code ran on a simulated radio. Nothing is deleted. No screen and no database layout changes.

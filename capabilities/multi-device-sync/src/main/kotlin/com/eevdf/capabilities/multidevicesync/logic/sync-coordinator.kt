@@ -102,6 +102,7 @@ class SyncCoordinator(
         val folderLabel: String? = null,
         val phase: SyncPhase = SyncPhase.DISABLED,
         val message: String? = null,
+        val waiting: Boolean = false, // changes are not confirmed by another device yet
         val memberName: String = "",
         val lastSyncMs: Long = 0L,
         val lastWrittenBytes: Long = 0L,
@@ -187,6 +188,7 @@ class SyncCoordinator(
         bus.subscribe(Topics.TASK_SAVED, CAPABILITY_ID) {
             schedulePush()
             if (links.anyOpen()) quickPush()
+            scope.launch { refreshDot() }
             alarms.onLocalAction()
         }
         bus.subscribe(Topics.APP_FOREGROUND_CHANGED, CAPABILITY_ID) { foreground ->
@@ -363,6 +365,7 @@ class SyncCoordinator(
             val changed = fingerprint(dir) != lastFingerprint
             val pending = runCatching { engine?.hasPendingLocalChanges() == true }.getOrDefault(false)
             if (changed || pending) syncCycle(quiet = true)
+            refreshDot()
         }
     }
 
@@ -719,6 +722,7 @@ class SyncCoordinator(
             }
             if (clockWarning != null && previousWarning == null) report(Topics.SYNC_MAINTENANCE, clockWarning)
             clocks.met(phoneFolder(), r)
+            r.confirmed?.let { files -> engine?.let { Confirmation.note(it, files) }; refreshDot() }
             if (r.filesReceived > 0) syncCycle(quiet = true)
         }
     }
@@ -849,10 +853,14 @@ class SyncCoordinator(
 
     private suspend fun publishStatus(phase: SyncPhase, message: String?) {
         val current = _ui.value
-        if (current.phase == phase && current.message == message) return
-        _ui.value = current.copy(phase = phase, message = message)
-        bus.publish(Topics.SYNC_STATUS_CHANGED, SyncStatus(phase, message), CAPABILITY_ID)
+        val waiting = phase == SyncPhase.OK && Confirmation.waiting(engine, phoneFolder())
+        if (current.phase == phase && current.message == message && current.waiting == waiting) return
+        _ui.value = current.copy(phase = phase, message = message, waiting = waiting)
+        bus.publish(Topics.SYNC_STATUS_CHANGED, SyncStatus(phase, message, waiting), CAPABILITY_ID)
     }
+
+    /** Green or orange: only while all is well; a problem stays red. */
+    private suspend fun refreshDot() { if (_ui.value.phase == SyncPhase.OK) publishStatus(SyncPhase.OK, null) }
 
     private suspend fun report(topic: com.eevdf.kernel.eventbus.Topic<String>, text: String) {
         bus.publish(topic, text, CAPABILITY_ID)

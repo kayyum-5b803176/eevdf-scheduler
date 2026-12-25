@@ -74,6 +74,11 @@ internal class DeviceExchange(
         val filesDeleted: Int,
         /** Both devices' clocks at one moment; only on the side that measured, and only when both sides know about it. */
         val clocks: Clocks? = null,
+        /**
+         * My files at the start of this round, when the other device's list showed that it already had every journal byte of them; null
+         * when something still had to be sent. Its own list is the proof: "sent" alone would not be (7.76.0).
+         */
+        val confirmed: List<SyncFolder.Entry>? = null,
     )
 
     /** Time since the device started, and which start it was. */
@@ -177,7 +182,8 @@ internal class DeviceExchange(
         var deleted = 0
         for (e in plan.delete) if (folder.deleteCopy(e.kind, e.name)) deleted++
         return Result(peer.deviceId, peer.name, peer.clockOffsetMs, plan.send.size, filesReceived, sent, received, deleted,
-            if (initiator) clocks(peer, theirs.homes[CLOCK_ENTRY]) else null)
+            if (initiator) clocks(peer, theirs.homes[CLOCK_ENTRY]) else null,
+            myInventory.takeIf { plan.send.none { it.kind == 'j' } })
     }
 
     /** Wall clock minus steady clock is known on both sides, and the wall clocks were compared: so the steady clocks can be too. */

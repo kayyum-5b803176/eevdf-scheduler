@@ -709,8 +709,11 @@ data class WakeProfileSet(val taskId: String, val profile: String)
 /** Coarse state of the sync feature — see [Topics.SYNC_STATUS_CHANGED]. */
 enum class SyncPhase { DISABLED, IDLE, SYNCING, OK, ERROR }
 
-/** Payload for [Topics.SYNC_STATUS_CHANGED]. [message] is set for [SyncPhase.ERROR]. */
-data class SyncStatus(val phase: SyncPhase = SyncPhase.DISABLED, val message: String? = null)
+/**
+ * Payload for [Topics.SYNC_STATUS_CHANGED]. [message] is set for [SyncPhase.ERROR]. [waiting] (with [SyncPhase.OK]): other devices are
+ * chosen, and none of them has confirmed the newest changes yet.
+ */
+data class SyncStatus(val phase: SyncPhase = SyncPhase.DISABLED, val message: String? = null, val waiting: Boolean = false)
 
 /**
  * Payload for [Topics.SYNC_DEVICE_EXCHANGED]. [clockOffsetMs] is the other

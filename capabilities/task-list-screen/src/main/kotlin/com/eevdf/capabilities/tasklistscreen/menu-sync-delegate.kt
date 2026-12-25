@@ -305,7 +305,7 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
      *
      *   DISABLED / IDLE  → gray dot,  no spin
      *   SYNCING          → amber dot, spin animation
-     *   OK               → green dot, no spin
+     *   OK               → green dot, no spin; orange while no other device has confirmed the newest changes
      *   ERROR            → red dot,   no spin
      */
     fun updateSyncIcon(state: SyncStatus) {
@@ -313,7 +313,8 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
         val icon = activity.syncIconView ?: return
 
         val color = when (state.phase) {
-            SyncPhase.OK      -> android.graphics.Color.parseColor("#4CAF50") // green
+            SyncPhase.OK      -> if (state.waiting) android.graphics.Color.parseColor("#FF9800") // amber
+                                 else android.graphics.Color.parseColor("#4CAF50") // green
             SyncPhase.ERROR   -> android.graphics.Color.parseColor("#F44336") // red
             SyncPhase.SYNCING -> android.graphics.Color.parseColor("#FF9800") // amber
             else              -> android.graphics.Color.parseColor("#9E9E9E") // gray
@@ -336,6 +337,10 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
         }
 
         dot.contentDescription =
-            if (state.phase == SyncPhase.ERROR) "Sync error: ${state.message ?: "unknown"}" else null
+            when {
+                state.phase == SyncPhase.ERROR -> "Sync error: ${state.message ?: "unknown"}"
+                state.waiting -> "Waiting for another device"
+                else -> null
+            }
     }
 }

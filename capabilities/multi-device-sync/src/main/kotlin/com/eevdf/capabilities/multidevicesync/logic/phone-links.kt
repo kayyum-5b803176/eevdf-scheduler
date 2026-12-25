@@ -147,6 +147,8 @@ internal class PhoneLinks(
             val inRound = AtomicBoolean(false)
             val exchange = DeviceExchange(dir, name(), clock::nowEpochMillis, steady) { lastProgress.set(clock.nowEpochMillis()) }
             val holder = arrayOfNulls<DeviceSession>(1)
+            var asked = 0
+            var askedAt = 0L
             val session = DeviceSession(
                 exchange = exchange,
                 initiator = initiator,
@@ -170,6 +172,10 @@ internal class PhoneLinks(
                     refused.remove(address)
                     showOpen()
                     onRound(r)
+                    // Something was sent: one more short round shows whether it arrived. Not endlessly, should a file never be accepted.
+                    val now = clock.nowEpochMillis()
+                    if (r.confirmed != null || now - askedAt > ASK_AGAIN_MS) asked = 0
+                    if (r.confirmed == null && asked < ASK_TIMES) { asked++; askedAt = now; holder[0]?.requestRound() }
                     // Pass on what this device brought.
                     if (r.filesReceived > 0) table.openExcept(r.remoteDevice).forEach { it.requestRound() }
                 },
@@ -230,6 +236,8 @@ internal class PhoneLinks(
         const val KEEPALIVE_MS = 25L * 1000L
         /** Random wait before dialling on app open, so devices opened together rarely dial at the same instant. */
         const val DIAL_JITTER_MS = 1_500L
+        const val ASK_TIMES = 3
+        const val ASK_AGAIN_MS = 60L * 1000L
         /** A round with no bytes moving for this long is dropped. */
         const val STALL_MS = 20L * 1000L
         const val STALL_MANY_MS = 60L * 1000L
