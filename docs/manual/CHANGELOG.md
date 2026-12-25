@@ -3,6 +3,13 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.70.3 — build memory
+
+`versionName` 7.70.2 → 7.70.3, `versionCode` untouched. Nothing is deleted. Only `gradle.properties` changes how the project builds; no app code changes.
+
+- Gradle and Kotlin each get their own limit (2.5 GB heap, 1 GB metaspace). Before, Kotlin copied Gradle's 4 GB, so the two could take about 10 GB.
+- Gradle returns unused memory while idle and closes after 10 idle minutes instead of 3 hours. At most 4 build workers run at once.
+
 ## 7.70.2 — complete backup and restore (B1)
 
 `versionName` 7.70.1 → 7.70.2, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the settings catalog, backup check and device-table restore tests, the existing sync engine tests and the manifest truth test, all passing, and the architecture guard passed. Nothing is deleted. No screen and no database layout changes.

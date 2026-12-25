@@ -3,7 +3,7 @@
 Written 2026-12-25 at versionName 7.70.1. The architecture and history are in `network-architecture-decisions.md`; this file is the working agreement.
 
 ## The project
-Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kernel with the event bus (bus v1) and the packet network (bus v2). Goal: a change limited to one behaviour should not touch other files; capabilities talk only through the bus, the packet network or `AppRoutes` Intent routes, never directly. Latest working copy: version 7.70.1. Source tree is delivered to the user as zips; ask the user for the full source zip if the workspace copy is gone (it is kept at most 30 days).
+Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kernel with the event bus (bus v1) and the packet network (bus v2). Goal: a change limited to one behaviour should not touch other files; capabilities talk only through the bus, the packet network or `AppRoutes` Intent routes, never directly. Latest working copy: version 7.70.3. Source tree is delivered to the user as zips; ask the user for the full source zip if the workspace copy is gone (it is kept at most 30 days).
 
 ## Building and testing
 - Android code CANNOT be compiled in the workspace (no SDK). Only the kernel and the bus-log pure code run in a JVM harness; the flow tests of a capability can be added to a harness run by listing the pure files. The user builds every zip in Android Studio and pastes compile errors, crash logs or screenshots back.
@@ -14,6 +14,7 @@ Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kerne
 
 ## Delivery rules
 - Export changed files only, folder structure preserved. Zip name `{version}_{kebab-slug}.zip`; send with SendUserFile.
+- Every change goes into a zip with its own version, build settings and small config lines too. Never ask the user to paste lines by hand (user, 2026-12-26).
 - Version: bump versionName major.minor.bug by what changed. A fix is a bug (patch) bump. NEVER touch versionCode.
 - Every released version gets an entry in `docs/manual/CHANGELOG.md`, newest first, above the previous one. Say when nothing is deleted.
 - File deletions go in `scripts/apply-<version>-deletions.sh` (`set -uo pipefail`, `cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1`, `rm -f` lines, safe to run twice, chmod +x) and the script goes in the zip. When a layout is deleted, lower `scripts/layout-ceiling.txt`.
