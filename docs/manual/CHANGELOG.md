@@ -3,6 +3,10 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.75.1 — build fix
+
+`versionName` 7.75.0 → 7.75.1, `versionCode` untouched. 7.75.0 did not compile: the declaration of `quickPushJob` in `sync-coordinator.kt` was removed together with the link code that moved out. It is back. Nothing else changes and nothing is deleted.
+
 ## 7.75.0 — sync with several devices (B3b)
 
 `versionName` 7.74.0 → 7.75.0, `versionCode` untouched. Not compiled for Android here; the Bluetooth links themselves can only be tested on devices. Run in the JVM: devices that never meet, four devices meeting at random over weeks, the link rule with up to ten devices, the settings file, the earlier sync tests, the manifest truth test; the architecture guard passed. Nothing is deleted. The database layout does not change.

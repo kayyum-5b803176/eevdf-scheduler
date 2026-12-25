@@ -723,6 +723,8 @@ class SyncCoordinator(
         }
     }
 
+    private var quickPushJob: Job? = null
+
     /**
      * With a live link a save goes out almost at once: saves within
      * [BT_EVENT_DEBOUNCE_MS] of each other (one tap often saves several rows)
