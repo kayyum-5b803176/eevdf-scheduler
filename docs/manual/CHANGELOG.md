@@ -10,6 +10,7 @@ zip; the zip filename is that change's diff, this file is the summary.
 A phone call that reached the app but never started a switch left no trace, and one that did not reach it left none either (reported on the device: a call came in, only the saved-mode row appeared in the bus log, and no `phone.call-state-changed` row). The receiver's logic is the same as in 6.80.0, so this step only makes the cause visible.
 
 - **Logcat, tag `CallState`:** a line for every phone broadcast that reaches `CallStateReceiver`, a line for each reason it stops (call detection off, no INT slot, no state in the broadcast), the state change it saw (`IDLE -> RINGING: call started`, or "no new start or end"), and whether the switch finished or ran out of its 8 s.
+- **README:** the root `README.md` is rewritten as a project README: what the app is and does, requirements, build and install, permissions, how the code is organised and an index of the docs. It still described the old `:feature`/`:core`/`:data` modules. Docs only.
 - **Handoff docs:** `docs/handoff/` (README, working rules, architecture decisions, progress and next steps) so a new session can continue from the repository alone. Docs only.
 - **Reading it:** no `CallState` line at all when a call comes means Android did not deliver the broadcast to the app (a phone permission, battery or auto-start restriction). A line that says "ignored" names the setting. "no new start or end" means a stale remembered state is hiding the start.
 

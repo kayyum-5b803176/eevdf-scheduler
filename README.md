@@ -1,187 +1,97 @@
-# EEVDF Scheduler — Linux-style subsystem architecture
+# Scheduler
 
-An Android task scheduler modeled on Linux's scheduling classes (SCHED_DEADLINE
-> SCHED_FIFO/RR > SCHED_NORMAL/EEVDF), restructured into an 8-root module
-layout matched to the same subsystem-ownership philosophy: every root is
-either **stable infrastructure** or the **one designated growth surface**
-(`:feature`). Full reasoning, and the phase-by-phase history of how the
-codebase got here, lives in [`ARCHITECTURE.md`](ARCHITECTURE.md) — this file
-is the current-state overview.
+**Scheduler** is an Android app that plans your day the way an operating system plans a processor. You describe your work as tasks with a priority, a time slice and optional limits; the app decides what runs next, runs the timer, wakes you when something is due, and keeps going when the app is closed.
 
-Priority order honored: **performance → stability → scale → maintainability → testability.**
+The scheduling policy is modeled on Linux: the normal **EEVDF** scheduler (earliest eligible virtual deadline first) for everyday tasks, and the **deadline**, **realtime** and **idle** classes for tasks that must run at a fixed time or within a time budget.
 
-## Modules
+- Package: `com.eevdf.scheduler`, app name "Scheduler", version 7.70.1
+- Android 12 or newer (`minSdk` 31), built against Android 14 (`targetSdk` and `compileSdk` 34)
+- Kotlin, Gradle (multi-module), Hilt, Room, coroutines
 
-```
-:app          Composition root only. DI wiring (Hilt), manifest shell,
-              application class. Depends on :contract and :feature.
-:contract     Stable promises between features — AppRoutes (string-based
-              navigation), AlarmController, OverlayController, AlarmActions.
-              Deliberately dependency-free: no :core, no :data. A contract
-              that needs another module's types has stopped being a contract.
-:core         Pure Kotlin/JVM. No Android/Room/Context/system clock — the
-              Android plugin is withheld so purity is a compile error, not a
-              convention. EEVDF algorithm, RT window/RR policy, DL/quota
-              rules, fairness/shares, ports.
-:data         Room entity (Task), DAOs, repositories, RunLog, sync, backup.
-              RtScheduler/EEVDFScheduler here are thin adapters: they convert
-              Task <-> SchedTask and delegate the actual policy math to
-              :core's RtPolicy/EevdfScheduler.
-:platform     Android adapters for :core's ports — SystemClock, RR-store,
-              AlarmPort, plus device-level SoundManager/VibrationManager/
-              NotificationHelper.
-:shared       Genuinely ownerless generic utilities (FeatureFlag,
-              CrashIsolation). Kept small deliberately — most things that
-              looked shared turned out to have exactly one owner.
-:testing      JVM fakes + :core's own unit tests — provably testable without
-              an emulator.
-:feature      The one unbounded growth surface. One Gradle module, physically
-              co-located per subfeature (task/alarm/autoswitch/backup/
-              settings/stats/sync, plus ui/ and shared/ buckets every feature
-              can import) rather than scattered into type-based folders.
-              Per-feature compile isolation (task can't import settings) is
-              enforced by scripts/check_architecture.sh, not the compiler yet.
-build-logic/  Gradle included build. One convention plugin
-              (com.eevdf.android-library-convention) is the single source of
-              truth for compileSdk/jvmTarget across :contract/:data/:feature/
-              :platform — each module still declares its own namespace and
-              minSdk locally, since those genuinely differ.
-```
+## What it does
 
-## Current directory layout
+**Tasks and groups**
+- Tasks with a name, description, colour and a time slice; groups that hold other tasks (a task tree, like control groups).
+- **Priority** 1 to 7 sets how much of the processor a task gets next to its siblings.
+- **Limits:** a run-time quota per period (for example 2 hours per day), a pinned percentage share, and slots (how many tasks inside a group may run at once).
+- **Load factor:** cognitive, physical and emotional effort, combined into one number.
+- **Links and forks:** symlinks and hardlinks to place a task in more than one group, and forking a task or group into a copy.
 
-```
-eevdf-scheduler/
-│
-├── app/                          composition root
-│   └── src/main/kotlin/com/eevdf/app/
-│       ├── SchedulerApplication.kt
-│       ├── di/                   Hilt modules
-│       └── core/                 remaining genuinely-shared app.core.* (media/notification/prefs/signals migration in progress)
-│
-├── contract/
-│   └── src/main/kotlin/com/eevdf/contract/
-│       ├── nav/                  AppRoutes
-│       └── control/              AlarmController, OverlayController, AlarmActions
-│
-├── core/
-│   └── src/main/kotlin/com/eevdf/core/
-│       ├── platform/              ports for :platform to implement
-│       ├── time/                  WallClock
-│       └── scheduler/
-│           ├── eevdf/             EevdfScheduler, CpuShares
-│           ├── model/             SchedTask, RtConfig, DlBudget, QuotaBudget
-│           ├── ports/              SchedulerPorts (RrStatePort, etc.)
-│           └── rt/                RtPolicy
-│
-├── data/
-│   └── src/main/kotlin/com/eevdf/data/
-│       ├── task/                  Task entity, TaskRepository, TaskDao
-│       │   └── timer/             TaskTimerState
-│       ├── runlog/                 RunSession, RunLogRepository
-│       ├── scheduler/             RtScheduler, EEVDFScheduler, SchedulerFacade (adapters over :core)
-│       ├── sync/                  MultiUserSyncManager
-│       └── backup/                BackupManager
-│
-├── platform/
-│   └── src/main/kotlin/com/eevdf/platform/
-│       ├── alarm/                 AndroidAlarmPort
-│       ├── media/                 SoundManager, VibrationManager
-│       ├── notification/          NotificationHelper
-│       └── scheduler/             SystemClockAndRrStore, SharedPrefsRrStateStore
-│
-├── shared/
-│   └── src/main/kotlin/com/eevdf/shared/
-│       ├── FeatureFlag.kt / FeatureFlags
-│       ├── SafeRun.kt             CrashIsolation (public); safeFeature (internal, unused)
-│       └── DurationFormat.kt      (internal, unused)
-│
-├── testing/                       fakes/fixtures + :core's own unit tests
-│
-├── build-logic/
-│   └── convention/                com.eevdf.android-library-convention
-│
-└── feature/                       one module, physically co-located per subfeature
-    └── src/main/
-        ├── task/       — the primary screen
-        │   ├── list/               MainActivity, TaskViewModel + 7 delegates
-        │   ├── addtask/            AddTaskActivity + 11 section files
-        │   ├── group/              PickerDialog, RecentGroupPrefs, GroupTaskPrefs
-        │   ├── adapter/            TaskAdapter + 5 helper files
-        │   ├── notice/             NoticeStateMachine, NoticePhase
-        │   └── timer/              TimerEngine (live), InterruptDelegate, TimerCardAction
-        ├── alarm/
-        ├── autoswitch/
-        ├── backup/
-        ├── settings/
-        ├── stats/
-        ├── sync/
-        ├── shared/                 cross-feature prefs/signals — feature/ui's sibling bucket
-        └── ui/                     design system (card views + colors/dimens/themes)
-```
+**Scheduler classes**
+- Normal (EEVDF) for nearly every task. Per task you can choose Deadline (runtime and deadline), Realtime (priority, policy, days and time window), Normal or Idle.
+- Wake rules decide whether a task that wakes by itself may preempt the one that is running, with an optional "Linux preemption rule" for ties.
 
-## Dependency rule
+**Timers, wakes and alarms**
+- A timer that keeps running when the app is closed, with sleep and repeat cycles and wake profiles (Default, Notice, Alert, Custom).
+- Alarms that sound on time even in Doze (AlarmManager is the guaranteed path), a full-screen alarm page, and sound and vibration profiles.
+- End alerts when a deadline budget or a realtime window runs out while a task is running, with a card to dismiss or pause.
+- Alarms and wakes are set again after a reboot or an app update.
 
-`:core` has no Android plugin, so purity is a compile error, not a convention:
+**Interrupts and phone calls**
+- Interrupt tasks (slots INT-A and INT-B) that take over when called.
+- **Auto Switch:** a phone call switches to the call task and back when it ends; Quick Switch shows a hover bubble to flip between modes.
 
-```
-:app ──▶ :contract, :feature, :core, :data, :platform, :shared
-:feature ──▶ :contract, :core, :data, :platform, :shared
-:data, :platform ──▶ :core
-:shared ◀── (anyone)
-```
+**Data**
+- Statistics: overview, charts and a month calendar.
+- Backup and restore of the database, with safety copies kept by the app.
+- **Multiuser sync** through a shared folder, or with another phone over Bluetooth. Every user keeps their own database and only a journal of changes is shared.
+- A file manager for the sync folder and backups (copy, move, delete, zip, extract), with long jobs kept alive in a foreground service.
 
-## Why RtScheduler/EEVDFScheduler are facades, not the real logic
+**Looking inside**
+- A **bus log** page (Settings) that shows every message between the app's parts, with filters, a route for each packet, a map of the parts and their access rules. It is how this app is debugged on the device.
 
-The UI calls `EEVDFScheduler.recalculate(...)`, `.computeShares(...)`,
-`RtScheduler.isRtWindowActive(...)`, etc. on the rich `Task` entity. Rather
-than touch every UI call site, `:data` keeps those exact method names on
-objects named `EEVDFScheduler`/`RtScheduler` — UI code never changed. Each
-facade method converts `Task` → the pure `SchedTask`/`RtConfig`, runs the
-actual policy math in `:core`, and writes results back onto the entity. The
-pure core never mutates; the adapter bridges to the mutate-in-place callers.
+## Build and install
 
-This paid off directly: `RtScheduler`'s window-activation math used to be an
-independent, duplicate reimplementation of logic that already existed,
-tested, in `:core` — nobody had connected the two. Once found, fixing it was
-a one-file change (`RtScheduler`'s internals only), because every caller
-already went through this facade. See `ARCHITECTURE.md` Phase 8 for the full
-story, including a real bug the mismatch uncovered.
-
-## Build
+Requirements: JDK 17, the Android SDK with platform 34, and the Gradle wrapper that ships in the repo (Gradle 8.9, Android Gradle Plugin 8.5.2, Kotlin 2.0.21).
 
 ```bash
-./gradlew verifyAll              # architecture guard + all unit tests + detekt
-./gradlew :testing:test          # pure core unit tests, no emulator
-./gradlew :app:assembleDebug
+./gradlew :app:assembleDebug     # debug APK
+./gradlew verifyAll              # architecture guard + unit tests + detekt
+bash scripts/check_architecture.sh
 ```
 
-**One-time setup after your first successful build:**
+Or open the project in Android Studio and run the `app` configuration on a device or emulator running Android 12 or newer.
 
-```bash
-./gradlew :data:assembleDebug     # Room writes data/schemas/*.json
-git add data/schemas              # commit them — migration tests need them
+The APK is named `eevdf-scheduler-v<version>(<code>)-<buildType>.apk`.
+
+**Release signing.** Create `keystore.properties` in the project root (it is not committed) with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without it a release build falls back to the debug key and is not publishable.
+
+**Permissions** the app asks for, and why: exact alarms, notifications and full-screen alerts (timers and alarms); display over other apps and usage access (the hover bubble and Quick Switch); phone state (Auto Switch); battery optimisation exemption and boot (wakes after a reboot); foreground service (long timers, file jobs and sync); Bluetooth (phone-to-phone sync); storage access (backup, sync folder and file manager).
+
+**Device tests** need a phone or emulator: see [`docs/manual/DEVICE_TESTS.md`](docs/manual/DEVICE_TESTS.md).
+
+## How the code is organised
+
+The app is a **microkernel plus capabilities**. A change limited to one behaviour should not touch other files.
+
+```
+app/            Application shell: manifest, Hilt entry, signing
+composition/    Wiring only: binds capabilities together, never computes
+kernel/         Small dependency-free core: clock, crash isolation, supervisor, the two buses
+capabilities/   31 capabilities, one folder per job (the only folder that grows)
+build-logic/    Gradle convention plugin
+scripts/        The architecture guard and its baselines
+docs/           manual/, handoff/, reference/, module/
 ```
 
-## Guard rails
+- A **capability** (`capabilities/<name>/`) does one job and owns its code, state and screens: for example `task-storage`, `task-scheduling`, `task-list-screen`, `alarm-ringer`, `task-wake`, `call-autoswitch`, `multi-device-sync`, `backup-restore`, `bus-log`.
+- Capabilities never import each other's internals. They talk only through the kernel, and each declares what it uses and offers in a `manifest.kt` (a test fails if the code and the manifest disagree).
+- Screens are files (`*.screen.yaml`) drawn by one shared screen activity; sizes come from named dimens.
+- Two buses live in the kernel. **Bus v1** is publish/subscribe and request/respond on topics. **Bus v2** is a packet network: files are nodes, folders have switches, capabilities are routers, with typed replies, priority and admission control, a packet header and codec, safe repeats, and unicast and multicast. The alarm path never depends on the network.
+- `scripts/check_architecture.sh` enforces the structure (kernel size, no cross-capability imports, manifests, fixed root folders, no typed-in sizes, files under 1000 lines, and more).
 
-Before adding a feature, read `docs/ADDING_A_FEATURE.md`. The build fails if:
+## Documentation
 
-- a feature imports another feature (`feature/<name>/` isolation, checked by
-  `scripts/check_architecture.sh`; `feature/ui/` and `feature/shared/` are
-  exempt — every feature is expected to import those)
-- `:core` gains an Android import
-- a `Task` field is missing from backup or unclassified for sync
-- the DB version, migrations and exported schemas disagree
-- `MainActivity.kt`/`TaskViewModel.kt` gain a **function** they didn't have
-  before (a ratchet, not a line-count limit — see `ARCHITECTURE.md` guard
-  rail 5 for why line count was tried first and rejected)
+| Read | For |
+|---|---|
+| [`docs/handoff/README.md`](docs/handoff/README.md) | Continuing the packet-network work: working rules, current state, next steps |
+| [`docs/manual/CHANGELOG.md`](docs/manual/CHANGELOG.md) | Every version, newest first |
+| [`docs/manual/SCREENS.md`](docs/manual/SCREENS.md) | How screens are defined |
+| [`docs/manual/SYNC-ARCHITECTURE.md`](docs/manual/SYNC-ARCHITECTURE.md) | How sync and restore work |
+| [`docs/manual/DEVICE_TESTS.md`](docs/manual/DEVICE_TESTS.md) | Tests that need a device |
+| [`docs/manual/ARCHITECTURE.md`](docs/manual/ARCHITECTURE.md), [`docs/manual/EVENT-BUS-ARCHITECTURE.md`](docs/manual/EVENT-BUS-ARCHITECTURE.md) | History of the microkernel migration (older than the packet network) |
+| [`docs/module/`](docs/module/) | Notes on the Doze-immune alarm and the full-screen alarm overlay |
 
-## Status
+## License
 
-Every phase of the ownership-boundary refactor (Phases 3–10) is done and
-verified, or closed with a documented reason — see `ARCHITECTURE.md`'s
-"Status: paused" section for exactly what's finished, what's deliberately
-deferred, and what confirmed-dead code is still sitting in the tree pending a
-future cleanup pass. This file describes the *current* structure; that one
-describes *how it got here and why*.
+No license file is included in this repository.
