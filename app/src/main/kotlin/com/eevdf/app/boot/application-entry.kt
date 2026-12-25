@@ -7,6 +7,7 @@ import com.eevdf.capabilities.accessibility.AccessibilityStatus
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
+import com.eevdf.capabilities.taskstorage.PressResponder
 import com.eevdf.capabilities.featuretoggles.LogcatCrashReporter
 import com.eevdf.capabilities.sound.SoundCueHandler
 import com.eevdf.capabilities.vibration.VibrationCueHandler
@@ -63,6 +64,7 @@ class ApplicationEntry : Application() {
      */
     @Inject lateinit var backupCheckpointHandler: BackupCheckpointHandler
     @Inject lateinit var backupCopyResponder: BackupCopyResponder   // serves task-storage/backup-copy
+    @Inject lateinit var pressResponder: PressResponder             // serves task-storage/press
     @Inject lateinit var alarmCommandHandler: AlarmCommandHandler
     @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task-storage/call-switch/mode and /mode-set on the packet network
     @Inject lateinit var accessibilityStatus: AccessibilityStatus   // answers accessibility.status-requested

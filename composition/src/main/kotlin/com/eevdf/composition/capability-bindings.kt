@@ -39,6 +39,7 @@ import com.eevdf.capabilities.taskstorage.TaskForkDao
 import com.eevdf.capabilities.taskstorage.CallSwitchModeDao
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
+import com.eevdf.capabilities.taskstorage.PressResponder
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.capabilities.taskwake.WakeCoordinator
 import com.eevdf.capabilities.timercard.TimerCardController
@@ -321,6 +322,12 @@ object CapabilityBindings {
     @Singleton
     fun provideCallSwitchModeResponder(dao: CallSwitchModeDao, net: CoreRouter): CallSwitchModeResponder =
         CallSwitchModeResponder(dao, net)
+
+    /** task-storage: saves every Start / Stop press. Built at process start. */
+    @Provides
+    @Singleton
+    fun providePressResponder(@ApplicationContext context: Context, db: TaskDatabase, net: CoreRouter): PressResponder =
+        PressResponder(context, db.pressDao(), db.runLogDao(), net)
 
     /** task-storage: serves one checked copy of the database for a backup. Built at process start. */
     @Provides

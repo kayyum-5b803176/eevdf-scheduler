@@ -28,8 +28,9 @@ import com.eevdf.capabilities.taskstorage.Task
         WakeReturn::class,              // ← new: the wake preempt return stack
         TaskFork::class,                // ← new: "forked from" links (the process tree's PPID)
         CallSwitchMode::class,          // ← new: the hover bubble's saved green / blue mode (device-local)
+        Press::class,                   // ← new: every Start / Stop press, what the timeline is calculated from
     ],
-    version  = 36,                      // ← bumped from 35 (call_switch_mode table)
+    version  = 37,                      // ← bumped from 36 (presses table)
     exportSchema = true
 )
 abstract class TaskDatabase : RoomDatabase() {
@@ -44,6 +45,7 @@ abstract class TaskDatabase : RoomDatabase() {
     abstract fun taskWakeDao(): TaskWakeDao             // ← new: scheduled wakes
     abstract fun taskForkDao(): TaskForkDao             // ← new: forks
     abstract fun callSwitchModeDao(): CallSwitchModeDao // ← new: bubble mode
+    abstract fun pressDao(): PressDao                   // ← new: Start / Stop presses
 
     companion object {
         @Volatile
@@ -644,6 +646,19 @@ abstract class TaskDatabase : RoomDatabase() {
             }
         }
 
+        /** version 36 → 37 — adds `presses` (see [Press]). A table of its own, empty at first: nothing existing changes. */
+        private val MIGRATION_36_37 = object : Migration(36, 37) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `presses` (" +
+                        "`id` TEXT NOT NULL, `place` TEXT NOT NULL, `number` INTEGER NOT NULL, `at` INTEGER NOT NULL, " +
+                        "`elapsed` INTEGER NOT NULL, `boot` INTEGER NOT NULL, `action` TEXT NOT NULL, `taskId` TEXT NOT NULL, " +
+                        "`limitMs` INTEGER NOT NULL, `device` TEXT NOT NULL, `profile` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_presses_at` ON `presses` (`at`)")
+            }
+        }
+
         /**
          * version 35 → 36 — adds `call_switch_mode`, the saved green / blue mode of the phone-call switch (see [CallSwitchMode]).
          * A table of its own with no row: nothing existing changes, and "no row" means green, the old behaviour.
@@ -807,7 +822,7 @@ abstract class TaskDatabase : RoomDatabase() {
                         MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25,
                         MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
                         MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33,
-                        MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36,
+                        MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37,
                     )
                     .build()
                 INSTANCE = instance

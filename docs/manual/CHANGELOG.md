@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.71.0 — every Start / Stop press is saved (B2a)
+
+`versionName` 7.70.3 → 7.71.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the timeline rules, the 36 → 37 migration against the exported schema, the manifest truth test; the architecture guard passed. Nothing is deleted. No screen changes, and no number the app shows changes yet.
+
+- **Database 36 → 37:** one new table, `presses`. Existing tables are untouched. Room writes the final `37.json` fingerprint at the first build: commit that file.
+- **What is saved:** Start or Stop, the task, wall clock, a second clock nobody can set (time since the device started, and which start), slice length, device name, profile, and a number per device + profile. Never changed after it is written. The place id lives in no-backup storage, so a copied backup never makes two places one.
+- **Not a press:** a slice that ran out (calculated from its length) and a run that another device stopped.
+- **`Timeline`** calculates the runs: the last button pressed on any device wins, a slice never counts past its end, a Stop of a task that is not running changes nothing.
+- **Comparison:** after each press, the runs of the last 48 hours are compared with the old history. Differences go to Logcat, tag `Timeline`.
+- **Backup and sync** carry the new table by themselves. A device still on an older version keeps the presses it receives and uses them after its update.
+
 ## 7.70.3 — build memory
 
 `versionName` 7.70.2 → 7.70.3, `versionCode` untouched. Nothing is deleted. Only `gradle.properties` changes how the project builds; no app code changes.

@@ -559,6 +559,21 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
         waitRemainingAtCancelMs = 0L
     }
 
+    /**
+     * How long the whole notice lasts from a Start press at [nowMs] when nobody stops it: the delay, then every execute and wait left.
+     * Follows [resolveAfterDelay]; call it after [initSession] and before the first phase starts.
+     */
+    fun plannedMs(task: Task, executeRemaining: Long, delaySecs: Long, nowMs: Long): Long {
+        val delayMs = delaySecs * 1000L
+        if (pendingWaitIteration < 0) return delayMs + calcTotalAlarmSecs(executeRemaining, task, currentRepeatIteration) * 1000L
+        val waitLeftMs = waitRemainingAtCancelMs - (nowMs + delayMs - waitCancelledEpochMs)
+        val maxRepeat = task.notificationRepeatCount
+        val cyclesAfter = (maxRepeat - pendingWaitIteration).coerceAtLeast(0)
+        if (waitLeftMs > 0) return delayMs + waitLeftMs + (task.timeSliceSeconds + task.notificationRestSeconds) * cyclesAfter * 1000L
+        val next = if (pendingWaitIteration < maxRepeat) pendingWaitIteration + 1 else 0
+        return delayMs + calcTotalAlarmSecs(task.timeSliceSeconds, task, next) * 1000L
+    }
+
     private fun calcTotalAlarmSecs(
         executeRemaining: Long,
         task: Task,

@@ -56,6 +56,7 @@ object TaskListScreenManifest : CapabilityManifest {
     )
     // The alarm commands it sends to alarm-ringer over the packet network (7.36.0), straight through this router.
     override val calls: Set<Address> = setOf(
+        Address("task-storage", "press"),   // every Start / Stop press (7.71.0)
         Address("alarm-ringer", "schedule-start"),
         Address("alarm-ringer", "schedule-pause"),
         Address("alarm-ringer", "schedule-cancel"),

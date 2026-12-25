@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
 
     private val alarm by lazy { AlarmLine(vm.net, "timer-lifecycle-delegate.kt") }
+    private val presses by lazy { PressLine(vm) }
 
     fun startTimer() {
         if (vm._timerRunning.value == true ||
@@ -74,6 +75,13 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
 
         val effectiveTask      = if (isInitialResume) task.withTimerState(TaskTimerState.reset(), vm.clock.nowEpochMillis()) else task
         val effectiveRemaining = if (isInitialResume) task.timeSliceSeconds else remaining
+
+        val pressedMs = vm.clock.nowEpochMillis()
+        presses.start(
+            task.id,
+            limitMs = if (task.taskType == "NOTIFICATION") vm.notice.plannedMs(effectiveTask, effectiveRemaining, delaySecs, pressedMs)
+            else TaskTimerState.remainingMs(TimerStartEvent.from(effectiveTask.timerState, pressedMs).toRunning, effectiveTask.timeSliceSeconds * 1000L, pressedMs),
+        )
 
         if (delaySecs > 0) {
             vm.notice.startDelayPhase(effectiveTask, effectiveRemaining, delaySecs)
@@ -128,6 +136,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
 
     fun pauseTimer() {
         // Notice-phase cancellations take priority
+        recordNoticeStop()
         if (vm.notice.isDelayRunning()) { vm.notice.cancelDelayPhase(); return }
         if (vm.notice.isWaitRunning())  { vm.notice.cancelWaitPhase();  return }
 
@@ -141,6 +150,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
         val task = vm.currentTask.value
         if (result != null) {
             val paused = result.first
+            presses.stop(paused.id)
             // Same reasoning as startActualTimer — a field refresh, not a
             // switch; preserve whatever placement is already selected.
             vm.currentTaskOwner.set(paused, vm.currentInstanceRef.value)
@@ -287,10 +297,20 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
         }
     }
 
-    fun cancelNotice() = vm.notice.cancelNotice()
+    fun cancelNotice() {
+        recordNoticeStop()
+        vm.notice.cancelNotice()
+    }
+
+    /** A notice stopped during its delay or wait is a Stop press too; the engine is not running then. */
+    private fun recordNoticeStop() {
+        if (vm.notice.isDelayRunning() || vm.notice.isWaitRunning()) vm.currentTask.value?.let { presses.stop(it.id) }
+    }
 
     fun stopTimer(completed: Boolean) {
         vm.stopAlarmSound()
+        recordNoticeStop()
+        if (vm._timerRunning.value == true) vm.currentTask.value?.let { presses.stop(it.id) }
         vm.timerEngine.clear()
         vm._timerRunning.value = false
         if (completed) {
