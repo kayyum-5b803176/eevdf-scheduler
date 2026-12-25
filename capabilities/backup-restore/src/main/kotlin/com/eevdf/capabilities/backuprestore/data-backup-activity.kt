@@ -8,6 +8,11 @@ import com.eevdf.kernel.eventbus.BackupRestoreResult
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.RestoreMode
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.Reply
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
@@ -16,7 +21,6 @@ import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.designsystem.screens.StatusHandle
 import com.eevdf.capabilities.backuprestore.logic.BackupManager
 import com.eevdf.capabilities.navigationroutes.FileManagerRoute
-import com.eevdf.capabilities.taskstorage.TaskDatabase
 import com.eevdf.capabilities.taskstorage.TaskDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,6 +48,8 @@ class DataBackupActivity : ScreenActivity() {
 
     @Inject lateinit var taskDao: TaskDao
 
+    @Inject lateinit var net: CoreRouter
+
     override val screenName = "backup"
 
     private lateinit var exportCard: StatusHandle
@@ -55,6 +61,7 @@ class DataBackupActivity : ScreenActivity() {
 
     /** Settings from the backup being restored, applied only after the data restore succeeds. */
     private var pendingSettingsJson: String? = null
+    private var pendingReplace = false
 
     // Export and import use the app's own file manager, never the system file dialogs; each remembers its own folder.
     private val exportLauncher = registerForActivityResult(
@@ -113,48 +120,47 @@ class DataBackupActivity : ScreenActivity() {
     private fun performExport(uri: Uri) {
         begin(exportCard, "exporting…")
         lifecycleScope.launch {
+            var copy: File? = null
             try {
-                // 1. Read all tasks for tasks.json BEFORE the DB is checkpoint-closed.
-                val tasks = withContext(Dispatchers.IO) {
-                    taskDao.getAllTasksForBackup()
-                }
+                val port = net.port(Node(CAPABILITY_ID, "data-backup-activity.kt"))
+                // 1. The timer's owner pauses, and answers once that run is saved, so the backup holds it.
+                bus.publish(Topics.BACKUP_EXPORT_REQUESTED, Unit, CAPABILITY_ID)
+                val settled = port.call<Unit, Unit>(TIMER_SETTLED, Unit, SETTLE_MS)
+                check(settled is Reply.Ok<*>) { "The running timer could not be saved first ($settled)" }
+                // 2. task-storage makes one consistent copy of the database and checks it.
+                val answer = port.call<Unit, Fields>(DATABASE_COPY, Unit, COPY_MS)
+                val made = (answer as? Reply.Ok<Fields>)?.value ?: error("The database could not be copied ($answer)")
+                val database = File(made.string("path")).also { copy = it }
+                val tasks = withContext(Dispatchers.IO) { taskDao.getAllTasksForBackup() }
                 val tasksJson = BackupManager.exportTasksJson(tasks)
-                val settingsJson = SettingsBackup.exportJson(applicationContext)
+                val settingsJson = withContext(Dispatchers.IO) { SettingsBackup.exportJson(applicationContext) }
                 val manifestJson = BackupManager.manifestJson(tasks.size)
 
-                // 2. Checkpoint + close so the raw .db file on disk is consistent.
-                // Suspends until task-storage has checkpointed (see BackupCheckpointHandler).
-                bus.publish(Topics.BACKUP_EXPORT_REQUESTED, Unit, CAPABILITY_ID)
-                val dbFile: File = withContext(Dispatchers.IO) {
-                    TaskDatabase.getDatabaseFile(applicationContext)
-                }
-
-                // 3. Write everything into one .zip container.
+                // 3. Write everything into one .zip container, then read it back.
                 withContext(Dispatchers.IO) {
-                    if (!dbFile.exists()) error("Database file not found at ${dbFile.absolutePath}")
-                    contentResolver.openOutputStream(uri)?.use { out ->
+                    contentResolver.openOutputStream(uri, "wt")?.use { out ->
                         ZipOutputStream(out).use { zos ->
                             zos.putNextEntry(ZipEntry(ENTRY_DB))
-                            dbFile.inputStream().use { it.copyTo(zos) }
+                            database.inputStream().use { it.copyTo(zos) }
                             zos.closeEntry()
-
-                            zos.putNextEntry(ZipEntry(ENTRY_TASKS))
-                            zos.write(tasksJson.toByteArray(Charsets.UTF_8))
-                            zos.closeEntry()
-
-                            zos.putNextEntry(ZipEntry(ENTRY_SETTINGS))
-                            zos.write(settingsJson.toByteArray(Charsets.UTF_8))
-                            zos.closeEntry()
-
-                            zos.putNextEntry(ZipEntry(ENTRY_MANIFEST))
-                            zos.write(manifestJson.toByteArray(Charsets.UTF_8))
-                            zos.closeEntry()
+                            for ((name, text) in listOf(ENTRY_TASKS to tasksJson, ENTRY_SETTINGS to settingsJson, ENTRY_MANIFEST to manifestJson)) {
+                                zos.putNextEntry(ZipEntry(name))
+                                zos.write(text.toByteArray(Charsets.UTF_8))
+                                zos.closeEntry()
+                            }
                         }
                     } ?: error("Could not open output stream")
+                    val written = contentResolver.openInputStream(uri) ?: error("The backup could not be read back")
+                    BackupCheck.verify(
+                        written, ENTRY_DB, BackupCheck.crcOf(database.inputStream()),
+                        setOf(ENTRY_DB, ENTRY_TASKS, ENTRY_SETTINGS, ENTRY_MANIFEST),
+                    )
                 }
                 end(exportCard, "exported ${tasks.size} tasks + settings")
             } catch (e: Exception) {
-                end(exportCard, "export failed", "Export failed", e.message)
+                end(exportCard, "export failed", "Export failed", "Do not rely on this backup file. ${e.message}")
+            } finally {
+                copy?.delete()
             }
         }
     }
@@ -221,9 +227,9 @@ class DataBackupActivity : ScreenActivity() {
         lifecycleScope.launch {
             try {
                 val unpacked = withContext(Dispatchers.IO) { prepare() }
-                // Settings are part of "make it equal to the backup", not of
-                // "add what is missing".
-                pendingSettingsJson = if (mode == RestoreMode.REPLACE) unpacked.settingsJson else null
+                // Replace makes the settings equal to the backup; Add missing only adds those never set here.
+                pendingSettingsJson = unpacked.settingsJson
+                pendingReplace = mode == RestoreMode.REPLACE
                 active?.state = "restoring…"
                 bus.publish(
                     Topics.BACKUP_RESTORE_REQUESTED,
@@ -244,7 +250,7 @@ class DataBackupActivity : ScreenActivity() {
         var message = result.message
         if (result.ok && settingsJson != null) {
             try {
-                SettingsBackup.importJson(applicationContext, settingsJson)
+                SettingsBackup.importJson(applicationContext, settingsJson, pendingReplace)
                 message += "\nSettings restored — close and reopen the app to see all of them."
             } catch (e: Exception) {
                 message += "\nSettings could not be restored: ${e.message}"
@@ -373,6 +379,10 @@ class DataBackupActivity : ScreenActivity() {
 
     private companion object {
         const val CAPABILITY_ID = "backup-restore"
+        val TIMER_SETTLED = Address("task-list-screen", "backup-settled")
+        val DATABASE_COPY = Address("task-storage", "backup-copy")
+        const val SETTLE_MS = 60_000L
+        const val COPY_MS = 120_000L
         const val ENTRY_DB = "database.db"
         const val ENTRY_TASKS = "tasks.json"
         const val ENTRY_SETTINGS = "settings.json"

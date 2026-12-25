@@ -5,6 +5,7 @@ import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
 import com.eevdf.capabilities.accessibility.AccessibilityStatus
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
+import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
 import com.eevdf.capabilities.featuretoggles.LogcatCrashReporter
 import com.eevdf.capabilities.sound.SoundCueHandler
@@ -61,6 +62,7 @@ class ApplicationEntry : Application() {
      * know which capabilities participate in the bus (rule 6).
      */
     @Inject lateinit var backupCheckpointHandler: BackupCheckpointHandler
+    @Inject lateinit var backupCopyResponder: BackupCopyResponder   // serves task-storage/backup-copy
     @Inject lateinit var alarmCommandHandler: AlarmCommandHandler
     @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task-storage/call-switch/mode and /mode-set on the packet network
     @Inject lateinit var accessibilityStatus: AccessibilityStatus   // answers accessibility.status-requested

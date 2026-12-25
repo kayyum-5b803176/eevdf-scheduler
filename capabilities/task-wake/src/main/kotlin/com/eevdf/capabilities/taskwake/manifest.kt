@@ -64,6 +64,7 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.TIMER_RUNNING_CHANGED, // the timer started / paused: which class END could come has changed
         // boot-receiver: the system may have forgotten the alarms (boot, update, process start): put them back (v6.82.0).
         Topics.SYSTEM_RESTORE_REQUESTED,
+        Topics.SYNC_REMOTE_APPLIED,   // a restored backup brought wakes back (7.70.2)
     )
     override val asks: Set<RequestTopic<*, *>> = setOf(
         Topics.TIMER_STATE_REQUESTED,

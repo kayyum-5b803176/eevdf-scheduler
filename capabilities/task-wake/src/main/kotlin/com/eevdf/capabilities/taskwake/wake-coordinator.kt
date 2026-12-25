@@ -141,6 +141,11 @@ class WakeCoordinator(
         // with that switch off, wakes are re-armed when the app is opened (the foreground subscription above).
         bus.subscribe(Topics.SYSTEM_RESTORE_REQUESTED, WakeIds.CAPABILITY_ID) { req -> onRestore(req) }
 
+        // 7.70.2: a restored backup brought wakes back: set the future ones in AlarmManager and refresh the icons.
+        bus.subscribe(Topics.SYNC_REMOTE_APPLIED, WakeIds.CAPABILITY_ID) { event ->
+            if (event.source == "restore") { scheduled.rearmAll(); scheduled.publishArmed(); classWake.requestReplan() }
+        }
+
         s.scope.launch { scheduled.publishArmed() }          // the wake icons need to know what is armed, whatever the switch says
     }
 

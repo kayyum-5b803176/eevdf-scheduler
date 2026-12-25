@@ -13,6 +13,8 @@ object TaskStorageManifest : CapabilityManifest {
         // The saved call-switch mode, asked by call-autoswitch (packet network, 7.32.0).
         Address("task-storage", "call-switch-mode"),
         Address("task-storage", "call-switch-mode-set"),
+        // One checked copy of the database for backup-restore (7.70.2).
+        Address("task-storage", "backup-copy"),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

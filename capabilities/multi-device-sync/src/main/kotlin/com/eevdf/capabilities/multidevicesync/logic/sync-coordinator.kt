@@ -522,8 +522,7 @@ class SyncCoordinator(
                     }
                     val mode = if (request.mode == RestoreMode.REPLACE) SyncEngine.RestoreMode.REPLACE
                     else SyncEngine.RestoreMode.MERGE
-                    val r = e.restoreFrom(source, mode, TaskRunInvariants::neutraliseRestoredRow)
-                    TaskRunInvariants.enforceSingleRunningTask(db())
+                    val r = DeviceTables.restoreAll(e, db(), source, mode, clock.nowEpochMillis())
                     val changes = r.added + r.updated + r.removed
                     if (changes > 0) applied = SyncRemoteApplied("restore", changes, r.tablesRestored.toList())
                     if (r.tablesSkipped.isNotEmpty()) {

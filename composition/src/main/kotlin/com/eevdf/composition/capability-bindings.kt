@@ -37,6 +37,7 @@ import com.eevdf.capabilities.taskstorage.TaskLoadFactorDao
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.TaskForkDao
 import com.eevdf.capabilities.taskstorage.CallSwitchModeDao
+import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.capabilities.taskwake.WakeCoordinator
@@ -320,6 +321,12 @@ object CapabilityBindings {
     @Singleton
     fun provideCallSwitchModeResponder(dao: CallSwitchModeDao, net: CoreRouter): CallSwitchModeResponder =
         CallSwitchModeResponder(dao, net)
+
+    /** task-storage: serves one checked copy of the database for a backup. Built at process start. */
+    @Provides
+    @Singleton
+    fun provideBackupCopyResponder(@ApplicationContext context: Context, net: CoreRouter): BackupCopyResponder =
+        BackupCopyResponder(context, net)
 
     @Provides
     fun provideTaskForkDao(db: TaskDatabase): TaskForkDao = db.taskForkDao()

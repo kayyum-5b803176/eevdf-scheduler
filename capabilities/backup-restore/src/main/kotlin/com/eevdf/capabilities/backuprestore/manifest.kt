@@ -4,6 +4,7 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
 
 object BackupRestoreManifest : CapabilityManifest {
     override val capabilityId = "backup-restore"
@@ -11,6 +12,11 @@ object BackupRestoreManifest : CapabilityManifest {
     override val subscribes: Set<Topic<*>> = setOf(Topics.BACKUP_RESTORE_FINISHED)
     override val asks: Set<RequestTopic<*, *>> = setOf(
         Topics.SAFETY_COPIES_REQUESTED,
+    )
+    // 7.70.2: wait until the paused run is saved, then ask for one checked copy of the database.
+    override val calls: Set<Address> = setOf(
+        Address("task-list-screen", "backup-settled"),
+        Address("task-storage", "backup-copy"),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

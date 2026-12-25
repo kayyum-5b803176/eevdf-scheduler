@@ -73,6 +73,8 @@ object TaskListScreenManifest : CapabilityManifest {
         Address("task-list-screen", "timer-select"),
         Address("task-list-screen", "timer-start"),
         Address("task-list-screen", "timer-pause"),
+        // 7.70.2: answers once the run a backup paused is saved.
+        Address("task-list-screen", "backup-settled"),
     )
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED)
 

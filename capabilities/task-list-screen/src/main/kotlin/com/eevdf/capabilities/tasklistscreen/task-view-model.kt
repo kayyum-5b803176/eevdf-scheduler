@@ -30,6 +30,7 @@ import com.eevdf.capabilities.countdowntimer.TimerEngine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.eevdf.kernel.eventbus.SyncStatus
@@ -876,9 +877,17 @@ class TaskViewModel @Inject constructor(
      * backup still proceeds correctly — task-storage's checkpoint is the part
      * that actually protects data integrity.
      */
+    private var backupWrites: List<Job> = emptyList()
+
+    /** Returns once everything the backup's pause started is saved (`task-list-screen/backup-settled`). */
+    internal suspend fun awaitBackupWrites() = backupWrites.forEach { it.join() }
+
     private fun subscribeToBackupRequests() {
         val clearForBackup: suspend (Unit) -> Unit = {
+            val scopeJob = viewModelScope.coroutineContext[Job]!!
+            val before = scopeJob.children.toSet()
             pauseTimer()
+            backupWrites = scopeJob.children.filter { it !in before }.toList()   // what the pause is saving
             currentTaskOwner.setAsync(null)
         }
         bus.subscribe(Topics.BACKUP_EXPORT_REQUESTED, subscriberId) { clearForBackup(it) }

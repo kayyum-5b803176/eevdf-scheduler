@@ -151,6 +151,11 @@ class TimerOwnerHost @Inject constructor(
         net.serve(Address("task-list-screen", "timer-pause"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
             onOwner { vm -> vm.pauseTimer(); Unit }
         })
+        // 7.70.2: a backup asks this after its pause. With no owner yet nothing was paused, so there is nothing to wait for.
+        net.serve(Address("task-list-screen", "backup-settled"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
+            withContext(Dispatchers.Main) { owner?.awaitBackupWrites() }
+            Unit
+        })
         net.serve(Address("task-list-screen", "timer-state"), "timer-owner-host.kt", EndpointHandler<Unit, TimerStateSnapshot> { _ ->
             onOwner { vm -> snapshot(vm) }
         })

@@ -49,3 +49,8 @@ Continues `network-architecture-decisions.md` (which stops at 7.50.0). Read `00-
 2. Optional: remove the unused bus v1 timer requests; start membership rounds; remove the old v2 group API.
 3. Protocol items 9 to 12: verified sender, link layer (Binder first), discovery and presence, per-node thread pools and flow control. Multicast across apps comes with the link and discovery phases, then bus v1 topics move to multicast one by one.
 4. Older open items: alarm-ringer remaining slices, crash-loop safe mode, alarm in its own Android process, per-node thread pools, a truth test comparing sender and receiver field names. Do not resume splitting `sync-coordinator`.
+
+## Data plan agreed 2026-12-26 (after 7.70.1)
+- One person, 3 devices with 4 profiles each, one timeline. Every device and profile is a window onto it.
+- B1 complete backup (7.70.2, built, waiting for the device test). B2 one timeline: only Start / Stop presses are stored, sorted by time; runs, slice ends and totals are calculated; each press carries a second steady clock (elapsed time + boot) and a number per place. B3 any paired device connects in turn, clocks compared on meeting, green dot = the other side confirmed. B4 shared wakes and settings (`SettingsCatalog` SHARED). B5 calibration, suggested only when something stays wrong. B6 Timeline page in the overflow menu.
+- Later: split the `tasks` table, database only through its owner, the Stop / edit page / once-a-second speed fixes.

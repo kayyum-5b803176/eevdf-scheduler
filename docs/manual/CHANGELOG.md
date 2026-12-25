@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.70.2 — complete backup and restore (B1)
+
+`versionName` 7.70.1 → 7.70.2, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the settings catalog, backup check and device-table restore tests, the existing sync engine tests and the manifest truth test, all passing, and the architecture guard passed. Nothing is deleted. No screen and no database layout changes.
+
+- **Settings:** the backup finds every preferences file on the phone instead of a list of four. `SettingsCatalog` (settings-storage contract) says what each file is: SHARED, DEVICE or TEMPORARY. Temporary state (a ringing alarm, the last call state, the selected task, the sync identity) is left out. An unlisted file is still backed up, and `SettingsCatalogTest` fails until it is listed.
+- **Replace** makes all settings in the backup equal to it. **Add missing** now adds settings never set on this phone and overwrites none.
+- **Database:** `task-storage/backup-copy` (bus v2) makes one consistent copy (`VACUUM INTO`), runs an integrity check and hands it over. The finished zip is read back and its database compared. Any failure is shown as a failed export.
+- **Running timer:** the export waits for `task-list-screen/backup-settled` (bus v2), which answers once the paused run is saved.
+- **Restore brings back** scheduled wakes, their return stack (Replace only), the call mode and task numbers, in the same transaction as the tasks. A wake whose time has passed comes back switched off. task-wake sets the future ones again.
+- **Old backups:** still restore. Their wakes, call mode and task numbers are recovered; settings they never held cannot be.
+
 ## 7.70.1 — call-autoswitch: say why a phone call is ignored
 
 `versionName` 7.70.0 → 7.70.1, `versionCode` untouched. Not compiled for Android here (syntax checked). Nothing is deleted. No behaviour changes.
