@@ -42,16 +42,18 @@ tabs:
     items:
       - toggle:
           id: bluetooth
-          label: Sync with another phone
+          label: Sync with other devices
           help: |-
-            Pair the two phones in Android's Bluetooth settings first, then choose the other phone here.
+            Pair the devices in Android's Bluetooth settings first, then choose them here.
 
-            Both phones need this app open. They exchange changes about once a minute and when you tap the sync icon on the config tab.
-      - status:
+            The devices need this app open. They exchange changes about once a minute and when you tap the sync icon on the config tab.
+      - multichoice:
           id: peer
-          label: Other phone
+          label: Other devices
           help: |-
-            Choose the paired phone to sync with. Nothing is scanned: only phones already paired in Android's Bluetooth settings are listed.
+            Tick every device of yours to sync with, and do the same on each of them. Nothing is scanned: only devices already paired in Android's Bluetooth settings are listed.
+
+            Devices pass changes on to each other, so two of them never have to meet directly.
       - toggle:
           id: keep-alive
           label: Keep syncing when the app is closed

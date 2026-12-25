@@ -78,7 +78,7 @@ class AlarmSyncTest {
                 bus = bus, net = net, clock = { time }, scope = scope, lock = lock,
                 syncEnabled = { true }, database = { db },
                 phoneId = { phone }, phoneName = { "phone $phone" },
-                linkedPhone = { linkedTo }, appOnScreen = { onScreen },
+                linkedTo = { it == linkedTo }, appOnScreen = { onScreen },
                 sendSoon = { }, report = { },
             )
             alarms.start()

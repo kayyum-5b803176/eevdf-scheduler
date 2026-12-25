@@ -38,7 +38,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -116,7 +115,8 @@ class SyncCoordinator(
         val btAvailable: Boolean = false,
         val btEnabled: Boolean = false,
         val btPermission: Boolean = false,
-        val btPeerName: String? = null,
+        /** The chosen devices, address to name. */
+        val btPeers: Map<String, String> = emptyMap(),
         val btStatus: String = "",
         val btLastExchangeMs: Long = 0L,
         val btLastSummary: String? = null,
@@ -144,14 +144,22 @@ class SyncCoordinator(
     private var lastFingerprint: String = ""
 
     private val link = BluetoothLink(appContext)
-    private var listenJob: Job? = null
-    @Volatile private var serverSocket: android.bluetooth.BluetoothServerSocket? = null
-    @Volatile private var lastAttemptMs = 0L
-    @Volatile private var retryMs = BT_RETRY_MIN_MS
 
     /** When the oldest save that has not been written to the card yet happened; 0 = none waiting. */
     @Volatile private var pendingSince: Long = 0L
     private val clocks = ClockReport(appContext, net)
+
+    /** The live Bluetooth links to the chosen devices. */
+    private val links: PhoneLinks by lazy {
+        PhoneLinks(
+            link = link, clock = clock, scope = scope, lock = lock,
+            folder = { phoneFolder() }, name = { memberName() }, steady = clocks::steady,
+            ready = { bluetoothReady(it) },
+            mayDial = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true || keepAliveOn() },
+            onRound = { onRoundDone(it) }, onStatus = { setBtStatus(it) },
+            onFailure = { report(Topics.SYNC_FAILED, it) },
+        )
+    }
     /** Its claim on `foreground-service` for the Bluetooth link: from this file in `logic/`, so out through `logic/logic-switch.kt` first (7.38.0). */
     private val claimPort = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "sync-coordinator.kt"))
 
@@ -167,9 +175,9 @@ class SyncCoordinator(
             database = { db() },
             phoneId = { runCatching { phoneFolder()?.deviceId() }.getOrNull() },
             phoneName = { Build.MODEL ?: "phone" },
-            linkedPhone = { btSession?.takeIf { it.isOpen }?.peer?.deviceId },
+            linkedTo = { links.linkedTo(it) },
             appOnScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
-            sendSoon = { if (linkOpen()) quickPush() else schedulePush() },
+            sendSoon = { if (links.anyOpen()) quickPush() else schedulePush() },
             report = { text -> report(Topics.SYNC_MAINTENANCE, text) },
         )
     }
@@ -178,19 +186,19 @@ class SyncCoordinator(
         alarms.start()
         bus.subscribe(Topics.TASK_SAVED, CAPABILITY_ID) {
             schedulePush()
-            if (linkOpen()) quickPush()
+            if (links.anyOpen()) quickPush()
             alarms.onLocalAction()
         }
         bus.subscribe(Topics.APP_FOREGROUND_CHANGED, CAPABILITY_ID) { foreground ->
             if (foreground) {
                 requestSync(quiet = false)
-                startBluetooth()
+                links.start()
                 updateLinkService()
             } else {
                 alarms.onBackground()
                 scope.launch { pushNow() }
                 // With "keep syncing when closed" the link stays up.
-                if (!keepAliveOn()) stopBluetooth()
+                if (!keepAliveOn()) links.stop()
             }
         }
         bus.subscribe(Topics.SYNC_NOW_REQUESTED, CAPABILITY_ID) { syncNow() }
@@ -279,7 +287,7 @@ class SyncCoordinator(
     /** Asks for a full sync now (and an exchange with the other phone). Safe from any thread. */
     fun syncNow() {
         requestSync(quiet = false)
-        syncPhoneNow()
+        links.syncNow()
     }
 
     /**
@@ -332,7 +340,7 @@ class SyncCoordinator(
             publishStatus(SyncPhase.DISABLED, null)
         }
         // Restarted by Android while closed (background sync on): pick the link back up.
-        if (keepAliveOn()) startBluetooth()
+        if (keepAliveOn()) links.start()
         pollLoop()
     }
 
@@ -347,11 +355,11 @@ class SyncCoordinator(
             delay(POLL_MS)
             if (!isEnabled()) continue
             if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) != true) {
-                if (keepAliveOn()) maybeConnectToPhone()
+                if (keepAliveOn()) links.connect()
                 continue
             }
             val dir = resolveFolder() ?: continue
-            maybeConnectToPhone()
+            links.connect()
             val changed = fingerprint(dir) != lastFingerprint
             val pending = runCatching { engine?.hasPendingLocalChanges() == true }.getOrDefault(false)
             if (changed || pending) syncCycle(quiet = true)
@@ -469,7 +477,7 @@ class SyncCoordinator(
         for (n in notes) report(Topics.SYNC_MAINTENANCE, n)
         if (r.linesWritten > 0) {
             bus.publish(Topics.SYNC_LOCAL_PUBLISHED, SyncLocalPublished(r.linesWritten, r.bytesWritten), CAPABILITY_ID)
-            btSession?.requestRound()
+            links.requestRound()
         }
         if (r.announced > 0) report(Topics.SYNC_MAINTENANCE, "Joined: shared ${r.announced} rows that only this user had")
         if (r.discarded > 0) report(Topics.SYNC_MAINTENANCE, "Joined: dropped ${r.discarded} rows the group did not have")
@@ -571,7 +579,7 @@ class SyncCoordinator(
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    // The other phone (Bluetooth)
+    // The other devices (Bluetooth)
     // ═════════════════════════════════════════════════════════════════════════
     //
     // Bluetooth copies the sync folder's files between the two phones
@@ -586,12 +594,17 @@ class SyncCoordinator(
 
     fun bluetoothPermissionGranted() {
         refreshUi()
-        if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true) startBluetooth()
+        if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true) links.start()
     }
 
-    /** Switches phone-to-phone sync on or off for this phone (all its Android users). */
-    fun setBluetooth(enabled: Boolean, address: String? = null, name: String? = null) {
-        scope.launch {
+    /**
+     * Switches device-to-device sync on or off for this phone (all its Android users). [chosen] (address to name) replaces the chosen
+     * devices; null leaves them as they are.
+     */
+    fun setBluetooth(enabled: Boolean, chosen: Map<String, String>? = null) {
+        chooseJob?.cancel()
+        chooseJob = scope.launch {
+            if (chosen != null) delay(CHOOSE_QUIET_MS)   // several ticks in a row are one choice; the last one counts
             val folder = phoneFolder()
             if (folder == null) {
                 _ui.value = _ui.value.copy(btStatus = "Choose the sync folder first")
@@ -599,28 +612,22 @@ class SyncCoordinator(
             }
             try {
                 val s = folder.deviceSettings()
-                val peerChanged = address != null && address != s.peerAddress
-                folder.saveDeviceSettings(
-                    s.copy(
-                        bluetoothEnabled = enabled,
-                        peerAddress = address ?: s.peerAddress,
-                        peerName = name ?: s.peerName,
-                        peerDeviceId = if (peerChanged) null else s.peerDeviceId,
-                    )
-                )
+                val known = s.peers.associateBy { it.address }
+                val peers = chosen?.map { (address, name) -> SyncFolder.PeerDevice(address, name, known[address]?.deviceId) } ?: s.peers
+                folder.saveDeviceSettings(s.copy(bluetoothEnabled = enabled, peers = peers))
             } catch (e: Exception) {
                 _ui.value = _ui.value.copy(btStatus = "Could not save: ${short(e)}")
                 return@launch
             }
-            retryMs = BT_RETRY_MIN_MS
-            lastAttemptMs = 0L
             btLive = ""
-            stopBluetooth()
-            if (enabled) startBluetooth()
+            links.stop()
+            if (enabled) links.start()
             updateLinkService()
             refreshUi()
         }
     }
+
+    private var chooseJob: Job? = null
 
     /** Swarm (every phone rings) or Handover (only the phone used last). One setting for all phones. */
     fun setRingMode(handover: Boolean) {
@@ -653,7 +660,7 @@ class SyncCoordinator(
     private fun updateLinkService() {
         scope.launch {
             if (keepAliveOn()) {
-                val peer = bluetoothSettings()?.peerName ?: lastPeerName ?: "the other phone"
+                val peer = bluetoothSettings()?.peers?.takeIf { it.isNotEmpty() }?.joinToString { it.name } ?: lastPeerName ?: "the other phone"
                 lastPeerName = peer
                 claimPort.call<Fields, ForegroundClaimResult>(CLAIM_START,
                     ForegroundServiceRequest(
@@ -679,203 +686,14 @@ class SyncCoordinator(
 
     @Volatile private var lastPeerName: String? = null
 
-    /** "Sync now" also tries the other phone straight away. */
-    private fun syncPhoneNow() {
-        val session = btSession
-        if (session != null && session.isOpen) { session.requestRound(); return }
-        lastAttemptMs = 0L
-        retryMs = BT_RETRY_MIN_MS
-        scope.launch { maybeConnectToPhone(force = true) }
-    }
-
     private fun phoneFolder(): SyncFolder? = resolveFolder()?.let { SyncFolder(it, peerId()) }
 
     private fun bluetoothSettings(): SyncFolder.DeviceSettings? =
         try { phoneFolder()?.deviceSettings() } catch (_: Exception) { null }
 
     private fun bluetoothReady(s: SyncFolder.DeviceSettings?): Boolean =
-        isEnabled() && s != null && s.bluetoothEnabled && s.peerAddress != null &&
+        isEnabled() && s != null && s.bluetoothEnabled && s.peers.isNotEmpty() &&
             link.isAvailable && link.hasPermission() && link.isOn()
-
-    // ── The live link ─────────────────────────────────────────────────────────
-    //
-    // One connection stays open while the app is on screen on both phones
-    // (DeviceSession). A change here is written to the folder ~0.4 s after the
-    // save and the other phone is told at once, so it shows there within a
-    // second or two.
-    //
-    // Battery: between changes the link is silent except for a one-byte
-    // keep-alive every [BT_KEEPALIVE_MS]; nothing runs while the app is in the
-    // background; and since a phone dials the moment its app opens, the other
-    // phone only needs to retry rarely ([BT_RETRY_MIN_MS] doubling to
-    // [BT_RETRY_MAX_MS]) — each attempt is what wakes the radio.
-
-    @Volatile private var btSession: DeviceSession? = null
-    /** The phone that dialled the current link; decides which link wins if both phones dialled at once. */
-    @Volatile private var btSessionDialer: String? = null
-    private val dialing = java.util.concurrent.atomic.AtomicBoolean(false)
-    private var quickPushJob: Job? = null
-
-    private fun linkOpen(): Boolean = btSession?.isOpen == true
-
-    /** Listens for the other phone while the app is on screen, and dials it once straight away. */
-    private fun startBluetooth() {
-        if (listenJob?.isActive == true) return
-        val s = bluetoothSettings()
-        if (!bluetoothReady(s)) { refreshUi(); return }
-        listenJob = scope.launch {
-            try {
-                val server = link.listen()
-                serverSocket = server
-                if (!linkOpen()) setBtStatus("Waiting for ${s?.peerName ?: "the other phone"}")
-                while (isActive) {
-                    val socket = server.accept() // blocks; ends when stopBluetooth closes the server
-                    val trusted = bluetoothSettings()?.peerAddress
-                    if (trusted == null || !link.remoteAddress(socket).equals(trusted, ignoreCase = true)) {
-                        // Only the phone chosen on this side may connect.
-                        try { socket.close() } catch (_: java.io.IOException) { }
-                        continue
-                    }
-                    runSession(socket, initiator = false)
-                }
-            } catch (_: java.io.IOException) {
-                // closed by stopBluetooth, or Bluetooth switched off
-            } finally {
-                serverSocket = null
-            }
-        }
-        // Opening the app is the moment the other phone is most likely waiting.
-        lastAttemptMs = 0L
-        retryMs = BT_RETRY_MIN_MS
-        scope.launch {
-            delay((0L..BT_DIAL_JITTER_MS).random())
-            maybeConnectToPhone(force = true)
-        }
-    }
-
-    private fun stopBluetooth() {
-        try { serverSocket?.close() } catch (_: java.io.IOException) { }
-        serverSocket = null
-        listenJob?.cancel()
-        listenJob = null
-        btSession?.close()
-    }
-
-    /** Dials the other phone when there is no live link and it is time to try again. */
-    private suspend fun maybeConnectToPhone(force: Boolean = false) {
-        if (linkOpen()) return
-        val s = bluetoothSettings()
-        if (!bluetoothReady(s) || s == null) return
-        if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) != true && !keepAliveOn()) return
-        val now = clock.nowEpochMillis()
-        if (!force && now - lastAttemptMs < retryMs) return
-        if (!dialing.compareAndSet(false, true)) return
-        lastAttemptMs = now
-        try {
-            val socket = try {
-                link.connect(s.peerAddress!!)
-            } catch (_: java.io.IOException) {
-                // Out of range, Bluetooth off there, or the app not open there.
-                // Routine: back off quietly instead of filling the bus log.
-                retryMs = minOf(retryMs * 2, BT_RETRY_MAX_MS)
-                if (!linkOpen()) setBtStatus("Not reachable — is the app open on ${s.peerName ?: "the other phone"}?")
-                return
-            }
-            if (linkOpen()) { try { socket.close() } catch (_: java.io.IOException) { }; return }
-            runSession(socket, initiator = true)
-        } finally {
-            dialing.set(false)
-        }
-    }
-
-    /** Starts a live session on [socket]; returns at once (the session runs on its own thread). */
-    private fun runSession(socket: android.bluetooth.BluetoothSocket, initiator: Boolean) {
-        scope.launch {
-            val folder = phoneFolder()
-            if (folder == null) { try { socket.close() } catch (_: java.io.IOException) { }; return@launch }
-            val myId = folder.deviceId()
-            val lastProgress = java.util.concurrent.atomic.AtomicLong(clock.nowEpochMillis())
-            val inRound = java.util.concurrent.atomic.AtomicBoolean(false)
-            val exchange = DeviceExchange(folder, memberName(), clock::nowEpochMillis, clocks::steady) { lastProgress.set(clock.nowEpochMillis()) }
-            val holder = arrayOfNulls<DeviceSession>(1)
-            val session = DeviceSession(
-                exchange = exchange,
-                initiator = initiator,
-                input = socket.inputStream,
-                output = socket.outputStream,
-                closeLink = { try { socket.close() } catch (_: java.io.IOException) { } },
-                onConnected = { peer -> registerSession(holder[0]!!, if (initiator) myId else peer.deviceId, peer, folder) },
-                aroundRound = { body ->
-                    // A round never overlaps a local sync, restore or snapshot.
-                    runBlocking {
-                        lock.withLock {
-                            lastProgress.set(clock.nowEpochMillis()); inRound.set(true)
-                            try { body() } finally { inRound.set(false) }
-                        }
-                    }
-                },
-                onRound = { r -> onRoundDone(r) },
-                keepAliveMs = BT_KEEPALIVE_MS,
-            )
-            holder[0] = session
-            // A round whose bytes stop moving is cut off; it resumes on the next link.
-            val watchdog = launch {
-                while (isActive) {
-                    delay(2_000L)
-                    if (inRound.get() && clock.nowEpochMillis() - lastProgress.get() > BT_STALL_MS) { session.close(); break }
-                }
-            }
-            var failure: String? = null
-            try {
-                session.run()
-            } catch (e: DeviceExchange.ProtocolException) {
-                failure = "The other phone: ${short(e)}"
-            } catch (_: Exception) {
-                // the link ended: other app closed, out of range, Bluetooth off
-            } finally {
-                watchdog.cancel()
-                val wasCurrent = synchronized(this@SyncCoordinator) {
-                    (btSession === session).also { if (it) { btSession = null; btSessionDialer = null } }
-                }
-                if (wasCurrent) {
-                    retryMs = BT_RETRY_MIN_MS
-                    lastAttemptMs = clock.nowEpochMillis()
-                    setBtStatus(failure ?: "Disconnected — reconnects when the app is open on both phones")
-                }
-            }
-            failure?.let { report(Topics.SYNC_FAILED, it) }
-        }
-    }
-
-    /**
-     * Called right after the handshake. If both phones dialled at the same
-     * moment there are two links; both phones keep the one dialled by the
-     * phone with the smaller id, so they always agree on which one survives.
-     */
-    private fun registerSession(
-        session: DeviceSession,
-        dialer: String,
-        peer: DeviceExchange.Peer,
-        folder: SyncFolder,
-    ): Boolean {
-        synchronized(this) {
-            val current = btSession
-            if (current != null && current !== session && current.isOpen) {
-                val currentDialer = btSessionDialer ?: ""
-                if (currentDialer < dialer) return false // keep the existing link
-                current.close()
-            }
-            btSession = session
-            btSessionDialer = dialer
-        }
-        try {
-            val s = folder.deviceSettings()
-            if (s.peerDeviceId != peer.deviceId) folder.saveDeviceSettings(s.copy(peerDeviceId = peer.deviceId))
-        } catch (_: Exception) { }
-        retryMs = BT_RETRY_MIN_MS
-        setBtStatus("Connected to ${peer.name} — changes go across within a second or two")
-        return true
-    }
 
     private fun onRoundDone(r: DeviceExchange.Result) {
         val moved = r.bytesSent > 0 || r.bytesReceived > 0 || r.filesDeleted > 0
@@ -916,7 +734,7 @@ class SyncCoordinator(
         quickPushJob = scope.launch {
             delay(BT_EVENT_DEBOUNCE_MS)
             pushNow()
-            btSession?.requestRound()
+            links.requestRound()
         }
     }
 
@@ -1015,14 +833,14 @@ class SyncCoordinator(
             btAvailable = link.isAvailable,
             btEnabled = bt?.bluetoothEnabled == true,
             btPermission = link.hasPermission(),
-            btPeerName = bt?.peerName,
+            btPeers = bt?.peers.orEmpty().associate { it.address to it.name },
             btStatus = when {
                 !link.isAvailable -> "This phone has no Bluetooth"
                 bt?.bluetoothEnabled != true -> "Off"
                 !link.hasPermission() -> "Allow \"Nearby devices\" for this app (needed once in every Android user)"
                 !link.isOn() -> "Bluetooth is switched off"
-                bt.peerAddress == null -> "Choose the other phone"
-                else -> btLive.ifEmpty { "Waiting for ${bt.peerName ?: "the other phone"}" }
+                bt.peers.isEmpty() -> "Choose the other devices"
+                else -> btLive.ifEmpty { "Waiting for ${bt.peers.joinToString { it.name }}" }
             },
         )
     }
@@ -1152,22 +970,9 @@ class SyncCoordinator(
         private const val KEY_LEGACY_DONE = "legacy_migrated"
 
         private const val POLL_MS = 10_000L
-        /**
-         * How often to try the other phone when there is no link, at best and
-         * at worst (doubling on each failure). Slow on purpose: a phone dials
-         * the moment its app opens, so retries only matter when the other
-         * phone was out of range, and every attempt wakes the radio.
-         */
-        private const val BT_RETRY_MIN_MS = 30L * 1000L
-        private const val BT_RETRY_MAX_MS = 5L * 60L * 1000L
-        /** One byte on an idle link this often, so a dead link is noticed. */
-        private const val BT_KEEPALIVE_MS = 25L * 1000L
+        private const val CHOOSE_QUIET_MS = 700L
         /** Saves this close together go across as one round. */
         private const val BT_EVENT_DEBOUNCE_MS = 400L
-        /** Random wait before dialling on app open, so two phones opened together rarely dial at the same instant. */
-        private const val BT_DIAL_JITTER_MS = 1_500L
-        /** A link with no bytes moving for this long is dropped. */
-        private const val BT_STALL_MS = 20L * 1000L
         /** Above this, running timers would visibly disagree between the phones. */
         private const val BT_CLOCK_WARN_MS = 2_000L
 

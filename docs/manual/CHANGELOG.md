@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.75.0 — sync with several devices (B3b)
+
+`versionName` 7.74.0 → 7.75.0, `versionCode` untouched. Not compiled for Android here; the Bluetooth links themselves can only be tested on devices. Run in the JVM: devices that never meet, four devices meeting at random over weeks, the link rule with up to ten devices, the settings file, the earlier sync tests, the manifest truth test; the architecture guard passed. Nothing is deleted. The database layout does not change.
+
+- **Settings > Multiuser sync > bluetooth:** "Other phone" is now **Other devices**, a list with ticks. The phone chosen before stays chosen. Each device must be ticked on the other side too.
+- **Passing on:** what one device brings goes on to the other linked devices, so two devices that never meet still get each other's changes.
+- **Cleaning up:** the rule that assumed exactly two devices is replaced. With the old rule, files their owner had cleaned up stayed forever on a device that never meets it.
+- **Links:** one per chosen device, tried one after another, each with its own waiting time. They never form a ring, and a device that waits for a busy one gets its turn after a minute.
+- The link code moved from `sync-coordinator.kt` to `phone-links.kt` and `link-table.kt`; `sync-coordinator.kt` is now under 1000 lines and left the size list.
+- Two profiles of one phone share the list. A profile still on an older version sees only the first device.
+
 ## 7.74.0 — one clock for all devices (B3a)
 
 `versionName` 7.73.1 → 7.74.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the ledger with its real SQL under wrong clocks (up to 90 s apart, one hour set by hand, a restart): 25 of 25 runs matched the true order, 0 of 25 without matching; two real backups (no run and no total changes by the update); the Bluetooth exchange with an updated and a not updated device; the 38 → 39 migration; the manifest truth test; the architecture guard. Nothing is deleted. No screen changes.

@@ -182,7 +182,13 @@ sync then reads them, so the merge engine does not know a second phone exists.
 - **Shared clock (7.74.0):** the member list of each round also carries the phone's steady clock (entry `#clock`; an older version
   ignores it). The dialler then knows both steady clocks at one moment and `clock-report.kt` hands them to `task-storage/clock-match`.
   `SharedClock` uses them only to calculate the timeline; saved presses never change.
-- **Two phones.** The deletion rule assumes exactly two phones in the group.
+- **Several devices (7.75.0).** `device.json` lists the chosen devices (`peers`; the first one also under the old names). Between two
+  devices that are both not a member's home, copies are passed on: files older than the other side's first one are not brought back, and
+  are deleted here once every user of this device has read them (`SyncFolder.readUpTo`).
+- **Links (`phone-links.kt`, `link-table.kt`).** One link per device, dialled one after another. A device keeps at most one link to a
+  device with a smaller id, so links never form a ring: in a ring every device could wait for the next one while holding its lock. A
+  device that asks while that place is taken gets it when the present link is a minute old. A round that brought files is followed by a
+  round with the other linked devices.
 
 ## 5d. One alarm across phones (6.42.0)
 

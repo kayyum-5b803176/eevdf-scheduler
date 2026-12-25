@@ -7,6 +7,7 @@ import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.output.OptionSheet
 import com.eevdf.capabilities.designsystem.screens.ChoiceHandle
+import com.eevdf.capabilities.designsystem.screens.MultiChoiceHandle
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.designsystem.screens.StatusHandle
@@ -44,7 +45,7 @@ class MultiUserSyncActivity : ScreenActivity() {
     private lateinit var ringCard: ChoiceHandle
     private lateinit var detailsCard: StatusHandle
     private lateinit var bluetoothCard: ToggleHandle
-    private lateinit var peerCard: StatusHandle
+    private lateinit var peerCard: MultiChoiceHandle
     private lateinit var keepAliveCard: ToggleHandle
     private lateinit var btStatusCard: StatusHandle
 
@@ -87,7 +88,7 @@ class MultiUserSyncActivity : ScreenActivity() {
         ringCard = screen.choice("ring-mode")
         detailsCard = screen.status("details")
         bluetoothCard = screen.toggle("bluetooth")
-        peerCard = screen.status("peer")
+        peerCard = screen.multichoice("peer")
         keepAliveCard = screen.toggle("keep-alive")
         btStatusCard = screen.status("bt-status")
 
@@ -110,7 +111,7 @@ class MultiUserSyncActivity : ScreenActivity() {
         }
 
         bluetoothCard.onChange { checked -> onBluetoothChanged(checked) }
-        peerCard.onClick { onChoosePhone() }
+        peerCard.onOpen { onChoosePhone() }
         keepAliveCard.onChange { checked -> onKeepAliveChanged(checked) }
         btStatusCard.onClick {
             btSheet = OptionSheet.showActions(this, { bluetoothLines(coordinator.ui.value) }, { emptyList() }, onDismiss = { btSheet = null })
@@ -184,20 +185,20 @@ class MultiUserSyncActivity : ScreenActivity() {
         }
         if (checked && !state.btPermission) {
             bluetoothCard.checked = false
-            pendingPhonePicker = state.btPeerName == null
+            pendingPhonePicker = state.btPeers.isEmpty()
             bluetoothPermission.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
             coordinator.setBluetooth(true)
             return
         }
         coordinator.setBluetooth(checked)
-        if (checked && state.btPeerName == null) choosePhone()
+        if (checked && state.btPeers.isEmpty()) choosePhone()
     }
 
     private fun onKeepAliveChanged(checked: Boolean) {
         val state = coordinator.ui.value
         if (!state.btEnabled || !state.btPermission) {
             keepAliveCard.checked = state.btKeepAlive
-            say("Switch phone sync on first", "Turn on Sync with another phone, and allow Nearby devices, before keeping it running in the background.")
+            say("Switch phone sync on first", "Turn on Sync with other devices, and allow Nearby devices, before keeping it running in the background.")
             return
         }
         coordinator.setKeepAlive(checked)
@@ -222,8 +223,8 @@ class MultiUserSyncActivity : ScreenActivity() {
         val phones = coordinator.pairedPhones()
         if (phones.isEmpty()) {
             MaterialAlertDialogBuilder(this)
-                .setTitle("No paired phones")
-                .setMessage("Pair the two phones in Android's Bluetooth settings first, then come back here.")
+                .setTitle("No paired devices")
+                .setMessage("Pair the devices in Android's Bluetooth settings first, then come back here.")
                 .setPositiveButton("Open Bluetooth settings") { _, _ ->
                     startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                 }
@@ -231,14 +232,15 @@ class MultiUserSyncActivity : ScreenActivity() {
                 .show()
             return
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Sync with which phone?")
-            .setItems(phones.map { it.first }.toTypedArray()) { _, which ->
-                val (name, address) = phones[which]
-                coordinator.setBluetooth(true, address, name)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        // Two devices can have the same name: then the end of the address tells them apart.
+        val twice = phones.groupingBy { it.first }.eachCount().filterValues { it > 1 }.keys
+        val labels = phones.associate { (name, address) -> (if (name in twice) "$name (${address.takeLast(5)})" else name) to (address to name) }
+        val chosen = coordinator.ui.value.btPeers.keys
+        peerCard.choose(labels.keys.toList(), labels.filterValues { it.first in chosen }.keys) { now ->
+            // A chosen device that is not paired any more stays chosen; it is only not listed here.
+            val unlisted = coordinator.ui.value.btPeers.filterKeys { address -> labels.values.none { it.first == address } }
+            coordinator.setBluetooth(true, unlisted + now.mapNotNull { labels[it] })
+        }
     }
 
     private fun say(title: String, message: String) {
@@ -262,7 +264,7 @@ class MultiUserSyncActivity : ScreenActivity() {
 
         if (bluetoothCard.checked != state.btEnabled) bluetoothCard.checked = state.btEnabled
         bluetoothCard.detail = if (state.btEnabled) shortBluetooth(state) else null
-        peerCard.state = state.btPeerName ?: "No phone chosen"
+        peerCard.summary = state.btPeers.values.joinToString().ifEmpty { "No device chosen" }
         if (keepAliveCard.checked != state.btKeepAlive) keepAliveCard.checked = state.btKeepAlive
         btStatusCard.state = when {
             state.btLastExchangeMs > 0L -> "last exchange ${formatAgo(state.btLastExchangeMs)}"
@@ -278,7 +280,7 @@ class MultiUserSyncActivity : ScreenActivity() {
         !s.btAvailable -> "no Bluetooth"
         !s.enabled -> "sync is off"
         !s.btPermission -> "needs permission"
-        s.btPeerName == null -> "no phone chosen"
+        s.btPeers.isEmpty() -> "no device chosen"
         s.btStatus.length <= 28 -> s.btStatus.ifBlank { "waiting" }
         else -> "see status"
     }

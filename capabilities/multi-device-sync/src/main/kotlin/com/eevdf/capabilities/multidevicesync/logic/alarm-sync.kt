@@ -55,8 +55,8 @@ internal class AlarmSync(
     /** This phone's id (the sync folder's), or null when no folder is set. */
     private val phoneId: () -> String?,
     private val phoneName: () -> String,
-    /** The phone id at the other end of a live Bluetooth link, or null. */
-    private val linkedPhone: () -> String?,
+    /** Is there a live Bluetooth link to this phone id? */
+    private val linkedTo: (String) -> Boolean,
     private val appOnScreen: () -> Boolean,
     /** Gets local changes to the other phone(s) promptly. */
     private val sendSoon: () -> Unit,
@@ -104,7 +104,7 @@ internal class AlarmSync(
             mode = ringMode,
             myDevice = myDevice,
             ownerDevice = owner,
-            ownerReachable = owner != null && linkedPhone() == owner,
+            ownerReachable = owner != null && linkedTo(owner),
             alarmStoppedElsewhere = run != null && lastRunStopped,
         )
     }

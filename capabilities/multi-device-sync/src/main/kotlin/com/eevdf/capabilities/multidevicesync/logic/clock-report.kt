@@ -18,7 +18,7 @@ internal class ClockReport(private val appContext: Context, net: CoreRouter) {
 
     private val port = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "clock-report.kt"))
     @Volatile private var toldDevice: String? = null
-    @Volatile private var toldClocks: DeviceExchange.Clocks? = null
+    private val toldClocks = java.util.Collections.synchronizedSet(HashSet<DeviceExchange.Clocks>())
 
     fun steady() = DeviceExchange.Steady(
         Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, 0).toLong(), SystemClock.elapsedRealtime(),
@@ -34,12 +34,12 @@ internal class ClockReport(private val appContext: Context, net: CoreRouter) {
     suspend fun met(folder: SyncFolder?, result: DeviceExchange.Result) {
         val c = result.clocks ?: return
         val device = try { folder?.deviceId() } catch (_: java.io.IOException) { null } ?: return
-        if (c == toldClocks) return
+        if (c in toldClocks) return
         val sent = send(Fields.of(
             "device" to device, "aElapsed" to c.myElapsed, "aAt" to c.myAt, "b" to result.remoteDevice,
             "bBoot" to c.theirBoot, "bElapsed" to c.theirElapsed, "bAt" to c.theirAt, "errorMs" to c.errorMs,
         ))
-        if (sent) toldClocks = c
+        if (sent) toldClocks += c
     }
 
     private suspend fun send(fields: Fields): Boolean {

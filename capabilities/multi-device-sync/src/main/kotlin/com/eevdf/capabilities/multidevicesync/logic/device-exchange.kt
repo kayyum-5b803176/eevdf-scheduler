@@ -30,6 +30,9 @@ import java.io.RandomAccessFile
  *    ever receives them, and only ever as exact appended copies;
  *  - when the home phone has deleted old files (everyone confirmed them), the
  *    other phone deletes its copies of the same files — never the reverse;
+ *  - between two phones that are both NOT its home (7.75.0) copies are passed
+ *    on, so phones that never meet still get each other's changes; files the
+ *    home phone deleted are not brought back;
  *  - for a member whose home is not known yet (no ack so far), files are only
  *    ever added, never deleted.
  *
@@ -214,6 +217,20 @@ internal class DeviceExchange(
                 // They hold the originals. Copies of files they no longer have go.
                 val oldestTheirs = theirFiles.mapNotNull { folder.segmentOf(it.name) }.minOrNull() ?: continue
                 for (f in files) if ((folder.segmentOf(f.name) ?: continue) < oldestTheirs) delete.add(f)
+                continue
+            }
+            if (home != null && home != myDevice) {
+                // Neither side is home (three or more devices): both hold copies, and both pass on what the other lacks. A copy only
+                // starts later than the other's because the home phone deleted what came before, so older files are not brought back;
+                // they go here too once every user of this phone has read them.
+                val start = theirFiles.mapNotNull { folder.segmentOf(it.name) }.minOrNull() ?: 0
+                val read = if (start > 0) folder.readUpTo(member, myDevice, homes) else 0
+                for (f in files.sortedBy { folder.segmentOf(it.name) }) {
+                    val segment = folder.segmentOf(f.name) ?: continue
+                    if (segment < start) { if (segment < read) delete.add(f); continue }
+                    val from = theirsByName['j' to f.name]?.size
+                    if (from == null || from < f.size) send.add(Transfer('j', f.name, from ?: 0L, f.size))
+                }
                 continue
             }
             // Ours (or nobody knows yet): give them what they lack, oldest first.

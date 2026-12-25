@@ -232,13 +232,24 @@ internal class SyncFolder(root: File, private val peerId: String) {
     data class DeviceSettings(
         val id: String,
         val bluetoothEnabled: Boolean = false,
-        val peerAddress: String? = null,
-        val peerName: String? = null,
-        /** The other phone's id, learned on the first successful exchange. */
-        val peerDeviceId: String? = null,
+        /** The devices chosen to sync with (7.75.0; one before that). */
+        val peers: List<PeerDevice> = emptyList(),
         /** Keep the Bluetooth link (and alarms in step) while the app is closed. */
         val keepAlive: Boolean = false,
     )
+
+    /** A chosen device. [deviceId] is learned at the first successful connection. */
+    data class PeerDevice(val address: String, val name: String, val deviceId: String? = null)
+
+    @Suppress("UNCHECKED_CAST")
+    private fun peersOf(json: Map<String, Any?>): List<PeerDevice> {
+        val listed = (json["peers"] as? List<*>)?.mapNotNull { it as? Map<String, Any?> }?.mapNotNull { p ->
+            (p["address"] as? String)?.let { PeerDevice(it, p["name"] as? String ?: it, p["device"] as? String) }
+        }
+        // Written by a version that knew one other phone.
+        return listed ?: (json["peerAddress"] as? String)
+            ?.let { listOf(PeerDevice(it, json["peerName"] as? String ?: it, json["peerDevice"] as? String)) }.orEmpty()
+    }
 
     private val deviceFile = File(base, "device.json")
 
@@ -255,9 +266,7 @@ internal class SyncFolder(root: File, private val peerId: String) {
             return DeviceSettings(
                 id = id,
                 bluetoothEnabled = parsed["bt"] == true,
-                peerAddress = parsed["peerAddress"] as? String,
-                peerName = parsed["peerName"] as? String,
-                peerDeviceId = parsed["peerDevice"] as? String,
+                peers = peersOf(parsed),
                 keepAlive = parsed["bg"] == true,
             )
         }
@@ -273,10 +282,13 @@ internal class SyncFolder(root: File, private val peerId: String) {
     @Throws(IOException::class)
     fun saveDeviceSettings(s: DeviceSettings) {
         if (!(base.isDirectory || base.mkdirs())) throw IOException("sync folder cannot be created")
+        // The first one also under the old names: another profile of this phone may still run an older version.
+        val first = s.peers.firstOrNull()
         val json = MiniJson.write(
             linkedMapOf(
-                "id" to s.id, "bt" to s.bluetoothEnabled, "peerAddress" to s.peerAddress,
-                "peerName" to s.peerName, "peerDevice" to s.peerDeviceId, "bg" to s.keepAlive,
+                "id" to s.id, "bt" to s.bluetoothEnabled, "peerAddress" to first?.address,
+                "peerName" to first?.name, "peerDevice" to first?.deviceId, "bg" to s.keepAlive,
+                "peers" to s.peers.map { linkedMapOf("address" to it.address, "name" to it.name, "device" to it.deviceId) },
             )
         )
         val tmp = File(base, "device.json.tmp")
@@ -336,6 +348,19 @@ internal class SyncFolder(root: File, private val peerId: String) {
             }
         }
         return out
+    }
+
+    /**
+     * The segment of [member]'s journal that every user of [device] has reached, by their acks: the ones before it are no longer needed
+     * here. 0 when one of them has not said yet, or nobody of this device has an ack.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun readUpTo(member: String, device: String, homes: Map<String, String>): Int {
+        val acks = ackFiles()
+        return homes.filterValues { it == device }.keys.minOfOrNull { user ->
+            val json = try { MiniJson.parse(readText(acks[user]!!.first())!!) as? Map<String, Any?> } catch (_: Exception) { null }
+            (((json?.get("read") as? Map<String, Any?>)?.get(member) as? List<*>)?.firstOrNull() as? Number)?.toInt() ?: 0
+        } ?: 0
     }
 
     /** Appends a received piece of a journal file. Refuses (false) unless the file is exactly [offset] long. */
