@@ -43,6 +43,26 @@ class TimelineSyncTest {
         assertEquals("t,New,50,5", b.db.text("SELECT * FROM tasks"))   // the new name came, its own total stayed
     }
 
+    @Test fun `a row saved in a known table while the app updates reaches the other device, also when it was left behind before`() {
+        val shared = Files.createTempDirectory("timeline").toFile()
+        fun engine(db: JdbcSyncDb, name: String) = SyncEngine(db, name, { time }).also { it.init() }
+        fun cycle(e: SyncEngine, name: String) { time += 2_000; SyncSession(e, SyncFolder(shared, name), { time }, "test", name).cycle(SyncSession.JoinChoice.GROUP_ONLY) }
+        val a = db(); val b = db()
+        for (d in listOf(a, b)) (old + update).forEach { d.exec(it) }
+        var ea = engine(a, "A"); var eb = engine(b, "B")
+        ea.bootstrap(); cycle(ea, "A"); eb.bootstrap(); cycle(eb, "B"); cycle(ea, "A")
+
+        // The update: a new column, then the app saves a press before sync starts.
+        for (d in listOf(a, b)) d.exec("ALTER TABLE presses ADD COLUMN door TEXT NOT NULL DEFAULT ''")
+        a.exec("INSERT INTO presses(id, at, action) VALUES('a:27', 1000, 'BEGIN')")
+        b.exec("INSERT INTO presses(id, at, action) VALUES('b:45', 2000, 'BEGIN')")
+        ea = engine(a, "A"); eb = engine(b, "B")
+        repeat(2) { cycle(ea, "A"); cycle(eb, "B") }
+        assertEquals("a:27|b:45", a.text("SELECT id FROM presses ORDER BY id"))
+        assertEquals("a:27|b:45", b.text("SELECT id FROM presses ORDER BY id"))
+        assertEquals(0L, ea.countUnannounced())
+    }
+
     @Test fun `restoring brings the totals back, from an old backup and from a new one`() {
         fun live() = db().apply { (old + update).forEach { exec(it) }; exec("INSERT INTO tasks VALUES('t','T',90,9)")
             exec("INSERT INTO presses VALUES('a:1',1000,'BEGIN')"); exec("INSERT INTO total_base VALUES('a:1','t',50,5)"); exec("INSERT INTO timeline_run VALUES('a:2','t')") }

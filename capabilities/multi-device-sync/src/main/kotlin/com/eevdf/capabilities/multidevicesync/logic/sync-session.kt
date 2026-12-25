@@ -90,8 +90,13 @@ internal class SyncSession(
 
         // 3. Finish joining — only after a complete, successful read, so a
         //    stale copy is never announced over data it has not seen yet.
-        if (!engine.isAnnounced) {
-            if (joinChoice == JoinChoice.GROUP_ONLY) result.discarded = engine.discardUnannounced()
+        //    Later, a row can still be waiting: saved after an app update but
+        //    before sync started, it was noted as "here, not shared yet" and
+        //    never sent (7.73.1). It is this member's own work: always sent,
+        //    never discarded.
+        val joining = !engine.isAnnounced
+        if (joining || engine.countUnannounced() > 0) {
+            if (joining && joinChoice == JoinChoice.GROUP_ONLY) result.discarded = engine.discardUnannounced()
             else result.announced = engine.announce(flush = {
                 // Each batch goes to the card before the next is prepared.
                 engine.capture()

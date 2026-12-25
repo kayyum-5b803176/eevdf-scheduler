@@ -3,6 +3,13 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.73.1 — the beginning press reaches every device
+
+`versionName` 7.73.0 → 7.73.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the sync engine tests, a new test that failed before the fix, and the ledger on two real backups. Nothing is deleted. No screen and no database layout changes.
+
+- **Fault:** after the 7.73.0 update two devices showed a different run time in the calendar. Each had saved its own BEGIN press after the update but before sync started. Sync noted such a row as "here, not shared yet" and never sent it, so each device counted from its own beginning.
+- **Fix:** every sync now also sends rows that are still waiting like this, whatever left them behind. The presses that are stuck go out by themselves at the next sync; both devices then use the earlier beginning and work out history and totals again.
+
 ## 7.73.0 — history and totals come from the presses (B2b)
 
 `versionName` 7.72.0 → 7.73.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the ledger with its real SQL (update, several devices, late syncs, restore, a year of data), the update on a copy of a real backup, the sync engine and restore tests, the 37 → 38 migration, the manifest truth test; the architecture guard passed. No screen changes. Old history is kept.
