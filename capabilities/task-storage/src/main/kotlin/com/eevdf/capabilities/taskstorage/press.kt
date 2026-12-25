@@ -75,6 +75,9 @@ data class Press(
     }
 }
 
+/** The two clocks of one press. */
+data class ClockTick(val place: String, val boot: Long, val elapsed: Long, val at: Long)
+
 /** A task's id and name, without the rest of its row. */
 data class TaskName(val id: String, val name: String)
 
@@ -89,9 +92,6 @@ interface PressDao {
     @Query("SELECT * FROM presses WHERE at >= :from")
     suspend fun since(from: Long): List<Press>
 
-    @Query("SELECT * FROM presses WHERE at >= :from AND at < :to")
-    suspend fun between(from: Long, to: Long): List<Press>
-
     /** Every START ends what ran before, so nothing earlier than this one can matter at [from]. */
     @Query("SELECT MAX(at) FROM presses WHERE action = 'START' AND at < :from")
     suspend fun lastStartBefore(from: Long): Long?
@@ -101,6 +101,30 @@ interface PressDao {
 
     @Query("SELECT id, name FROM tasks")
     suspend fun taskNames(): List<TaskName>
+
+    // ── For the shared clock (7.74.0) ──
+
+    /** A BEGIN press may carry the start time of a run that was already going, so its two clocks do not belong together. */
+    @Query("SELECT place, boot, elapsed, at FROM presses WHERE action != 'BEGIN'")
+    suspend fun ticks(): List<ClockTick>
+
+    @Query("SELECT * FROM clock_match")
+    suspend fun matches(): List<ClockMatch>
+
+    @Query("SELECT (SELECT COUNT(*) FROM clock_match) || ':' || (SELECT COALESCE(SUM(errorMs), 0) FROM clock_match) || ':' || (SELECT COUNT(*) FROM place_device)")
+    suspend fun clockState(): String
+
+    @Query("SELECT errorMs FROM clock_match WHERE id = :id")
+    suspend fun matchError(id: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putMatch(match: ClockMatch)
+
+    @Query("SELECT * FROM place_device")
+    suspend fun homes(): List<PlaceDevice>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putHome(home: PlaceDevice)
 
     // ── For the ledger ──
 
@@ -181,6 +205,11 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
             withContext(Dispatchers.IO) { oneAtATime.withLock { save(fields) } }
             later(everything = false, why = "press")
         })
+        // multi-device-sync tells which device this is, and how two devices' clocks compared when they met (7.74.0).
+        net.serve(CLOCK_MATCH, "press.kt", EndpointHandler<Fields, Unit> { fields ->
+            val changed = withContext(Dispatchers.IO) { oneAtATime.withLock { saveClock(fields) } }
+            if (changed) later(everything = false, why = "clocks")
+        })
         // The calculated timeline between two times (7.72.0). Read only.
         net.serve(TIMELINE, "press.kt", EndpointHandler<Fields, Timeline.Answer> { asked ->
             withContext(Dispatchers.IO) { timeline(asked.long("from"), asked.long("to"), asked.long("now")) }
@@ -201,13 +230,13 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
         try {
             val here = readPlace().first
             val now = clock.nowEpochMillis()
-            val done = ledger.refresh(now, everything, restored, mine = { it.place == here }) { at ->
+            val done = ledger.refresh(now, everything, restored, here) { at ->
                 add(Press.BEGIN, "", 0, at, SystemClock.elapsedRealtime(), "")
             }
             Log.i(TAG, "$why: ${done.changedRuns} runs changed")
             sliceEnd?.cancel()
-            sliceEnd = done.nextEnd?.let { end ->
-                scope.launch { delay((end - now).coerceAtLeast(0) + 500); later(everything = false, why = "slice end") }
+            sliceEnd = done.endsIn?.let { left ->
+                scope.launch { delay(left.coerceAtLeast(0) + 500); later(everything = false, why = "slice end") }
             }
         } catch (e: Exception) {
             Log.e(TAG, "history could not be worked out ($why); the presses are saved and the next one tries again", e)
@@ -215,11 +244,30 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
     }
 
     private suspend fun timeline(from: Long, to: Long, now: Long): Timeline.Answer {
-        // Up to now, not only up to [to]: the press that ended the last run of the day may be tomorrow's.
-        val presses = dao.between(dao.lastStartBefore(from) ?: from, maxOf(to, now) + 1)
+        val (runs, sharedNow) = oneAtATime.withLock { ledger.runsFrom(from, now, readPlace().first) }
         val names = dao.taskNames().associate { it.id to it.name }
-        return Timeline.Answer(Timeline.parts(Timeline.runs(presses, now), names, from, to, now), dao.firstPressAt())
+        return Timeline.Answer(Timeline.parts(runs, names, from, to, sharedNow), dao.firstPressAt())
     }
+
+    /** One measurement per pair of devices for every [MATCH_EVERY_MS]; the most exact one stays. True when something new was saved. */
+    private suspend fun saveClock(fields: Fields): Boolean {
+        val home = PlaceDevice(readPlace().first, fields.string("device"))
+        val moved = home !in dao.homes()
+        if (moved) dao.putHome(home)
+        if (fields.stringOr("b", "").isEmpty()) return moved
+        val a = fields.string("device"); val b = fields.string("b"); val aAt = fields.long("aAt")
+        val match = ClockMatch(
+            listOf(a, b).sorted().joinToString(":") + ":" + aAt / MATCH_EVERY_MS,
+            a, bootNumber(), fields.long("aElapsed"), aAt, b, fields.long("bBoot"), fields.long("bElapsed"), fields.long("bAt"), fields.long("errorMs"),
+        )
+        val known = dao.matchError(match.id)
+        if (match.errorMs > MATCH_WORST_MS || (known != null && known <= match.errorMs)) return moved
+        dao.putMatch(match)
+        Log.i(TAG, "clocks compared with $b: ${match.bAt - match.aAt} ms apart, exact to ${match.errorMs} ms")
+        return true
+    }
+
+    private fun bootNumber(): Long = Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, 0).toLong()
 
     private suspend fun save(fields: Fields) {
         val press = add(
@@ -236,7 +284,7 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
         val resolver = appContext.contentResolver
         val press = Press(
             id = "$place:$number", place = place, number = number, at = at, elapsed = elapsed,
-            boot = Settings.Global.getInt(resolver, Settings.Global.BOOT_COUNT, 0).toLong(),
+            boot = bootNumber(),
             action = action, taskId = taskId, limitMs = limitMs,
             device = Settings.Global.getString(resolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL,
             profile = (Process.myUid() / UIDS_PER_USER).toLong(), door = door,
@@ -267,8 +315,11 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
         const val UIDS_PER_USER = 100_000
         const val PLACE_LENGTH = 13
         /** Tables whose arrival can change history or totals. */
-        val SHARED = setOf("presses", "total_base", "tasks", "run_log")
+        val SHARED = setOf("clock_match", "place_device", "presses", "total_base", "tasks", "run_log")
         val PRESS = Address("task-storage", "press")
         val TIMELINE = Address("task-storage", "timeline")
+        val CLOCK_MATCH = Address("task-storage", "clock-match")
+        const val MATCH_EVERY_MS = 6 * 3_600_000L
+        const val MATCH_WORST_MS = 2_000L
     }
 }

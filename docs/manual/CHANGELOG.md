@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.74.0 — one clock for all devices (B3a)
+
+`versionName` 7.73.1 → 7.74.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the ledger with its real SQL under wrong clocks (up to 90 s apart, one hour set by hand, a restart): 25 of 25 runs matched the true order, 0 of 25 without matching; two real backups (no run and no total changes by the update); the Bluetooth exchange with an updated and a not updated device; the 38 → 39 migration; the manifest truth test; the architecture guard. Nothing is deleted. No screen changes.
+
+- **Database 38 → 39:** two small new tables, both shared by sync. `clock_match` holds how two devices' clocks compared when they met; `place_device` says which device a profile lives on. Room writes the final `39.json` at the first build: commit that file.
+- **When two devices connect** they compare the clock nobody can set (time since start). One measurement per pair for every six hours is kept, the most exact one.
+- **The timeline, history and totals** put every press on the clock of the device that began (`SharedClock`), directly or through a device both have met. A saved press never changes; only the calculation does, and it corrects itself when a measurement arrives.
+- **A clock set by hand** is recognised from the steady clock, and presses made meanwhile get the time they would have had.
+- Clocks less than a second apart count as equal. A device that met nobody keeps its own time.
+- A device on an older version still syncs; its clock is matched after its update.
+
 ## 7.73.1 — the beginning press reaches every device
 
 `versionName` 7.73.0 → 7.73.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the sync engine tests, a new test that failed before the fix, and the ledger on two real backups. Nothing is deleted. No screen and no database layout changes.

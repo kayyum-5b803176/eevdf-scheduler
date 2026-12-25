@@ -151,7 +151,7 @@ class SyncCoordinator(
 
     /** When the oldest save that has not been written to the card yet happened; 0 = none waiting. */
     @Volatile private var pendingSince: Long = 0L
-
+    private val clocks = ClockReport(appContext, net)
     /** Its claim on `foreground-service` for the Bluetooth link: from this file in `logic/`, so out through `logic/logic-switch.kt` first (7.38.0). */
     private val claimPort = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "sync-coordinator.kt"))
 
@@ -465,6 +465,7 @@ class SyncCoordinator(
         }
 
         // ── Tell the rest of the app, in the order things happened ───────────
+        clocks.livesOn(phoneFolder())
         for (n in notes) report(Topics.SYNC_MAINTENANCE, n)
         if (r.linesWritten > 0) {
             bus.publish(Topics.SYNC_LOCAL_PUBLISHED, SyncLocalPublished(r.linesWritten, r.bytesWritten), CAPABILITY_ID)
@@ -795,7 +796,7 @@ class SyncCoordinator(
             val myId = folder.deviceId()
             val lastProgress = java.util.concurrent.atomic.AtomicLong(clock.nowEpochMillis())
             val inRound = java.util.concurrent.atomic.AtomicBoolean(false)
-            val exchange = DeviceExchange(folder, memberName(), clock::nowEpochMillis) { lastProgress.set(clock.nowEpochMillis()) }
+            val exchange = DeviceExchange(folder, memberName(), clock::nowEpochMillis, clocks::steady) { lastProgress.set(clock.nowEpochMillis()) }
             val holder = arrayOfNulls<DeviceSession>(1)
             val session = DeviceSession(
                 exchange = exchange,
@@ -899,7 +900,7 @@ class SyncCoordinator(
                 )
             }
             if (clockWarning != null && previousWarning == null) report(Topics.SYNC_MAINTENANCE, clockWarning)
-            // What arrived is merged now; this is what makes it appear on screen.
+            clocks.met(phoneFolder(), r)
             if (r.filesReceived > 0) syncCycle(quiet = true)
         }
     }

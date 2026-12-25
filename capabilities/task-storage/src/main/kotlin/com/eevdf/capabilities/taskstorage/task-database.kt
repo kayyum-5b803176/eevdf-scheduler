@@ -31,9 +31,11 @@ import com.eevdf.capabilities.taskstorage.Task
         CallSwitchMode::class,          // ← new: the hover bubble's saved green / blue mode (device-local)
         Press::class,                   // ← new: every Start / Stop press, what the timeline is calculated from
         TimelineRun::class,             // ← new: the runs calculated from the presses (not synced)
+        ClockMatch::class,              // ← new: how two devices' clocks compared when they met
+        PlaceDevice::class,             // ← new: which device a place lives on
         TotalBase::class,               // ← new: each task's total at the shared beginning
     ],
-    version  = 38,                      // ← bumped from 37 (timeline_run, total_base, presses.door)
+    version  = 39,                      // ← bumped from 38 (clock_match, place_device)
     exportSchema = true
 )
 abstract class TaskDatabase : RoomDatabase() {
@@ -649,6 +651,19 @@ abstract class TaskDatabase : RoomDatabase() {
             }
         }
 
+        /** version 38 → 39 — adds `clock_match` and `place_device` (see [SharedClock]). Both start empty; nothing existing changes. */
+        private val MIGRATION_38_39 = object : Migration(38, 39) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `clock_match` (" +
+                        "`id` TEXT NOT NULL, `a` TEXT NOT NULL, `aBoot` INTEGER NOT NULL, `aElapsed` INTEGER NOT NULL, `aAt` INTEGER NOT NULL, " +
+                        "`b` TEXT NOT NULL, `bBoot` INTEGER NOT NULL, `bElapsed` INTEGER NOT NULL, `bAt` INTEGER NOT NULL, " +
+                        "`errorMs` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE TABLE IF NOT EXISTS `place_device` (`place` TEXT NOT NULL, `device` TEXT NOT NULL, PRIMARY KEY(`place`))")
+            }
+        }
+
         /** version 37 → 38 — adds `timeline_run` and `total_base` (see [TimelineLedger]) and `presses.door`. Nothing existing is rewritten. */
         private val MIGRATION_37_38 = object : Migration(37, 38) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -846,7 +861,7 @@ abstract class TaskDatabase : RoomDatabase() {
                         MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25,
                         MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
                         MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33,
-                        MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38,
+                        MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39,
                     )
                     .build()
                 INSTANCE = instance

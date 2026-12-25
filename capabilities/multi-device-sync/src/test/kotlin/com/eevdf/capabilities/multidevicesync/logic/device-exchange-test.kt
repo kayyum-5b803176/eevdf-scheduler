@@ -60,7 +60,7 @@ class DeviceExchangeTest {
     private fun member(name: String, folder: File, skewMs: Long = 0L) = Member(name, folder, skewMs).also { members.add(it) }
 
     /** Runs one exchange between the two folders: X starts it, Y answers. */
-    private fun exchange(cutAfterBytes: Long = Long.MAX_VALUE, yClockSkew: Long = 0L): Pair<DeviceExchange.Result, DeviceExchange.Result> {
+    private fun exchange(cutAfterBytes: Long = Long.MAX_VALUE, yClockSkew: Long = 0L, xSteady: DeviceExchange.Steady? = null, ySteady: DeviceExchange.Steady? = null): Pair<DeviceExchange.Result, DeviceExchange.Result> {
         tick()
         val xOut = PipedOutputStream(); val yIn = PipedInputStream(xOut, 1 shl 16)
         val yOut = PipedOutputStream(); val xIn = PipedInputStream(yOut, 1 shl 16)
@@ -68,13 +68,13 @@ class DeviceExchangeTest {
         var yError: Throwable? = null
         val yThread = Thread {
             try {
-                yResult = DeviceExchange(SyncFolder(phoneY, "radio"), "phone Y", { time + yClockSkew })
+                yResult = DeviceExchange(SyncFolder(phoneY, "radio"), "phone Y", { time + yClockSkew }, ySteady?.let { s -> { s } })
                     .run(false, Cut(yIn, cutAfterBytes), yOut)
             } catch (e: Throwable) { yError = e } finally { runCatching { yOut.close() } }
         }
         yThread.start()
         try {
-            val xResult = DeviceExchange(SyncFolder(phoneX, "radio"), "phone X", { time }).run(true, xIn, xOut)
+            val xResult = DeviceExchange(SyncFolder(phoneX, "radio"), "phone X", { time }, xSteady?.let { s -> { s } }).run(true, xIn, xOut)
             yThread.join(30_000)
             yError?.let { throw it }
             return xResult to yResult!!
@@ -104,6 +104,14 @@ class DeviceExchangeTest {
         File(phone, "eevdf-sync/journal").listFiles().orEmpty().filter { it.name.startsWith("j-$owner-") }.map { it.name }.sorted()
 
     // ═════════════════════════════════════════════════════════════════════════
+
+    @Test fun `two devices compare their steady clocks when they meet, and one that cannot yet still syncs`() {
+        val (x, y) = exchange(yClockSkew = -4_000L, xSteady = DeviceExchange.Steady(65, 1_000), ySteady = DeviceExchange.Steady(43, 90_000))
+        assertEquals(DeviceExchange.Clocks(1_000, time, 43, 90_000, time - 4_000, 0), x.clocks)
+        assertNull(y.clocks)   // one side measures
+        assertNull(exchange(xSteady = DeviceExchange.Steady(65, 1_000)).first.clocks)
+        assertNull(exchange(ySteady = DeviceExchange.Steady(43, 90_000)).first.clocks)
+    }
 
     @Test fun `a change on one phone reaches every user on the other phone and back`() {
         val a = member("A", phoneX); a.task("t1", "Alpha"); a.join()

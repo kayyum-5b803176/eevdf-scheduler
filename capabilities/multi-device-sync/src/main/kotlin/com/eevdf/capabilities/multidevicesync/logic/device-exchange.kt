@@ -54,6 +54,8 @@ internal class DeviceExchange(
     private val folder: SyncFolder,
     private val deviceName: String,
     private val now: () -> Long,
+    /** This device's steady clock and start number; null leaves the clocks out (7.74.0). */
+    private val steady: (() -> Steady)? = null,
     /** Called with the running byte count, so a caller can tell a stalled link from a slow one. */
     private val onProgress: (Long) -> Unit = {},
 ) {
@@ -67,6 +69,16 @@ internal class DeviceExchange(
         val bytesSent: Long,
         val bytesReceived: Long,
         val filesDeleted: Int,
+        /** Both devices' clocks at one moment; only on the side that measured, and only when both sides know about it. */
+        val clocks: Clocks? = null,
+    )
+
+    /** Time since the device started, and which start it was. */
+    class Steady(val boot: Long, val elapsed: Long)
+
+    /** Mine and theirs at the same moment. */
+    data class Clocks(
+        val myElapsed: Long, val myAt: Long, val theirBoot: Long, val theirElapsed: Long, val theirAt: Long, val errorMs: Long,
     )
 
     /** Raised when the other side speaks a different protocol; the exchange stops without changing anything. */
@@ -76,7 +88,13 @@ internal class DeviceExchange(
     private var received = 0L
 
     /** Who is on the other end, learned in the handshake. */
-    class Peer(val deviceId: String, val name: String, @Volatile var clockOffsetMs: Long)
+    class Peer(val deviceId: String, val name: String, @Volatile var clockOffsetMs: Long) {
+        /** My two clocks at the greeting, as sent to the other side. */
+        internal var mine: String? = null
+        /** On the measuring side: the middle of the greeting, and half of how long it took. */
+        internal var middle = 0L
+        internal var error = 0L
+    }
 
     /** One complete exchange on a fresh link: handshake, then one round. (The app keeps a live link — see [DeviceSession].) */
     @Throws(IOException::class)
@@ -95,13 +113,18 @@ internal class DeviceExchange(
     fun handshake(initiator: Boolean, inp: DataInputStream, out: DataOutputStream): Peer {
         val myId = folder.deviceId()
         folder.clearIncoming()
+        val steadyNow = steady?.invoke()
         val t0 = now()
         if (initiator) writeHello(out, myId, t0)
         val hello = readHello(inp)
         val t2 = now()
         if (!initiator) writeHello(out, myId, now())
         if (hello.deviceId == myId) throw ProtocolException("both phones use the same sync folder identity")
-        return Peer(hello.deviceId, hello.name, if (initiator) hello.clock - (t0 + t2) / 2 else 0L)
+        return Peer(hello.deviceId, hello.name, if (initiator) hello.clock - (t0 + t2) / 2 else 0L).apply {
+            if (steadyNow != null) mine = "${steadyNow.boot}|${t0 - steadyNow.elapsed}"
+            middle = (t0 + t2) / 2
+            error = (t2 - t0) / 2
+        }
     }
 
     /**
@@ -123,14 +146,16 @@ internal class DeviceExchange(
         onListed()
         val myInventory = folder.inventory()
         val myHomes = folder.memberHomes()
+        // The steady clock travels as one more entry of the member list: a device on an older version finds no member of that name.
+        val myList = peer.mine?.let { myHomes + (CLOCK_ENTRY to it) } ?: myHomes
         val theirs: Inventory
         if (initiator) {
-            writeInventory(out, peer.clockOffsetMs, myInventory, myHomes)
+            writeInventory(out, peer.clockOffsetMs, myInventory, myList)
             theirs = readInventory(inp)
         } else {
             theirs = readInventory(inp)
             peer.clockOffsetMs = -theirs.offset
-            writeInventory(out, 0L, myInventory, myHomes)
+            writeInventory(out, 0L, myInventory, myList)
         }
 
         val myId = folder.deviceId()
@@ -148,7 +173,16 @@ internal class DeviceExchange(
 
         var deleted = 0
         for (e in plan.delete) if (folder.deleteCopy(e.kind, e.name)) deleted++
-        return Result(peer.deviceId, peer.name, peer.clockOffsetMs, plan.send.size, filesReceived, sent, received, deleted)
+        return Result(peer.deviceId, peer.name, peer.clockOffsetMs, plan.send.size, filesReceived, sent, received, deleted,
+            if (initiator) clocks(peer, theirs.homes[CLOCK_ENTRY]) else null)
+    }
+
+    /** Wall clock minus steady clock is known on both sides, and the wall clocks were compared: so the steady clocks can be too. */
+    private fun clocks(peer: Peer, theirs: String?): Clocks? {
+        val my = peer.mine?.substringAfter('|')?.toLongOrNull() ?: return null
+        val parts = theirs?.split('|')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 2 } ?: return null
+        val theirAt = peer.middle + peer.clockOffsetMs
+        return Clocks(peer.middle - my, peer.middle, parts[0], theirAt - parts[1], theirAt, peer.error)
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -380,6 +414,7 @@ internal class DeviceExchange(
         const val VERSION = 2
         internal const val CHUNK = 32 * 1024
         private const val MAX_ENTRIES = 100_000
+        private const val CLOCK_ENTRY = "#clock"
 
         private const val T_INVENTORY: Byte = 2
         private const val T_CHUNK: Byte = 3

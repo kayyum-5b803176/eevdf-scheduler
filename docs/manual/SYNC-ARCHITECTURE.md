@@ -179,6 +179,9 @@ sync then reads them, so the merge engine does not know a second phone exists.
   seeing the other phone's change always wins, whatever the clocks say). Timer
   start times are wall-clock data, so a difference over 2 s is reported on the
   sync screen and in the bus log.
+- **Shared clock (7.74.0):** the member list of each round also carries the phone's steady clock (entry `#clock`; an older version
+  ignores it). The dialler then knows both steady clocks at one moment and `clock-report.kt` hands them to `task-storage/clock-match`.
+  `SharedClock` uses them only to calculate the timeline; saved presses never change.
 - **Two phones.** The deletion rule assumes exactly two phones in the group.
 
 ## 5d. One alarm across phones (6.42.0)

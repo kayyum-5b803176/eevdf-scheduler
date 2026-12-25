@@ -30,25 +30,62 @@ internal class TimelineLedger(private val db: TaskDatabase) {
     private var frozenAt = 0L
     private var frozenCount = -1L
 
-    class Result(val changedRuns: Int, val nextEnd: Long?)
+    /** [endsIn]: ms until the running slice is used up, or null. */
+    class Result(val changedRuns: Int, val endsIn: Long?)
+
+    private var clock: SharedClock? = null
+    private var clockState = ""
+
+    private suspend fun newClock(): SharedClock {
+        val homes = presses.homes().associate { it.place to it.device }
+        val reference = presses.firstBegin()?.place?.let { homes[it] ?: it }
+        return SharedClock(homes, presses.matches(), presses.ticks().map { SharedClock.Tick(it.place, it.boot, it.elapsed, it.at) }, reference)
+    }
+
+    /**
+     * The presses that decide what ran from [from] on, in shared time, oldest START first. Null when they show a clock that was set by
+     * hand and [clock], not made just now ([fresh]), does not know it yet.
+     */
+    private suspend fun pressesFrom(from: Long, clock: SharedClock, fresh: Boolean): Pair<Long, List<Press>>? {
+        val far = 2 * clock.reach
+        val since = presses.lastStartBefore(from - far) ?: (from - far)
+        val found = presses.since(since - far)
+        if (!fresh && found.any { it.action != Press.BEGIN && !clock.learn(it) }) return null
+        val timed = found.map { if (it.action == Press.BEGIN) it else it.copy(at = clock.of(it)) }
+        val first = timed.filter { it.action == Press.START && it.at < from }.maxOfOrNull { it.at } ?: from
+        return first to timed.filter { it.at >= first }
+    }
+
+    /** The calculated runs that can touch the time from [from] on, and [now] in shared time. Reads only. */
+    suspend fun runsFrom(from: Long, now: Long, here: String): Pair<List<Timeline.Run>, Long> {
+        val known = clock ?: newClock()
+        val used = pressesFrom(from, known, fresh = false)?.let { known to it } ?: newClock().let { it to pressesFrom(from, it, fresh = true)!! }
+        val sharedNow = used.first.now(here, now)
+        return Timeline.runs(used.second.second, sharedNow) to sharedNow
+    }
 
     /**
      * Brings history and totals in line with the presses. [begin] saves a BEGIN press at the given time (called only when there is none).
-     * [mine] says whether a BEGIN press was made here. [restored]: a backup was just restored.
+     * [here] is this place's id. [restored]: a backup was just restored.
      */
-    suspend fun refresh(now: Long, everything: Boolean, restored: Boolean, mine: (Press) -> Boolean, begin: suspend (Long) -> Press): Result = db.withTransaction {
+    suspend fun refresh(wallNow: Long, everything: Boolean, restored: Boolean, here: String, begin: suspend (Long) -> Press): Result = db.withTransaction {
         val first = presses.firstBegin()
-        val start = first ?: begin(presses.runningSince() ?: now)
+        val start = first ?: begin(presses.runningSince() ?: wallNow)
         val parents = presses.parents().associate { it.id to it.parentId }
 
         // Old history rows of runs the presses know too (written by a device that was not updated yet): the calculated run replaces them.
         val doubled = presses.oldRowsWithPress(start.at)
         if (doubled.isNotEmpty()) presses.deleteOldRows(doubled.map { it.id })
 
-        val full = everything || restored || start.id != beginId || presses.countBefore(frozenAt) != frozenCount || presses.tasksMissingTotals() > 0
-        val from = if (full) start.at else maxOf(frozenAt, start.at)
-        val since = presses.lastStartBefore(from) ?: from
-        val all = Timeline.runs(presses.since(since), now)
+        val state = presses.clockState()
+        var full = everything || restored || clock == null || state != clockState || start.id != beginId || presses.countBefore(frozenAt) != frozenCount || presses.tasksMissingTotals() > 0
+        if (full) clock = newClock()
+        // A press that shows a clock was set by hand moves other presses too: then work everything out again.
+        val (since, found) = (if (full) null else pressesFrom(maxOf(frozenAt, start.at), clock!!, fresh = false))
+            ?: run { full = true; clock = newClock(); pressesFrom(start.at, clock!!, fresh = true)!! }
+        clockState = state
+        val now = clock!!.now(here, wallNow)
+        val all = Timeline.runs(found, now)
         val before = if (full) presses.runs() else presses.runsSince(since)
         val existing = before.associateBy { it.id }
         val touched = all.map { it.taskId }.distinct()
@@ -82,7 +119,7 @@ internal class TimelineLedger(private val db: TaskDatabase) {
             val counted = TimelineBook.sums(before + updated.map { it.asRun(TimelineBook.groups(it.taskId, null, null, parents)) })
             val bases = presses.bases(start.id).associate { it.taskId to TimelineBook.Totals(it.seconds, it.runs) }
             // Starting totals are saved by the device that began, or for tasks a backup brought back; any other device waits for them.
-            if (first == null || restored || mine(start)) {
+            if (first == null || restored || start.place == here) {
                 val missing = current.keys.filter { it !in bases }.map { it to TimelineBook.beyond(current.getValue(it), counted[it]) }
                     .filter { (_, t) -> t.seconds > 0 || t.runs > 0 }
                 if (missing.isNotEmpty()) presses.putBases(missing.map { (id, t) -> TotalBase(start.id, id, t.seconds, t.runs) })
@@ -95,7 +132,7 @@ internal class TimelineLedger(private val db: TaskDatabase) {
         frozenAt = maxOf(start.at, now - WINDOW_MS)
         frozenCount = presses.countBefore(frozenAt)
         val open = all.lastOrNull()?.takeIf { it.end == null }?.startedBy
-        Result(gone.size + fresh.size, open?.takeIf { it.limitMs > 0 }?.let { it.at + it.limitMs })
+        Result(gone.size + fresh.size, open?.takeIf { it.limitMs > 0 }?.let { it.at + it.limitMs - now })
     }
 
     private companion object { const val WINDOW_MS = 48 * 3_600_000L }

@@ -43,6 +43,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("alarm-ringer", "ring-stop"),
         Address("foreground-service", "claim-start"),
         Address("foreground-service", "claim-stop"),
+        Address("task-storage", "clock-match"),   // which device this is and how two clocks compared (7.74.0)
     )
     // The folder `logic/` has a switch file (`logic/logic-switch.kt`); what its files may send is everything this capability calls.
     override val switchCalls: Map<String, Set<Address>> = mapOf(
@@ -52,6 +53,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
             Address("alarm-ringer", "ring-stop"),
             Address("foreground-service", "claim-start"),
             Address("foreground-service", "claim-stop"),
+            Address("task-storage", "clock-match"),
         ),
     )
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
