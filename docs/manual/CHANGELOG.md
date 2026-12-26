@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.79.0 — statistics: open a group inside a card
+
+`versionName` 7.78.6 → 7.79.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 7 new tests (`stats-tree-test.kt`); the old and the new Overview on a real backup with stand-in views, equal texts for five windows with "Group" off; the architecture guard; no unexpected new compile errors against 7.78.6. Nothing is deleted. The database does not change.
+
+- With "Group" on in the main menu, the Overview cards list groups with everything inside added together. A tap on a group shows its inside in the same card, down to the tasks; ‹ and › in the card's title row go back and forward. Each card moves alone and keeps its place when the window changes. Day-of-week pattern stays as it was (`StatsTree`, `StatsSteps`).
+- A percentage is the share of all tracked time at every level, never of the open group. The bar now shows that percentage; before, the biggest row was always full.
+- Analysis window (Overview and Charts): the ✓ button is replaced by an arrow inside the field (`EntryControl.onSubmit`); Done on the keyboard does the same. A text without a time shows "Invalid range"; before, it was read as 1 second.
+- design-system: `PanelHandle.steps`, `SkeletonCardView.titleIcons`, and `StatRows` rows that open on a tap. Pages that do not use them are the same.
+
 ## 7.78.6 — "a task was saved" goes over bus v2
 
 `versionName` 7.78.5 → 7.78.6, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 194 kernel tests; the real sender, the real manifests and the bus with four listeners (one save, ten at once, 30 quick saves, a slow listener); the architecture guard; no unexpected new compile errors against 7.78.5. The database does not change.

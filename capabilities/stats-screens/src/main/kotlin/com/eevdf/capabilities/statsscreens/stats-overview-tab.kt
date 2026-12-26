@@ -5,9 +5,9 @@ import android.graphics.Color
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.entities.Tone
 import com.eevdf.capabilities.designsystem.output.StatRows
+import com.eevdf.capabilities.designsystem.screens.PanelHandle
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.runhistory.RunDailySummary
 import com.eevdf.capabilities.runhistory.RunLogDao
@@ -24,6 +24,9 @@ import java.util.*
 /**
  * The Overview tab of the statistics screen (stats.screen.yaml): the analysis window, four figures and ten cards of rows. The
  * screen file decides what is on the page and the theme how it looks; this class loads the numbers and fills the panels.
+ *
+ * With "Group" on in the main menu, a card lists groups: a tap opens one in that card, ‹ and › go back and forward ([DrillCard],
+ * [StatsTree]). A percentage is always the share of all tracked time, never of the open group.
  */
 class StatsOverviewTab(
     private val ctx: Context,
@@ -40,26 +43,86 @@ class StatsOverviewTab(
     private val activeTasks    = screen.stat("active-tasks")
     private val avgRun         = screen.stat("avg-run")
 
-    private val llDistribution   = screen.panel("distribution").container
-    private val llMostFrequent   = screen.panel("most-frequent").container
-    private val llLeastFrequent  = screen.panel("least-frequent").container
-    private val llUntouched      = screen.panel("untouched").container
-    private val llQuotaViolators = screen.panel("quota-violations").container
-    private val llSwitching      = screen.panel("switching").container
-    private val llWindowActivity = screen.panel("window-activity").container
-    private val llPeakDay        = screen.panel("peak-day").container
-    private val llWeekday        = screen.panel("weekday").container
-    private val llStreak         = screen.panel("streaks").container
+    private val cards = listOf(
+        DrillCard(screen.panel("distribution"), ::renderDistribution),
+        DrillCard(screen.panel("most-frequent"), ::renderMostFrequent),
+        DrillCard(screen.panel("least-frequent"), ::renderLeastFrequent),
+        DrillCard(screen.panel("untouched"), ::renderUntouched),
+        DrillCard(screen.panel("quota-violations"), ::renderQuotaViolators),
+        DrillCard(screen.panel("switching"), ::renderSwitching),
+        DrillCard(screen.panel("window-activity"), ::renderWindowActivity),
+        DrillCard(screen.panel("peak-day"), ::renderPeakDay),
+        DrillCard(screen.panel("streaks"), ::renderStreaks),
+    )
+    private val llWeekday = screen.panel("weekday").container
 
     private var windowSeconds: Long = 7L * 86_400L
+
+    /** What the cards show, loaded once for a window; opening a group only counts it again. */
+    private class Loaded(
+        val leafTasks: List<Task>,
+        val tasks: List<Task>,
+        val tree: StatsTree,
+        /** Every run in the window, and those of tasks that still exist. */
+        val logEntries: List<RunLogEntry>,
+        val leafLogEntries: List<RunLogEntry>,
+        /** The summarised days in the window, and the same with the runs that are not summarised yet. */
+        val windowDaily: List<RunDailySummary>,
+        val effectiveDaily: List<RunDailySummary>,
+        val nowMs: Long,
+    ) {
+        private val byId = tasks.associateBy { it.id }
+        fun nameOf(id: String): String = byId[id]?.name ?: "[deleted]"
+        fun task(id: String): Task? = byId[id]
+    }
+
+    private var loaded: Loaded? = null
+
+    /** A card that can open a group. Each card is at its own level and keeps it when the window changes. */
+    private inner class DrillCard(private val panel: PanelHandle, private val render: (Rows, Loaded) -> Unit) {
+        private val steps = StatsSteps()
+
+        fun show() {
+            val data = loaded ?: return
+            // The group was deleted, or "Group" was switched off.
+            if (steps.level?.let { data.tree.opens(it) } == false) steps.reset()
+            panel.container.removeAllViews()
+            render(Rows(panel.container, data.tree, steps.level) { group -> steps.open(group); show() }, data)
+            if (!data.tree.grouped) panel.noSteps()
+            else panel.steps(
+                back = if (steps.canBack) ({ steps.back(); show() }) else null,
+                forward = if (steps.canForward) ({ steps.forward(); show() }) else null,
+            )
+        }
+    }
+
+    /** One card's rows at one level. */
+    private inner class Rows(private val container: LinearLayout, tree: StatsTree, val level: String?, private val open: (String) -> Unit) {
+        private val opens: (String) -> Boolean = tree::opens
+        val isEmpty: Boolean get() = container.childCount == 0
+
+        private fun onOpen(id: String): (() -> Unit)? = if (opens(id)) ({ open(id) }) else null
+
+        fun bar(id: String, label: String, sublabel: String, percent: Int, color: Int, divider: Boolean) =
+            container.addView(StatRows.bar(ctx, label, sublabel, percent, color, divider, onOpen(id)))
+
+        fun stat(id: String, primary: String, value: String, meta: String, tone: Tone) =
+            container.addView(StatRows.stat(ctx, primary, value, meta, tone, onOpen(id)))
+
+        /** A row that is not one task or group (a switch between two). */
+        fun plain(primary: String, value: String, meta: String, tone: Tone) = container.addView(StatRows.stat(ctx, primary, value, meta, tone))
+
+        fun label(text: String) = container.addView(makeLabel(text))
+        fun empty(message: String) = container.addView(makeEmpty(message))
+    }
 
     init {
         window.entry.set("7d")
         window.metric = "Showing last ${formatDur(windowSeconds)}"
-        window.icon(SkeletonIcon.CHECK) {
-            val p = parseRangeInput(window.entry.text)
-            if (p > 0) { windowSeconds = p; loadStats() }
-            else window.entry.error = "Invalid range"
+        window.entry.onSubmit {
+            val p = parseStatsWindow(window.entry.text)
+            window.entry.error = if (p == null) "Invalid range" else null
+            if (p != null) { windowSeconds = p; loadStats() }
         }
         loadStats()
     }
@@ -93,9 +156,6 @@ class StatsOverviewTab(
         window.metric = "Showing last ${formatDur(windowSeconds)}"
 
         val leafTasks       = tasks.filter { !it.isGroup }
-        val taskById        = tasks.associateBy { it.id }
-
-
         // Window-filtered slices
         val windowDailyRows = dailyAll.filter { it.dayEpoch >= fromMs }
 
@@ -120,144 +180,121 @@ class StatsOverviewTab(
         val windowWeekdayTots    = buildEffectiveWeekdayTots(leafLogEntries, windowDailyRows)
         val windowEffectiveDaily = buildEffectiveDailyAll(leafLogEntries, windowDailyRows)
 
-        renderDistribution(leafTasks, leafTasks.sumOf { it.totalRunTime })
-        renderFrequency(leafLogEntries, windowDailyRows, taskById)
-        renderUntouched(leafTasks, leafLogEntries, windowDailyRows, nowMs)
-        renderQuotaViolators(tasks)
-        renderSwitching(logEntries, taskById)
-        renderWindowActivity(leafLogEntries, windowDailyRows, taskById)
-        renderPeakDay(windowEffectiveDaily, taskById)
+        // The main menu's "Group", the same key the edit page reads.
+        val grouped = ctx.getSharedPreferences("eevdf_prefs", Context.MODE_PRIVATE).getBoolean("groups_enabled", false)
+        loaded = Loaded(
+            leafTasks, tasks, StatsTree(tasks.map { StatsNode(it.id, it.parentId, it.isGroup) }, grouped),
+            logEntries, leafLogEntries, windowDailyRows, windowEffectiveDaily, nowMs,
+        )
+        cards.forEach { it.show() }
         renderWeekdayHeatmap(windowWeekdayTots)
-        renderStreaks(windowEffectiveDaily, taskById, nowMs)
     }
 
     // ── Section renderers ─────────────────────────────────────────────────────
 
-    private fun renderDistribution(leafTasks: List<Task>, totalRT: Long) {
-        llDistribution.removeAllViews()
-        val sorted = leafTasks.sortedByDescending { it.totalRunTime }
-        val maxS   = sorted.firstOrNull()?.totalRunTime?.coerceAtLeast(1L) ?: 1L
-        sorted.take(10).forEachIndexed { i, t ->
-            val pct  = (t.totalRunTime * 100L / maxS).toInt()
-            val gPct = if (totalRT > 0) (t.totalRunTime * 1000L / totalRT) / 10.0 else 0.0
-            llDistribution.addView(makeBarRow(
-                t.name, "${formatDur(t.totalRunTime)}  ($gPct%)",
-                pct, priorityColor(t.priority), i < minOf(9, sorted.size - 1)))
+    private fun renderDistribution(rows: Rows, d: Loaded) {
+        val total  = d.leafTasks.sumOf { it.totalRunTime }
+        val byRow  = LinkedHashMap<String, Long>()
+        d.leafTasks.forEach { t -> d.tree.rowOf(t.id, rows.level)?.let { byRow[it] = (byRow[it] ?: 0L) + t.totalRunTime } }
+        val sorted = byRow.entries.sortedByDescending { it.value }
+        sorted.take(10).forEachIndexed { i, (id, secs) ->
+            val share = if (total > 0) (secs * 1000L / total) / 10.0 else 0.0
+            rows.bar(id, d.nameOf(id), "${formatDur(secs)}  ($share%)",
+                share.toInt(), priorityColor(d.task(id)?.priority ?: 0), i < minOf(9, sorted.size - 1))
         }
-        if (sorted.isEmpty()) llDistribution.addView(makeEmpty("No runtime data yet"))
+        if (rows.isEmpty) rows.empty("No runtime data yet")
     }
 
-    private fun renderFrequency(
-        logEntries: List<RunLogEntry>,
-        windowDailyRows: List<RunDailySummary>,
-        taskById: Map<String, Task>
-    ) {
-        llMostFrequent.removeAllViews()
-        llLeastFrequent.removeAllViews()
+    private class Frequency(val secs: Long, val runs: Int)
 
-        data class Stat(val secs: Long, val runs: Int)
-        val statsMap = mutableMapOf<String, Stat>()
-        logEntries.forEach { e ->
-            val c = statsMap[e.taskId] ?: Stat(0L, 0)
-            statsMap[e.taskId] = Stat(c.secs + e.durationSecs, c.runs + 1)
+    private fun frequency(rows: Rows, d: Loaded): List<Map.Entry<String, Frequency>> {
+        val stats = LinkedHashMap<String, Frequency>()
+        fun add(id: String, secs: Long, runs: Int) {
+            val c = stats[id]
+            stats[id] = Frequency((c?.secs ?: 0L) + secs, (c?.runs ?: 0) + runs)
         }
-        windowDailyRows.forEach { d ->
-            val c = statsMap[d.taskId] ?: Stat(0L, 0)
-            statsMap[d.taskId] = Stat(c.secs + d.totalSecs, c.runs + d.runCount)
-        }
+        d.tree.runs(d.leafLogEntries, rows.level).forEach { add(it.taskId, it.durationSecs, 1) }
+        d.tree.days(d.windowDaily, rows.level).forEach { add(it.taskId, it.totalSecs, it.runCount) }
+        return stats.entries.sortedByDescending { it.value.runs }
+    }
 
-        if (statsMap.isEmpty()) {
-            llMostFrequent.addView(makeEmpty("No run data in selected window"))
-            llLeastFrequent.addView(makeEmpty("No run data in selected window"))
-            return
-        }
-
-        val sorted = statsMap.entries.sortedByDescending { it.value.runs }
-        sorted.take(5).forEach { (id, stat) ->
+    private fun renderMostFrequent(rows: Rows, d: Loaded) {
+        frequency(rows, d).take(5).forEach { (id, stat) ->
             val avg = if (stat.runs > 0) stat.secs / stat.runs else 0L
-            llMostFrequent.addView(makeStatRow(
-                taskById[id]?.name ?: "[deleted]", "${stat.runs} runs",
-                "avg ${formatDur(avg)}/run", Tone.GOOD))
+            rows.stat(id, d.nameOf(id), "${stat.runs} runs", "avg ${formatDur(avg)}/run", Tone.GOOD)
         }
-        sorted.reversed().take(5).forEach { (id, stat) ->
-            llLeastFrequent.addView(makeStatRow(
-                taskById[id]?.name ?: "[deleted]",
-                "${stat.runs} run${if (stat.runs == 1) "" else "s"}",
-                "${formatDur(stat.secs)} total", Tone.BAD))
-        }
+        if (rows.isEmpty) rows.empty("No run data in selected window")
     }
 
-    private fun renderUntouched(
-        leafTasks: List<Task>,
-        logEntries: List<RunLogEntry>,
-        windowDailyRows: List<RunDailySummary>,
-        nowMs: Long
-    ) {
-        llUntouched.removeAllViews()
-        val lastRunFmt    = SimpleDateFormat("EEE dd-MM-yyyy", Locale.getDefault())
-        val activeInWindow = (logEntries.map { it.taskId } +
-                              windowDailyRows.map { it.taskId }).toHashSet()
-        val lastEndByTask = logEntries
+    private fun renderLeastFrequent(rows: Rows, d: Loaded) {
+        frequency(rows, d).reversed().take(5).forEach { (id, stat) ->
+            rows.stat(id, d.nameOf(id), "${stat.runs} run${if (stat.runs == 1) "" else "s"}", "${formatDur(stat.secs)} total", Tone.BAD)
+        }
+        if (rows.isEmpty) rows.empty("No run data in selected window")
+    }
+
+    private fun renderUntouched(rows: Rows, d: Loaded) {
+        val lastRunFmt     = SimpleDateFormat("EEE dd-MM-yyyy", Locale.getDefault())
+        val activeInWindow = (d.leafLogEntries.map { it.taskId } + d.windowDaily.map { it.taskId }).toHashSet()
+        val lastEndByTask  = d.leafLogEntries
             .groupBy { it.taskId }
-            .mapValues { (_, entries) ->
-                entries.maxOf { it.startEpoch + it.durationSecs * 1_000L }
-            }
+            .mapValues { (_, entries) -> entries.maxOf { it.startEpoch + it.durationSecs * 1_000L } }
 
-        data class Row(val task: Task, val lastRunEndMs: Long, val idleSec: Long)
-
-        val rows = leafTasks
-            .filter { it.totalRunTime >= 1_000L }
-            .filter { it.id in activeInWindow }
-            .map { t ->
-                val endMs   = lastEndByTask[t.id] ?: t.startTimeEpoch.coerceAtLeast(0L)
-                val idleSec = if (endMs > 0L) (nowMs - endMs) / 1_000L else -1L
-                Row(t, endMs, idleSec)
-            }
-            .sortedByDescending { it.idleSec }
-            .take(8)
-
-        rows.forEach { (t, lastRunEndMs, idleSec) ->
-            val rightVal = if (idleSec >= 0L) formatDur(idleSec) else "never run"
-            val meta     = if (lastRunEndMs > 0L)
-                "${lastRunFmt.format(Date(lastRunEndMs))}  last run"
-            else "never run"
-            llUntouched.addView(makeStatRow(t.name, rightVal, meta, Tone.IDLE))
+        // A group was last touched when the last of the tasks inside it was.
+        val lastEndByRow = LinkedHashMap<String, Long>()
+        d.leafTasks.filter { it.totalRunTime >= 1_000L && it.id in activeInWindow }.forEach { t ->
+            val row = d.tree.rowOf(t.id, rows.level) ?: return@forEach
+            val end = lastEndByTask[t.id] ?: t.startTimeEpoch.coerceAtLeast(0L)
+            lastEndByRow[row] = maxOf(lastEndByRow[row] ?: 0L, end)
         }
-        if (llUntouched.childCount == 0)
-            llUntouched.addView(makeEmpty("No qualifying tasks in selected window"))
+        lastEndByRow.entries
+            .map { (id, end) -> Triple(id, end, if (end > 0L) (d.nowMs - end) / 1_000L else -1L) }
+            .sortedByDescending { it.third }
+            .take(8)
+            .forEach { (id, end, idleSec) ->
+                rows.stat(id, d.nameOf(id),
+                    if (idleSec >= 0L) formatDur(idleSec) else "never run",
+                    if (end > 0L) "${lastRunFmt.format(Date(end))}  last run" else "never run", Tone.IDLE)
+            }
+        if (rows.isEmpty) rows.empty("No qualifying tasks in selected window")
     }
 
-    private fun renderQuotaViolators(tasks: List<Task>) {
-        llQuotaViolators.removeAllViews()
+    private fun renderQuotaViolators(rows: Rows, d: Loaded) {
         val nowMs = clock.nowEpochMillis()
-        tasks.filter { it.isQuotaEnabled && it.isQuotaExceeded(nowMs) }
-            .sortedByDescending { it.quotaOverflowSeconds(nowMs) }
-            .forEach { t ->
-                val over = if (t.quotaSeconds > 0)
-                    (t.quotaOverflowSeconds(nowMs) * 100L / t.quotaSeconds).toInt() else 0
-                llQuotaViolators.addView(makeStatRow(t.name,
-                    "-${formatDur(t.quotaOverflowSeconds(nowMs))} over",
-                    "+$over% over limit  (${formatDur(t.quotaSeconds)})", Tone.OVER))
-            }
-        tasks.filter { it.isQuotaEnabled && it.isQuotaWarning(nowMs) }
-            .sortedByDescending { it.quotaProgressPercent(nowMs) }
-            .forEach { t ->
-                llQuotaViolators.addView(makeStatRow(t.name,
-                    "${t.quotaProgressPercent(nowMs)}% used",
-                    "${formatDur(t.quotaRemainingSeconds(nowMs))} left  (${formatDur(t.quotaSeconds)})", Tone.WARN))
-            }
-        if (llQuotaViolators.childCount == 0)
-            llQuotaViolators.addView(makeEmpty("No quota violations"))
+        val over  = d.tasks.filter { it.isQuotaEnabled && it.isQuotaExceeded(nowMs) }.sortedByDescending { it.quotaOverflowSeconds(nowMs) }
+        val near  = d.tasks.filter { it.isQuotaEnabled && it.isQuotaWarning(nowMs) }.sortedByDescending { it.quotaProgressPercent(nowMs) }
+        fun here(t: Task) = d.tree.rowOf(t.id, rows.level) == t.id
+        /** How many of [list] are deeper inside each group of this level. */
+        fun inside(list: List<Task>): Map<String, Int> =
+            list.mapNotNull { t -> d.tree.rowOf(t.id, rows.level)?.takeIf { it != t.id } }.groupingBy { it }.eachCount()
+
+        over.filter(::here).forEach { t ->
+            val pct = if (t.quotaSeconds > 0) (t.quotaOverflowSeconds(nowMs) * 100L / t.quotaSeconds).toInt() else 0
+            rows.stat(t.id, t.name, "-${formatDur(t.quotaOverflowSeconds(nowMs))} over",
+                "+$pct% over limit  (${formatDur(t.quotaSeconds)})", Tone.OVER)
+        }
+        val overInside = inside(over)
+        val nearInside = inside(near)
+        (overInside.keys + nearInside.keys).sortedByDescending { overInside[it] ?: 0 }.forEach { id ->
+            val o = overInside[id] ?: 0
+            val n = nearInside[id] ?: 0
+            rows.stat(id, d.nameOf(id), "${o + n} inside", "$o over limit  |  $n near limit", if (o > 0) Tone.OVER else Tone.WARN)
+        }
+        near.filter(::here).forEach { t ->
+            rows.stat(t.id, t.name, "${t.quotaProgressPercent(nowMs)}% used",
+                "${formatDur(t.quotaRemainingSeconds(nowMs))} left  (${formatDur(t.quotaSeconds)})", Tone.WARN)
+        }
+        if (rows.isEmpty) rows.empty("No quota violations")
     }
 
-    private fun renderSwitching(entries: List<RunLogEntry>, taskById: Map<String, Task>) {
-        llSwitching.removeAllViews()
+    private fun renderSwitching(rows: Rows, d: Loaded) {
+        val entries = d.tree.runs(d.logEntries, rows.level)
         if (entries.isEmpty()) {
-            llSwitching.addView(makeEmpty("No run history in selected window"))
+            rows.empty("No run history in selected window")
             return
         }
         val avgSession = entries.sumOf { it.durationSecs } / entries.size
-        llSwitching.addView(makeLabel("Avg session length: ${formatDur(avgSession)}"))
+        rows.label("Avg session length: ${formatDur(avgSession)}")
 
         data class SwitchPair(val from: String, val to: String)
         val pairCount = mutableMapOf<SwitchPair, Int>()
@@ -269,77 +306,52 @@ class StatsOverviewTab(
             pairCount[p] = (pairCount[p] ?: 0) + 1
             switchIns[e.taskId] = (switchIns[e.taskId] ?: 0) + 1
         }
-        llSwitching.addView(makeLabel("Total context switches: ${pairCount.values.sum()}"))
+        rows.label("Total context switches: ${pairCount.values.sum()}")
 
         pairCount.entries.sortedByDescending { it.value }.take(5).forEach { (p, n) ->
-            val from = taskById[p.from]?.name ?: "[deleted]"
-            val to   = taskById[p.to]?.name   ?: "[deleted]"
-            llSwitching.addView(makeStatRow("$from  →  $to", "${n}x",
-                "switched $n time${if (n == 1) "" else "s"}", Tone.INFO))
+            rows.plain("${d.nameOf(p.from)}  →  ${d.nameOf(p.to)}", "${n}x", "switched $n time${if (n == 1) "" else "s"}", Tone.INFO)
         }
         switchIns.entries.sortedByDescending { it.value }.take(3).let { list ->
             if (list.isNotEmpty()) {
-                llSwitching.addView(makeLabel("Most interrupted:"))
-                list.forEach { (id, n) ->
-                    llSwitching.addView(makeStatRow(
-                        taskById[id]?.name ?: "[deleted]", "$n switch-ins", "in window", Tone.BAD))
-                }
+                rows.label("Most interrupted:")
+                list.forEach { (id, n) -> rows.stat(id, d.nameOf(id), "$n switch-ins", "in window", Tone.BAD) }
             }
         }
         entries.groupBy { it.taskId }
+            .filterValues { it.size >= 3 }
             .mapValues { (_, es) -> es.sumOf { it.durationSecs } / es.size }
-            .entries.filter { entries.count { e -> e.taskId == it.key } >= 3 }
-            .sortedByDescending { it.value }.take(3).let { list ->
+            .entries.sortedByDescending { it.value }.take(3).let { list ->
                 if (list.isNotEmpty()) {
-                    llSwitching.addView(makeLabel("Deepest focus (avg session):"))
-                    list.forEach { (id, avg) ->
-                        llSwitching.addView(makeStatRow(
-                            taskById[id]?.name ?: "[deleted]",
-                            "${formatDur(avg)}/run", "deep focus", Tone.GOOD))
-                    }
+                    rows.label("Deepest focus (avg session):")
+                    list.forEach { (id, avg) -> rows.stat(id, d.nameOf(id), "${formatDur(avg)}/run", "deep focus", Tone.GOOD) }
                 }
             }
     }
 
-    private fun renderWindowActivity(
-        logEntries: List<RunLogEntry>,
-        windowDailyRows: List<RunDailySummary>,
-        taskById: Map<String, Task>
-    ) {
-        llWindowActivity.removeAllViews()
-        val secs = mutableMapOf<String, Long>()
-        logEntries.forEach { e -> secs[e.taskId] = (secs[e.taskId] ?: 0L) + e.durationSecs }
-        windowDailyRows.forEach { d -> secs[d.taskId] = (secs[d.taskId] ?: 0L) + d.totalSecs }
+    private fun renderWindowActivity(rows: Rows, d: Loaded) {
+        // The share is of everything tracked in the window, at every level.
+        val total = (d.leafLogEntries.sumOf { it.durationSecs } + d.windowDaily.sumOf { it.totalSecs }).coerceAtLeast(1L)
+        val secs  = LinkedHashMap<String, Long>()
+        d.tree.runs(d.leafLogEntries, rows.level).forEach { e -> secs[e.taskId] = (secs[e.taskId] ?: 0L) + e.durationSecs }
+        d.tree.days(d.windowDaily, rows.level).forEach { s -> secs[s.taskId] = (secs[s.taskId] ?: 0L) + s.totalSecs }
         val sorted = secs.entries.sortedByDescending { it.value }
-        val total  = sorted.sumOf { it.value }.coerceAtLeast(1L)
-        val maxS   = sorted.firstOrNull()?.value?.coerceAtLeast(1L) ?: 1L
-        if (sorted.isEmpty()) {
-            llWindowActivity.addView(makeEmpty("No activity in selected window"))
-            return
-        }
         sorted.take(10).forEachIndexed { i, (id, s) ->
-            llWindowActivity.addView(makeBarRow(
-                taskById[id]?.name ?: "[deleted]",
-                "${formatDur(s)}  (${s * 100L / total}%)",
-                (s * 100L / maxS).toInt(), colors.cognitive, i < minOf(9, sorted.size - 1)))
+            val share = (s * 100L / total).toInt()
+            rows.bar(id, d.nameOf(id), "${formatDur(s)}  ($share%)", share, colors.cognitive, i < minOf(9, sorted.size - 1))
         }
+        if (rows.isEmpty) rows.empty("No activity in selected window")
     }
 
-    private fun renderPeakDay(dailyAll: List<RunDailySummary>, taskById: Map<String, Task>) {
-        llPeakDay.removeAllViews()
+    private fun renderPeakDay(rows: Rows, d: Loaded) {
         val dayFmt = SimpleDateFormat("EEE dd-MM-yyyy", Locale.getDefault())
-        dailyAll.groupBy { it.taskId }
-            .mapValues { (_, rows) -> rows.maxByOrNull { it.totalSecs }!! }
+        d.tree.days(d.effectiveDaily, rows.level).groupBy { it.taskId }
+            .mapValues { (_, days) -> days.maxByOrNull { it.totalSecs }!! }
             .entries.sortedByDescending { it.value.totalSecs }.take(8)
-            .forEach { (id, row) ->
-                llPeakDay.addView(makeStatRow(
-                    taskById[id]?.name ?: "[deleted]",
-                    formatDur(row.totalSecs),
-                    "${dayFmt.format(Date(row.dayEpoch))}" +
-                    "  |  ${row.runCount} run${if (row.runCount == 1) "" else "s"}",
-                    Tone.PEAK))
+            .forEach { (id, day) ->
+                rows.stat(id, d.nameOf(id), formatDur(day.totalSecs),
+                    "${dayFmt.format(Date(day.dayEpoch))}  |  ${day.runCount} run${if (day.runCount == 1) "" else "s"}", Tone.PEAK)
             }
-        if (dailyAll.isEmpty()) llPeakDay.addView(makeEmpty("No daily history in selected window"))
+        if (rows.isEmpty) rows.empty("No daily history in selected window")
     }
 
     private fun renderWeekdayHeatmap(tots: List<RunLogDao.WeekdayTotal>) {
@@ -361,11 +373,8 @@ class StatsOverviewTab(
         }
     }
 
-    private fun renderStreaks(
-        dailyAll: List<RunDailySummary>, taskById: Map<String, Task>, nowMs: Long
-    ) {
-        llStreak.removeAllViews()
-        if (dailyAll.isEmpty()) { llStreak.addView(makeEmpty("Not enough history yet")); return }
+    private fun renderStreaks(rows: Rows, d: Loaded) {
+        if (d.effectiveDaily.isEmpty()) { rows.empty("Not enough history yet"); return }
         val utc   = TimeZone.getTimeZone("UTC")
         val dayMs = 86_400_000L
         fun startOfDay(ms: Long): Long {
@@ -374,23 +383,22 @@ class StatsOverviewTab(
             c.set(Calendar.SECOND, 0);      c.set(Calendar.MILLISECOND, 0)
             return c.timeInMillis
         }
-        val today      = startOfDay(nowMs)
-        val daysByTask = dailyAll.groupBy { it.taskId }
-            .mapValues { (_, rows) -> rows.map { it.dayEpoch }.toSortedSet() }
-        daysByTask.mapValues { (_, days) ->
+        val today     = startOfDay(d.nowMs)
+        val daysByRow = d.tree.days(d.effectiveDaily, rows.level).groupBy { it.taskId }
+            .mapValues { (_, days) -> days.map { it.dayEpoch }.toSortedSet() }
+        daysByRow.mapValues { (_, days) ->
             var s = 0; var cur = today
             while (days.contains(cur)) { s++; cur -= dayMs }; s
         }.entries.filter { it.value > 0 }.sortedByDescending { it.value }.take(8)
             .forEach { (id, streak) ->
-                val total = daysByTask[id]?.size ?: 0
-                llStreak.addView(makeStatRow(
-                    taskById[id]?.name ?: "[deleted]",
+                val total = daysByRow[id]?.size ?: 0
+                rows.stat(id, d.nameOf(id),
                     "$streak day${if (streak == 1) "" else "s"}",
                     "current streak  |  $total total active days",
                     when { streak >= 30 -> Tone.GOOD; streak >= 7 -> Tone.GOOD_MID
-                           streak >= 3  -> Tone.WARN; else -> Tone.GREY }))
+                           streak >= 3  -> Tone.WARN; else -> Tone.GREY })
             }
-        if (llStreak.childCount == 0) llStreak.addView(makeEmpty("No active streaks"))
+        if (rows.isEmpty) rows.empty("No active streaks")
     }
 
     // ── Data helpers (mirrors improved StatsActivity) ─────────────────────────
@@ -463,9 +471,6 @@ class StatsOverviewTab(
     private fun makeBarRow(label: String, sublabel: String, percent: Int, barColor: Int, showDivider: Boolean): View =
         StatRows.bar(ctx, label, sublabel, percent, barColor, showDivider)
 
-    private fun makeStatRow(primary: String, valueText: String, meta: String, tone: Tone): View =
-        StatRows.stat(ctx, primary, valueText, meta, tone)
-
     private fun makeLabel(text: String): TextView = StatRows.heading(ctx, text)
 
     private fun makeEmpty(msg: String): TextView = StatRows.empty(ctx, msg)
@@ -482,17 +487,6 @@ class StatsOverviewTab(
             if (d > 0) add("${d}d"); if (h > 0) add("${h}h")
             if (m > 0) add("${m}m"); if (sec > 0) add("${sec}s")
         }.take(2).joinToString(" ").ifEmpty { "0s" }
-    }
-
-    private fun parseRangeInput(raw: String): Long {
-        val s   = raw.trim().lowercase()
-        val d   = Regex("""(\d+)\s*d""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        val h   = Regex("""(\d+)\s*h""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        val m   = Regex("""(\d+)\s*m(?!o)""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        val sec = Regex("""(\d+)\s*s""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        val tot = d * 86_400L + h * 3_600L + m * 60L + sec
-        val bare = if (d == 0L && h == 0L && m == 0L && sec == 0L) s.toLongOrNull() else null
-        return (bare ?: tot).coerceIn(1L, 365L * 86_400L)
     }
 
     /** A task's priority color: data, the same in every theme (one hue per priority). */

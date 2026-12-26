@@ -456,6 +456,17 @@ class PanelHandle internal constructor(
         return chart
     }
 
+    /** Puts ‹ and › at the end of the card's title row; null draws that one dimmed. */
+    fun steps(back: (() -> Unit)?, forward: (() -> Unit)?) {
+        card.titleIcons = listOf(
+            SkeletonSmallInput.IconButton(SkeletonIcon.CHEVRON_LEFT, enabled = back != null) { back?.invoke() },
+            SkeletonSmallInput.IconButton(SkeletonIcon.CHEVRON_RIGHT, enabled = forward != null) { forward?.invoke() },
+        )
+    }
+
+    /** Takes ‹ and › away. */
+    fun noSteps() { card.titleIcons = emptyList() }
+
     /** Replaces the card's content with [items] as rows; with none, shows [emptyText] instead. */
     fun rows(items: List<PanelRow>, emptyText: String) {
         PanelRows.fill(container, items)

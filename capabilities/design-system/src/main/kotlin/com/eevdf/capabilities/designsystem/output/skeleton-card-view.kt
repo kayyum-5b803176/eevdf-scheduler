@@ -237,6 +237,27 @@ class SkeletonCardView @JvmOverloads constructor(
             refreshRows()
         }
 
+    private var titleIconRow: LinearLayout? = null
+
+    /** Icon buttons at the end of the title row (7.79.0), for example ‹ and ›. Most cards have none, so the row is made on first use. */
+    var titleIcons: List<SkeletonSmallInput.IconButton> = emptyList()
+        set(value) {
+            field = value
+            if (value.isEmpty() && titleIconRow == null) return
+            val row = titleIconRow ?: LinearLayout(context).also {
+                titleIconRow = it
+                titleRow.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            row.removeAllViews()
+            value.forEach { input ->
+                val button = buildSmallInputView(input)
+                val width = referenceSwitchSize.first
+                row.addView(button, LinearLayout.LayoutParams(width, resources.getDimensionPixelSize(R.dimen.app_btn_icon)).apply {
+                    marginStart = resources.getDimensionPixelSize(R.dimen.app_spacing_sm)
+                })
+            }
+        }
+
     /** Shows each row only when it has something; the input row is closed while the card's own switch is off. */
     private fun refreshRows() {
         buildWaiting()

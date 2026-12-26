@@ -6,7 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.output.ChartText
 import com.eevdf.capabilities.designsystem.output.StatRows
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
@@ -88,9 +87,10 @@ class StatsChartsTab(
         colorText()
         window.entry.set("7d")
         window.metric = "Showing last ${formatDur(windowSeconds)}"
-        window.icon(SkeletonIcon.CHECK) {
-            val p = parseRangeInput(window.entry.text)
-            if (p > 0) {
+        window.entry.onSubmit {
+            val p = parseStatsWindow(window.entry.text)
+            if (p != null) {
+                window.entry.error = null
                 windowSeconds = p
                 window.metric = "Showing last ${formatDur(windowSeconds)}"
                 loadAndRender()
@@ -921,17 +921,6 @@ class StatsChartsTab(
     }
 
     // ── Input / formatting helpers ────────────────────────────────────────────
-
-    private fun parseRangeInput(raw: String): Long {
-        val s   = raw.trim().lowercase()
-        val d   = Regex("""(\d+)\s*d""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        val h   = Regex("""(\d+)\s*h""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        val m   = Regex("""(\d+)\s*m(?!o)""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        val sec = Regex("""(\d+)\s*s""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        val tot = d * 86_400L + h * 3_600L + m * 60L + sec
-        val bare = if (d == 0L && h == 0L && m == 0L && sec == 0L) s.toLongOrNull() else null
-        return (bare ?: tot).coerceIn(1L, 365L * 86_400L)
-    }
 
     private fun formatDur(s: Long): String {
         if (s <= 0L) return "0s"

@@ -173,6 +173,13 @@ class EntryControl : FieldControl() {
 
     fun focus() = takeFocus()
 
+    internal var submit: (() -> Unit)? = null
+        private set
+    internal var showSubmit: () -> Unit = {}
+
+    /** Puts an arrow inside the field, at its right end. A tap on it, or Done on the keyboard, calls [l] (7.79.0). */
+    fun onSubmit(l: () -> Unit) { submit = l; showSubmit() }
+
     /** The view reports each edit here. */
     internal fun edited(value: String) { text = value; listener?.invoke(value) }
 }

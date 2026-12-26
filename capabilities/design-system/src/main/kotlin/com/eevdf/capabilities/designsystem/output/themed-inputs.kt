@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.designsystem.output
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -12,8 +13,11 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -349,6 +353,12 @@ internal object ThemedInputs {
             control.write = { typed.write(it) }
             control.showError = { message -> layout.error = message }
             control.takeFocus = { typed.edit.requestFocus() }
+            submitArrow(typed.edit, control) { onTap ->
+                layout.endIconMode = TextInputLayout.END_ICON_CUSTOM
+                layout.setEndIconDrawable(R.drawable.outline_arrow_upward_24)
+                layout.endIconContentDescription = "Apply"
+                layout.setEndIconOnClickListener { onTap() }
+            }
             return view
         }
         val built = field(look, arrangeFor(look.spec.text), hint, false, null, null, R.drawable.outline_notes_24)
@@ -359,7 +369,41 @@ internal object ThemedInputs {
         control.write = { typed.write(it) }
         control.showError = showErrorOn(error)
         control.takeFocus = { built.edit.requestFocus() }
+        submitArrow(built.edit, control) { onTap -> arrowInside(look, built.edit, onTap) }
         return column(look, built.view, error)
+    }
+
+    /** Shows the arrow of [EntryControl.onSubmit] with [draw], now or when it is asked for later, and lets the keyboard's Done do the same. */
+    private fun submitArrow(edit: EditText, control: EntryControl, draw: (onTap: () -> Unit) -> Unit) {
+        control.showSubmit = {
+            edit.imeOptions = EditorInfo.IME_ACTION_DONE
+            // False: Android then closes the keyboard by itself.
+            edit.setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_DONE) control.submit?.invoke(); false }
+            draw {
+                edit.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(edit.windowToken, 0)
+                control.submit?.invoke()
+            }
+        }
+        if (control.submit != null) control.showSubmit()
+    }
+
+    /** The arrow as part of the field itself, so it fits every arrangement of label and field. */
+    @SuppressLint("ClickableViewAccessibility")   // the same action is on the keyboard's Done
+    private fun arrowInside(look: Look, edit: EditText, onTap: () -> Unit) {
+        val size = look.px(R.dimen.app_input_icon)
+        val icon = ContextCompat.getDrawable(look.context, R.drawable.outline_arrow_upward_24)?.mutate() ?: return
+        icon.setTint(look.p.muted)
+        icon.setBounds(0, 0, size, size)
+        edit.setCompoundDrawablesRelative(null, null, icon, null)
+        var pressed = false
+        edit.setOnTouchListener { v, event ->
+            // From the arrow's left side, with room for a finger, to the end of the field.
+            val reach = size + edit.paddingRight + look.px(R.dimen.app_spacing_md)
+            val onArrow = if (v.layoutDirection == View.LAYOUT_DIRECTION_RTL) event.x <= reach else event.x >= v.width - reach
+            if (event.action == MotionEvent.ACTION_DOWN) pressed = onArrow
+            if (pressed && onArrow && event.action == MotionEvent.ACTION_UP) onTap()
+            pressed   // a touch that began on the text stays with the text
+        }
     }
 
     // ── A number ──────────────────────────────────────────────────────────────

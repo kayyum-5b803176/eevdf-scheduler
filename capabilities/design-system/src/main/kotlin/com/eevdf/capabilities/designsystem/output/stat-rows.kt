@@ -2,6 +2,7 @@ package com.eevdf.capabilities.designsystem.output
 
 import android.content.Context
 import android.graphics.Typeface
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -33,13 +34,13 @@ public object StatRows {
     public fun chartText(context: Context, size: ChartText): Float =
         context.resources.getDimension(size.dimen) / context.resources.displayMetrics.density
 
-    /** A label and what it is worth on one line, with a bar of [percent] (0..100) in [color] under it. */
-    public fun bar(context: Context, label: String, sublabel: String, percent: Int, color: Int, divider: Boolean): View {
+    /** A label and what it is worth on one line, with a bar of [percent] (0..100) in [color] under it. With [onOpen] the row opens on a tap. */
+    public fun bar(context: Context, label: String, sublabel: String, percent: Int, color: Int, divider: Boolean, onOpen: (() -> Unit)? = null): View {
         val look = Look(context)
         val c = look.chart
         val root = column(look)
         val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        line.addView(text(look, label, R.dimen.app_text_stat_title, c.text, bold = true).apply { layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f) })
+        line.addView(text(look, nameOf(label, onOpen), R.dimen.app_text_stat_title, c.text, bold = true).apply { layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f) })
         line.addView(text(look, sublabel, R.dimen.app_text_stat_meta, c.muted))
         root.addView(line)
         // The bar is a weighted pair: the filled part and the rest. No screen width is read, so it fits whatever the card's width is.
@@ -53,23 +54,35 @@ public object StatRows {
         track.addView(View(context).apply { setBackgroundColor(color); layoutParams = LinearLayout.LayoutParams(0, MATCH, fill.toFloat()) })
         root.addView(track)
         if (divider) root.addView(rule(look))
+        opens(root, onOpen)
         return root
     }
 
-    /** A name and a figure on one line (the figure in the color of [tone]), with a line of detail under them and a hairline. */
-    public fun stat(context: Context, primary: String, value: String, meta: String, tone: Tone): View {
+    /** A name and a figure on one line (the figure in the color of [tone]), with a line of detail under them and a hairline. With [onOpen] the row opens on a tap. */
+    public fun stat(context: Context, primary: String, value: String, meta: String, tone: Tone, onOpen: (() -> Unit)? = null): View {
         val look = Look(context)
         val c = look.chart
         val root = column(look)
         val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        top.addView(text(look, primary, R.dimen.app_text_stat_title, c.text, bold = true).apply { layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f) })
+        top.addView(text(look, nameOf(primary, onOpen), R.dimen.app_text_stat_title, c.text, bold = true).apply { layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f) })
         top.addView(text(look, value, R.dimen.app_text_stat_title, c.tone(tone), bold = true))
         root.addView(top)
         root.addView(text(look, meta, R.dimen.app_text_stat_meta, c.hint).apply {
             layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = look.px(R.dimen.app_hairline) }
         })
         root.addView(rule(look))
+        opens(root, onOpen)
         return root
+    }
+
+    private fun nameOf(label: String, onOpen: (() -> Unit)?): String = if (onOpen == null) label else "$label  ›"
+
+    /** The whole row, from line to line, is the button. */
+    private fun opens(row: View, onOpen: (() -> Unit)?) {
+        if (onOpen == null) return
+        val ripple = TypedValue()
+        if (row.context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) row.setBackgroundResource(ripple.resourceId)
+        row.setOnClickListener { onOpen() }
     }
 
     /** A small bold heading between rows. */
