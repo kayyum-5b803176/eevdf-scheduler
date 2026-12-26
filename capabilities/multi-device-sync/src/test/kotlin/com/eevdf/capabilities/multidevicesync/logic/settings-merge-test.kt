@@ -75,9 +75,4 @@ class SettingsMergeTest {
             for (d in all) { assertEquals(all[0].here, d.here); for ((k, v) in last) assertEquals(v, d.here[k]) }
         }
     }
-
-    @Test fun `a value keeps its type`() {
-        for (v in listOf<Any>(true, 7, 7L, 0.35f, "a:b|c", "", setOf("x", "y"))) assertEquals(v, SettingText.read(SettingText.write(v)))
-        assertEquals(null, SettingText.read(""))
-    }
 }

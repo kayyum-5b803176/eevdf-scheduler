@@ -151,7 +151,7 @@ class SyncCoordinator(
     private val clocks = ClockReport(appContext, net)
     private val options = SyncOptions(appContext)
     private val settingsSync = SettingsSync(
-        appContext, options, scope, lock, database = { engine(); db() }, place = { peerId() }, enabled = { isEnabled() },
+        appContext, net, options, scope, lock, database = { engine(); db() }, place = { peerId() }, enabled = { isEnabled() },
         now = clock::nowEpochMillis, sendSoon = { if (links.anyOpen()) quickPush() else schedulePush() },
     )
 

@@ -49,6 +49,7 @@ object SettingsCatalog {
         "eevdf_timer_expiry_log" to SettingGroup.TEMPORARY,    // a log
         "sync_options" to SettingGroup.DEVICE,                 // what this profile syncs: in the backup, never synced itself
         "settings_sync_state" to SettingGroup.TEMPORARY,       // what the settings sync last agreed on with the others
+        "setting_moments" to SettingGroup.TEMPORARY,           // when each setting was last changed on this device
         "run_log_prefs" to SettingGroup.TEMPORARY,             // when history was last compacted
         "eevdf_sync" to SettingGroup.TEMPORARY,                // this member's sync identity: two members must never share one
     )

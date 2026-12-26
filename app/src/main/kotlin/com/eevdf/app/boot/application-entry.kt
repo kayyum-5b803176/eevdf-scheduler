@@ -5,6 +5,7 @@ import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
 import com.eevdf.capabilities.accessibility.AccessibilityStatus
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
+import com.eevdf.capabilities.settingsstorage.SharedSettingsResponder
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
 import com.eevdf.capabilities.taskstorage.PressResponder
@@ -69,6 +70,7 @@ class ApplicationEntry : Application() {
     @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task-storage/call-switch/mode and /mode-set on the packet network
     @Inject lateinit var accessibilityStatus: AccessibilityStatus   // answers accessibility.status-requested
     @Inject lateinit var overlayCommandHandler: OverlayCommandHandler
+    @Inject lateinit var sharedSettingsResponder: SharedSettingsResponder   // serves settings-storage/shared; before the sync, which asks it
     @Inject lateinit var syncCoordinator: SyncCoordinator
     @Inject lateinit var taskSavedCompactionHandler: TaskSavedCompactionHandler
     @Inject lateinit var soundCueHandler: SoundCueHandler

@@ -12,4 +12,7 @@ dependencies {
     implementation(libs.androidx.appcompat)
     // AppPreferences is a @Qualifier annotation (javax.inject).
     implementation(libs.hilt.android)
+    // SharedSettingsResponder answers the sync over bus v2 (7.77.1).
+    implementation(libs.kotlinx.coroutines.android)
+    testImplementation(libs.junit)
 }

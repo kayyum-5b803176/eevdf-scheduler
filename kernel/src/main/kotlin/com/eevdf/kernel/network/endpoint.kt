@@ -442,6 +442,9 @@ data class Multicast(val domain: String, val name: String) {
 object Multicasts {
     /** The timer started, paused or moved to another task. Fields: `running` (yes/no) and `task` (the current task's id, empty when none). A hint: the truth is `task-list-screen/timer-state`. */
     val TIMER_RUNNING_CHANGED = Multicast("timer", "running-changed")
+
+    /** A setting that is synced changed on this device (7.77.1). No fields: a hint, the truth is `settings-storage/shared`. */
+    val SETTINGS_CHANGED = Multicast("settings", "changed")
 }
 
 /** What one member did with its copy of a multicast: [reply] is `Ok` when it handled it, otherwise how and where it did not (see its trace). */

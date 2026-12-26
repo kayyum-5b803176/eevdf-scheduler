@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.77.1 — the settings sync asks over the bus
+
+`versionName` 7.77.0 → 7.77.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: two stand-in devices over the real bus v2 with the real manifests, the settings text tests, the earlier sync tests, the settings catalog tests, the manifest truth test, the architecture guard; no new compile errors against 7.77.0. No setting or data is deleted. The database layout does not change.
+
+- **The sync opens no settings file any more.** `settings-storage` is the only one that reads and writes them for it: `settings-storage/shared` (the settings here, and when each was changed), `settings-storage/shared-use` (put these in use), `multicast/settings/changed` (one changed). Nothing else about the sync changes, and what 7.77.0 has shared stays valid.
+- **A setting changed here at the very moment another device's value arrives** is no longer overwritten; the two are compared again.
+- `setting-text.kt` moved from `multi-device-sync/logic` to `settings-storage`: delete the old file.
+- Still direct, on purpose: the merge writes the database itself, because a merge must be saved as a whole or not at all.
+
 ## 7.77.0 — settings and menu options sync (B4a)
 
 `versionName` 7.76.0 → 7.77.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the settings rules (four devices with random changes, switched off and on, first device wins), the sync engine with tasks switched off and on, the earlier sync tests, the settings catalog tests, the manifest truth test; the settings sync was type-checked in full with stand-ins; the architecture guard passed. Nothing is deleted. The database layout does not change: the sync's own `shared_setting` table carries the settings.

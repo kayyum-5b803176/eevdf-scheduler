@@ -37,6 +37,7 @@ import com.eevdf.capabilities.taskstorage.TaskLoadFactorDao
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.TaskForkDao
 import com.eevdf.capabilities.taskstorage.CallSwitchModeDao
+import com.eevdf.capabilities.settingsstorage.SharedSettingsResponder
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
 import com.eevdf.capabilities.taskstorage.PressResponder
@@ -334,6 +335,12 @@ object CapabilityBindings {
     @Singleton
     fun provideBackupCopyResponder(@ApplicationContext context: Context, net: CoreRouter): BackupCopyResponder =
         BackupCopyResponder(context, net)
+
+    /** settings-storage: the settings for the sync, on the packet network. Built at process start. */
+    @Provides
+    @Singleton
+    fun provideSharedSettingsResponder(@ApplicationContext context: Context, clock: Clock, net: CoreRouter): SharedSettingsResponder =
+        SharedSettingsResponder(context, clock, net)
 
     @Provides
     fun provideTaskForkDao(db: TaskDatabase): TaskForkDao = db.taskForkDao()
