@@ -10,6 +10,8 @@ import com.eevdf.capabilities.taskstorage.TaskTimerState
 import com.eevdf.capabilities.taskstorage.timerState
 import com.eevdf.capabilities.taskstorage.withTimerState
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.BusLog
+import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.clock.SystemClock
 import com.eevdf.kernel.supervisor.Supervisor
 import kotlinx.coroutines.runBlocking
@@ -76,6 +78,7 @@ class VruntimeStalenessRegressionTest {
             // cheap here and exercises the actual publish path this test's
             // writes now go through.
             bus = EventBus(Supervisor()),
+            news = TaskNews(CoreRouter(Supervisor(), BusLog())),   // nobody listens here
             clock = SystemClock(),
         )
     }

@@ -46,7 +46,6 @@ object TaskListScreenManifest : CapabilityManifest {
         Topics.TIMER_EXPIRED,
         Topics.ALARM_STOPPED,
         Topics.OVERLAY_SHOWN,
-        Topics.TASK_SAVED,
         // v6.38.0: the toolbar dot, and "data changed underneath you — re-read
         // the timer" (TaskViewModel.subscribeToSync / SyncReconcileDelegate).
         Topics.SYNC_STATUS_CHANGED,
@@ -77,8 +76,10 @@ object TaskListScreenManifest : CapabilityManifest {
         Address("task-list-screen", "timer.pause"),
         // 7.70.2: answers once the run a backup paused is saved.
         Address("task-list-screen", "backup.wait"),
+        Address("task-list-screen", "task.changed"),   // tasks were saved: the order and INT-A / INT-B are read again (7.78.6)
     )
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED)
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TASK_CHANGED)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // The list screen is the user's main view, not a dependency of other

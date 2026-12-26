@@ -161,7 +161,7 @@ object CapabilityBindings {
     ): OverlayCommandHandler = OverlayCommandHandler(context, bus, callSwitch)
 
     /**
-     * multi-device-sync: the one object that reacts to task.saved,
+     * multi-device-sync: the one object that reacts to task.changed,
      * app.foreground-changed, sync.now-requested and backup.restore-requested
      * (v6.38.0 — replaces TaskSavedSyncHandler and the MultiUserSyncManager
      * global object). Also injected into that capability's own settings
@@ -176,13 +176,13 @@ object CapabilityBindings {
         clock: Clock,
     ): SyncCoordinator = SyncCoordinator(context, bus, net, clock)
 
-    /** run-history: opportunistic tier-compaction check on every task.saved. */
+    /** run-history: opportunistic tier-compaction check each time tasks are saved. */
     @Provides
     @Singleton
     fun provideTaskSavedCompactionHandler(
         runLog: RunLogRepository,
-        bus: EventBus,
-    ): TaskSavedCompactionHandler = TaskSavedCompactionHandler(runLog, bus)
+        net: CoreRouter,
+    ): TaskSavedCompactionHandler = TaskSavedCompactionHandler(runLog, net)
 
     /** sound: plays/stops alarm sound on alarm.ringing/stopped, plays cue sounds. */
     @Provides

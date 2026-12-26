@@ -15,12 +15,15 @@ import com.eevdf.capabilities.runhistory.RunLogRepository
 import com.eevdf.capabilities.settingsstorage.contract.AutoSwitchPrefs
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDatabase
+import com.eevdf.capabilities.taskstorage.TaskNews
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.TaskTimerState
 import com.eevdf.capabilities.taskstorage.timerState
 import com.eevdf.capabilities.taskstorage.withTimerState
 import com.eevdf.kernel.clock.SystemClock
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.BusLog
+import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.supervisor.Supervisor
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -103,6 +106,7 @@ class RealCallSwitchTest {
             taskMembershipDao = db.taskMembershipDao(),
             membershipAclDao = db.membershipAclDao(),
             bus = EventBus(Supervisor()),
+            news = TaskNews(CoreRouter(Supervisor(), BusLog())),   // nobody listens here
             clock = SystemClock(),
         )
 

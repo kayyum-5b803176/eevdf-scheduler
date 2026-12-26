@@ -29,7 +29,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     )
 
     override val subscribes: Set<Topic<*>> = setOf(
-        Topics.TASK_SAVED,
         Topics.APP_FOREGROUND_CHANGED,
         Topics.SYNC_NOW_REQUESTED,
         Topics.BACKUP_RESTORE_REQUESTED,
@@ -68,9 +67,10 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "logic", "ring.check"),
         Address("multi-device-sync", "logic", "wake.check"),       // should a wake ring here? (7.78.0)
         Address("multi-device-sync", "logic", "wake.changed"),     // hears that a wake was set or answered here (7.78.0)
+        Address("multi-device-sync", "logic", "task.changed"),     // hears that tasks were saved here (7.78.6)
         Address("multi-device-sync", "logic", "settings.changed"),   // hears that a setting changed here (7.77.1)
     )
-    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED)
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED)
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy
     // answer there still rings.
     override val profile = ResourceProfile(priority = Priority.BULK, maxConcurrent = 4, queue = 8)
@@ -85,7 +85,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         // inside the database, in the same transaction as the change itself.
         // The topics only decide WHEN the recorded changes are written out:
         //
-        //  task.saved / app.foreground-changed / sync.now-requested missed
+        //  task.changed / app.foreground-changed / sync.now-requested missed
         //      → the changes stay recorded and leave on the next sync
         //        (next app open at the latest).
         //  backup.restore-requested missed

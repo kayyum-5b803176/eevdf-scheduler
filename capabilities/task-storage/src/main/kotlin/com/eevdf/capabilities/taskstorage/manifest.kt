@@ -4,11 +4,13 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Multicast
+import com.eevdf.kernel.network.Multicasts
 
 object TaskStorageManifest : CapabilityManifest {
     override val capabilityId = "task-storage"
     override val shortName = "task"
-    override val publishes = setOf(Topics.TASK_SAVED, Topics.CLASS_TASK_WOKE, Topics.WAKE_PROFILE_SET)
+    override val publishes = setOf(Topics.CLASS_TASK_WOKE, Topics.WAKE_PROFILE_SET)
     override val subscribes = setOf(
         Topics.BACKUP_EXPORT_REQUESTED,
         Topics.SYNC_REMOTE_APPLIED,   // presses came from another device or a backup: history and totals follow (7.73.0)
@@ -26,6 +28,8 @@ object TaskStorageManifest : CapabilityManifest {
         // One checked copy of the database for backup-restore (7.70.2).
         Address("task-storage", "backup-copy.create"),
     )
+
+    override val multicastPublishes: Set<Multicast> = setOf(Multicasts.TASK_CHANGED)   // tasks were saved (task-news.kt, 7.78.6)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // FLAGGED, not yet resolved: task-storage is still reached by direct
@@ -53,5 +57,5 @@ object TaskStorageManifest : CapabilityManifest {
  * interaction between the two capabilities. This is test-only and doesn't
  * violate rule 3 in production code, but it's a direct cross-capability
  * class reference in a test, not a FakeBus-mediated one — worth revisiting
- * when run-history's bus wiring (task.saved subscription) is fully in place.
+ * when run-history's bus wiring (task.changed) is fully in place.
  */

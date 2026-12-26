@@ -131,7 +131,10 @@ class WakeCoordinator(
         bus.subscribe(Topics.CLASS_TASK_WOKE, WakeIds.CAPABILITY_ID) { classWake.onClassWoke(it) }
         // Off the bus's thread: it asks the timer's owner what runs (up to CURRENT_WAIT_MS), and a handler must end inside the bus's 5 s.
         bus.subscribe(Topics.CLASS_TASK_CLOSED, WakeIds.CAPABILITY_ID) { ev -> s.scope.launch { classEnd.onClassClosed(ev) } }
-        bus.subscribe(Topics.TASK_SAVED, WakeIds.CAPABILITY_ID) { classWake.requestReplan() }
+        // Tasks were saved: the next class wake is planned again, once for a burst of saves.
+        val taskChanged = Address("task-wake", "task.changed")
+        s.net.serve(taskChanged, "wake-coordinator.kt", EndpointHandler<Fields, Unit> { _ -> classWake.requestReplan() })
+        s.net.subscribe(Multicasts.TASK_CHANGED, taskChanged)
         bus.respondTo(Topics.WAKE_PROFILE_QUERY, WakeIds.CAPABILITY_ID) { taskId ->
             dao.get(taskId)?.profile ?: TaskWake.PROFILE_ALARM
         }

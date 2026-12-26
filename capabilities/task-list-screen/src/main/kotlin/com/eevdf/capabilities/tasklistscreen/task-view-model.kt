@@ -462,7 +462,6 @@ class TaskViewModel @Inject constructor(
         // Registered after the LiveData vals are assigned, so a bus event
         // delivered during construction can never observe them uninitialised.
         subscribeToBackupRequests()
-        subscribeToTaskSaved()
         subscribeToOverlayShown()
         subscribeToSync()
 
@@ -905,19 +904,17 @@ class TaskViewModel @Inject constructor(
      * are Room's own LiveData, so the flat lists always reflect the DB either
      * way; what doesn't self-update from those is [refreshSchedule]'s derived
      * `SchedulerStats`, which is only recomputed where this ViewModel's own
-     * mutation sites explicitly call it. Subscribing to `task.saved` closes
-     * that gap for every save, regardless of which capability made it.
+     * mutation sites explicitly call it. [TimerOwnerHost] hears `task.changed` and calls this, which
+     * closes that gap for every save, regardless of which capability made it.
      */
-    private fun subscribeToTaskSaved() {
-        bus.subscribe(Topics.TASK_SAVED, subscriberId) {
-            refreshSchedule()
-            // INT-A / INT-B may have been assigned on the Edit screen — a DIFFERENT view model whose
-            // assignment this one never hears about. Re-read both from the database so the INT button and
-            // everything reading interruptTask / interruptTaskB follow it (they were only loaded at start-up).
-            viewModelScope.launch {
-                interrupt.postInterruptTask(repository.getInterruptTask())
-                interrupt.postInterruptTaskB(repository.getInterruptTaskB())
-            }
+    internal fun onTasksSaved() {
+        refreshSchedule()
+        // INT-A / INT-B may have been assigned on the Edit screen — a DIFFERENT view model whose
+        // assignment this one never hears about. Re-read both from the database so the INT button and
+        // everything reading interruptTask / interruptTaskB follow it (they were only loaded at start-up).
+        viewModelScope.launch {
+            interrupt.postInterruptTask(repository.getInterruptTask())
+            interrupt.postInterruptTaskB(repository.getInterruptTaskB())
         }
     }
 

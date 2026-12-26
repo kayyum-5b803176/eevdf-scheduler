@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.78.6 — "a task was saved" goes over bus v2
+
+`versionName` 7.78.5 → 7.78.6, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 194 kernel tests; the real sender, the real manifests and the bus with four listeners (one save, ten at once, 30 quick saves, a slow listener); the architecture guard; no unexpected new compile errors against 7.78.5. The database does not change.
+
+- The bus v1 topic `task.saved` is now the bus v2 multicast `task/changed` (`Multicasts.TASK_CHANGED`), sent only by `task-storage`'s new `TaskNews`. The v1 topic is removed; nothing else used it.
+- It is heard by the same four: `list.task.changed` (order, INT-A / INT-B), `sync.task.changed`, `wake.task.changed` (next class wake) and `history.task.changed` (compaction). `run-history` got the short name `history`.
+- A save no longer waits until the listeners are done. Tasks that wake together, or get a semaphore slot together, are told once with their number, not once each.
+- The task list hears it through `TimerOwnerHost`, which holds the one view model, and not through the view model itself.
+
 ## 7.78.5 — a closed card builds its fields when it opens
 
 `versionName` 7.78.4 → 7.78.5, `versionCode` untouched. Not compiled for Android here. Run in the JVM with stand-in views: the edit page's cards, opened, closed and loaded in different orders; the architecture guard; no unexpected new compile errors against 7.78.4. Nothing is deleted. The pages look the same.

@@ -61,7 +61,6 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.WAKE_PROFILE_SET,
         Topics.CLASS_TASK_WOKE,
         Topics.CLASS_TASK_CLOSED,
-        Topics.TASK_SAVED,          // a task changed: the next class-wake alarm is planned again
         Topics.TIMER_RUNNING_CHANGED, // the timer started / paused: which class END could come has changed
         // boot-receiver: the system may have forgotten the alarms (boot, update, process start): put them back (v6.82.0).
         Topics.SYSTEM_RESTORE_REQUESTED,
@@ -108,8 +107,9 @@ object TaskWakeManifest : CapabilityManifest {
         Address("task-wake", "scheduled", "task.select"),
         // 7.68.0: where the timer's multicast `timer/changed` arrives.
         Address("task-wake", "timer.changed"),
+        Address("task-wake", "task.changed"),   // tasks were saved: the next class-wake alarm is planned again (7.78.6)
     )
-    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED)
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED, Multicasts.TASK_CHANGED)
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.WAKE_CHANGED)   // 7.78.0: the sync sends it on
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         // A folder's packet leaves by its own switch file first, so each folder lists what it sends (the coordinator is in the top folder: no switch).

@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.eevdf.capabilities.runhistory.RunLogRepository
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDatabase
+import com.eevdf.capabilities.taskstorage.TaskNews
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.kernel.clock.SystemClock
 import com.eevdf.kernel.contracts.AlarmRingingQuery
@@ -72,6 +73,7 @@ class TimerOwnerRequestsTest {
             taskMembershipDao = db.taskMembershipDao(),
             membershipAclDao = db.membershipAclDao(),
             bus = bus,
+            news = TaskNews(CoreRouter(Supervisor(), BusLog())),   // nobody listens here
             clock = SystemClock(),
         )
         val prefs = context.getSharedPreferences("timer_owner_test_prefs", Context.MODE_PRIVATE)

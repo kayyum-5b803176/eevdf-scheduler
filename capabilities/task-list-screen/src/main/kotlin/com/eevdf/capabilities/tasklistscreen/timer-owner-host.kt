@@ -159,6 +159,10 @@ class TimerOwnerHost @Inject constructor(
         net.serve(Address("task-list-screen", "timer.read"), "timer-owner-host.kt", EndpointHandler<Unit, TimerStateSnapshot> { _ ->
             onOwner { vm -> snapshot(vm) }
         })
+        // Tasks were saved (7.78.6). With no owner yet there is nothing to refresh: it reads everything when it is made.
+        val taskChanged = Address("task-list-screen", "task.changed")
+        net.serve(taskChanged, "timer-owner-host.kt", EndpointHandler<Fields, Unit> { _ -> owner?.onTasksSaved(); Unit })
+        net.subscribe(Multicasts.TASK_CHANGED, taskChanged)
     }
 
     // ── answering ─────────────────────────────────────────────────────────────

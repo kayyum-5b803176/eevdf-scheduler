@@ -12,7 +12,6 @@ class TopicsTest {
             Topics.ALARM_RINGING.name,
             Topics.ALARM_STOPPED.name,
             Topics.REALTIME_WINDOW_EXPIRED.name,
-            Topics.TASK_SAVED.name,
             Topics.PHONE_CALL_STATE_CHANGED.name,
             Topics.OVERLAY_SHOWN.name,
             Topics.BACKUP_EXPORT_REQUESTED.name,
@@ -41,7 +40,6 @@ class TopicsTest {
         assertEquals("alarm.ringing", Topics.ALARM_RINGING.name)
         assertEquals("alarm.stopped", Topics.ALARM_STOPPED.name)
         assertEquals("realtime-window.expired", Topics.REALTIME_WINDOW_EXPIRED.name)
-        assertEquals("task.saved", Topics.TASK_SAVED.name)
         assertEquals("phone.call-state-changed", Topics.PHONE_CALL_STATE_CHANGED.name)
         assertEquals("overlay.shown", Topics.OVERLAY_SHOWN.name)
     }

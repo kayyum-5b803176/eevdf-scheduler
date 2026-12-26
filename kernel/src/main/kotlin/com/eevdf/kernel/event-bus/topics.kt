@@ -8,7 +8,7 @@ package com.eevdf.kernel.eventbus
  * @param retained When true, [EventBus.publish] keeps the most recent payload
  *   so a capability that subscribes *after* the event already fired can still
  *   ask for it via [EventBus.getLast] — e.g. a screen that attaches after
- *   `task.saved` already happened once. Fan-out to live subscribers is
+ *   `app.foreground-changed` already happened once. Fan-out to live subscribers is
  *   unaffected either way; this only adds a synchronous "what's the last
  *   value" read path on top of the same publish call.
  */
@@ -79,9 +79,6 @@ object Topics {
      * publisher. Payload: the task id whose RT window closed.
      */
     val REALTIME_WINDOW_EXPIRED = Topic<String>("realtime-window.expired")
-
-    /** Published by task-storage. Payload: the saved task's id. */
-    val TASK_SAVED = Topic<String>("task.saved")
 
     /** Published by the platform call-state receiver. Payload: started/ended. */
     val PHONE_CALL_STATE_CHANGED = Topic<CallState>("phone.call-state-changed")

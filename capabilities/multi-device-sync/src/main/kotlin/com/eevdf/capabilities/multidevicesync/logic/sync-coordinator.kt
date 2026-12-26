@@ -26,7 +26,9 @@ import com.eevdf.kernel.eventbus.SyncRemoteApplied
 import com.eevdf.kernel.eventbus.SyncStatus
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.toFields
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +53,7 @@ import java.util.Locale
  *
  * ── Everything arrives and leaves on the bus (rule 3) ────────────────────────
  *
- *   IN   task.saved               → write my changes out (debounced)
+ *   IN   task.changed             → write my changes out (debounced)
  *        app.foreground-changed   → true: full sync now ("app open — data synced")
  *                                   false: write my changes out NOW, before the
  *                                   user switches Android user and this process
@@ -190,12 +192,13 @@ class SyncCoordinator(
 
     init {
         alarms.start()
-        bus.subscribe(Topics.TASK_SAVED, CAPABILITY_ID) {
+        net.serve(TASK_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { _ ->
             schedulePush()
             if (links.anyOpen()) quickPush()
             scope.launch { refreshDot() }
             alarms.onLocalAction()
-        }
+        })
+        net.subscribe(Multicasts.TASK_CHANGED, TASK_CHANGED)
         bus.subscribe(Topics.APP_FOREGROUND_CHANGED, CAPABILITY_ID) { foreground ->
             if (foreground) {
                 requestSync(quiet = false)
@@ -956,6 +959,7 @@ class SyncCoordinator(
 
     companion object {
         const val CAPABILITY_ID = "multi-device-sync"
+        private val TASK_CHANGED = Address("multi-device-sync", "logic", "task.changed")
 
         // The background link's claim on the foreground service. Ids kept from the old
         // SyncLinkService so the user's notification-channel settings carry over.

@@ -11,6 +11,7 @@ import com.eevdf.capabilities.runhistory.RunLogRepository
 import com.eevdf.capabilities.taskstorage.InterruptReturnEntry
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDatabase
+import com.eevdf.capabilities.taskstorage.TaskNews
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.kernel.clock.SystemClock
 import com.eevdf.kernel.contracts.AlarmRingingQuery
@@ -84,6 +85,7 @@ class InterruptReturnMemoryTest {
             taskMembershipDao = db.taskMembershipDao(),
             membershipAclDao = db.membershipAclDao(),
             bus = bus,
+            news = TaskNews(CoreRouter(Supervisor(), BusLog())),   // nobody listens here
             clock = SystemClock(),
         )
         vm = newViewModel()
@@ -91,7 +93,7 @@ class InterruptReturnMemoryTest {
         taskA = seedTask("task-a")
         intA  = seedTask("int-a-task")
         intB  = seedTask("int-b-task")
-        // Each insert publishes task.saved, and the view model re-reads INT-A / INT-B from the database on it;
+        // The view model reads INT-A / INT-B from the database when it is made;
         // let those reads finish so a late one cannot land after the assignments below.
         settle()
         assignInterrupt(vm, intA, "A")

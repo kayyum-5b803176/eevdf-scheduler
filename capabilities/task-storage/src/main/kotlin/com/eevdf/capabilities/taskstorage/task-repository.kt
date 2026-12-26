@@ -29,8 +29,10 @@ class TaskRepository @Inject constructor(
     private val taskLinkDao: TaskLinkDao,               // ← new: symlinks
     private val taskMembershipDao: TaskMembershipDao,   // ← new: hardlinks
     private val membershipAclDao: MembershipAclDao,     // ← new: hardlink ACL (hidden direct children)
-    /** Kernel event bus — publishes `task.saved` (rule 3: bus-only, never a direct call out). */
+    /** Kernel event bus (v1), for the topics not moved to bus v2 yet. */
     private val bus: EventBus,
+    /** Tells the app that tasks were saved (rule 3: bus-only, never a direct call out). */
+    private val news: TaskNews,
     /** Single source of "now" for every scheduling decision (kernel rule 1) —
      *  never `System.currentTimeMillis()` inline. See kernel/clock/Clock's KDoc. */
     private val clock: Clock,
@@ -220,7 +222,7 @@ class TaskRepository @Inject constructor(
                 android.util.Log.i("EEVDF-Identity", "kind changed $taskId: ${prev.identity} -> ${IdentityRules.format(kind, id)}")
             }
         }
-        bus.publish(Topics.TASK_SAVED, taskId, "task-storage")
+        news.saved(taskId)
     }
 
     /**
@@ -297,12 +299,9 @@ class TaskRepository @Inject constructor(
         if (!parentAsleep && !waitsForSlot) existing.add(task)
         dao.insert(task)
         recalculateAndSave(existing)
-        // task.saved (rule 3): lets any capability react to a new task without
-        // task-storage knowing who's listening — e.g. task-list-screen
-        // refreshing its EEVDF stats even when the write came from a
-        // capability that never touches TaskViewModel (group-picker,
-        // links-screen, backup-restore's restore path).
-        bus.publish(Topics.TASK_SAVED, task.id, "task-storage")
+        // Lets any capability react to a new task: task-list-screen refreshes its EEVDF stats even when the write came
+        // from a capability that never touches TaskViewModel (group-picker, links-screen, backup-restore).
+        news.saved(task.id)
     }
 
     suspend fun update(task: Task) = withContext(Dispatchers.IO) {
@@ -336,7 +335,7 @@ class TaskRepository @Inject constructor(
                 reconcileSemaphores(setOfNotNull(prev.parentId, toWrite.parentId, toWrite.id))
             }
         }
-        bus.publish(Topics.TASK_SAVED, task.id, "task-storage")
+        news.saved(task.id)
     }
 
     /**
@@ -554,7 +553,7 @@ class TaskRepository @Inject constructor(
         // removes the memory.
         // A holder that is marked done frees its slot for the next waiter.
         updated.parentId?.let { reconcileSemaphores(setOf(it)) }
-        bus.publish(Topics.TASK_SAVED, task.id, "task-storage")
+        news.saved(task.id)
     }
 
     suspend fun stopAll() = withContext(Dispatchers.IO) { dao.stopAllRunning() }
@@ -1205,7 +1204,7 @@ class TaskRepository @Inject constructor(
         }
         recalculateAndSave(SleepRules.awake(all))
         task.parentId?.let { reconcileSemaphores(setOf(it)) }
-        bus.publish(Topics.TASK_SAVED, taskId, "task-storage")
+        news.saved(taskId)
     }
 
     /** Wakes [taskId] immediately (the Sleep tab's "wake now"), re-placing it like an expired sleeper. */
@@ -1268,7 +1267,7 @@ class TaskRepository @Inject constructor(
             dao.wake(t.id, t.vruntime, t.eligibleTime, t.virtualDeadline, t.lag)
             dao.setSemaphoreSlot(t.id, t.semaphoreHeld, t.semaphoreQueuedAt)
         }
-        targets.forEach { bus.publish(Topics.TASK_SAVED, it.id, "task-storage") }
+        news.saved(targets.map { it.id })
 
         // Class wake: a deadline / realtime task that was hidden and now is not just became runnable.
         // Announced only; whether it may preempt anything is task-wake's decision, not storage's.
@@ -1331,7 +1330,7 @@ class TaskRepository @Inject constructor(
             }
         }
         recalculateScheduleCache()
-        changes.forEach { bus.publish(Topics.TASK_SAVED, it.id, "task-storage") }
+        news.saved(changes.map { it.id })
         // Class wake: a deadline / realtime task that was queued behind the semaphore just got its slot.
         val slotNow = clock.nowEpochMillis()
         changes.filter { it.held && it.fromQueue }

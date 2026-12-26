@@ -7,6 +7,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.eevdf.capabilities.runhistory.RunLogRepository
 import com.eevdf.kernel.clock.SystemClock
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.BusLog
+import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.supervisor.Supervisor
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -51,6 +53,7 @@ class IdentityStaleWriteRegressionTest {
             taskMembershipDao = db.taskMembershipDao(),
             membershipAclDao = db.membershipAclDao(),
             bus = EventBus(Supervisor()),
+            news = TaskNews(CoreRouter(Supervisor(), BusLog())),   // nobody listens here
             clock = SystemClock(),
         )
     }

@@ -209,7 +209,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
   includes a stop by another Android user of the same phone.
 - **Ring modes:** `alarm.should-ring-requested` (asked by alarm-ringer at
   expiry, answered from memory). Swarm: ring. Handover: only the phone that
-  last saved a task (`ring_owner`, updated on `task.saved`) rings; others stay
+  last saved a task (`ring_owner`, updated on `task.changed`) rings; others stay
   silent only while a live link to that phone exists. A silent alarm is a
   normal alarm with `AlarmRingingEvent.silent = true` (sound/vibration skip
   it; no banner, no full-screen screen). An alarm already stopped elsewhere
@@ -236,7 +236,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
 
 | Topic | Publisher | Subscriber |
 |---|---|---|
-| `task.saved` | task-storage | multi-device-sync (debounced push) |
+| `task.changed` (bus v2) | task-storage | multi-device-sync (debounced push) |
 | `app.foreground-changed` | app-foreground | multi-device-sync (true: full sync; false: push now) |
 | `sync.now-requested` | task-list-screen | multi-device-sync |
 | `sync.status-changed` (retained) | multi-device-sync | task-list-screen (toolbar dot) |

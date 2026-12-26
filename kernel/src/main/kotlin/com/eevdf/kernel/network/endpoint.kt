@@ -505,6 +505,12 @@ object Multicasts {
 
     /** A wake was set, changed, answered or cleared on this device (7.78.0). Field `person`: a person did it, not the clock. A hint: the truth is the wake table. */
     val WAKE_CHANGED = Multicast("wake", "changed")
+
+    /**
+     * Tasks were saved on this device (7.78.6; it was the bus v1 topic `task.saved`). Fields: `count`, how many, and `task`, the id when it is one
+     * (empty otherwise). One change that saves many tasks is one message. A hint: the truth is the task table.
+     */
+    val TASK_CHANGED = Multicast("task", "changed")
 }
 
 /** What one member did with its copy of a multicast: [reply] is `Ok` when it handled it, otherwise how and where it did not (see its trace). */
