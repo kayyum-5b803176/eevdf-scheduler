@@ -10,6 +10,7 @@ import com.eevdf.kernel.network.ResourceProfile
 
 object AlarmRingerManifest : CapabilityManifest {
     override val capabilityId = "alarm-ringer"
+    override val shortName = "alarm"
     override val publishes: Set<Topic<*>> = setOf(
         Topics.ALARM_RINGING,
         Topics.ALARM_STOPPED,
@@ -38,12 +39,12 @@ object AlarmRingerManifest : CapabilityManifest {
         Address("alarm-ringer", "excluded-app.check"),
         // 7.46.0: what the folders answer when the command handler sends them a local packet (flat fields). Each is served by that
         // folder's own endpoint file: schedule/schedule-endpoints.kt, ring/ring-endpoints.kt, screen/screen-endpoints.kt.
-        Address("alarm-ringer", "schedule", "alarm.plan"),
-        Address("alarm-ringer", "schedule", "alarm.cancel"),
-        Address("alarm-ringer", "ring", "alarm.start"),
+        Address("alarm-ringer", "schedule", "saved-timer.plan"),
+        Address("alarm-ringer", "schedule", "saved-timer.cancel"),
+        Address("alarm-ringer", "ring", "sound.start"),
         Address("alarm-ringer", "ring", "countdown.pause"),
-        Address("alarm-ringer", "ring", "alarm.stop"),
-        Address("alarm-ringer", "ring", "alarm.cancel"),
+        Address("alarm-ringer", "ring", "sound.stop"),
+        Address("alarm-ringer", "ring", "sound.cancel"),
         Address("alarm-ringer", "ring", "guard.delete"),
         Address("alarm-ringer", "screen", "timer.show"),
         Address("alarm-ringer", "screen", "delay.show"),

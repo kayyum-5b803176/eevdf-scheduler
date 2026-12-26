@@ -243,7 +243,11 @@ class MulticastHealthTest {
 
     @Test
     fun `too many sends still being delivered are refused as busy, and the slot comes back`() = runBlocking<Unit> {
-        member("slow") { delay(400) }
+        // On this one thread no copy can end before all the sends are made, however slow the machine is.
+        val net = CoreRouter(Supervisor(), log, scope = kotlinx.coroutines.CoroutineScope(coroutineContext[kotlin.coroutines.ContinuationInterceptor]!! + kotlinx.coroutines.SupervisorJob()))
+        val slow = Address("slow", "timer-changed")
+        net.serve(slow, "slow.kt", EndpointHandler<Fields, Unit> { delay(20) })
+        net.subscribe(group, slow)
         val open = (1..MulticastRules.MAX_SENDS_IN_FLIGHT).map { net.port(owner).multicast(group, payload) }
         val over = net.port(owner).multicast(group, payload)
         assertTrue(over.refused is Reply.Busy)

@@ -21,7 +21,7 @@ class NetworkMapTest {
         LevelStats("storage/manifest.kt", 9, 0),
     )
     private val nodes = listOf(
-        RouteStats("alarm-ringer/ring/alarm.start", 30, 0), RouteStats("alarm-ringer/schedule/alarm.plan", 41, 0),
+        RouteStats("alarm-ringer/ring/sound.start", 30, 0), RouteStats("alarm-ringer/schedule/saved-timer.plan", 41, 0),
         RouteStats("multi-device-sync/logic/ring.check", 88, 1, 2, 1), RouteStats("storage/mode", 9, 0),
     )
     private val profiles = mapOf(

@@ -26,7 +26,7 @@ internal class ScheduleEndpoints(private val context: Context, private val net: 
     }
 
     private companion object {
-        val ARM = Address("alarm-ringer", "schedule", "alarm.plan")
-        val CANCEL_FOR = Address("alarm-ringer", "schedule", "alarm.cancel")
+        val ARM = Address("alarm-ringer", "schedule", "saved-timer.plan")
+        val CANCEL_FOR = Address("alarm-ringer", "schedule", "saved-timer.cancel")
     }
 }

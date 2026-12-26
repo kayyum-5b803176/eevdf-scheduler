@@ -7,6 +7,7 @@ import com.eevdf.kernel.network.Address
 
 object TaskStorageManifest : CapabilityManifest {
     override val capabilityId = "task-storage"
+    override val shortName = "task"
     override val publishes = setOf(Topics.TASK_SAVED, Topics.CLASS_TASK_WOKE, Topics.WAKE_PROFILE_SET)
     override val subscribes = setOf(
         Topics.BACKUP_EXPORT_REQUESTED,
@@ -14,8 +15,8 @@ object TaskStorageManifest : CapabilityManifest {
     )
     override val serves: Set<Address> = setOf(
         // The saved call-switch mode, asked by call-autoswitch (packet network, 7.32.0).
-        Address("task-storage", "call-switch-mode.read"),
-        Address("task-storage", "call-switch-mode.write"),
+        Address("task-storage", "call-mode.read"),
+        Address("task-storage", "call-mode.write"),
         // Saves one Start / Stop press (7.71.0).
         Address("task-storage", "press.create"),
         // Which device this is, and how two devices' clocks compared (7.74.0).

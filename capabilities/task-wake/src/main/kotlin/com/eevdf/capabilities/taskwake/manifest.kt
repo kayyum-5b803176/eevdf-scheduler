@@ -32,6 +32,7 @@ import com.eevdf.kernel.eventbus.Topics
  */
 object TaskWakeManifest : CapabilityManifest {
     override val capabilityId = "task-wake"
+    override val shortName = "wake"
     override val publishes: Set<Topic<*>> = setOf(
         Topics.WAKE_ARMED_CHANGED,
         Topics.CARD_SHOW,
@@ -97,13 +98,13 @@ object TaskWakeManifest : CapabilityManifest {
         Address("task-wake", "alert", "ring.start"),
         Address("task-wake", "alert", "ring.stop"),
         // 7.52.0: served by `class-wake/class-wake-endpoints.kt`; the sender is `class-end/class-ends.kt`.
-        Address("task-wake", "class-wake", "card.hide"),
+        Address("task-wake", "class-wake", "class-card.hide"),
         // 7.55.0: the last calls between the folders.
-        Address("task-wake", "class-wake", "alarm.plan"),
-        Address("task-wake", "class-end", "alert.check"),
-        Address("task-wake", "class-end", "end.plan"),
-        Address("task-wake", "class-end", "alert.show"),
-        Address("task-wake", "class-end", "timer.changed"),
+        Address("task-wake", "class-wake", "class-alarm.plan"),
+        Address("task-wake", "class-end", "class-end.check"),
+        Address("task-wake", "class-end", "class-end.plan"),
+        Address("task-wake", "class-end", "class-end.show"),
+        Address("task-wake", "class-end", "class-timer.changed"),
         Address("task-wake", "scheduled", "task.select"),
         // 7.68.0: where the timer's multicast `timer/changed` arrives.
         Address("task-wake", "timer.changed"),
@@ -113,7 +114,7 @@ object TaskWakeManifest : CapabilityManifest {
         // A folder's packet leaves by its own switch file first, so each folder lists what it sends (the coordinator is in the top folder: no switch).
         "scheduled" to setOf(
             Address("task-list-screen", "timer.select"),
-            Address("task-wake", "class-end", "timer.changed"),
+            Address("task-wake", "class-end", "class-timer.changed"),
             Address("task-wake", "alert", "missed.show"),
             Address("task-wake", "alert", "notice.show"),
             Address("task-wake", "alert", "notice.hide"),
@@ -123,9 +124,9 @@ object TaskWakeManifest : CapabilityManifest {
             Address("task-wake", "alert", "ring.stop"),
         ),
         "class-wake" to setOf(
-            Address("task-wake", "class-end", "alert.check"),
-            Address("task-wake", "class-end", "end.plan"),
-            Address("task-wake", "class-end", "alert.show"),
+            Address("task-wake", "class-end", "class-end.check"),
+            Address("task-wake", "class-end", "class-end.plan"),
+            Address("task-wake", "class-end", "class-end.show"),
             Address("task-wake", "scheduled", "task.select"),
             Address("task-wake", "alert", "missed.show"),
             Address("task-wake", "alert", "notice.hide"),
@@ -135,8 +136,8 @@ object TaskWakeManifest : CapabilityManifest {
             Address("task-wake", "alert", "ring.stop"),
         ),
         "class-end" to setOf(
-            Address("task-wake", "class-wake", "card.hide"),
-            Address("task-wake", "class-wake", "alarm.plan"),
+            Address("task-wake", "class-wake", "class-card.hide"),
+            Address("task-wake", "class-wake", "class-alarm.plan"),
             Address("task-wake", "alert", "card.show"),
             Address("task-wake", "alert", "card.hide"),
             Address("task-wake", "alert", "ring.start"),

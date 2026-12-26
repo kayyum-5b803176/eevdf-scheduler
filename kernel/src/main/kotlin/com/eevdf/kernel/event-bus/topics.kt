@@ -249,7 +249,7 @@ object Topics {
     val ACCESSIBILITY_STATUS_REQUESTED = RequestTopic<Unit, Boolean>("accessibility.status-requested")
 
     // The saved call-switch mode (the hover bubble's green / blue, v6.84.0) is no longer a request topic: since 7.32.0 it is two
-    // endpoints on the packet network, task-storage/call-switch-mode.read and .write (see capabilities/call-autoswitch and task-storage).
+    // endpoints on the packet network, task-storage/call-mode.read and .write (see capabilities/call-autoswitch and task-storage).
 
     // ── Sound / vibration (published+subscribed by capabilities/sound and ────
     // capabilities/vibration respectively — the two capabilities never call

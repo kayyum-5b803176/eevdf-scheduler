@@ -266,6 +266,28 @@ else
 fi
 
 echo
+echo "== 15. every bus v2 title is short and used once (v7.77.4) =="
+# The bus log titles a message shortName.thing.action, without its folder. So a capability that serves an address needs a shortName in its
+# manifest, no two may share one, and two messages of one capability may not have the same thing.action, even in different folders.
+TITLES=""; SHORTS=""; TITLE_BAD=0
+for m in $(grep -rl --include=manifest.kt "override val serves" capabilities/*/src/main | sort); do
+  id=$(grep -oE 'override val capabilityId = "[^"]+"' "$m" | cut -d'"' -f2)
+  short=$(grep -oE 'override val shortName = "[a-z]+"' "$m" | cut -d'"' -f2)
+  if [ -z "$short" ]; then echo "  $m: no shortName (one lower-case word)"; TITLE_BAD=1; continue; fi
+  SHORTS="$SHORTS$short
+"
+  TITLES="$TITLES$(grep -oE "Address\(\"$id\"(, \"[^\"]+\")+\)" "$m" | sort -u | sed -E "s/.*\"([^\"]+)\"\\)/$short.\1/")
+"
+done
+TWICE=$(printf '%s\n%s' "$SHORTS" "$TITLES" | grep -v '^$' | sort | uniq -d)
+if [ -n "$TWICE" ]; then echo "  used twice: $TWICE"; TITLE_BAD=1; fi
+if [ "$TITLE_BAD" -ne 0 ]; then
+  fail "a bus v2 title is missing or not unique. Give the capability a shortName of its own, or the message another thing."
+else
+  pass "$(printf '%s' "$TITLES" | grep -c .) titles, each used once"
+fi
+
+echo
 if [ "$FAIL" -eq 0 ]; then
   echo "Architecture guard: PASS"
 else

@@ -15,6 +15,12 @@ interface CapabilityManifest {
     /** Stable id used for health tracking, e.g. "alarm-ringer". */
     val capabilityId: String
 
+    /**
+     * One short word for the bus log (7.77.4): a message of this capability is titled `shortName.thing.action`, for example `sync.wake.check`.
+     * Required, and different from every other, for a capability that serves an address (guard check 15). Addresses keep [capabilityId].
+     */
+    val shortName: String get() = ""
+
     /** Topics this capability may publish. */
     val publishes: Set<Topic<*>>
 
@@ -166,6 +172,9 @@ class EventBus(private val supervisor: Supervisor, private val busLog: BusLog = 
 
     /** Hands the bus every capability's manifest, once at start-up (by composition). Only read back by [declared]; routing never uses it. */
     fun declare(all: List<CapabilityManifest>) { manifests = all }
+
+    /** Every capability's [CapabilityManifest.shortName] by its id, for the bus log's titles; one without a short name is left out. */
+    fun shortNames(): Map<String, String> = manifests.filter { it.shortName.isNotEmpty() }.associate { it.capabilityId to it.shortName }
 
     /**
      * Every topic the manifests mention with its declared senders and receivers, sorted by topic name. What the code is *allowed* to

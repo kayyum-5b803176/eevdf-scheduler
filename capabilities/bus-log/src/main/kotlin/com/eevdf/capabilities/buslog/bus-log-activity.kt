@@ -82,6 +82,7 @@ class BusLogActivity : ScreenActivity() {
 
     override fun onScreen(screen: ScreenHandle) {
         this.screen = screen
+        MessageName.owners = bus.shortNames()
         screen.action("versions").onClick { showVersionSheet() }
         screen.action("filter").onClick { showFilterSheet() }
         screen.action("sort").onClick { showSortSheet() }

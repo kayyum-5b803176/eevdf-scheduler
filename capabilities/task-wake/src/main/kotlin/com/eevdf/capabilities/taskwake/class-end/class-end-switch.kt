@@ -85,10 +85,10 @@ internal fun createClassEnds(s: WakeState): ClassEndSwitch = ClassEnds(s).also {
  * a 10 second limit. A send that does not get through is logged and the sender goes on (see each helper for what it does then).
  */
 internal object ClassEndCalls {
-    val ALERTS_ON = Address("task-wake", "class-end", "alert.check")                    // {} → yes/no
-    val PLAN = Address("task-wake", "class-end", "end.plan")                              // {now} → when the next end comes, or 0
-    val ANNOUNCE = Address("task-wake", "class-end", "alert.show")                      // {}
-    val RUN_STATE_CHANGED = Address("task-wake", "class-end", "timer.changed")    // {}
+    val ALERTS_ON = Address("task-wake", "class-end", "class-end.check")                    // {} → yes/no
+    val PLAN = Address("task-wake", "class-end", "class-end.plan")                              // {now} → when the next end comes, or 0
+    val ANNOUNCE = Address("task-wake", "class-end", "class-end.show")                      // {}
+    val RUN_STATE_CHANGED = Address("task-wake", "class-end", "class-timer.changed")    // {}
     const val TIMEOUT_MS = 10_000L
 }
 

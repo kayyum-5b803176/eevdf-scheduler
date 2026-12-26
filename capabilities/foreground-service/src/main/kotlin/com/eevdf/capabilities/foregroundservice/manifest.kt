@@ -26,6 +26,7 @@ import com.eevdf.kernel.eventbus.Topics
  */
 object ForegroundServiceManifest : CapabilityManifest {
     override val capabilityId = "foreground-service"
+    override val shortName = "service"
 
     override val publishes: Set<Topic<*>> = setOf(
         Topics.FOREGROUND_SERVICE_STARTED,

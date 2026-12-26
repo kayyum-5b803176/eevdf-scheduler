@@ -500,7 +500,7 @@ object Multicasts {
     /** The timer started, paused or moved to another task. Fields: `running` (yes/no) and `task` (the current task's id, empty when none). A hint: the truth is `task-list-screen/timer.read`. */
     val TIMER_RUNNING_CHANGED = Multicast("timer", "changed")
 
-    /** A setting that is synced changed on this device (7.77.1). No fields: a hint, the truth is `settings-storage/settings.read`. */
+    /** A setting that is synced changed on this device (7.77.1). No fields: a hint, the truth is `settings-storage/values.read`. */
     val SETTINGS_CHANGED = Multicast("settings", "changed")
 }
 

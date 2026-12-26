@@ -222,12 +222,12 @@ class AlarmCommandHandler(
         val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app.check")
 
         // What the folders answer (7.46.0): each is served by that folder's own endpoint file and declared in the manifest's `serves`.
-        val SCHEDULE_ARM = Address("alarm-ringer", "schedule", "alarm.plan")
-        val SCHEDULE_CANCEL_FOR = Address("alarm-ringer", "schedule", "alarm.cancel")
-        val RING_NOW = Address("alarm-ringer", "ring", "alarm.start")
+        val SCHEDULE_ARM = Address("alarm-ringer", "schedule", "saved-timer.plan")
+        val SCHEDULE_CANCEL_FOR = Address("alarm-ringer", "schedule", "saved-timer.cancel")
+        val RING_NOW = Address("alarm-ringer", "ring", "sound.start")
         val RING_PAUSE = Address("alarm-ringer", "ring", "countdown.pause")
-        val RING_STOP_NOW = Address("alarm-ringer", "ring", "alarm.stop")
-        val RING_CANCEL_SCHEDULED = Address("alarm-ringer", "ring", "alarm.cancel")
+        val RING_STOP_NOW = Address("alarm-ringer", "ring", "sound.stop")
+        val RING_CANCEL_SCHEDULED = Address("alarm-ringer", "ring", "sound.cancel")
         val RING_ABANDON = Address("alarm-ringer", "ring", "guard.delete")
         val SCREEN_SHOW_TIMER = Address("alarm-ringer", "screen", "timer.show")
         val SCREEN_SHOW_DELAY = Address("alarm-ringer", "screen", "delay.show")

@@ -12,6 +12,7 @@ import com.eevdf.kernel.network.ResourceProfile
 
 object MultiDeviceSyncManifest : CapabilityManifest {
     override val capabilityId = "multi-device-sync"
+    override val shortName = "sync"
 
     override val publishes: Set<Topic<*>> = setOf(
         Topics.SYNC_STATUS_CHANGED,
@@ -46,8 +47,8 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("foreground-service", "claim.start"),
         Address("foreground-service", "claim.stop"),
         Address("task-storage", "clock-match.write"),   // which device this is and how two clocks compared (7.74.0)
-        Address("settings-storage", "settings.read"),       // the settings here, and putting synced ones in use (7.77.1)
-        Address("settings-storage", "settings.apply"),
+        Address("settings-storage", "values.read"),       // the settings here, and putting synced ones in use (7.77.1)
+        Address("settings-storage", "values.apply"),
     )
     // The folder `logic/` has a switch file (`logic/logic-switch.kt`); what its files may send is everything this capability calls.
     override val switchCalls: Map<String, Set<Address>> = mapOf(
@@ -58,8 +59,8 @@ object MultiDeviceSyncManifest : CapabilityManifest {
             Address("foreground-service", "claim.start"),
             Address("foreground-service", "claim.stop"),
             Address("task-storage", "clock-match.write"),
-            Address("settings-storage", "settings.read"),
-            Address("settings-storage", "settings.apply"),
+            Address("settings-storage", "values.read"),
+            Address("settings-storage", "values.apply"),
         ),
     )
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.

@@ -37,8 +37,8 @@ object CallAutoswitchManifest : CapabilityManifest {
     )
     override val calls: Set<Address> = setOf(
         // The saved call-switch mode, answered by task-storage (packet network, 7.32.0).
-        Address("task-storage", "call-switch-mode.read"),
-        Address("task-storage", "call-switch-mode.write"),
+        Address("task-storage", "call-mode.read"),
+        Address("task-storage", "call-mode.write"),
         // 7.70.0: the timer owner's answer and its three requests, as unicasts (they were bus v1 requests).
         Address("task-list-screen", "timer.read"),
         Address("task-list-screen", "timer.select"),

@@ -10,6 +10,7 @@ import com.eevdf.kernel.network.Multicasts
 
 object TaskListScreenManifest : CapabilityManifest {
     override val capabilityId = "task-list-screen"
+    override val shortName = "list"
     override val publishes: Set<Topic<*>> = setOf(
         Topics.TIMER_RUNNING_CHANGED,
         // Real publisher of REALTIME_WINDOW_EXPIRED (ListBuilderDelegate),

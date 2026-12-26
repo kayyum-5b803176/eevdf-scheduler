@@ -26,9 +26,9 @@ import kotlinx.coroutines.withContext
 /**
  * The settings of this device for whoever syncs them, over bus v2 (7.77.1). The sync never opens a settings file itself.
  *
- *  • `settings-storage/settings.read`: every synced setting set here (its [SettingId] and its value as [SettingText]), `at:<id>` = when it was
+ *  • `settings-storage/values.read`: every synced setting set here (its [SettingId] and its value as [SettingText]), `at:<id>` = when it was
  *    last changed, and `type` and `model` of this device.
- *  • `settings-storage/settings.apply`: put these values in use; `had:<id>` is the value the sender decided on. Answers with the ones that
+ *  • `settings-storage/values.apply`: put these values in use; `had:<id>` is the value the sender decided on. Answers with the ones that
  *    really are in use.
  *  • `multicast/settings/changed`: a setting changed. A hint without content: the truth is `shared`.
  */
@@ -123,8 +123,8 @@ class SharedSettingsResponder(private val appContext: Context, private val clock
     private fun prefs(file: String) = appContext.getSharedPreferences(file, Context.MODE_PRIVATE)
 
     private companion object {
-        val SHARED = Address("settings-storage", "settings.read")
-        val USE = Address("settings-storage", "settings.apply")
+        val SHARED = Address("settings-storage", "values.read")
+        val USE = Address("settings-storage", "values.apply")
         const val QUIET_MS = 500L
         const val TABLET_DP = 600
     }

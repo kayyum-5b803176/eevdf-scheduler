@@ -8,13 +8,14 @@ import com.eevdf.kernel.network.Multicasts
 
 object SettingsStorageManifest : CapabilityManifest {
     override val capabilityId = "settings-storage"
+    override val shortName = "settings"
     override val publishes: Set<Topic<*>> = emptySet()
     override val subscribes: Set<Topic<*>> = emptySet()
 
     /** The settings for the sync, over bus v2 (7.77.1). */
     override val serves: Set<Address> = setOf(
-        Address("settings-storage", "settings.read"),       // every synced setting of this device, and when each was last changed
-        Address("settings-storage", "settings.apply"),   // put these values in use
+        Address("settings-storage", "values.read"),       // every synced setting of this device, and when each was last changed
+        Address("settings-storage", "values.apply"),   // put these values in use
     )
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED)
 

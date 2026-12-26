@@ -143,8 +143,8 @@ internal class SettingsSync(
         const val SINCE = "since"
         const val AT = "at:"
         const val HAD = "had:"
-        val SHARED = Address("settings-storage", "settings.read")
-        val USE = Address("settings-storage", "settings.apply")
+        val SHARED = Address("settings-storage", "values.read")
+        val USE = Address("settings-storage", "values.apply")
         val CHANGED_HERE = Address("multi-device-sync", LogicSwitch.FOLDER, "settings.changed")
     }
 }

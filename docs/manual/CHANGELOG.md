@@ -3,6 +3,68 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.77.4 — short bus titles
+
+`versionName` 7.77.3 → 7.77.4, `versionCode` untouched. Not compiled for Android here. Run in the JVM: all bus log tests, the kernel network tests, the manifest truth test, the settings sync over the real bus, the architecture guard (also shown to fail for a missing short name and a repeated title); no new compile errors against 7.77.3. Nothing is deleted. Only names change; nothing in the database, a backup or between devices uses them.
+
+- **A bus v2 title has at most three parts,** `owner.thing.action`: the owner is one short word (`shortName` in its manifest) and the folder is left out. The full address stays in the row's sheet. Same in the titles, the filter and the Rules tab.
+- One kernel test (too many multicasts at once) depended on timing and failed now and then; it no longer does.
+- 15 messages got a clearer thing, so no two titles are the same. Address in code → title:
+  - `alarm-ringer.delay.start` → `alarm.delay.start`
+  - `alarm-ringer.excluded-app.check` → `alarm.excluded-app.check`
+  - `alarm-ringer.ring.start` → `alarm.ring.start`
+  - `alarm-ringer.ring.stop` → `alarm.ring.stop`
+  - `alarm-ringer.ring.countdown.pause` → `alarm.countdown.pause`
+  - `alarm-ringer.ring.guard.delete` → `alarm.guard.delete`
+  - `alarm-ringer.ring.sound.cancel` → `alarm.sound.cancel`
+  - `alarm-ringer.ring.sound.start` → `alarm.sound.start`
+  - `alarm-ringer.ring.sound.stop` → `alarm.sound.stop`
+  - `alarm-ringer.schedule.cancel` → `alarm.schedule.cancel`
+  - `alarm-ringer.schedule.pause` → `alarm.schedule.pause`
+  - `alarm-ringer.schedule.start` → `alarm.schedule.start`
+  - `alarm-ringer.schedule.saved-timer.cancel` → `alarm.saved-timer.cancel`
+  - `alarm-ringer.schedule.saved-timer.plan` → `alarm.saved-timer.plan`
+  - `alarm-ringer.screen.delay.show` → `alarm.delay.show`
+  - `alarm-ringer.screen.expired.hide` → `alarm.expired.hide`
+  - `alarm-ringer.screen.missed.hide` → `alarm.missed.hide`
+  - `alarm-ringer.screen.timer.hide` → `alarm.timer.hide`
+  - `alarm-ringer.screen.timer.show` → `alarm.timer.show`
+  - `app-foreground.user.check` → `app.user.check`
+  - `foreground-service.claim.start` → `service.claim.start`
+  - `foreground-service.claim.stop` → `service.claim.stop`
+  - `multi-device-sync.logic.ring.check` → `sync.ring.check`
+  - `multi-device-sync.logic.settings.changed` → `sync.settings.changed`
+  - `settings-storage.values.apply` → `settings.values.apply`
+  - `settings-storage.values.read` → `settings.values.read`
+  - `task-list-screen.backup.wait` → `list.backup.wait`
+  - `task-list-screen.timer.pause` → `list.timer.pause`
+  - `task-list-screen.timer.read` → `list.timer.read`
+  - `task-list-screen.timer.select` → `list.timer.select`
+  - `task-list-screen.timer.start` → `list.timer.start`
+  - `task-storage.backup-copy.create` → `task.backup-copy.create`
+  - `task-storage.call-mode.read` → `task.call-mode.read`
+  - `task-storage.call-mode.write` → `task.call-mode.write`
+  - `task-storage.clock-match.write` → `task.clock-match.write`
+  - `task-storage.press.create` → `task.press.create`
+  - `task-storage.timeline.read` → `task.timeline.read`
+  - `task-wake.alert.card.hide` → `wake.card.hide`
+  - `task-wake.alert.card.show` → `wake.card.show`
+  - `task-wake.alert.missed.show` → `wake.missed.show`
+  - `task-wake.alert.notice.hide` → `wake.notice.hide`
+  - `task-wake.alert.notice.show` → `wake.notice.show`
+  - `task-wake.alert.prompt.show` → `wake.prompt.show`
+  - `task-wake.alert.ring.start` → `wake.ring.start`
+  - `task-wake.alert.ring.stop` → `wake.ring.stop`
+  - `task-wake.alert.state.show` → `wake.state.show`
+  - `task-wake.class-end.class-end.check` → `wake.class-end.check`
+  - `task-wake.class-end.class-end.plan` → `wake.class-end.plan`
+  - `task-wake.class-end.class-end.show` → `wake.class-end.show`
+  - `task-wake.class-end.class-timer.changed` → `wake.class-timer.changed`
+  - `task-wake.class-wake.class-alarm.plan` → `wake.class-alarm.plan`
+  - `task-wake.class-wake.class-card.hide` → `wake.class-card.hide`
+  - `task-wake.scheduled.task.select` → `wake.task.select`
+  - `task-wake.timer.changed` → `wake.timer.changed`
+
 ## 7.77.3 — bus log sort, menu order
 
 `versionName` 7.77.2 → 7.77.3, `versionCode` untouched. Not compiled for Android here. Run in the JVM: all bus log tests with the new sort tests, the kernel network tests, the screen file check, the architecture guard; no new compile errors against 7.77.2. Nothing is deleted. The database layout does not change.

@@ -92,10 +92,10 @@ internal fun createClassWakes(s: WakeState): ClassWakeSwitch = ClassWakes(s).als
  */
 internal object ClassWakeCalls {
     /** The class wake whose card is up gives the place up (a class end's card is taking it) and keeps waiting. */
-    val YIELD = Address("task-wake", "class-wake", "card.hide")
+    val YIELD = Address("task-wake", "class-wake", "class-card.hide")
 
     /** 7.55.0: plans the next class alarm again; sent by `class-end/` when what is running changes. */
-    val REPLAN = Address("task-wake", "class-wake", "alarm.plan")
+    val REPLAN = Address("task-wake", "class-wake", "class-alarm.plan")
     const val TIMEOUT_MS = 10_000L
 }
 

@@ -104,7 +104,7 @@ fun AlarmDelayStartRequest.toFields(): Fields = Fields.of("task" to taskName, "d
 
 fun Fields.toAlarmDelayStartRequest(): AlarmDelayStartRequest = AlarmDelayStartRequest(taskName = string("task"), delaySecs = long("delaySecs"))
 
-/** The ring.start request (7.61.0): `task` and `type`, the names `ring/alarm.start` already reads. `type` falls back to the typed default. */
+/** The ring.start request (7.61.0): `task` and `type`, the names `ring/sound.start` already reads. `type` falls back to the typed default. */
 fun AlarmTimerExpireRequest.toFields(): Fields = Fields.of("task" to taskName, "type" to taskType).withSchema(ALARM_REQUEST_SCHEMA)
 
 fun Fields.toAlarmTimerExpireRequest(): AlarmTimerExpireRequest = AlarmTimerExpireRequest(taskName = string("task"), taskType = stringOr("type", "DEFAULT"))

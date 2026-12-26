@@ -25,6 +25,7 @@ import com.eevdf.kernel.eventbus.Topics
  */
 object AppForegroundManifest : CapabilityManifest {
     override val capabilityId = "app-foreground"
+    override val shortName = "app"
     override val publishes: Set<Topic<*>> = setOf(Topics.APP_FOREGROUND_CHANGED)
     override val subscribes: Set<Topic<*>> = emptySet()
     // 7.37.0: "is this Android user in front?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
