@@ -174,6 +174,29 @@ object OptionSheet {
     }
 
     /**
+     * Two choices in one sheet (7.77.3), each of ONE option: the rows of [first], a hairline, the rows of [second]. A tap applies at once
+     * ([onChange] gets both choices) and the sheet stays open, so both can be set; Close, a swipe down, a tap outside or Back close it.
+     */
+    fun showTwoChoices(
+        context: Context,
+        first: List<String>,
+        firstSelected: String,
+        second: List<String>,
+        secondSelected: String,
+        onChange: (first: String, second: String) -> Unit,
+    ) = present(context) { column, _ ->
+        var one = firstSelected
+        var two = secondSelected
+        fun render() {
+            column.removeAllViews()
+            OptionRows.addTo(column, first, one) { picked -> one = picked; onChange(one, two); render() }
+            column.addView(hairline(context))
+            OptionRows.addTo(column, second, two) { picked -> two = picked; onChange(one, two); render() }
+        }
+        render()
+    }
+
+    /**
      * A small sheet for one status: a line (label left, value right in monospace), a short note under it, and, when
      * [buttonLabel] is given, an outlined button that closes the sheet and runs [onButton].
      */

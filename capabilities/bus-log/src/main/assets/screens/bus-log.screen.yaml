@@ -1,11 +1,12 @@
 # The bus log page: what both buses are doing (bus v1 is the events, bus v2 is the packets). Traffic is every message sent, Map is every capability and how much it
 # sends and receives, Rules is every topic with who sends it and who receives it. Each tab is a list of rows; the filter is a
-# toolbar button with a count (the layers button picks the bus version), and Clear log and About are in the overflow menu.
+# toolbar button with a count (the layers button picks the bus version, the sort button the order), and Clear log and About are in the overflow menu.
 screen: bus-log
 title: Bus log
 toolbar:
   - action: { id: versions, kind: filter, icon: layers, label: Bus version }
   - action: { id: filter, kind: filter, label: Filter }
+  - action: { id: sort, kind: filter, icon: sort, label: Sort }
   - item: { id: clear, label: Clear log }
   - item: { id: about, label: About this tab }
 tabs:
@@ -25,7 +26,7 @@ tabs:
 
             Each row starts with its bus version: v1 is an event (a fact published to everyone who listens, shown with a hollow dot) and v2 is a packet (a request to one address with a reply). The layers button in the toolbar picks the version to show; nothing picked shows both.
 
-            The filter button has two choices at the top (Only problems, and Show packets inside one capability) and then picks the topics to show. Clear log (in this menu) empties this list; it does not change anything else.
+            The filter button has two choices at the top (Only problems, and Show packets inside one capability) and then picks the topics to show. The sort button orders the list by time, by size (the bytes sent) or by process (how long it took, in ms), ascending or descending; rows without that value come last. Clear log (in this menu) empties this list; it does not change anything else.
   - label: Map
     items:
       - list:

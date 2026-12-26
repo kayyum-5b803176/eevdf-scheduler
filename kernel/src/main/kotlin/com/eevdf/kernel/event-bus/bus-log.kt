@@ -112,6 +112,8 @@ data class MulticastInfo(
     val members: List<MemberResult>,
     /** This send's number, counted per publisher and group (7.67.0); 0 when refused before it got one. */
     val sequence: Long = 0,
+    /** How many bytes the packet would weigh if it left the process (7.77.3), as [PacketInfo.encodedBytes]; 0 = not a flat payload. */
+    val encodedBytes: Int = 0,
 )
 
 /**

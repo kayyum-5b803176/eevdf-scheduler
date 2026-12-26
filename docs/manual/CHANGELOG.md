@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.77.3 — bus log sort, menu order
+
+`versionName` 7.77.2 → 7.77.3, `versionCode` untouched. Not compiled for Android here. Run in the JVM: all bus log tests with the new sort tests, the kernel network tests, the screen file check, the architecture guard; no new compile errors against 7.77.2. Nothing is deleted. The database layout does not change.
+
+- **Main menu:** Settings, Bus log, Timeline; the rest as before.
+- **Bus log > sort** (new toolbar icon): Time (default), Size (bytes sent), Process (ms it took); then a line; then Ascending or Descending (default). Rows without that value, such as v1 events, come last in both directions. While sorting by size each row starts with its size.
+- A multicast now records its size too.
+
 ## 7.77.2 — bus v2 names that say what they do
 
 `versionName` 7.77.1 → 7.77.2, `versionCode` untouched. Not compiled for Android here. Run in the JVM: all bus log tests, the kernel tests that need no Android tools, the settings sync over the real bus, the link code on the simulated radio, the manifest truth test, the architecture guard (also shown to fail for a wrong name); no new compile errors against 7.77.1. Nothing is deleted. Only names change, not what the app does; nothing in the database, a backup or between devices uses these names.

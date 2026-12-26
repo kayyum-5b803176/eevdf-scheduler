@@ -509,8 +509,9 @@ class CoreRouter(
         val topic = "net:$group"
         val began = System.nanoTime()
         fun elapsedMillis() = (System.nanoTime() - began) / 1_000_000
+        val bytes = (payload as? Fields)?.let { runCatching { PayloadCodec.encode(PacketHeader(BUS_VERSION, head.packetId, deadlineMillis = timeoutMillis, schema = it.schema), it).size }.getOrDefault(0) } ?: 0
         fun record(refused: PacketResult?, note: String, results: List<MemberResult>) {
-            val info = MulticastInfo(head.packetId, "$group", group.name, from.service, "$from", "$payload", elapsedMillis(), refused, results, sequence)
+            val info = MulticastInfo(head.packetId, "$group", group.name, from.service, "$from", "$payload", elapsedMillis(), refused, results, sequence, bytes)
             busLog.recordMulticast(topic, from.service, "→ $payload  [from $from, packet #${head.packetId}, multicast]\n← $note", info)
         }
 

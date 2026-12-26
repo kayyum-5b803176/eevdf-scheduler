@@ -203,9 +203,12 @@ object PacketSheet {
     /** What the packet would weigh as bytes (7.58.2): its size when it is flat fields, "no payload" when it carries nothing, otherwise a typed object that cannot be written as bytes yet. */
     fun size(packet: PacketInfo): String = when {
         packet.encodedBytes > 0 -> "${packet.encodedBytes} bytes encoded"
-        packet.request.trim().let { it.isEmpty() || it == "Unit" || it == "kotlin.Unit" } -> "no payload"
+        isEmpty(packet.request) -> "no payload"
         else -> "typed object, can't leave this app yet"
     }
+
+    /** Is [request], as the log writes it, a request that carries nothing? */
+    fun isEmpty(request: String): Boolean = request.trim().let { it.isEmpty() || it == "Unit" || it == "kotlin.Unit" }
 
     private fun sent(packet: PacketInfo): String {
         val flat = packet.request.trim()

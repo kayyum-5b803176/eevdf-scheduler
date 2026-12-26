@@ -29,10 +29,10 @@ import com.eevdf.capabilities.designsystem.screens.RowTone
 
 /**
  * Read-only diagnostic screen over the kernel bus, with three tabs of rows. The page is `assets/screens/bus-log.screen.yaml`; this
- * class binds its three lists and the toolbar (the filter button with its count, Clear log and About in the overflow menu) and builds
+ * class binds its three lists and the toolbar (the filter button with its count, the sort button, Clear log and About in the overflow menu) and builds
  * no view.
  *
- *  - **Traffic** — every event and every packet, newest first, live, three lines each ([TrafficRowText], 7.47.0): the title and time;
+ *  - **Traffic** — every event and every packet, newest first unless sorted otherwise ([TrafficSort]), live, three lines each ([TrafficRowText], 7.47.0): the title and time;
  *    the metric (a packet: how it ended, how long it took, who sent it to whom; a bus event: the sender and its receivers); and what
  *    was sent. An orange line says where a packet stopped and why. Tap a row for its sheet ([PacketSheet]): the route, what was sent
  *    and the answer, with Copy.
@@ -71,6 +71,9 @@ class BusLogActivity : ScreenActivity() {
     /** The bus versions the toolbar's layers button narrows to (7.56.0); empty means both, as the topics do. */
     private val selectedVersions = mutableSetOf<TrafficFilter.Version>()
 
+    /** The order of the Traffic rows (7.77.3); newest first until the sort button changes it. */
+    private var sort = TrafficSort.Choice()
+
     private fun choice() = TrafficFilter.Choice(selectedTopics.toSet(), problemsOnly, showInside, selectedVersions.toSet())
 
     private var currentTab = 0
@@ -81,6 +84,7 @@ class BusLogActivity : ScreenActivity() {
         this.screen = screen
         screen.action("versions").onClick { showVersionSheet() }
         screen.action("filter").onClick { showFilterSheet() }
+        screen.action("sort").onClick { showSortSheet() }
         screen.menuItem("clear").onClick { confirmClearLog() }
         screen.menuItem("about").onClick { showAbout() }
         screen.tabs.onSelect { currentTab = it }
@@ -204,6 +208,14 @@ class BusLogActivity : ScreenActivity() {
         }
     }
 
+    /** What to sort by, a line, then which way. Applies at once, like the filter. */
+    private fun showSortSheet() {
+        OptionSheet.showTwoChoices(this, TrafficSort.byOptions, sort.by.option, TrafficSort.orderOptions, sort.order.option) { by, order ->
+            sort = TrafficSort.choiceOf(by, order)
+            refresh()
+        }
+    }
+
     // ── Rendering ────────────────────────────────────────────────────────────
 
     private fun refresh() {
@@ -216,7 +228,7 @@ class BusLogActivity : ScreenActivity() {
 
     private fun showTraffic(routes: List<BusRoute>) {
         val receivers = routes.associate { it.topicName to it.receivers.size }
-        val visible = TrafficFilter.visible(allRecords, choice())
+        val visible = TrafficSort.sorted(TrafficFilter.visible(allRecords, choice()), sort)
         val summary = TrafficFilter.summary(allRecords.filter { selectedVersions.isEmpty() || TrafficFilter.versionOf(it) in selectedVersions }, System.currentTimeMillis())
         val summaryText = TrafficFilter.summaryText(summary, showInside)
         val rows = visible.map { record -> trafficRow(record, receivers[record.topicName]) }
@@ -244,7 +256,7 @@ class BusLogActivity : ScreenActivity() {
             key = record.id.toString(),
             title = text.title,
             trailing = timeFormat.format(Date(record.timestampMs)),
-            subtitle = text.metric,
+            subtitle = TrafficSort.metric(record, sort, text.metric),
             body = text.info,
             note = text.note,
             tone = text.tone,

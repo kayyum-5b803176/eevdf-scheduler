@@ -181,7 +181,7 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
     // ── Tab-aware overflow menu ───────────────────────────────────────────────
     //
     // Queue (tab 0) and Schedule (tab 1) share one base sequence — Settings,
-    // Bus log, Allow Edit, Auto Scroll, Enable Group, Global Rotate — with
+    // Bus log, Timeline, Allow Edit, Auto Scroll, Enable Group, Global Rotate — with
     // each tab appending its own drill-down toggle after that sequence.
     //
     // The third tab shows less, depending on its mode:

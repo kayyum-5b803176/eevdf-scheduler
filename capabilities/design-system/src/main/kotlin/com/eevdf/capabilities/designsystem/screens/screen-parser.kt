@@ -209,7 +209,7 @@ object Screens {
                 if (label == null) problems += "$at.$type.label: required"
                 if (type == "action" && kind !in setOf("filter")) problems += "$at.action.kind: required, one of filter"
                 val icon = fields["icon"]?.toString()
-                if (icon != null && (type != "action" || icon !in setOf("filter", "layers"))) problems += "$at.$type.icon: only an action takes one, and it is one of filter, layers"
+                if (icon != null && (type != "action" || icon !in setOf("filter", "layers", "sort"))) problems += "$at.$type.icon: only an action takes one, and it is one of filter, layers, sort"
                 if (entryId != null && label != null) out += ToolbarEntry(type, entryId, label, kind, icon)
             }
             return out

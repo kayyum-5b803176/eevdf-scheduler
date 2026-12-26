@@ -74,6 +74,7 @@ internal class ToolbarMenu(private val entries: List<ToolbarEntry>) {
     /** The drawable of an action's `icon`: the filter funnel unless the screen file names another icon the engine knows. */
     private fun iconOf(icon: String?): Int = when (icon) {
         "layers" -> R.drawable.outline_layers_24
+        "sort" -> R.drawable.ic_sort_24
         else -> R.drawable.ic_filter_24
     }
 
