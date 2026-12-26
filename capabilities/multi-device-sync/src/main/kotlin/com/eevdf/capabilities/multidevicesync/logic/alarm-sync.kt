@@ -7,6 +7,7 @@ import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
+import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -86,6 +87,10 @@ internal class AlarmSync(
 
     fun start() {
         net.serve(SHOULD_RING, "alarm-sync.kt", EndpointHandler<String, Boolean> { taskName -> shouldRing(taskName) })
+        net.serve(WAKE_CHECK, "alarm-sync.kt", EndpointHandler<Unit, Boolean> { shouldRingHere(false) })
+        // A wake was set or answered here (7.78.0): send it, and when a person did it this device is the one in use.
+        net.serve(WAKE_CHANGED, "alarm-sync.kt", EndpointHandler<Fields, Unit> { f -> sendSoon(); if (f.booleanOr("person", false)) onLocalAction() })
+        net.subscribe(Multicasts.WAKE_CHANGED, WAKE_CHANGED)
         bus.subscribe(Topics.ALARM_RINGING, CAPABILITY_ID) { event ->
             scope.launch { onRinging(event.taskName) }
         }
@@ -99,13 +104,22 @@ internal class AlarmSync(
     fun shouldRing(taskName: String): Boolean {
         if (!syncEnabled()) return true
         val run = lastRun?.takeIf { it.name == taskName }
+        return shouldRingHere(run != null && lastRunStopped)
+    }
+
+    /**
+     * The ring mode's answer. A wake asks only this (7.78.0): whether it was answered elsewhere is in its own row, and the timer alarm of
+     * the same task, stopped long ago, says nothing about it.
+     */
+    private fun shouldRingHere(stoppedElsewhere: Boolean): Boolean {
+        if (!syncEnabled()) return true
         val owner = ownerDevice
         return RingPolicy.shouldRing(
             mode = ringMode,
             myDevice = myDevice,
             ownerDevice = owner,
             ownerReachable = owner != null && linkedTo(owner),
-            alarmStoppedElsewhere = run != null && lastRunStopped,
+            alarmStoppedElsewhere = stoppedElsewhere,
         )
     }
 
@@ -153,8 +167,10 @@ internal class AlarmSync(
         ownerJob = scope.launch {
             delay(OWNER_DEBOUNCE_MS)
             val me = phoneId() ?: return@launch
+            val changed = ownerDevice != me
             lock.withLock { SharedState(database()).setRingOwner(me, phoneName()) }
             refresh()
+            if (changed) sendSoon()      // the change that led here has already gone out without it (7.78.0)
         }
     }
 
@@ -236,6 +252,8 @@ internal class AlarmSync(
         val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule.pause")
         val RING_STOP = Address("alarm-ringer", "ring.stop")
         val SHOULD_RING = Address("multi-device-sync", "logic", "ring.check")
+        val WAKE_CHECK = Address("multi-device-sync", "logic", "wake.check")
+        val WAKE_CHANGED = Address("multi-device-sync", "logic", "wake.changed")
         const val OWNER_DEBOUNCE_MS = 1_000L
         const val PRUNE_EVERY_MS = 24L * 60L * 60L * 1000L
         const val KEEP_ALARMS_MS = 7L * 24L * 60L * 60L * 1000L

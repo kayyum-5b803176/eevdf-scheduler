@@ -1,10 +1,13 @@
 package com.eevdf.capabilities.multidevicesync.logic
 
 /**
- * The parts of a backup that sync never shares, and that a restore therefore used to drop without a word (7.70.2): scheduled wakes,
+ * The parts of a backup that need care of their own, and that a restore used to drop without a word (7.70.2): scheduled wakes,
  * their return stack, the call switch's mode, and each task's own number. Pure SQL over [SyncDb]; same transaction as the rest.
  */
 internal object DeviceTables {
+
+    /** Restored here and not by the engine, although it is synced (7.78.0): a wake of the past comes back switched off. */
+    val OWN = setOf("task_wake")
 
     /** The whole restore, all or nothing. */
     fun restoreAll(engine: SyncEngine, db: SyncDb, source: SyncDb, mode: SyncEngine.RestoreMode, nowMs: Long): SyncEngine.RestoreResult =

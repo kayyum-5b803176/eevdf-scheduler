@@ -809,7 +809,7 @@ internal class SyncEngine(
     ): RestoreResult = db.transaction {
         refreshTables()
         val result = RestoreResult()
-        for (src in SyncSchema.discoverTables(source)) {
+        for (src in SyncSchema.discoverTables(source).filter { it.name !in DeviceTables.OWN }) {
             val t = tables[src.name]
             if (t == null) { result.tablesSkipped.add(src.name); continue }
             val common = src.dataColumns.filter { t.column(it) != null && it in t.dataColumns }

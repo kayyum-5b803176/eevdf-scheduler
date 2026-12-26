@@ -66,13 +66,15 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
     override val serves: Set<Address> = setOf(
         Address("multi-device-sync", "logic", "ring.check"),
+        Address("multi-device-sync", "logic", "wake.check"),       // should a wake ring here? (7.78.0)
+        Address("multi-device-sync", "logic", "wake.changed"),     // hears that a wake was set or answered here (7.78.0)
         Address("multi-device-sync", "logic", "settings.changed"),   // hears that a setting changed here (7.77.1)
     )
-    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED)
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED)
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy
     // answer there still rings.
     override val profile = ResourceProfile(priority = Priority.BULK, maxConcurrent = 4, queue = 8)
-    override val critical: Set<Address> = setOf(Address("multi-device-sync", "logic", "ring.check"))
+    override val critical: Set<Address> = setOf(Address("multi-device-sync", "logic", "ring.check"), Address("multi-device-sync", "logic", "wake.check"))
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.SAFETY_COPIES_REQUESTED,
     )

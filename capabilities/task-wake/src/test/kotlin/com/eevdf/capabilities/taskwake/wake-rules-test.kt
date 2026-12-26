@@ -190,4 +190,18 @@ class WakeRulesTest {
     @Test fun `a target is formatted in the given zone`() {
         assertEquals("Fri 20 Nov 2026 10:00:00", WakeRules.formatTarget(now, utc, Locale.US))
     }
+
+    @Test
+    fun `this device follows the shared wake`() {
+        val now = 1_000L
+        assertEquals(WakeRules.Follow.KEEP, WakeRules.follow(0, "IDLE", now))
+        assertEquals(WakeRules.Follow.ARM, WakeRules.follow(2_000, "", now))         // new from another device
+        assertEquals(WakeRules.Follow.ARM, WakeRules.follow(2_000, "IDLE", now))     // switched on again there
+        assertEquals(WakeRules.Follow.ARM, WakeRules.follow(2_000, "ARMED", now))    // perhaps moved: set the alarm again
+        assertEquals(WakeRules.Follow.ARM, WakeRules.follow(500, "", now))           // came late: due at once
+        assertEquals(WakeRules.Follow.KEEP, WakeRules.follow(500, "ARMED", now))
+        assertEquals(WakeRules.Follow.KEEP, WakeRules.follow(500, "CARD", now))      // still waiting for an answer
+        assertEquals(WakeRules.Follow.MOVE, WakeRules.follow(2_000, "CARD", now))
+        for (phase in listOf("ARMED", "CARD", "")) assertEquals(WakeRules.Follow.CLOSE, WakeRules.follow(0, phase, now))   // answered there
+    }
 }

@@ -96,15 +96,14 @@ internal data class ColumnInfo(
 internal object SyncSchema {
 
     /**
-     * Tables that are never synced: SQLite's, Android's, Room's, our own — and the
-     * scheduled-wake tables, which hold absolute times and AlarmManager state that
-     * mean nothing on another phone (a synced wake would ring on every device) — and the call switch's green / blue mode,
-     * which is a choice about THIS phone's calls.
+     * Tables that are never synced: SQLite's, Android's, Room's, our own — and the way back after a wake, which belongs to the
+     * device where it was answered — and the call switch's green / blue mode, which is a choice about THIS phone's calls.
+     * Scheduled wakes are shared since 7.78.0.
      */
     private fun isInternal(name: String): Boolean =
         name.startsWith("sqlite_") || name.startsWith("_sync_") ||
             name == "android_metadata" || name == "room_master_table" ||
-            name == "task_wake" || name == "wake_return" || name == "call_switch_mode" ||
+            name == "wake_return" || name == "call_switch_mode" ||
             name == "timeline_run"   // calculated from `presses` on every device (7.73.0)
 
     /**
@@ -113,7 +112,13 @@ internal object SyncSchema {
      * silently undo a running timer; every other table is either append-only
      * history or a small record that is always rewritten whole.
      */
-    private val PER_COLUMN_TABLES = setOf("tasks")
+    private val PER_COLUMN_TABLES = setOf("tasks", "task_wake")   // a wake set here and its profile chosen there: both stay
+
+    /**
+     * What counts as news the first time a table is synced ([markIfNew]); a table not listed sends every row. A wake that is off is no
+     * news: sent with today's date it would switch off a wake that is set on another device.
+     */
+    private val NEWS = mapOf("task_wake" to "targetEpochMs > 0")
 
     /**
      * Columns that are cache, not data: each user recomputes them from the
@@ -136,9 +141,13 @@ internal object SyncSchema {
      *
      * `tasks.totalRunTime / runCount` (7.73.0) are calculated on every device from `presses` and `total_base`, which are shared: two
      * devices can no longer each add the same run, or put an old total over a new one.
+     *
+     * `task_wake.phase` (7.78.0) is where THIS device is with the wake: its alarm is set, its card is up. `targetEpochMs` is the shared
+     * part: a time is a wake that is set, 0 is one that is off or answered. A row from another device arrives with an empty phase, and
+     * task-wake then sets the phone's alarm.
      */
     val LOCAL_ONLY_COLUMNS: Map<String, Set<String>> =
-        mapOf("tasks" to setOf("lag", "eligibleTime", "virtualDeadline", "identity", "totalRunTime", "runCount"))
+        mapOf("tasks" to setOf("lag", "eligibleTime", "virtualDeadline", "identity", "totalRunTime", "runCount"), "task_wake" to setOf("phase"))
 
     /** Largest primary key the dirty table can hold; wider keys are left unsynced (none exist today). */
     const val MAX_PK_COLUMNS = 4
@@ -312,7 +321,7 @@ internal object SyncSchema {
     fun markIfNew(db: SyncDb, t: TableInfo, lastSchema: String?): Boolean {
         if (lastSchema == null || lastSchema.split(';').any { it.startsWith(t.name + "(") }) return false
         val keys = (0 until MAX_PK_COLUMNS).joinToString(", ") { i -> if (i < t.pk.size) "IFNULL(${qi(t.pk[i])}, '')" else "''" }
-        db.exec("INSERT OR IGNORE INTO _sync_dirty(tbl, k1, k2, k3, k4, ts) SELECT ${ql(t.name)}, $keys, $NOW_MS FROM ${qi(t.name)}")
+        db.exec("INSERT OR IGNORE INTO _sync_dirty(tbl, k1, k2, k3, k4, ts) SELECT ${ql(t.name)}, $keys, $NOW_MS FROM ${qi(t.name)} WHERE ${NEWS[t.name] ?: "1"}")
         return true
     }
 

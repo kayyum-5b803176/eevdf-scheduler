@@ -32,8 +32,9 @@ import androidx.room.Query
  * cascade-delete the wake of a task that merely got re-written. Wakes of deleted
  * tasks are cleaned up lazily, when they come due.
  *
- * Wakes are device-local: absolute times and AlarmManager entries mean nothing on
- * another phone, so `SyncSchema` excludes this table (and [WakeReturn]).
+ * Wakes are shared by all devices (7.78.0): every column but [phase], which says where THIS
+ * device is with the wake and is empty on a row that just came from another one. `task-wake`
+ * then sets the phone's alarm. [WakeReturn] stays on the device where the wake was answered.
  */
 @Entity(tableName = "task_wake")
 data class TaskWake(

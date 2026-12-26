@@ -115,7 +115,7 @@ class WakeCoordinator(
         bus.subscribe(Topics.CURRENT_TASK_CHANGED, WakeIds.CAPABILITY_ID) { scheduled.onCurrentChanged(it) }
         bus.subscribe(Topics.APP_FOREGROUND_CHANGED, WakeIds.CAPABILITY_ID) { isForeground ->
             s.foreground = isForeground
-            if (isForeground) { scheduled.rearmAll(); classEnd.announceEnds(); s.evaluate(); classWake.replan() }
+            if (isForeground) { scheduled.followTable(); classEnd.announceEnds(); s.evaluate(); classWake.replan() }
         }
         bus.subscribe(Topics.WAKE_EDIT_REQUESTED, WakeIds.CAPABILITY_ID)  { port.tellAlert(AlertCalls.OPEN_PROMPT, "task" to it) }
         bus.subscribe(Topics.WAKE_STATE_REQUESTED, WakeIds.CAPABILITY_ID) { port.tellAlert(AlertCalls.OPEN_STATE, "task" to it) }
@@ -143,7 +143,9 @@ class WakeCoordinator(
 
         // 7.70.2: a restored backup brought wakes back: set the future ones in AlarmManager and refresh the icons.
         bus.subscribe(Topics.SYNC_REMOTE_APPLIED, WakeIds.CAPABILITY_ID) { event ->
-            if (event.source == "restore") { scheduled.rearmAll(); scheduled.publishArmed(); classWake.requestReplan() }
+            if (event.source == "restore") classWake.requestReplan()
+            // 7.78.0: a wake was set, moved or answered on another device. Off the bus's thread: a wake already due may ring at once.
+            if (event.source == "restore" || "task_wake" in event.tables) s.scope.launch { scheduled.followTable(); s.evaluate() }
         }
 
         s.scope.launch { scheduled.publishArmed() }          // the wake icons need to know what is armed, whatever the switch says

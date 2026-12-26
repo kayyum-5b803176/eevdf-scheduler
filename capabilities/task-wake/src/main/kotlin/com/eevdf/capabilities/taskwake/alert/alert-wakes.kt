@@ -101,7 +101,7 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
         alerting = key
         // "Foreground user" setting: on, and this Android user is not the one in front → the same silent path as Handover.
         // Off → never asked. When quiet, the Handover question is skipped: the answer is already silent.
-        val silent = (ForegroundUserPrefs.isEnabled(appContext) && !isUserInFront()) || shouldStaySilent(taskName)
+        val silent = (ForegroundUserPrefs.isEnabled(appContext) && !isUserInFront()) || shouldStaySilent()
         if (!foreground) {
             bgAlert = true
             WakeAlertWakeLock.acquire(appContext)
@@ -179,8 +179,8 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
     }
 
     /** Multi-device sync is asked, never imported; no answer within a second means ring as always. */
-    private suspend fun shouldStaySilent(taskName: String): Boolean = try {
-        port.call<String, Boolean>(WakeIds.SHOULD_RING, taskName, WakeIds.SHOULD_RING_TIMEOUT_MS).orNull() == false
+    private suspend fun shouldStaySilent(): Boolean = try {
+        port.call<Unit, Boolean>(WakeIds.SHOULD_RING, Unit, WakeIds.SHOULD_RING_TIMEOUT_MS).orNull() == false
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

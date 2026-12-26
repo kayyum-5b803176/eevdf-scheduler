@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.78.0 — one wake on all devices (B4b)
+
+`versionName` 7.77.4 → 7.78.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: two devices with the real wake, sync and bus code (set, ring in Swarm and Handover, answer, move, cancel, out of reach), wake sync tests, the earlier sync, alarm and wake rule tests, the manifest truth test, the architecture guard; no unexpected new compile errors against 7.77.4. Nothing is deleted. The database layout does not change.
+
+- **A wake set on one device is on all.** Changing, cancelling or answering it (Preempt, Select, Dismiss) does so everywhere; the card closes and the ring stops on the others. Part of the **Tasks** tick. It rings by Swarm / Handover.
+- Bus v2: `sync.wake.check` (should a wake ring here?), `wake.changed` (a wake was set or answered here), heard by `sync.wake.changed`.
+- **Fixed: a wake could stay silent** when the last timer alarm of the same task had been stopped.
+- **Fixed: Handover learned late which device was used last,** for timers too: it went out only with the next change.
+- A wake whose task is not here is kept for a day before it is cleared: the task may still be on its way.
+- The way back after a wake, class wakes and class ends stay on each device.
+
 ## 7.77.4 — short bus titles
 
 `versionName` 7.77.3 → 7.77.4, `versionCode` untouched. Not compiled for Android here. Run in the JVM: all bus log tests, the kernel network tests, the manifest truth test, the settings sync over the real bus, the architecture guard (also shown to fail for a missing short name and a repeated title); no new compile errors against 7.77.3. Nothing is deleted. Only names change; nothing in the database, a backup or between devices uses them.

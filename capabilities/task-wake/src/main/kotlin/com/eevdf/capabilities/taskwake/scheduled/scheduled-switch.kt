@@ -82,8 +82,11 @@ internal interface ScheduledSwitch {
     /** The scheduled wakes; true when one of them has the card up or just put it up. Call under the lock. */
     suspend fun evaluateScheduledLocked(): Boolean
 
-    /** Puts still-future wakes back into AlarmManager. */
-    suspend fun rearmAll()
+    /**
+     * Makes this device follow the wake table: sets the phone's alarm for every wake still ahead, and takes away the alarm, card and ring
+     * of one that was answered or cancelled on another device (7.78.0). Takes the lock; safe to call at any time.
+     */
+    suspend fun followTable()
 
     /** Publishes which tasks have an armed wake. */
     suspend fun publishArmed()

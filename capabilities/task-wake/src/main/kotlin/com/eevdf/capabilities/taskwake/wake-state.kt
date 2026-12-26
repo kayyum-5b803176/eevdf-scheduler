@@ -59,7 +59,7 @@ internal object WakeIds {
     const val ALERT_OWNER = "task-wake-alert"          // its claim on foreground-service while an alert is up with the app closed
     const val CURRENT_WAIT_MS = 4_000L                 // under the bus's 5 s limit
     const val SHOULD_RING_TIMEOUT_MS = 1_000L
-    val SHOULD_RING = Address("multi-device-sync", "logic", "ring.check")
+    val SHOULD_RING = Address("multi-device-sync", "logic", "wake.check")
     val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app.check")
     val USER_IN_FRONT = Address("app-foreground", "user.check")
     val CLAIM_START = Address("foreground-service", "claim.start")

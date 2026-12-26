@@ -188,6 +188,9 @@ class AlarmSyncTest {
         eventually("stopped written") { a.shared().alarm(id)?.stopped == true }
         a.sync(); b.sync(); b.refresh()
         assertEquals("B should stay silent", false, b.alarms.shouldRing("Alpha"))
+        // 7.78.0: a wake of the same task is another matter; the old timer alarm must not silence it.
+        val wake = runBlocking { b.net.port(com.eevdf.kernel.network.Node("task-wake", "alert", "x.kt")).call<Unit, Boolean>(Address("multi-device-sync", "logic", "wake.check"), Unit).orNull() }
+        assertEquals("a wake rings", true, wake)
     }
 
     @Test fun `handover rings only on the phone used last, and rings anyway when that phone is out of reach`() {

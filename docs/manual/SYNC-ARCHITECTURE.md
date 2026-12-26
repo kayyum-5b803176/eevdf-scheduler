@@ -214,6 +214,11 @@ sync then reads them, so the merge engine does not know a second phone exists.
   normal alarm with `AlarmRingingEvent.silent = true` (sound/vibration skip
   it; no banner, no full-screen screen). An alarm already stopped elsewhere
   does not ring at all.
+- **Wakes (7.78.0):** `task_wake` is shared column by column, except `phase` (where a device is with the wake: its alarm is set, its
+  card is up). `targetEpochMs` is the truth: a time is a wake that is set, 0 is off or answered. After a merge task-wake follows the
+  table (`WakeRules.follow`): it sets the phone's alarm, or takes alarm, card and ring away. A local change is announced as
+  `wake.changed` and sent at once. Whether a wake rings is asked with `sync.wake.check`: Swarm / Handover only. `wake_return`, class
+  wakes and class ends stay on each device.
 - **Duplicate credit:** both phones may credit the same expired run;
   `TaskRunInvariants.dedupeRecentRuns` keeps one row per (task, start) in the
   last 48 h, chosen identically on every phone.

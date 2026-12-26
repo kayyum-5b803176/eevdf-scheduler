@@ -30,6 +30,8 @@ import com.eevdf.kernel.eventbus.CurrentTaskState
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
@@ -76,12 +78,16 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
         val row = dao.get(taskId) ?: TaskWake(taskId)
         dao.upsert(row.copy(mode = mode, targetEpochMs = targetEpochMs, phase = TaskWake.PHASE_ARMED))
         WakeScheduler.schedule(appContext, taskId, targetEpochMs)
+        tellChanged(byPerson = true)
         publishArmed()
     }
 
     override suspend fun disarm(taskId: String): Unit = lock.withLock {
-        clearLocked(taskId)
+        clearLocked(taskId, byPerson = true)
     }
+
+    /** The other devices share this wake (7.78.0): the sync hears it and sends it on. Never waits. */
+    private fun tellChanged(byPerson: Boolean) { port.multicast(Multicasts.WAKE_CHANGED, Fields.of("person" to byPerson)) }
 
     override suspend fun stateData(taskId: String): WakeCoordinator.StateData? {
         val task = repository.getTaskById(taskId) ?: return null
@@ -110,9 +116,9 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
     override suspend fun accept(taskId: String): Unit = lock.withLock {
         port.stopAlert()
         val task = repository.getTaskById(taskId)
-        if (task == null || task.isCompleted) { clearLocked(taskId); return@withLock }
+        if (task == null || task.isCompleted) { clearLocked(taskId, byPerson = true); return@withLock }
         selectPreemptingLocked(task)
-        clearLocked(taskId)                       // one shot: disarmed (the row and its profile stay) and the card goes away
+        clearLocked(taskId, byPerson = true)      // one shot: disarmed (the row and its profile stay) and the card goes away
     }
 
     /** Remembers the current task (return stack) and asks task-list-screen to SELECT [task] — never to start it. Call under [lock]. */
@@ -135,13 +141,14 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
 
     override suspend fun dismiss(taskId: String): Unit = lock.withLock {
         port.stopAlert()
-        clearLocked(taskId)
+        clearLocked(taskId, byPerson = true)
         s.evaluateLocked()                          // a class wake that waited behind this card may come up now
     }
 
     override suspend fun setProfile(taskId: String, profile: String): Unit = lock.withLock {
         dao.insertIfAbsent(TaskWake(taskId, profile = profile))
         dao.setProfile(taskId, profile)
+        tellChanged(byPerson = true)
     }
 
     override suspend fun onCurrentChanged(next: CurrentTaskState): Unit = lock.withLock {
@@ -192,6 +199,8 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
         val now = System.currentTimeMillis()
         for (w in all.filter { it.phase == TaskWake.PHASE_ARMED && it.targetEpochMs in 1..now }.sortedBy { it.targetEpochMs }) {
             val task = repository.getTaskById(w.taskId)
+            // Not here: deleted, or a shared wake whose task has not arrived yet. Clearing it would clear it on every device.
+            if (task == null && now - w.targetEpochMs < WakeRules.ORPHAN_AFTER_MS) continue
             if (task == null || task.isCompleted) { clearLocked(w.taskId); continue }       // deleted / done: nothing to wake
             if (task.isAsleep) repository.wakeNow(task.id)                                   // a wake wakes a sleeping task first
             val active = repository.getActiveTasksSync()
@@ -277,19 +286,32 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
     }
 
     /** Disarms (keeps the row and its profile), drops the OS alarm and the notification. Call under [lock]. */
-    private suspend fun clearLocked(taskId: String) {
+    private suspend fun clearLocked(taskId: String, byPerson: Boolean = false) {
         dao.clearWake(taskId)
-        WakeScheduler.cancel(appContext, taskId)
-        port.tellAlert(AlertCalls.CANCEL_NOTICE, "task" to taskId)
-        if (alert.holds(WakeCard.SCHEDULED, taskId)) { port.stopAlert(); port.hideCard(WakeCard.SCHEDULED, taskId) }
+        tellChanged(byPerson)
+        closeHere(taskId)
         publishArmed()
     }
 
-    override suspend fun rearmAll() {
+    /** Everything this device shows or plans for the wake of [taskId]: the phone's alarm, the notice, the card and its ring. Call under [lock]. */
+    private suspend fun closeHere(taskId: String) {
+        WakeScheduler.cancel(appContext, taskId)
+        port.tellAlert(AlertCalls.CANCEL_NOTICE, "task" to taskId)
+        if (alert.holds(WakeCard.SCHEDULED, taskId)) { port.stopAlert(); port.hideCard(WakeCard.SCHEDULED, taskId) }
+    }
+
+    override suspend fun followTable(): Unit = lock.withLock {
         val now = System.currentTimeMillis()
-        for (w in dao.getAll()) if (w.phase == TaskWake.PHASE_ARMED && w.targetEpochMs > now) {
-            WakeScheduler.schedule(appContext, w.taskId, w.targetEpochMs)
+        val all = dao.getAll()
+        for (w in all) when (WakeRules.follow(w.targetEpochMs, w.phase, now)) {
+            WakeRules.Follow.KEEP  -> Unit
+            WakeRules.Follow.ARM   -> { if (w.phase != TaskWake.PHASE_ARMED) dao.setPhase(w.taskId, TaskWake.PHASE_ARMED); WakeScheduler.schedule(appContext, w.taskId, w.targetEpochMs) }
+            WakeRules.Follow.MOVE  -> { closeHere(w.taskId); dao.setPhase(w.taskId, TaskWake.PHASE_ARMED); WakeScheduler.schedule(appContext, w.taskId, w.targetEpochMs) }
+            WakeRules.Follow.CLOSE -> { closeHere(w.taskId); dao.setPhase(w.taskId, TaskWake.PHASE_IDLE) }
         }
+        // The card of a wake whose row is gone (a restore replaced everything).
+        alert.slot()?.takeIf { it.kind == WakeCard.SCHEDULED && all.none { w -> w.taskId == it.id } }?.let { closeHere(it.id) }
+        publishArmed()
     }
 
     override suspend fun publishArmed() {
@@ -336,6 +358,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
 
     /** On a restore: puts still-future wakes back into AlarmManager and posts a silent notice for a wake long missed. Returns (re-armed, missed). */
     override suspend fun restoreScheduled(req: RestoreRequest): Pair<Int, Int> {
+        followTable()                                           // what came from another device just before the process ended
         var rearmed = 0
         var missed = 0
         for (w in dao.getAll()) {

@@ -65,7 +65,7 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.TIMER_RUNNING_CHANGED, // the timer started / paused: which class END could come has changed
         // boot-receiver: the system may have forgotten the alarms (boot, update, process start): put them back (v6.82.0).
         Topics.SYSTEM_RESTORE_REQUESTED,
-        Topics.SYNC_REMOTE_APPLIED,   // a restored backup brought wakes back (7.70.2)
+        Topics.SYNC_REMOTE_APPLIED,   // a restored backup (7.70.2) or another device (7.78.0) brought or answered wakes
     )
     override val asks: Set<RequestTopic<*, *>> = setOf(
         Topics.TIMER_STATE_REQUESTED,
@@ -73,7 +73,7 @@ object TaskWakeManifest : CapabilityManifest {
     // What it sends: its ring-decision questions (7.37.0) and its claim on `foreground-service` while an alert is up with the app
     // closed (7.38.0). They all leave from `alert/` (7.43.0), so each goes out by that folder's switch file first (`switchCalls`).
     override val calls: Set<Address> = setOf(
-        Address("multi-device-sync", "logic", "ring.check"),
+        Address("multi-device-sync", "logic", "wake.check"),
         Address("alarm-ringer", "excluded-app.check"),
         Address("app-foreground", "user.check"),
         Address("foreground-service", "claim.start"),
@@ -110,6 +110,7 @@ object TaskWakeManifest : CapabilityManifest {
         Address("task-wake", "timer.changed"),
     )
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED)
+    override val multicastPublishes: Set<Multicast> = setOf(Multicasts.WAKE_CHANGED)   // 7.78.0: the sync sends it on
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         // A folder's packet leaves by its own switch file first, so each folder lists what it sends (the coordinator is in the top folder: no switch).
         "scheduled" to setOf(
@@ -146,7 +147,7 @@ object TaskWakeManifest : CapabilityManifest {
             Address("task-list-screen", "timer.pause"),
         ),
         "alert" to setOf(
-            Address("multi-device-sync", "logic", "ring.check"),
+            Address("multi-device-sync", "logic", "wake.check"),
             Address("alarm-ringer", "excluded-app.check"),
             Address("app-foreground", "user.check"),
             Address("foreground-service", "claim.start"),

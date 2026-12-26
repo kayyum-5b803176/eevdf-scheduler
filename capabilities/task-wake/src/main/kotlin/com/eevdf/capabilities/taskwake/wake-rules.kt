@@ -105,6 +105,35 @@ object WakeRules {
         else                            -> Decision.BLOCKED
     }
 
+    // ── A wake shared with other devices (7.78.0) ─────────────────────────────
+
+    /** What this device has to do so that its alarm and card follow the shared wake. */
+    enum class Follow {
+        /** Nothing: they agree. */
+        KEEP,
+        /** Set the phone's alarm: the wake is new here, or its time is still ahead. */
+        ARM,
+        /** The card is up for a wake that was moved to a later time: take the card away and set the alarm. */
+        MOVE,
+        /** Answered or cancelled on another device: no alarm, no card, no ring. */
+        CLOSE,
+    }
+
+    /** [targetEpochMs] is the shared part (0 = off); [phase] is where this device is with it, empty when the row came from another one. */
+    fun follow(targetEpochMs: Long, phase: String, nowMs: Long): Follow {
+        val off = phase == "IDLE" || phase.isEmpty()
+        return when {
+            targetEpochMs <= 0L -> if (phase == "IDLE") Follow.KEEP else Follow.CLOSE
+            off -> Follow.ARM
+            targetEpochMs <= nowMs -> Follow.KEEP                       // due: the evaluation takes it from here
+            phase == "CARD" -> Follow.MOVE
+            else -> Follow.ARM
+        }
+    }
+
+    /** A due wake whose task is not here is kept this long, because the task may still be on its way from the other device. */
+    const val ORPHAN_AFTER_MS = 24 * 60 * 60 * 1000L
+
     /** A wake whose time passed this long ago is labelled "missed" (the phone was off, the app closed…). */
     const val MISSED_AFTER_MS = RestoreRequest.MISSED_AFTER_MS      // one app-wide rule, in the kernel
 
