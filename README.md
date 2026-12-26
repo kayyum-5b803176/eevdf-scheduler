@@ -4,7 +4,7 @@
 
 The scheduling policy is modeled on Linux: the normal **EEVDF** scheduler (earliest eligible virtual deadline first) for everyday tasks, and the **deadline**, **realtime** and **idle** classes for tasks that must run at a fixed time or within a time budget.
 
-- Package: `com.eevdf.scheduler`, app name "Scheduler", version 7.78.2
+- Package: `com.eevdf.scheduler`, app name "Scheduler", version 7.78.3
 - Android 12 or newer (`minSdk` 31), built against Android 14 (`targetSdk` and `compileSdk` 34)
 - Kotlin, Gradle (multi-module), Hilt, Room, coroutines
 

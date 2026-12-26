@@ -3,6 +3,13 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.78.3 — lists are built once per change
+
+`versionName` 7.78.2 → 7.78.3, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the tests of the new helper with the real order of the lists; the architecture guard; no unexpected new compile errors against 7.78.2. Nothing is deleted. The lists show the same.
+
+- One change of the tasks is reported by the tasks, the links and the hardlinks, and each report built every list again: 21 builds on the main thread for all tasks, where 6 are needed. `RebuildOnce` waits until all have reported (the next main thread message) and builds each list once, a list made from another one after it.
+- What a person taps (open a group, a filter, drill down, a view setting) is still built at once.
+
 ## 7.78.2 — the edit page builds each field once
 
 `versionName` 7.78.1 → 7.78.2, `versionCode` untouched. Not compiled for Android here. Checked: the old way counts exactly the 129 text boxes a phone recorded on the edit page, the new way 38; the architecture guard; no new compile errors against 7.78.1. Nothing is deleted. The page looks and works as before.

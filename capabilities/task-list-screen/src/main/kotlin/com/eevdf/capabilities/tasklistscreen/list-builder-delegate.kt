@@ -208,6 +208,9 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
      * delegate instances are ready.  Initialising here (rather than eagerly) avoids
      * accessing uninitialized delegates during property initialisation order.
      */
+    /** Data changes build each list once, a tap builds at once (7.78.3). A list made from another one is added after it. */
+    private val once = RebuildOnce { build -> android.os.Handler(android.os.Looper.getMainLooper()).post(build) }
+
     fun setup() {
         _hoistLevel.value = HoistPrefs.getLevel(appContext)
         HoistPrefs.registerChangeListener(appContext, hoistPrefListener)
@@ -221,13 +224,14 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 val acl         = vm.allMembershipAcl.value    ?: emptyList()
                 value = buildQueueList(tasks, enabled, links, memberships, acl)
             }
-            addSource(vm.activeTasks)                        { rebuild() }
-            addSource(vm.settings.groupsEnabled)             { rebuild() }
-            addSource(vm.groupExpand.queueExpandTrigger)     { rebuild() }
-            addSource(vm.allTaskLinks)                       { rebuild() }
-            addSource(vm.allTaskMemberships)                 { rebuild() }
+            val list = once.add { rebuild() }
+            addSource(vm.activeTasks)                        { list.data() }
+            addSource(vm.settings.groupsEnabled)             { list.tap() }
+            addSource(vm.groupExpand.queueExpandTrigger)     { list.tap() }
+            addSource(vm.allTaskLinks)                       { list.data() }
+            addSource(vm.allTaskMemberships)                 { list.data() }
             // Hardlink ACL: flipping a "visible" switch must refresh the list at once.
-            addSource(vm.allMembershipAcl)                   { rebuild() }
+            addSource(vm.allMembershipAcl)                   { list.data() }
         }
 
         flatScheduleOrder = MediatorLiveData<List<TaskDisplayItem>>().apply {
@@ -244,18 +248,19 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 // Re-arm the one-shot handler for the next RT window change.
                 rescheduleRtResort(tasks)
             }
-            addSource(vm.activeTasks)                        { rebuild() }
-            addSource(vm.settings.groupsEnabled)             { rebuild() }
-            addSource(vm.groupExpand.scheduleExpandTrigger)  { rebuild() }
+            val list = once.add { rebuild() }
+            addSource(vm.activeTasks)                        { list.data() }
+            addSource(vm.settings.groupsEnabled)             { list.tap() }
+            addSource(vm.groupExpand.scheduleExpandTrigger)  { list.tap() }
             // Fourth source: fires when a DL period expires (wall-clock trigger).
-            addSource(_dlResortTick)                         { rebuild() }
+            addSource(_dlResortTick)                         { list.data() }
             // Fifth source: fires when an RT window opens or closes (wall-clock trigger).
-            addSource(_rtResortTick)                         { rebuild() }
-            addSource(vm.allTaskLinks)                       { rebuild() }
-            addSource(vm.allTaskMemberships)                 { rebuild() }
-            addSource(vm.allMembershipAcl)                   { rebuild() }
+            addSource(_rtResortTick)                         { list.data() }
+            addSource(vm.allTaskLinks)                       { list.data() }
+            addSource(vm.allTaskMemberships)                 { list.data() }
+            addSource(vm.allMembershipAcl)                   { list.data() }
             // Hoist level changed in Settings: re-order at once.
-            addSource(_hoistLevel)                           { rebuild() }
+            addSource(_hoistLevel)                           { list.tap() }
         }
 
         queueDisplayList = MediatorLiveData<List<TaskDisplayItem>>().apply {
@@ -280,15 +285,16 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     else -> flatActiveTasks.value ?: emptyList()
                 })
             }
-            addSource(vm.queueKindFilter) { rebuild() }
+            val list = once.add { rebuild() }
+            addSource(vm.queueKindFilter) { list.tap() }
             // `W: n` must refresh when a hidden (waiting) task appears or leaves,
             // which changes nothing in the visible list itself.
-            addSource(vm.activeTasksIncludingSleeping) { rebuild() }
-            addSource(flatActiveTasks)          { rebuild() }
-            addSource(vm.settings.queueListStyle) { rebuild() }
-            addSource(vm.queueDrillState)         { rebuild() }
+            addSource(vm.activeTasksIncludingSleeping) { list.data() }
+            addSource(flatActiveTasks)          { list.follow() }
+            addSource(vm.settings.queueListStyle) { list.tap() }
+            addSource(vm.queueDrillState)         { list.tap() }
             // The drill branch reads the ACL directly (not through flatActiveTasks).
-            addSource(vm.allMembershipAcl)        { rebuild() }
+            addSource(vm.allMembershipAcl)        { list.data() }
         }
 
         scheduleDisplayList = MediatorLiveData<List<TaskDisplayItem>>().apply {
@@ -308,27 +314,21 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     else -> flatScheduleOrder.value ?: emptyList()
                 })
             }
-            addSource(vm.activeTasksIncludingSleeping) { rebuild() }   // `W: n` — see queueDisplayList
-            addSource(flatScheduleOrder)             { rebuild() }
-            addSource(vm.settings.scheduleListStyle) { rebuild() }
-            addSource(vm.scheduleDrillState)         { rebuild() }
-            addSource(vm.scheduleClassFilter)        { rebuild() }
-            // Explicit — the class-filtered branch reads vm.allTaskLinks.value
-            // directly rather than through flatScheduleOrder's value, so a
-            // link added/removed/retargeted needs its own direct trigger here
-            // too, same reasoning as the expand-state trigger below.
-            addSource(vm.allTaskLinks)               { rebuild() }
-            addSource(vm.allTaskMemberships)         { rebuild() }
+            val list = once.add { rebuild() }
+            addSource(vm.activeTasksIncludingSleeping) { list.data() }   // `W: n` — see queueDisplayList
+            addSource(flatScheduleOrder)             { list.follow() }
+            addSource(vm.settings.scheduleListStyle) { list.tap() }
+            addSource(vm.scheduleDrillState)         { list.tap() }
+            addSource(vm.scheduleClassFilter)        { list.tap() }
+            // The class-filtered branch reads the links directly, not through flatScheduleOrder.
+            addSource(vm.allTaskLinks)               { list.data() }
+            addSource(vm.allTaskMemberships)         { list.data() }
             // The drill and class-filtered branches read the ACL directly too.
-            addSource(vm.allMembershipAcl)           { rebuild() }
-            // Explicit, not just relying on flatScheduleOrder's own rebuild to
-            // "poke" this — the class-filtered branch reads scheduleExpandState
-            // directly rather than through flatScheduleOrder's value, so it
-            // needs its own direct trigger to stay correct if that indirect
-            // coupling ever changes (fixes issue 2: collapse not working).
-            addSource(vm.groupExpand.scheduleExpandTrigger) { rebuild() }
+            addSource(vm.allMembershipAcl)           { list.data() }
+            // So does it with scheduleExpandState: its own trigger (fixes issue 2: collapse not working).
+            addSource(vm.groupExpand.scheduleExpandTrigger) { list.tap() }
             // The drill and class-filtered branches order by the hoist level directly.
-            addSource(_hoistLevel)                          { rebuild() }
+            addSource(_hoistLevel)                          { list.tap() }
         }
 
         completedTabDisplayList = MediatorLiveData<List<TaskDisplayItem>>().apply {
@@ -344,21 +344,20 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         buildWakeList(vm.activeTasksIncludingSleeping.value ?: emptyList(), vm.wakes.value ?: emptyList())
                 }
             }
-            addSource(vm.completedTasks)               { rebuild() }
-            addSource(vm.activeTasksIncludingSleeping) { rebuild() }
-            addSource(vm.completedTabMode)             { rebuild() }
-            addSource(vm.wakes)                        { rebuild() }   // a wake set, cleared, fired or answered
+            val list = once.add { rebuild() }
+            addSource(vm.completedTasks)               { list.data() }
+            addSource(vm.activeTasksIncludingSleeping) { list.data() }
+            addSource(vm.completedTabMode)             { list.tap() }
+            addSource(vm.wakes)                        { list.data() }   // a wake set, cleared, fired or answered
         }
 
         scheduleClassCounts = MediatorLiveData<Map<ScheduleClassFilter, Int>>().apply {
             fun rebuild() { value = classCounts(vm.activeTasks.value ?: emptyList(), vm.clock.nowEpochMillis()) }
-            addSource(vm.activeTasks) { rebuild() }
-            // flatScheduleOrder already re-fires at the exact wall-clock
-            // moment a DL budget replenishes or an RT window opens/closes
-            // (_dlResortTick / _rtResortTick above) — reusing that as this
-            // badge's own "tick" instead of polling on a separate timer, so
-            // the count updates live as tasks enter/leave their active window.
-            addSource(flatScheduleOrder) { rebuild() }
+            val list = once.add { rebuild() }
+            addSource(vm.activeTasks) { list.data() }
+            // flatScheduleOrder re-fires the moment a DL budget replenishes or an RT window opens/closes (the
+            // resort ticks above), so the count follows tasks entering or leaving their active window.
+            addSource(flatScheduleOrder) { list.follow() }
         }
     }
 
