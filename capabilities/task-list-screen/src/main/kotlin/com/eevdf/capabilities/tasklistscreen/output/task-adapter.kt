@@ -702,15 +702,19 @@ class TaskAdapter(
                 // on every Wait/Delay tick while the card structure is unchanged.
                 updateNoticeSegmentFills(holder.progressNotice, item.task)
             }
-            payloads.any { it == PAYLOAD_QUOTA_TICK } -> {
-                val item = getItem(position) ?: return
-                bindQuotaOnly(holder, item)
-                if (isCompletedTab && isSleepView) bindSleepCountdown(holder, item)
-                if (isCompletedTab && isWaitView)  bindWaitInfo(holder, item)
-                if (isCompletedTab && isWakeView)  bindWakeInfo(holder, item)
-            }
             else -> super.onBindViewHolder(holder, position, payloads)
         }
+    }
+
+    /** Writes the current times into a row that is on the screen (once a second). A row on its way out has no position and is left alone. */
+    fun refreshTimes(holder: TaskViewHolder) {
+        val position = holder.bindingAdapterPosition
+        if (position !in 0 until itemCount) return
+        val item = getItem(position)
+        bindQuotaOnly(holder, item)
+        if (isCompletedTab && isSleepView) bindSleepCountdown(holder, item)
+        if (isCompletedTab && isWaitView)  bindWaitInfo(holder, item)
+        if (isCompletedTab && isWakeView)  bindWakeInfo(holder, item)
     }
 
     // ── Sleep button ─────────────────────────────────────────────────────────
@@ -925,8 +929,6 @@ class TaskAdapter(
     // ── Payload constants ─────────────────────────────────────────────────────
 
     companion object {
-        /** Payload used for the 1-second quota tick — skips full rebind to avoid flicker. */
-        const val PAYLOAD_QUOTA_TICK  = "quota_tick"
         const val PAYLOAD_NOTICE_TICK = "notice_tick"
     }
 }

@@ -3,6 +3,12 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.78.4 — the times refresh without rebuilding the list
+
+`versionName` 7.78.3 → 7.78.4, `versionCode` untouched. Not compiled for Android here. Checked: the architecture guard; no new compile errors against 7.78.3. Nothing is deleted. The rows show the same and still update every second.
+
+- Once a second the times are written straight into the visible rows (`TaskAdapter.refreshTimes`). The list was told that these rows had changed, so it laid itself out again, and at times built rows below the screen. In a recording of 7.78.3 (debug) each refresh stopped the screen for 60 to 350 ms.
+
 ## 7.78.3 — lists are built once per change
 
 `versionName` 7.78.2 → 7.78.3, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the tests of the new helper with the real order of the lists; the architecture guard; no unexpected new compile errors against 7.78.2. Nothing is deleted. The lists show the same.

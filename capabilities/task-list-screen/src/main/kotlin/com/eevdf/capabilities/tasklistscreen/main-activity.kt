@@ -34,6 +34,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.eevdf.capabilities.tasklistscreen.R
 import com.eevdf.capabilities.tasklistscreen.output.TaskAdapter
+import com.eevdf.capabilities.tasklistscreen.output.TaskViewHolder
 import com.eevdf.capabilities.taskstorage.IdentityKind
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.timercard.TimerCardController
@@ -142,8 +143,8 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var observerDelegate:     ObserverDelegate
 
     // ── Quota real-time ticker ─────────────────────────────────────────────────
-    // Fires every second while the activity is resumed. Sends a lightweight
-    // PAYLOAD_QUOTA_TICK to visible items only — no full rebind, no flicker.
+    // Fires every second while the activity is resumed. Writes the new times into
+    // the visible rows only — no full rebind, no flicker.
     private val quotaTickHandler  = android.os.Handler(android.os.Looper.getMainLooper())
     private val quotaTickRunnable = object : Runnable {
         override fun run() {
@@ -470,18 +471,15 @@ class MainActivity : AppCompatActivity() {
         ))
     }
 
+    /** The list is not told: for a changed row it prepares an animation and builds rows below the screen, every second. */
     private fun tickQuotaOnVisibleItems() {
         val lm      = recyclerView.layoutManager as? LinearLayoutManager ?: return
-        val adapter = when (currentTab) {
-            0    -> activeAdapter
-            1    -> scheduleAdapter
-            else -> completedAdapter
-        }
         val first = lm.findFirstVisibleItemPosition()
         val last  = lm.findLastVisibleItemPosition()
         if (first == RecyclerView.NO_POSITION || last < first) return
         for (i in first..last) {
-            adapter.notifyItemChanged(i, TaskAdapter.PAYLOAD_QUOTA_TICK)
+            val row = recyclerView.findViewHolderForAdapterPosition(i) as? TaskViewHolder ?: continue
+            (row.bindingAdapter as? TaskAdapter)?.refreshTimes(row)
         }
     }
 

@@ -25,7 +25,7 @@ import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
  *   • [bindPriorityLabel]   — build the SpannableString with scheduler-class banner
  *   • [applyPillColor]      — tint a badge pill drawable
  *   • [TaskAdapter.setQuotaBarTopMargin] — adaptive gap between the two progress bars
- *   • [TaskAdapter.bindQuotaOnly]       — lightweight partial rebind via PAYLOAD_QUOTA_TICK
+ *   • [TaskAdapter.bindQuotaOnly]       — lightweight partial rebind via TaskAdapter.refreshTimes
  */
 
 internal fun priorityColor(holder: TaskViewHolder, task: Task): Int =
@@ -107,7 +107,7 @@ internal fun TaskAdapter.setQuotaBarTopMargin(holder: TaskViewHolder, bothBarsVi
 }
 
 /**
- * Lightweight partial rebind triggered by [TaskAdapter.PAYLOAD_QUOTA_TICK].
+ * Lightweight partial rebind triggered by [TaskAdapter.refreshTimes].
  *
  * Updates only quota text/bar, DL badge, RT badge, and card tint — skipping
  * the full view hierarchy rebuild to avoid the per-second flicker.
