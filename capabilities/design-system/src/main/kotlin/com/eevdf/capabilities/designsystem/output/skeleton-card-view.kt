@@ -14,7 +14,11 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.eevdf.capabilities.designsystem.R
+import com.eevdf.capabilities.designsystem.entities.DurationControl
+import com.eevdf.capabilities.designsystem.entities.EntryControl
 import com.eevdf.capabilities.designsystem.entities.FieldControl
+import com.eevdf.capabilities.designsystem.entities.NumberControl
+import com.eevdf.capabilities.designsystem.entities.ScaleControl
 import com.eevdf.capabilities.designsystem.entities.SkeletonFullInput
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.entities.SkeletonSmallInput
@@ -123,8 +127,9 @@ class SkeletonCardView @JvmOverloads constructor(
         get() = shownInput
         set(value) {
             shownInput = value
+            waiting.clear()
             fullInputContainer.removeAllViews()
-            if (value != null) fullInputContainer.addView(buildFullInputView(value))
+            if (value != null) fullInputContainer.addView(partFor(value))
             refreshRows()
         }
 
@@ -133,6 +138,7 @@ class SkeletonCardView @JvmOverloads constructor(
     /** Puts a view of the screen's own in the card's input slot (a list of rows, a chart). The card keeps its title and its theme. */
     fun host(view: View) {
         hosted = view
+        waiting.clear()
         fullInputContainer.removeAllViews()
         fullInputContainer.addView(view)
         refreshRows()
@@ -150,9 +156,53 @@ class SkeletonCardView @JvmOverloads constructor(
             fullInputContainer.removeAllViews()
             stackColumn().also { addPart(it, first); fullInputContainer.addView(it) }
         }
-        addPart(column, buildFullInputView(input))
+        addPart(column, partFor(input))
         shownInput = SkeletonFullInput.Stack(if (now is SkeletonFullInput.Stack) now.parts + input else listOf(now, input))
         refreshRows()
+    }
+
+    /** A field that is not built yet, and the empty view that keeps its place. */
+    private class Waiting(val input: SkeletonFullInput, val control: FieldControl, val place: View)
+
+    private val waiting = ArrayList<Waiting>()
+
+    /**
+     * The view for [input]. In a card that is closed by its switch the field waits (7.78.5): the edit page built 28 of its 45 boxes
+     * for closed cards. Its control holds the value, so code reads and sets it as if the box were there.
+     */
+    private fun partFor(input: SkeletonFullInput): View {
+        val control = controlOf(input)
+        if (toggleOn != false || control == null) return buildFullInputView(input)
+        val place = View(context).apply { visibility = View.GONE }
+        waiting += Waiting(input, control, place)
+        control.applyVisible = { buildWaiting() }
+        return place
+    }
+
+    /** Builds the waiting fields that are to be seen now: the card is open and the field is not hidden. */
+    private fun buildWaiting() {
+        if (toggleOn == false || waiting.isEmpty()) return
+        for (w in waiting.filter { it.control.visible }) {
+            waiting -= w
+            val parent = w.place.parent as? ViewGroup ?: continue
+            val at = parent.indexOfChild(w.place)
+            parent.removeViewAt(at)
+            val view = buildFullInputView(w.input)
+            // In the column a field takes the size and gap of its place; alone in the card it keeps its own, as when built at once.
+            if (parent === fullInputContainer) parent.addView(view, at) else parent.addView(view, at, w.place.layoutParams)
+            showState(w.control)
+        }
+    }
+
+    /** What was set on a control before its view existed and the view does not read when it is built. */
+    private fun showState(control: FieldControl) {
+        when (control) {
+            is EntryControl -> control.error?.let(control.showError)
+            is NumberControl -> control.error?.let(control.showError)
+            is DurationControl -> control.error?.let(control.showError)
+            is ScaleControl -> if (!control.enabled) control.writeEnabled(false)
+            else -> Unit
+        }
     }
 
     /** The column that holds a [SkeletonFullInput.Stack], and one field added under the others in it. */
@@ -189,6 +239,7 @@ class SkeletonCardView @JvmOverloads constructor(
 
     /** Shows each row only when it has something; the input row is closed while the card's own switch is off. */
     private fun refreshRows() {
+        buildWaiting()
         smallInputRow.visibility = if (smallInputRow.childCount > 0) View.VISIBLE else View.GONE
         toggleHolder.visibility = if (toggleHolder.childCount > 0) View.VISIBLE else View.GONE
         fullInputContainer.visibility = if ((fullInput != null || hosted != null) && toggleOn != false) View.VISIBLE else View.GONE

@@ -3,6 +3,13 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.78.5 — a closed card builds its fields when it opens
+
+`versionName` 7.78.4 → 7.78.5, `versionCode` untouched. Not compiled for Android here. Run in the JVM with stand-in views: the edit page's cards, opened, closed and loaded in different orders; the architecture guard; no unexpected new compile errors against 7.78.4. Nothing is deleted. The pages look the same.
+
+- In a card with a switch, a field is built the first time it is shown (`SkeletonCardView.partFor`). The edit page built 45 input boxes when it opened, 28 of them in cards that are closed while their switch is off. Values, checks and saving do not need the box: each field's control holds them.
+- The previews on the Display settings page use the same card.
+
 ## 7.78.4 — the times refresh without rebuilding the list
 
 `versionName` 7.78.3 → 7.78.4, `versionCode` untouched. Not compiled for Android here. Checked: the architecture guard; no new compile errors against 7.78.3. Nothing is deleted. The rows show the same and still update every second.
