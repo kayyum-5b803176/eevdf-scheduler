@@ -1,6 +1,63 @@
 package com.eevdf.kernel.network
 
 /**
+ * The one list of what a bus v2 message can do (7.77.2). A message is named `owner.thing.action` (`owner.folder.thing.action` when it goes
+ * to one folder), so its endpoint is written `thing.action`, and [word] is always its last part. `scripts/check_architecture.sh` and
+ * ActionTest fail for any other word. **A new action is added only when the owner of the app has approved it**; first look for the
+ * one below that already means it.
+ */
+enum class Action {
+    // Data
+    /** Make something new. */
+    CREATE,
+    /** Give it, change nothing. */
+    READ,
+    /** Save a new value over the old one. */
+    WRITE,
+    /** Remove it. */
+    DELETE,
+    /** Put values from another device or a backup in use. */
+    APPLY,
+
+    // Question
+    /** Answer yes or no, change nothing. */
+    CHECK,
+
+    // Something that runs now
+    START,
+    PAUSE,
+    STOP,
+
+    // Something that comes later
+    /** Set it, or work out again when it comes. */
+    PLAN,
+    /** Remove it before it comes. */
+    CANCEL,
+
+    // On the screen: a card, a notice, a page
+    SHOW,
+    HIDE,
+
+    // Other
+    /** Choose a task. */
+    SELECT,
+    /** Answer when it is finished. */
+    WAIT,
+
+    /** Not an order but a report: it happened, look again if it matters to you. The only word for reports. */
+    CHANGED;
+
+    val word: String get() = name.lowercase()
+
+    companion object {
+        private val NAME = Regex("[a-z]+(-[a-z]+)*\\.([a-z]+)")
+
+        /** Is [endpoint] a `thing.action` with an action of this list? */
+        fun names(endpoint: String): Boolean = NAME.matchEntire(endpoint)?.groupValues?.get(2)?.let { w -> values().any { it.word == w } } ?: false
+    }
+}
+
+/**
  * Where a packet goes (7.39.0): a service (a capability's folder, its router, whose file is `manifest.kt`), an optional switch (a real
  * sub-folder of that capability, whose file is `<switch>-switch.kt`) and an endpoint (one named thing that service does). The two-part
  * form is for a destination in the capability's own top folder, which has no switch. The sender writes only this address; the hops in
@@ -440,10 +497,10 @@ data class Multicast(val domain: String, val name: String) {
 
 /** The multicast addresses the app uses (7.68.0), in one place so a publisher and its subscribers, which never see each other, agree on the name. */
 object Multicasts {
-    /** The timer started, paused or moved to another task. Fields: `running` (yes/no) and `task` (the current task's id, empty when none). A hint: the truth is `task-list-screen/timer-state`. */
-    val TIMER_RUNNING_CHANGED = Multicast("timer", "running-changed")
+    /** The timer started, paused or moved to another task. Fields: `running` (yes/no) and `task` (the current task's id, empty when none). A hint: the truth is `task-list-screen/timer.read`. */
+    val TIMER_RUNNING_CHANGED = Multicast("timer", "changed")
 
-    /** A setting that is synced changed on this device (7.77.1). No fields: a hint, the truth is `settings-storage/shared`. */
+    /** A setting that is synced changed on this device (7.77.1). No fields: a hint, the truth is `settings-storage/settings.read`. */
     val SETTINGS_CHANGED = Multicast("settings", "changed")
 }
 

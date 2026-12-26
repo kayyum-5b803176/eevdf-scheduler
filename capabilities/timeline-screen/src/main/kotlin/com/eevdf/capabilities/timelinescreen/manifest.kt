@@ -8,7 +8,7 @@ object TimelineScreenManifest : CapabilityManifest {
     override val capabilityId = "timeline-screen"
     override val publishes: Set<Topic<*>> = emptySet()
     override val subscribes: Set<Topic<*>> = emptySet()
-    override val calls: Set<Address> = setOf(Address("task-storage", "timeline"))
+    override val calls: Set<Address> = setOf(Address("task-storage", "timeline.read"))
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // No-op: a read-only page, opened from the main menu. Nothing depends on it.

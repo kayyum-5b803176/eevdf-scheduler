@@ -14,16 +14,16 @@ object TaskStorageManifest : CapabilityManifest {
     )
     override val serves: Set<Address> = setOf(
         // The saved call-switch mode, asked by call-autoswitch (packet network, 7.32.0).
-        Address("task-storage", "call-switch-mode"),
-        Address("task-storage", "call-switch-mode-set"),
+        Address("task-storage", "call-switch-mode.read"),
+        Address("task-storage", "call-switch-mode.write"),
         // Saves one Start / Stop press (7.71.0).
-        Address("task-storage", "press"),
+        Address("task-storage", "press.create"),
         // Which device this is, and how two devices' clocks compared (7.74.0).
-        Address("task-storage", "clock-match"),
+        Address("task-storage", "clock-match.write"),
         // The timeline calculated from the presses, between two times (7.72.0).
-        Address("task-storage", "timeline"),
+        Address("task-storage", "timeline.read"),
         // One checked copy of the database for backup-restore (7.70.2).
-        Address("task-storage", "backup-copy"),
+        Address("task-storage", "backup-copy.create"),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

@@ -56,26 +56,26 @@ object TaskListScreenManifest : CapabilityManifest {
     )
     // The alarm commands it sends to alarm-ringer over the packet network (7.36.0), straight through this router.
     override val calls: Set<Address> = setOf(
-        Address("task-storage", "press"),   // every Start / Stop press (7.71.0)
-        Address("alarm-ringer", "schedule-start"),
-        Address("alarm-ringer", "schedule-pause"),
-        Address("alarm-ringer", "schedule-cancel"),
-        Address("alarm-ringer", "schedule-delay-start"),
-        Address("alarm-ringer", "ring-expire"),
-        Address("alarm-ringer", "ring-stop"),
+        Address("task-storage", "press.create"),   // every Start / Stop press (7.71.0)
+        Address("alarm-ringer", "schedule.start"),
+        Address("alarm-ringer", "schedule.pause"),
+        Address("alarm-ringer", "schedule.cancel"),
+        Address("alarm-ringer", "delay.start"),
+        Address("alarm-ringer", "ring.start"),
+        Address("alarm-ringer", "ring.stop"),
     )
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.TIMER_STATE_REQUESTED,
     )
     // 7.68.0: the timer's answer over the packet network, and its announcement as a multicast (the truth is the answer).
     override val serves: Set<Address> = setOf(
-        Address("task-list-screen", "timer-state"),
+        Address("task-list-screen", "timer.read"),
         // 7.69.0: the three requests, as unicasts (task-wake sends them; call-autoswitch still uses bus v1).
-        Address("task-list-screen", "timer-select"),
-        Address("task-list-screen", "timer-start"),
-        Address("task-list-screen", "timer-pause"),
+        Address("task-list-screen", "timer.select"),
+        Address("task-list-screen", "timer.start"),
+        Address("task-list-screen", "timer.pause"),
         // 7.70.2: answers once the run a backup paused is saved.
-        Address("task-list-screen", "backup-settled"),
+        Address("task-list-screen", "backup.wait"),
     )
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED)
 

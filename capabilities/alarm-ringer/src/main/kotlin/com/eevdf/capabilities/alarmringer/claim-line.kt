@@ -37,7 +37,7 @@ internal class ClaimLine private constructor(private val port: Port) {
 
     private companion object {
         const val TAG = "ClaimLine"
-        val START = Address("foreground-service", "claim-start")
-        val STOP = Address("foreground-service", "claim-stop")
+        val START = Address("foreground-service", "claim.start")
+        val STOP = Address("foreground-service", "claim.stop")
     }
 }

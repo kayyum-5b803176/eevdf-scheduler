@@ -37,11 +37,11 @@ internal class AlarmLine(net: CoreRouter, file: String) {
 
     private companion object {
         const val TAG = "AlarmLine"
-        val START = Address("alarm-ringer", "schedule-start")
-        val PAUSE = Address("alarm-ringer", "schedule-pause")
-        val CANCEL = Address("alarm-ringer", "schedule-cancel")
-        val DELAY_START = Address("alarm-ringer", "schedule-delay-start")
-        val EXPIRE = Address("alarm-ringer", "ring-expire")
-        val STOP = Address("alarm-ringer", "ring-stop")
+        val START = Address("alarm-ringer", "schedule.start")
+        val PAUSE = Address("alarm-ringer", "schedule.pause")
+        val CANCEL = Address("alarm-ringer", "schedule.cancel")
+        val DELAY_START = Address("alarm-ringer", "delay.start")
+        val EXPIRE = Address("alarm-ringer", "ring.start")
+        val STOP = Address("alarm-ringer", "ring.stop")
     }
 }

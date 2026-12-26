@@ -17,7 +17,7 @@ internal object RingSwitch {
     suspend fun requestRing(context: Context, bus: EventBus, net: CoreRouter, clock: Clock, taskName: String, taskType: String) =
         AlarmExpiry.requestRing(context, bus, net, clock, taskName, taskType)
 
-    /** Registers what this folder answers on the packet network (7.46.0): `ring/ring-now`, `pause`, `stop`, `cancel-scheduled`, `abandon`. */
+    /** Registers what this folder answers on the packet network (7.46.0): `alarm.start`, `alarm.stop`, `alarm.cancel`, `countdown.pause`, `guard.delete`. */
     fun serve(context: Context, bus: EventBus, net: CoreRouter, clock: Clock) = RingEndpoints(context, bus, net, clock).serve()
 
     // What the other folders put in an Intent that is meant for the ring (names only; the classes stay behind this file).

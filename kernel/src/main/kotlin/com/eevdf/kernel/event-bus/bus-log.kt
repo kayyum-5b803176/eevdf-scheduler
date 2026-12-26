@@ -53,7 +53,7 @@ data class PacketHop(val name: String, val state: String, val kind: String = "",
  */
 data class PacketInfo(
     val packetId: Long,
-    /** The address as written, for example `alarm-ringer/schedule/arm`. */
+    /** The address as written, for example `alarm-ringer/schedule/alarm.plan`. */
     val address: String,
     /** The last part of the address: what was asked. */
     val endpoint: String,
@@ -100,7 +100,7 @@ data class MemberResult(
  */
 data class MulticastInfo(
     val packetId: Long,
-    /** The multicast address, for example `multicast/timer/running-changed`. */
+    /** The multicast address, for example `multicast/timer/changed`. */
     val address: String,
     /** The last part of the address: what it is about. */
     val name: String,

@@ -3,7 +3,7 @@
 Written 2026-12-25 at versionName 7.70.1. The architecture and history are in `network-architecture-decisions.md`; this file is the working agreement.
 
 ## The project
-Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kernel with the event bus (bus v1) and the packet network (bus v2). Goal: a change limited to one behaviour should not touch other files; capabilities talk only through the bus, the packet network or `AppRoutes` Intent routes, never directly. Latest working copy: version 7.77.1. Source tree is delivered to the user as zips; ask the user for the full source zip if the workspace copy is gone (it is kept at most 30 days).
+Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kernel with the event bus (bus v1) and the packet network (bus v2). Goal: a change limited to one behaviour should not touch other files; capabilities talk only through the bus, the packet network or `AppRoutes` Intent routes, never directly. Latest working copy: version 7.77.2. Source tree is delivered to the user as zips; ask the user for the full source zip if the workspace copy is gone (it is kept at most 30 days).
 
 ## Building and testing
 - Android code CANNOT be compiled in the workspace (no SDK). Only the kernel and the bus-log pure code run in a JVM harness; the flow tests of a capability can be added to a harness run by listing the pure files. The user builds every zip in Android Studio and pastes compile errors, crash logs or screenshots back.
@@ -36,6 +36,8 @@ Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kerne
 
 ## Naming standard
 "bus v1" = the event bus, "bus v2" = the packet network, the page is the "bus log" (tabs Traffic, Map, Rules). Retire the labels "net", "network", "event" as bus names, and retire "group": use "unicast" and "multicast".
+
+A bus v2 message is named `owner.thing.action` (`owner.folder.thing.action` when it goes to one folder), for example `settings-storage.settings.apply`; the endpoint in code is `thing.action`. The action is always one word of `enum class Action` (kernel, `network/endpoint.kt`): create, read, write, delete, apply, check, start, pause, stop, plan, cancel, show, hide, select, wait; a report is always `changed`. The guard (check 14) and ActionTest fail for any other word. A new action needs the user's approval first. The bus log shows this name everywhere (titles, filter, Rules), from `MessageName`, with no `net:`; v1 / v2 says which bus.
 
 ## Decisions still in force
 - Alarm rules: the ring never depends on the network (AlarmManager stays the guaranteed path); fail open; alarm endpoints are critical; a ring must never sound without its notification; alarm-ringer never creates notifications itself.

@@ -21,8 +21,8 @@ class NetworkMapTest {
         LevelStats("storage/manifest.kt", 9, 0),
     )
     private val nodes = listOf(
-        RouteStats("alarm-ringer/ring/ring-now", 30, 0), RouteStats("alarm-ringer/schedule/arm", 41, 0),
-        RouteStats("multi-device-sync/logic/should-ring", 88, 1, 2, 1), RouteStats("storage/mode", 9, 0),
+        RouteStats("alarm-ringer/ring/alarm.start", 30, 0), RouteStats("alarm-ringer/schedule/alarm.plan", 41, 0),
+        RouteStats("multi-device-sync/logic/ring.check", 88, 1, 2, 1), RouteStats("storage/mode", 9, 0),
     )
     private val profiles = mapOf(
         "alarm-ringer" to ResourceProfile(Priority.CRITICAL), "multi-device-sync" to ResourceProfile(Priority.BULK, 4, 8),
@@ -78,7 +78,7 @@ class NetworkMapTest {
         val labels = sheet.filterIsInstance<Part.Label>().map { it.text }
         assertEquals(listOf("Switch logic · 88 in · 0 dropped"), labels)
         val lines = sheet.filterIsInstance<Part.Line>().associate { it.label to it.value }
-        assertEquals("88 got · 1 failed · 2 lost · 1 bad", lines["● should-ring"])
+        assertEquals("88 got · 1 failed · 2 lost · 1 bad", lines["● ring.check"])
         assertEquals("bulk (waits behind the others)", lines["Priority"])
         assertEquals("4 at once · 8 waiting", lines["Slots"])
     }

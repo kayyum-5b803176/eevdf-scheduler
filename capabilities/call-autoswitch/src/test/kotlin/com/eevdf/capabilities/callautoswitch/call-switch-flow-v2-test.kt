@@ -26,17 +26,17 @@ class CallSwitchFlowV2Test {
 
         init {
             if (answers) {
-                net.serve(Address("task-list-screen", "timer-state"), "owner.kt", EndpointHandler<Unit, TimerStateSnapshot> { _ ->
+                net.serve(Address("task-list-screen", "timer.read"), "owner.kt", EndpointHandler<Unit, TimerStateSnapshot> { _ ->
                     TimerStateSnapshot(taskId = current, taskName = current, running = running, interruptSlot = if (current == "int-a") "A" else null)
                 })
-                net.serve(Address("task-list-screen", "timer-select"), "owner.kt", EndpointHandler<TaskSelectRequest, Unit> { r ->
+                net.serve(Address("task-list-screen", "timer.select"), "owner.kt", EndpointHandler<TaskSelectRequest, Unit> { r ->
                     log += if (r.none) "select none" else "select ${r.interruptSlot ?: r.taskId}"
                     if (r.none) { running = false; current = null; return@EndpointHandler }
                     val id = if (r.interruptSlot == "A") "int-a" else r.taskId?.takeIf { it in known }
                     if (id != null) { running = false; current = id }
                 })
-                net.serve(Address("task-list-screen", "timer-start"), "owner.kt", EndpointHandler<Unit, Unit> { _ -> log += "start"; if (current != null) running = true })
-                net.serve(Address("task-list-screen", "timer-pause"), "owner.kt", EndpointHandler<Unit, Unit> { _ -> log += "pause"; running = false })
+                net.serve(Address("task-list-screen", "timer.start"), "owner.kt", EndpointHandler<Unit, Unit> { _ -> log += "start"; if (current != null) running = true })
+                net.serve(Address("task-list-screen", "timer.pause"), "owner.kt", EndpointHandler<Unit, Unit> { _ -> log += "pause"; running = false })
             }
         }
     }

@@ -16,9 +16,9 @@ class TrafficRowTest {
         result: PacketResult, reply: String = "true", problemHop: String? = null, local: Boolean = false,
         request: String = "{task=Tea, secs=300}", from: String = "alarm-ringer", to: String = "foreground-service", ms: Long = 12,
     ) = BusRecord(
-        id = 1, topicName = "net:$to/claim-start", publisherId = from, payload = "full text", timestampMs = 0,
+        id = 1, topicName = "net:$to/claim.start", publisherId = from, payload = "full text", timestampMs = 0,
         packet = PacketInfo(
-            packetId = 7, address = "$to/claim-start", endpoint = "claim-start", fromService = from, toService = to,
+            packetId = 7, address = "$to/claim.start", endpoint = "claim.start", fromService = from, toService = to,
             fromNode = "$from/x.kt", local = local, result = result, elapsedMillis = ms, request = request, reply = reply,
             hops = listOf(PacketHop("core", "PASSED")), problemHop = problemHop,
         ),
@@ -27,7 +27,7 @@ class TrafficRowTest {
     @Test
     fun `an answered packet reads as title, metric and the fields, with no note`() {
         val row = TrafficRowText.of(packet(PacketResult.OK), null)
-        assertEquals("● v2 claim-start", row.title)
+        assertEquals("● v2 foreground-service.claim.start", row.title)
         assertEquals("Ok · 12 ms · alarm-ringer → foreground-service", row.metric)
         assertEquals("{task=Tea, secs=300}", row.info)
         assertEquals("", row.note)
@@ -43,13 +43,13 @@ class TrafficRowTest {
     fun `an answer that left fields unread names them`() {
         val row = TrafficRowText.of(packet(PacketResult.OK, reply = "true  (ignored fields: colour, loud)"), null)
         assertEquals("The receiver ignored: colour, loud", row.note)
-        assertEquals("● v2 claim-start", row.title)
+        assertEquals("● v2 foreground-service.claim.start", row.title)
     }
 
     @Test
     fun `no answer names the capability and folder where the packet was last seen, never a file`() {
-        val row = TrafficRowText.of(packet(PacketResult.NO_ANSWER, "(timed out after 1000 ms)", "multi-device-sync/logic/should-ring", to = "multi-device-sync", ms = 1000), null)
-        assertEquals("● v2 claim-start", row.title)
+        val row = TrafficRowText.of(packet(PacketResult.NO_ANSWER, "(timed out after 1000 ms)", "multi-device-sync/logic/ring.check", to = "multi-device-sync", ms = 1000), null)
+        assertEquals("● v2 multi-device-sync.claim.start", row.title)
         assertEquals("No answer · 1000 ms · alarm-ringer → multi-device-sync", row.metric)
         assertEquals("Lost at multi-device-sync › logic: entered, never answered", row.note)
     }
@@ -57,7 +57,7 @@ class TrafficRowTest {
     @Test
     fun `an unrecognized request says what the service does answer`() {
         val row = TrafficRowText.of(packet(PacketResult.UNRECOGNIZED, "(unrecognized: 'storage' does not know 'mode-v2'; it answers: mode)", "storage/call-switch/call-switch-switch.kt"), null)
-        assertEquals("● v2 claim-start", row.title)
+        assertEquals("● v2 foreground-service.claim.start", row.title)
         assertEquals("Not recognized · 12 ms · alarm-ringer → foreground-service", row.metric)
         assertEquals("'storage' does not know 'mode-v2'; it answers: mode", row.note)
     }
@@ -70,11 +70,11 @@ class TrafficRowTest {
 
     @Test
     fun `failed, not allowed and unavailable are problems`() {
-        val failed = TrafficRowText.of(packet(PacketResult.FAILED, "(failed: boom)", "foreground-service/claims/claim-start"), null)
-        assertEquals("● v2 claim-start", failed.title)
+        val failed = TrafficRowText.of(packet(PacketResult.FAILED, "(failed: boom)", "foreground-service/claims/claim.start"), null)
+        assertEquals("● v2 foreground-service.claim.start", failed.title)
         assertEquals("Failed at foreground-service › claims: boom", failed.note)
         val denied = TrafficRowText.of(packet(PacketResult.DENIED, "(denied by alarm-ringer/manifest.kt: x)", "alarm-ringer/manifest.kt"), null)
-        assertEquals("● v2 claim-start", denied.title)
+        assertEquals("● v2 foreground-service.claim.start", denied.title)
         assertEquals("Not allowed by alarm-ringer", denied.note)
         val unavailable = TrafficRowText.of(packet(PacketResult.UNAVAILABLE, "(unavailable: x)", "foreground-service/manifest.kt"), null)
         assertEquals("foreground-service is quarantined (stopped at foreground-service)", unavailable.note)

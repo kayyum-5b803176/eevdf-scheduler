@@ -89,7 +89,7 @@ fun Fields.toForegroundServiceRequest(): ForegroundServiceRequest {
 /** The layout of the alarm requests as fields; bump when a field is renamed or changes meaning. */
 const val ALARM_REQUEST_SCHEMA = 1
 
-/** The timer-start request (7.60.0): `task`, `remainingSecs`, `type` and `alarmSecs`, the names alarm-ringer already uses inside its folders. */
+/** The schedule.start request (7.60.0): `task`, `remainingSecs`, `type` and `alarmSecs`, the names alarm-ringer already uses inside its folders. */
 fun AlarmTimerStartRequest.toFields(): Fields =
     Fields.of("task" to taskName, "remainingSecs" to remainingSecs, "type" to taskType, "alarmSecs" to alarmSecs).withSchema(ALARM_REQUEST_SCHEMA)
 
@@ -104,7 +104,7 @@ fun AlarmDelayStartRequest.toFields(): Fields = Fields.of("task" to taskName, "d
 
 fun Fields.toAlarmDelayStartRequest(): AlarmDelayStartRequest = AlarmDelayStartRequest(taskName = string("task"), delaySecs = long("delaySecs"))
 
-/** The ring-expire request (7.61.0): `task` and `type`, the names `ring/ring-now` already reads. `type` falls back to the typed default. */
+/** The ring.start request (7.61.0): `task` and `type`, the names `ring/alarm.start` already reads. `type` falls back to the typed default. */
 fun AlarmTimerExpireRequest.toFields(): Fields = Fields.of("task" to taskName, "type" to taskType).withSchema(ALARM_REQUEST_SCHEMA)
 
 fun Fields.toAlarmTimerExpireRequest(): AlarmTimerExpireRequest = AlarmTimerExpireRequest(taskName = string("task"), taskType = stringOr("type", "DEFAULT"))

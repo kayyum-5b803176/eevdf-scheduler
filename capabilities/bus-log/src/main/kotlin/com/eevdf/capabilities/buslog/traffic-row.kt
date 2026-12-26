@@ -23,10 +23,10 @@ object TrafficRowText {
     internal val ignored = Regex("\\(ignored fields: ([^)]*)\\)")
 
     fun of(record: BusRecord, receiverCount: Int?): Row {
-        record.multicast?.let { return multicast(it) }
+        record.multicast?.let { return multicast(record, it) }
         val packet = record.packet ?: return busEvent(record, receiverCount)
         return Row(
-            title = "$DOT ${TrafficFilter.Version.V2.tag} ${packet.endpoint}",
+            title = "$DOT ${TrafficFilter.Version.V2.tag} ${MessageName.of(record)}",
             metric = "${word(packet.result)}${if (packet.repeatOf > 0) " · repeat" else ""}${if (packet.attempt > 1) " · retry ${packet.attempt}" else ""} · ${packet.elapsedMillis} ms · ${route(packet)}",
             info = compact(packet.request),
             note = note(packet),
@@ -35,7 +35,7 @@ object TrafficRowText {
     }
 
     /** One multicast send (7.65.0): `Multicast 3 of 3`, the members that did not get their copy in the note, orange when some missed, red when refused. */
-    private fun multicast(m: MulticastInfo): Row {
+    private fun multicast(record: BusRecord, m: MulticastInfo): Row {
         val missed = m.members.filter { it.result != PacketResult.OK }
         val got = m.members.size - missed.size
         val state = when {
@@ -51,7 +51,7 @@ object TrafficRowText {
             else -> "${missed.size} did not get it: " + missed.joinToString(", ") { "${it.service} (${word(it.result).lowercase()})" }
         }
         return Row(
-            title = "$DOT ${TrafficFilter.Version.V2.tag} ${m.name}",
+            title = "$DOT ${TrafficFilter.Version.V2.tag} ${MessageName.of(record)}",
             metric = "Multicast · $state · ${m.elapsedMillis} ms · ${m.fromService}",
             info = compact(m.request),
             note = note,

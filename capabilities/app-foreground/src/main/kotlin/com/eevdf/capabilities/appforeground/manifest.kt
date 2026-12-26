@@ -18,7 +18,7 @@ import com.eevdf.kernel.eventbus.Topics
  * repeated (see the redecomposition note in `notification`'s manifest.kt
  * for the same principle applied there).
  *
- * ALSO ANSWERS the `app-foreground/user-in-front` endpoint (v6.81.0): "is this Android user the one in the foreground?", asked by
+ * ALSO ANSWERS the `app-foreground/user.check` endpoint (v6.81.0): "is this Android user the one in the foreground?", asked by
  * alarm-ringer and task-wake when the "Foreground user" setting is on. Still generic — it knows nothing about alarms; the
  * callers decide what "not in front" means for them. A request topic is answered, not published, so it is not in the sets
  * below. Fallback if this capability is unavailable: no answer, which the callers read as "in front" — they ring.
@@ -28,7 +28,7 @@ object AppForegroundManifest : CapabilityManifest {
     override val publishes: Set<Topic<*>> = setOf(Topics.APP_FOREGROUND_CHANGED)
     override val subscribes: Set<Topic<*>> = emptySet()
     // 7.37.0: "is this Android user in front?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
-    override val serves: Set<Address> = setOf(Address("app-foreground", "user-in-front"))
+    override val serves: Set<Address> = setOf(Address("app-foreground", "user.check"))
     override val critical: Set<Address> = serves
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

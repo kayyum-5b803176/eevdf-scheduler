@@ -40,38 +40,38 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     // The alarm commands it sends to alarm-ringer over the packet network (7.36.0): keep this phone's alarm in step with the other one.
     // The alarm commands it sends to alarm-ringer (7.36.0) and its claim on `foreground-service` for the background link (7.38.0).
     override val calls: Set<Address> = setOf(
-        Address("alarm-ringer", "schedule-start"),
-        Address("alarm-ringer", "schedule-pause"),
-        Address("alarm-ringer", "ring-stop"),
-        Address("foreground-service", "claim-start"),
-        Address("foreground-service", "claim-stop"),
-        Address("task-storage", "clock-match"),   // which device this is and how two clocks compared (7.74.0)
-        Address("settings-storage", "shared"),       // the settings here, and putting synced ones in use (7.77.1)
-        Address("settings-storage", "shared-use"),
+        Address("alarm-ringer", "schedule.start"),
+        Address("alarm-ringer", "schedule.pause"),
+        Address("alarm-ringer", "ring.stop"),
+        Address("foreground-service", "claim.start"),
+        Address("foreground-service", "claim.stop"),
+        Address("task-storage", "clock-match.write"),   // which device this is and how two clocks compared (7.74.0)
+        Address("settings-storage", "settings.read"),       // the settings here, and putting synced ones in use (7.77.1)
+        Address("settings-storage", "settings.apply"),
     )
     // The folder `logic/` has a switch file (`logic/logic-switch.kt`); what its files may send is everything this capability calls.
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         "logic" to setOf(
-            Address("alarm-ringer", "schedule-start"),
-            Address("alarm-ringer", "schedule-pause"),
-            Address("alarm-ringer", "ring-stop"),
-            Address("foreground-service", "claim-start"),
-            Address("foreground-service", "claim-stop"),
-            Address("task-storage", "clock-match"),
-            Address("settings-storage", "shared"),
-            Address("settings-storage", "shared-use"),
+            Address("alarm-ringer", "schedule.start"),
+            Address("alarm-ringer", "schedule.pause"),
+            Address("alarm-ringer", "ring.stop"),
+            Address("foreground-service", "claim.start"),
+            Address("foreground-service", "claim.stop"),
+            Address("task-storage", "clock-match.write"),
+            Address("settings-storage", "settings.read"),
+            Address("settings-storage", "settings.apply"),
         ),
     )
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
     override val serves: Set<Address> = setOf(
-        Address("multi-device-sync", "logic", "should-ring"),
-        Address("multi-device-sync", "logic", "setting-changed"),   // hears that a setting changed here (7.77.1)
+        Address("multi-device-sync", "logic", "ring.check"),
+        Address("multi-device-sync", "logic", "settings.changed"),   // hears that a setting changed here (7.77.1)
     )
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED)
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy
     // answer there still rings.
     override val profile = ResourceProfile(priority = Priority.BULK, maxConcurrent = 4, queue = 8)
-    override val critical: Set<Address> = setOf(Address("multi-device-sync", "logic", "should-ring"))
+    override val critical: Set<Address> = setOf(Address("multi-device-sync", "logic", "ring.check"))
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.SAFETY_COPIES_REQUESTED,
     )
@@ -95,7 +95,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
 }
 
 /**
- * ALSO ANSWERS the `multi-device-sync/logic/should-ring` endpoint (v6.42.0): asked by
+ * ALSO ANSWERS the `multi-device-sync/logic/ring.check` endpoint (v6.42.0): asked by
  * alarm-ringer at expiry; answered from memory by AlarmSync (Swarm / Handover).
  * If this capability is unavailable the asker gets no answer and rings —
  * the safe default.

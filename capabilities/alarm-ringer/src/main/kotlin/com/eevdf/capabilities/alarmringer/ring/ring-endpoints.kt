@@ -45,10 +45,10 @@ internal class RingEndpoints(
     }
 
     private companion object {
-        val RING_NOW = Address("alarm-ringer", "ring", "ring-now")
-        val PAUSE = Address("alarm-ringer", "ring", "pause")
-        val STOP = Address("alarm-ringer", "ring", "stop")
-        val CANCEL_SCHEDULED = Address("alarm-ringer", "ring", "cancel-scheduled")
-        val ABANDON = Address("alarm-ringer", "ring", "abandon")
+        val RING_NOW = Address("alarm-ringer", "ring", "alarm.start")
+        val PAUSE = Address("alarm-ringer", "ring", "countdown.pause")
+        val STOP = Address("alarm-ringer", "ring", "alarm.stop")
+        val CANCEL_SCHEDULED = Address("alarm-ringer", "ring", "alarm.cancel")
+        val ABANDON = Address("alarm-ringer", "ring", "guard.delete")
     }
 }

@@ -16,8 +16,8 @@ class PacketSheetTest {
         result: PacketResult = PacketResult.OK, local: Boolean = false, reply: String = "true", request: String = "{task=Tea}",
         hops: List<PacketHop> = emptyList(), problemHop: String? = null, to: String = "multi-device-sync",
     ) = BusRecord(
-        1, "net:$to/logic/should-ring", "alarm-ringer", "full", 0,
-        PacketInfo(9, "$to/logic/should-ring", "should-ring", "alarm-ringer", to, "alarm-ringer/ring/alarm-expiry.kt", local, result, 1000, request, reply, hops, problemHop),
+        1, "net:$to/logic/ring.check", "alarm-ringer", "full", 0,
+        PacketInfo(9, "$to/logic/ring.check", "ring.check", "alarm-ringer", to, "alarm-ringer/ring/alarm-expiry.kt", local, result, 1000, request, reply, hops, problemHop),
     )
 
     private fun lines(parts: List<Part>) = parts.filterIsInstance<Part.Line>().map { it.label to it.value }
@@ -36,7 +36,7 @@ class PacketSheetTest {
             PacketHop("multi-device-sync/logic/should-ring.kt", "PASSED", "NODE", 330, 41_000),
         )
         val parts = PacketSheet.parts(record(hops = hops), null, "13:39:57.120")
-        assertEquals("should-ring", (parts.first() as Part.Title).text)
+        assertEquals("multi-device-sync.logic.ring.check", (parts.first() as Part.Title).text)
         assertEquals(
             listOf(
                 "1  node  alarm-expiry.kt" to "0.00 ms", "2  switch  ring" to "0.04 ms", "3  router  alarm-ringer" to "0.09 ms", "4  core  core" to "0.15 ms",
@@ -45,7 +45,7 @@ class PacketSheetTest {
             route(parts),
         )
         assertTrue(notes(parts).contains("7 hops · 1000 ms"))
-        assertTrue(parts.filterIsInstance<Part.Label>().any { it.text == "Route to should-ring" })
+        assertTrue(parts.filterIsInstance<Part.Label>().any { it.text == "Route to multi-device-sync.logic.ring.check" })
     }
 
     @Test
@@ -67,13 +67,13 @@ class PacketSheetTest {
         val hops = listOf(hop("storage/call-switch/call-switch-switch.kt", "PASSED", 40), hop("storage/manifest.kt", "PASSED", 90), hop("core", "STOPPED", 150))
         val parts = PacketSheet.parts(
             record(PacketResult.DENIED, reply = "(denied by core: storage may not call it)", hops = hops, problemHop = "core", to = "alarm-ringer")
-                .let { r -> BusRecord(r.id, r.topicName.replace("alarm-ringer/logic/should-ring", "alarm-ringer/schedule/arm"), r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "alarm-ringer/schedule/arm", endpoint = "arm", fromService = "storage", fromNode = "storage/call-switch/call-it.kt", local = false)) },
+                .let { r -> BusRecord(r.id, r.topicName.replace("alarm-ringer/logic/ring.check", "alarm-ringer/schedule/alarm.plan"), r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "alarm-ringer/schedule/alarm.plan", endpoint = "alarm.plan", fromService = "storage", fromNode = "storage/call-switch/call-it.kt", local = false)) },
             null, "t",
         )
         assertEquals(
             listOf(
                 "1  node  call-it.kt" to "0.00 ms", "2  switch  call-switch" to "0.04 ms", "3  router  storage" to "0.09 ms", "4  core  core" to "0.15 ms  ● denied",
-                "5  router  alarm-ringer" to "not reached", "6  switch  schedule" to "not reached", "7  node  arm" to "not reached",
+                "5  router  alarm-ringer" to "not reached", "6  switch  schedule" to "not reached", "7  node  alarm.plan" to "not reached",
             ),
             route(parts),
         )
@@ -99,7 +99,7 @@ class PacketSheetTest {
     fun `a packet inside one capability is four short lines and says it never left`() {
         val hops = listOf(hop("alarm-ringer/ring/ring-switch.kt", "PASSED", 30), hop("alarm-ringer/screen/screen-switch.kt", "PASSED", 60), PacketHop("alarm-ringer/screen/show-timer.kt", "PASSED", "NODE", 100, 15_000))
         val parts = PacketSheet.parts(
-            record(local = true, to = "alarm-ringer", hops = hops).let { r -> BusRecord(r.id, r.topicName, r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "alarm-ringer/screen/show-timer", endpoint = "show-timer")) },
+            record(local = true, to = "alarm-ringer", hops = hops).let { r -> BusRecord(r.id, r.topicName, r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "alarm-ringer/screen/timer.show", endpoint = "show-timer")) },
             null, "t",
         )
         assertEquals(listOf("1  node  alarm-expiry.kt", "2  switch  ring", "3  switch  screen", "4  node  show-timer.kt"), route(parts).map { it.first })

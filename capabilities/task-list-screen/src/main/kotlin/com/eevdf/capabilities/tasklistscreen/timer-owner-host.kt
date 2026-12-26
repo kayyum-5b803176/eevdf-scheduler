@@ -101,7 +101,7 @@ class TimerOwnerHost @Inject constructor(
                 TimerRunningState(anyTimerRunning = running, callTaskRunning = false, timerRunning = running),
                 CAPABILITY_ID,
             )
-            // Bus v2 (7.68.0): the same announcement as a multicast. A hint only; a listener that misses one asks `timer-state`.
+            // Bus v2 (7.68.0): the same announcement as a multicast. A hint only; a listener that misses one asks `timer.read`.
             port.multicast(Multicasts.TIMER_RUNNING_CHANGED, Fields.of("running" to running, "task" to (taskId ?: "")))
         }
     }
@@ -142,21 +142,21 @@ class TimerOwnerHost @Inject constructor(
             onOwner { vm -> snapshot(vm) }
         }
         // Bus v2 (7.68.0, requests 7.69.0): the same answers as unicasts. The bus v1 ones above stay for callers not moved yet.
-        net.serve(Address("task-list-screen", "timer-select"), "timer-owner-host.kt", EndpointHandler<TaskSelectRequest, Unit> { request ->
+        net.serve(Address("task-list-screen", "timer.select"), "timer-owner-host.kt", EndpointHandler<TaskSelectRequest, Unit> { request ->
             onOwner { vm -> select(vm, request) }
         })
-        net.serve(Address("task-list-screen", "timer-start"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
+        net.serve(Address("task-list-screen", "timer.start"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
             onOwner { vm -> vm.startTimer(); Unit }
         })
-        net.serve(Address("task-list-screen", "timer-pause"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
+        net.serve(Address("task-list-screen", "timer.pause"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
             onOwner { vm -> vm.pauseTimer(); Unit }
         })
         // 7.70.2: a backup asks this after its pause. With no owner yet nothing was paused, so there is nothing to wait for.
-        net.serve(Address("task-list-screen", "backup-settled"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
+        net.serve(Address("task-list-screen", "backup.wait"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
             withContext(Dispatchers.Main) { owner?.awaitBackupWrites() }
             Unit
         })
-        net.serve(Address("task-list-screen", "timer-state"), "timer-owner-host.kt", EndpointHandler<Unit, TimerStateSnapshot> { _ ->
+        net.serve(Address("task-list-screen", "timer.read"), "timer-owner-host.kt", EndpointHandler<Unit, TimerStateSnapshot> { _ ->
             onOwner { vm -> snapshot(vm) }
         })
     }

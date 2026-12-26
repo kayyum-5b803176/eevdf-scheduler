@@ -879,7 +879,7 @@ class TaskViewModel @Inject constructor(
      */
     private var backupWrites: List<Job> = emptyList()
 
-    /** Returns once everything the backup's pause started is saved (`task-list-screen/backup-settled`). */
+    /** Returns once everything the backup's pause started is saved (`task-list-screen/backup.wait`). */
     internal suspend fun awaitBackupWrites() = backupWrites.forEach { it.join() }
 
     private fun subscribeToBackupRequests() {

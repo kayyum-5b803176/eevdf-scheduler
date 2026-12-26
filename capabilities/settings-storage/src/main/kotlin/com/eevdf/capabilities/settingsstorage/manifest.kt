@@ -13,8 +13,8 @@ object SettingsStorageManifest : CapabilityManifest {
 
     /** The settings for the sync, over bus v2 (7.77.1). */
     override val serves: Set<Address> = setOf(
-        Address("settings-storage", "shared"),       // every synced setting of this device, and when each was last changed
-        Address("settings-storage", "shared-use"),   // put these values in use
+        Address("settings-storage", "settings.read"),       // every synced setting of this device, and when each was last changed
+        Address("settings-storage", "settings.apply"),   // put these values in use
     )
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED)
 

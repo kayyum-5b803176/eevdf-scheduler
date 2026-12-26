@@ -15,8 +15,8 @@ object BackupRestoreManifest : CapabilityManifest {
     )
     // 7.70.2: wait until the paused run is saved, then ask for one checked copy of the database.
     override val calls: Set<Address> = setOf(
-        Address("task-list-screen", "backup-settled"),
-        Address("task-storage", "backup-copy"),
+        Address("task-list-screen", "backup.wait"),
+        Address("task-storage", "backup-copy.create"),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

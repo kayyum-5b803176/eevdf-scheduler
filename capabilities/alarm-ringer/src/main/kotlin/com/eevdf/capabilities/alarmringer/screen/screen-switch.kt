@@ -23,7 +23,7 @@ internal object ScreenSwitch {
     fun timer(taskName: String, remainingSecs: Long, nowMs: Long): NotificationContent =
         AlarmNotificationContent.timer(taskName, remainingSecs, nowMs)
 
-    /** Registers what this folder answers on the packet network (7.46.0): `screen/show-timer`, `show-delay`, `hide-timer`, `hide-expired`, `cancel-missed`. */
+    /** Registers what this folder answers on the packet network (7.46.0): `timer.show`, `timer.hide`, `delay.show`, `expired.hide`, `missed.hide`. */
     fun serve(bus: EventBus, net: CoreRouter, clock: Clock) = ScreenEndpoints(bus, net, clock).serve()
 
     /** The silent "Missed timer" notice. */

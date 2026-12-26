@@ -37,7 +37,7 @@ internal class RestorePlan(val action: RestoreAction, val timer: ScheduledTimer?
  */
 internal object ScheduleSwitch {
 
-    /** Registers what this folder answers on the packet network (7.46.0): `schedule/arm` and `schedule/cancel-for`. */
+    /** Registers what this folder answers on the packet network (7.46.0): `alarm.plan` and `alarm.cancel`. */
     fun serve(context: Context, net: CoreRouter) = ScheduleEndpoints(context, net).serve()
 
     /** Disarms AlarmManager and forgets the saved timer (a pause, or a timer that ended). */

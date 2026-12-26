@@ -97,7 +97,7 @@ internal fun createScheduledWakes(s: WakeState): ScheduledSwitch = ScheduledWake
 
 /** What the other folders send to `scheduled/` (7.55.0), as packets; this switch file is the only place that names them. */
 internal object ScheduledCalls {
-    val SELECT_PREEMPTING = Address("task-wake", "scheduled", "select-preempting")    // {task}
+    val SELECT_PREEMPTING = Address("task-wake", "scheduled", "task.select")    // {task}
     const val TIMEOUT_MS = 10_000L
 }
 

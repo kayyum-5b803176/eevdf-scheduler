@@ -37,8 +37,8 @@ object FileJobs {
 
     private const val CAPABILITY_ID = "file-manager"
     private const val OWNER = "file-job"
-    private val CLAIM_START = Address("foreground-service", "claim-start")
-    private val CLAIM_STOP = Address("foreground-service", "claim-stop")
+    private val CLAIM_START = Address("foreground-service", "claim.start")
+    private val CLAIM_STOP = Address("foreground-service", "claim.stop")
     private const val NOTIFICATION_ID = 7431
     private const val CHANNEL_ID = "eevdf_file_job"
     private const val SERVICE_FROM_BYTES = 16L * 1024L * 1024L

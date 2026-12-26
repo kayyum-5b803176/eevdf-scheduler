@@ -379,8 +379,8 @@ class DataBackupActivity : ScreenActivity() {
 
     private companion object {
         const val CAPABILITY_ID = "backup-restore"
-        val TIMER_SETTLED = Address("task-list-screen", "backup-settled")
-        val DATABASE_COPY = Address("task-storage", "backup-copy")
+        val TIMER_SETTLED = Address("task-list-screen", "backup.wait")
+        val DATABASE_COPY = Address("task-storage", "backup-copy.create")
         const val SETTLE_MS = 60_000L
         const val COPY_MS = 120_000L
         const val ENTRY_DB = "database.db"

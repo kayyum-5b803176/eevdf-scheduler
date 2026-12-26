@@ -187,7 +187,7 @@ interface PressDao {
 }
 
 /**
- * Serves `task-storage/press` (7.71.0): saves one press, numbered in the order it arrives, and brings history and totals in line with it
+ * Serves `task-storage/press.create` (7.71.0): saves one press, numbered in the order it arrives, and brings history and totals in line with it
  * ([TimelineLedger], 7.73.0). The reply comes after the press is saved; the figures follow in the same breath and can never fail it.
  *
  * The figures are also worked out when the app starts, when a slice runs out, and when sync or a restored backup brought presses.
@@ -316,9 +316,9 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
         const val PLACE_LENGTH = 13
         /** Tables whose arrival can change history or totals. */
         val SHARED = setOf("clock_match", "place_device", "presses", "total_base", "tasks", "run_log")
-        val PRESS = Address("task-storage", "press")
-        val TIMELINE = Address("task-storage", "timeline")
-        val CLOCK_MATCH = Address("task-storage", "clock-match")
+        val PRESS = Address("task-storage", "press.create")
+        val TIMELINE = Address("task-storage", "timeline.read")
+        val CLOCK_MATCH = Address("task-storage", "clock-match.write")
         const val MATCH_EVERY_MS = 6 * 3_600_000L
         const val MATCH_WORST_MS = 2_000L
     }

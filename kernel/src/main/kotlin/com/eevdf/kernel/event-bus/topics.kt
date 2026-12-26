@@ -200,11 +200,11 @@ object Topics {
 
     // ── Ring decisions: no longer topics (7.37.0). ────────────────────────────
     // The three questions asked when an alarm or a wake alert is about to ring are packet-network endpoints, each answering a Boolean:
-    //   multi-device-sync/logic/should-ring        (String task name -> should THIS phone make a sound?)
-    //   app-foreground/user-in-front            (Unit -> is this Android user the one in front?)
-    //   alarm-ringer/excluded-app-in-front      (Unit -> is an Exclude App list app in front?)
-    // Every asker waits at most a second and fails open: no answer means ring (should-ring, user-in-front) or show the banner
-    // (excluded-app-in-front). An extra ring is better than a missed one.
+    //   multi-device-sync/logic/ring.check        (String task name -> should THIS phone make a sound?)
+    //   app-foreground/user.check            (Unit -> is this Android user the one in front?)
+    //   alarm-ringer/excluded-app.check      (Unit -> is an Exclude App list app in front?)
+    // Every asker waits at most a second and fails open: no answer means ring (ring.check, user.check) or show the banner
+    // (excluded-app.check). An extra ring is better than a missed one.
 
     // ── System restore (published by capabilities/boot-receiver) ──────────────
     // AlarmManager forgets every alarm when the phone reboots, when the app is updated, and when it is force-stopped.
@@ -249,7 +249,7 @@ object Topics {
     val ACCESSIBILITY_STATUS_REQUESTED = RequestTopic<Unit, Boolean>("accessibility.status-requested")
 
     // The saved call-switch mode (the hover bubble's green / blue, v6.84.0) is no longer a request topic: since 7.32.0 it is two
-    // endpoints on the packet network, task-storage/call-switch-mode and /mode-set (see capabilities/call-autoswitch and task-storage).
+    // endpoints on the packet network, task-storage/call-switch-mode.read and .write (see capabilities/call-autoswitch and task-storage).
 
     // ── Sound / vibration (published+subscribed by capabilities/sound and ────
     // capabilities/vibration respectively — the two capabilities never call
@@ -336,8 +336,8 @@ object Topics {
     // as long as at least one owner holds a claim. Requesting an owner that is
     // already held replaces its content (that is how a notification is updated).
 
-    // Claims are packet-network calls since 7.38.0, not topics: `foreground-service/claim-start` (ForegroundServiceRequest ->
-    // ForegroundClaimResult) and `foreground-service/claim-stop` (owner id -> Unit), both critical. The outcomes below stay events.
+    // Claims are packet-network calls since 7.38.0, not topics: `foreground-service/claim.start` (ForegroundServiceRequest ->
+    // ForegroundClaimResult) and `foreground-service/claim.stop` (owner id -> Unit), both critical. The outcomes below stay events.
 
     /**
      * A request was acted on: the service is foreground and showing the owner's notification.
@@ -884,7 +884,7 @@ data class NotificationActivityTarget(
 )
 
 /**
- * What `foreground-service/claim-start` answers at once: [HELD] (the claim is registered and Android was asked to run the service) or
+ * What `foreground-service/claim.start` answers at once: [HELD] (the claim is registered and Android was asked to run the service) or
  * [REFUSED] (Android refused straight away; the claim is dropped). The service becoming foreground, and a later refusal, still arrive
  * as `foreground-service.started` and `.refused` events.
  */
@@ -910,7 +910,7 @@ enum class ForegroundServiceType { DATA_SYNC, CONNECTED_DEVICE, SPECIAL_USE }
 data class ServiceLaunch(val className: String, val action: String)
 
 /**
- * One feature's claim on the foreground service — see the `foreground-service/claim-start` endpoint.
+ * One feature's claim on the foreground service — see the `foreground-service/claim.start` endpoint.
  *
  * [launch], when set, asks `foreground-service` to start that service as soon as the claim is
  * showing. This is how work that must start from the background (a call arriving, an alarm

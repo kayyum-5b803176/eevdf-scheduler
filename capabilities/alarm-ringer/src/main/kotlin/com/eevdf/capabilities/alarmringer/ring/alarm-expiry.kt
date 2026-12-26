@@ -42,8 +42,8 @@ internal object AlarmExpiry {
 
     /** This file's way to the ring-decision answers: from this file, to the destination only (7.37.0). */
     private val NODE = Node("alarm-ringer", "ring", "alarm-expiry.kt")
-    private val USER_IN_FRONT = Address("app-foreground", "user-in-front")
-    private val SHOULD_RING = Address("multi-device-sync", "logic", "should-ring")
+    private val USER_IN_FRONT = Address("app-foreground", "user.check")
+    private val SHOULD_RING = Address("multi-device-sync", "logic", "ring.check")
 
     /** How long to wait for the multi-device ring decision before ringing anyway. */
     private const val SHOULD_RING_TIMEOUT_MS = 1_000L

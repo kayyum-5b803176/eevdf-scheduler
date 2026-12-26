@@ -59,11 +59,11 @@ internal object WakeIds {
     const val ALERT_OWNER = "task-wake-alert"          // its claim on foreground-service while an alert is up with the app closed
     const val CURRENT_WAIT_MS = 4_000L                 // under the bus's 5 s limit
     const val SHOULD_RING_TIMEOUT_MS = 1_000L
-    val SHOULD_RING = Address("multi-device-sync", "logic", "should-ring")
-    val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app-in-front")
-    val USER_IN_FRONT = Address("app-foreground", "user-in-front")
-    val CLAIM_START = Address("foreground-service", "claim-start")
-    val CLAIM_STOP = Address("foreground-service", "claim-stop")
+    val SHOULD_RING = Address("multi-device-sync", "logic", "ring.check")
+    val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app.check")
+    val USER_IN_FRONT = Address("app-foreground", "user.check")
+    val CLAIM_START = Address("foreground-service", "claim.start")
+    val CLAIM_STOP = Address("foreground-service", "claim.stop")
     const val EXCLUDED_APP_TIMEOUT_MS = 1_000L
     const val USER_FOREGROUND_TIMEOUT_MS = 1_000L
     const val REPLAN_DEBOUNCE_MS = 1_500L
@@ -149,7 +149,7 @@ internal class WakeState(
     internal suspend fun refreshCurrentIfUnknown() {
         if (currentKnown) return
         val snap = try {
-            withTimeoutOrNull(WakeIds.CURRENT_WAIT_MS) { net.port(Node("task-wake", "wake-state.kt")).call<Unit, TimerStateSnapshot>(Address("task-list-screen", "timer-state"), Unit, WakeIds.CURRENT_WAIT_MS).orNull() }
+            withTimeoutOrNull(WakeIds.CURRENT_WAIT_MS) { net.port(Node("task-wake", "wake-state.kt")).call<Unit, TimerStateSnapshot>(Address("task-list-screen", "timer.read"), Unit, WakeIds.CURRENT_WAIT_MS).orNull() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

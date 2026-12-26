@@ -48,5 +48,5 @@ internal class ClockReport(private val appContext: Context, net: CoreRouter) {
         return reply is Reply.Ok<*>
     }
 
-    private companion object { val MATCH = Address("task-storage", "clock-match") }
+    private companion object { val MATCH = Address("task-storage", "clock-match.write") }
 }

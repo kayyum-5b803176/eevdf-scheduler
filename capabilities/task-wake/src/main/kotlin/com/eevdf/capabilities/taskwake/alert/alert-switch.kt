@@ -74,7 +74,7 @@ internal data class WakeSlot(val kind: WakeCard, val id: String)
 /** Builds this folder's part and registers what it answers on the packet network (7.51.0, 7.54.0). Called once, by the coordinator. */
 internal fun createAlertWakes(s: WakeState): AlertSwitch = AlertWakes(s).also { AlertEndpoints(s, it).serve() }
 
-/** What a `show-card` packet carries (7.54.0): whose card it is and the card itself, the same [CardSpec] the app already uses on `card.show`. */
+/** What a `card.show` packet carries (7.54.0): whose card it is and the card itself, the same [CardSpec] the app already uses on `card.show`. */
 internal class ShowCard(val kind: WakeCard, val id: String, val card: CardSpec) {
     /** What the Traffic row shows as the request. */
     override fun toString() = "$kind $id: ${card.title}"
@@ -85,17 +85,17 @@ internal class ShowCard(val kind: WakeCard, val id: String, val card: CardSpec) 
  * them. A send that does not get through is logged and does not stop the caller: the notice is lost, nothing else.
  */
 internal object AlertCalls {
-    val POST_MISSED = Address("task-wake", "alert", "post-missed")        // {task, name, at}
-    val POST_NOTICE = Address("task-wake", "alert", "post-notice")        // {task, title, text}
-    val CANCEL_NOTICE = Address("task-wake", "alert", "cancel-notice")    // {task}
-    val OPEN_PROMPT = Address("task-wake", "alert", "open-prompt")        // {task}
-    val OPEN_STATE = Address("task-wake", "alert", "open-state")          // {task}
+    val POST_MISSED = Address("task-wake", "alert", "missed.show")        // {task, name, at}
+    val POST_NOTICE = Address("task-wake", "alert", "notice.show")        // {task, title, text}
+    val CANCEL_NOTICE = Address("task-wake", "alert", "notice.hide")    // {task}
+    val OPEN_PROMPT = Address("task-wake", "alert", "prompt.show")        // {task}
+    val OPEN_STATE = Address("task-wake", "alert", "state.show")          // {task}
 
     // 7.54.0: the card slot and the ring, which the other folders used to call directly.
-    val SHOW_CARD = Address("task-wake", "alert", "show-card")            // ShowCard → true when shown (false: another card holds the place)
-    val HIDE_CARD = Address("task-wake", "alert", "hide-card")            // {kind, id}
-    val RING_WAKE = Address("task-wake", "alert", "ring-wake")            // {key, task, name, title, text, profile, pause}
-    val STOP = Address("task-wake", "alert", "stop")                      // {}
+    val SHOW_CARD = Address("task-wake", "alert", "card.show")            // ShowCard → true when shown (false: another card holds the place)
+    val HIDE_CARD = Address("task-wake", "alert", "card.hide")            // {kind, id}
+    val RING_WAKE = Address("task-wake", "alert", "ring.start")            // {key, task, name, title, text, profile, pause}
+    val STOP = Address("task-wake", "alert", "ring.stop")                      // {}
 
     /** A ring asks three questions of other capabilities (one second each) and claims the foreground service; this leaves room for them. */
     const val RING_TIMEOUT_MS = 10_000L

@@ -3,6 +3,68 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.77.2 — bus v2 names that say what they do
+
+`versionName` 7.77.1 → 7.77.2, `versionCode` untouched. Not compiled for Android here. Run in the JVM: all bus log tests, the kernel tests that need no Android tools, the settings sync over the real bus, the link code on the simulated radio, the manifest truth test, the architecture guard (also shown to fail for a wrong name); no new compile errors against 7.77.1. Nothing is deleted. Only names change, not what the app does; nothing in the database, a backup or between devices uses these names.
+
+- **One list of actions** (`enum class Action`, kernel): create, read, write, delete, apply, check, start, pause, stop, plan, cancel, show, hide, select, wait; a report is `changed`. Every bus v2 message is `owner.thing.action`. Guard check 14 and `ActionTest` fail for any other word.
+- **Bus log:** the titles, the filter and the Rules tab show the same full name for both buses, for example `settings-storage.settings.apply`; no `net:` any more (`MessageName`).
+- Bus v1 names stay. Multicast `timer.running-changed` on bus v2 is now `timer.changed`. All 54 messages, old → new:
+  - `settings-storage.shared` → `settings-storage.settings.read`
+  - `settings-storage.shared-use` → `settings-storage.settings.apply`
+  - `task-storage.press` → `task-storage.press.create`
+  - `task-storage.timeline` → `task-storage.timeline.read`
+  - `task-storage.clock-match` → `task-storage.clock-match.write`
+  - `task-storage.backup-copy` → `task-storage.backup-copy.create`
+  - `task-storage.call-switch-mode` → `task-storage.call-switch-mode.read`
+  - `task-storage.call-switch-mode-set` → `task-storage.call-switch-mode.write`
+  - `foreground-service.claim-start` → `foreground-service.claim.start`
+  - `foreground-service.claim-stop` → `foreground-service.claim.stop`
+  - `app-foreground.user-in-front` → `app-foreground.user.check`
+  - `task-list-screen.timer-state` → `task-list-screen.timer.read`
+  - `task-list-screen.timer-select` → `task-list-screen.timer.select`
+  - `task-list-screen.timer-start` → `task-list-screen.timer.start`
+  - `task-list-screen.timer-pause` → `task-list-screen.timer.pause`
+  - `task-list-screen.backup-settled` → `task-list-screen.backup.wait`
+  - `multi-device-sync.logic.should-ring` → `multi-device-sync.logic.ring.check`
+  - `multi-device-sync.logic.setting-changed` → `multi-device-sync.logic.settings.changed`
+  - `alarm-ringer.schedule-start` → `alarm-ringer.schedule.start`
+  - `alarm-ringer.schedule-pause` → `alarm-ringer.schedule.pause`
+  - `alarm-ringer.schedule-cancel` → `alarm-ringer.schedule.cancel`
+  - `alarm-ringer.schedule-delay-start` → `alarm-ringer.delay.start`
+  - `alarm-ringer.ring-expire` → `alarm-ringer.ring.start`
+  - `alarm-ringer.ring-stop` → `alarm-ringer.ring.stop`
+  - `alarm-ringer.excluded-app-in-front` → `alarm-ringer.excluded-app.check`
+  - `alarm-ringer.schedule.arm` → `alarm-ringer.schedule.alarm.plan`
+  - `alarm-ringer.schedule.cancel-for` → `alarm-ringer.schedule.alarm.cancel`
+  - `alarm-ringer.ring.ring-now` → `alarm-ringer.ring.alarm.start`
+  - `alarm-ringer.ring.stop` → `alarm-ringer.ring.alarm.stop`
+  - `alarm-ringer.ring.cancel-scheduled` → `alarm-ringer.ring.alarm.cancel`
+  - `alarm-ringer.ring.pause` → `alarm-ringer.ring.countdown.pause`
+  - `alarm-ringer.ring.abandon` → `alarm-ringer.ring.guard.delete`
+  - `alarm-ringer.screen.show-timer` → `alarm-ringer.screen.timer.show`
+  - `alarm-ringer.screen.hide-timer` → `alarm-ringer.screen.timer.hide`
+  - `alarm-ringer.screen.show-delay` → `alarm-ringer.screen.delay.show`
+  - `alarm-ringer.screen.hide-expired` → `alarm-ringer.screen.expired.hide`
+  - `alarm-ringer.screen.cancel-missed` → `alarm-ringer.screen.missed.hide`
+  - `task-wake.timer-changed` → `task-wake.timer.changed`
+  - `task-wake.alert.show-card` → `task-wake.alert.card.show`
+  - `task-wake.alert.hide-card` → `task-wake.alert.card.hide`
+  - `task-wake.alert.post-notice` → `task-wake.alert.notice.show`
+  - `task-wake.alert.cancel-notice` → `task-wake.alert.notice.hide`
+  - `task-wake.alert.post-missed` → `task-wake.alert.missed.show`
+  - `task-wake.alert.open-prompt` → `task-wake.alert.prompt.show`
+  - `task-wake.alert.open-state` → `task-wake.alert.state.show`
+  - `task-wake.alert.ring-wake` → `task-wake.alert.ring.start`
+  - `task-wake.alert.stop` → `task-wake.alert.ring.stop`
+  - `task-wake.class-wake.yield` → `task-wake.class-wake.card.hide`
+  - `task-wake.class-wake.replan` → `task-wake.class-wake.alarm.plan`
+  - `task-wake.class-end.alerts-on` → `task-wake.class-end.alert.check`
+  - `task-wake.class-end.announce` → `task-wake.class-end.alert.show`
+  - `task-wake.class-end.plan` → `task-wake.class-end.end.plan`
+  - `task-wake.class-end.run-state-changed` → `task-wake.class-end.timer.changed`
+  - `task-wake.scheduled.select-preempting` → `task-wake.scheduled.task.select`
+
 ## 7.77.1 — the settings sync asks over the bus
 
 `versionName` 7.77.0 → 7.77.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: two stand-in devices over the real bus v2 with the real manifests, the settings text tests, the earlier sync tests, the settings catalog tests, the manifest truth test, the architecture guard; no new compile errors against 7.77.0. No setting or data is deleted. The database layout does not change.

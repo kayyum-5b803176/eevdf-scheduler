@@ -190,11 +190,14 @@ class BusLogActivity : ScreenActivity() {
     }
 
     private fun showFilterSheet() {
-        val known = allRecords.map { it.topicName }.distinct().sorted()
-        OptionSheet.showManySearchable(this, TrafficFilter.options(known), TrafficFilter.marked(choice()), hint = "Search topics") { now ->
+        // Shown and searched by the same names as the titles; kept as the log's own.
+        val known = allRecords.map { it.topicName }.distinct()
+        val names = known.map(MessageName::of).distinct().sorted()
+        val shown = TrafficFilter.Choice(selectedTopics.map(MessageName::of).toSet(), problemsOnly, showInside)
+        OptionSheet.showManySearchable(this, TrafficFilter.options(names), TrafficFilter.marked(shown), hint = "Search topics") { now ->
             val chosen = TrafficFilter.choiceOf(now)
             selectedTopics.clear()
-            selectedTopics.addAll(chosen.topics)
+            selectedTopics.addAll(MessageName.topics(chosen.topics, known))
             problemsOnly = chosen.problemsOnly
             showInside = chosen.showInside
             refresh()
@@ -284,9 +287,9 @@ class BusLogActivity : ScreenActivity() {
 
     private fun showRules(routes: List<BusRoute>) {
         val seen = allRecords.groupBy { it.topicName }.mapValues { (_, records) -> records.map { it.publisherId } }
-        val rows = RulesView.rows(bus.declared(), routes, seen).map { rule ->
+        val rows = RulesView.rows(bus.declared(), routes, seen).sortedBy { MessageName.of(it.topic) }.map { rule ->
             ListRow(
-                key = rule.topic, title = "● ${rule.topic}", trailing = if (rule.isRequest) "request" else "",
+                key = rule.topic, title = "● ${MessageName.of(rule.topic)}", trailing = if (rule.isRequest) "request" else "",
                 subtitle = rule.sender, body = rule.receiver, note = rule.note, expanded = true,
                 tone = if (rule.note.isEmpty()) RowTone.OK else RowTone.ATTENTION,
             )

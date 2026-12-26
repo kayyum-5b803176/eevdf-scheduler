@@ -61,10 +61,10 @@ internal class ScreenEndpoints(
     }
 
     private companion object {
-        val SHOW_TIMER = Address("alarm-ringer", "screen", "show-timer")
-        val SHOW_DELAY = Address("alarm-ringer", "screen", "show-delay")
-        val HIDE_TIMER = Address("alarm-ringer", "screen", "hide-timer")
-        val HIDE_EXPIRED = Address("alarm-ringer", "screen", "hide-expired")
-        val CANCEL_MISSED = Address("alarm-ringer", "screen", "cancel-missed")
+        val SHOW_TIMER = Address("alarm-ringer", "screen", "timer.show")
+        val SHOW_DELAY = Address("alarm-ringer", "screen", "delay.show")
+        val HIDE_TIMER = Address("alarm-ringer", "screen", "timer.hide")
+        val HIDE_EXPIRED = Address("alarm-ringer", "screen", "expired.hide")
+        val CANCEL_MISSED = Address("alarm-ringer", "screen", "missed.hide")
     }
 }

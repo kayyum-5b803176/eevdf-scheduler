@@ -122,9 +122,9 @@ class WakeCoordinator(
         bus.subscribe(Topics.WAKE_PROFILE_SET, WakeIds.CAPABILITY_ID) { scheduled.setProfile(it.taskId, it.profile) }
         bus.subscribe(Topics.CARD_ACTION, WakeIds.CAPABILITY_ID) { action -> onCardAction(action) }
         // The timer started, paused or moved to another task: what is running (and so which end could come) has changed.
-        // Bus v2 (7.68.0): heard as a multicast. A hint: onRunStateMaybeChanged asks the owner for the truth (`timer-state`) every time, so a
+        // Bus v2 (7.68.0): heard as a multicast. A hint: onRunStateMaybeChanged asks the owner for the truth (`timer.read`) every time, so a
         // missed copy (`fields.missedCopies`) needs nothing more than the next one, or the next question.
-        val timerChanged = Address("task-wake", "timer-changed")
+        val timerChanged = Address("task-wake", "timer.changed")
         s.net.serve(timerChanged, "wake-coordinator.kt", EndpointHandler<Fields, Unit> { _ -> classEnd.onRunStateMaybeChanged() })
         s.net.subscribe(Multicasts.TIMER_RUNNING_CHANGED, timerChanged)
         WakePrefs.registerChangeListener(appContext, wakeSettingsListener)

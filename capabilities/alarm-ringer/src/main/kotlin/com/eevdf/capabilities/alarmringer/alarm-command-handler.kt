@@ -213,27 +213,27 @@ class AlarmCommandHandler(
         const val TAG = "SchedulerAlarm"
 
         // The alarm commands, served on the packet network (7.36.0). Senders: task-list-screen (the timer owner) and multi-device-sync.
-        val SCHEDULE_START = Address("alarm-ringer", "schedule-start")
-        val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule-pause")
-        val SCHEDULE_CANCEL = Address("alarm-ringer", "schedule-cancel")
-        val SCHEDULE_DELAY_START = Address("alarm-ringer", "schedule-delay-start")
-        val RING_EXPIRE = Address("alarm-ringer", "ring-expire")
-        val RING_STOP = Address("alarm-ringer", "ring-stop")
-        val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app-in-front")
+        val SCHEDULE_START = Address("alarm-ringer", "schedule.start")
+        val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule.pause")
+        val SCHEDULE_CANCEL = Address("alarm-ringer", "schedule.cancel")
+        val SCHEDULE_DELAY_START = Address("alarm-ringer", "delay.start")
+        val RING_EXPIRE = Address("alarm-ringer", "ring.start")
+        val RING_STOP = Address("alarm-ringer", "ring.stop")
+        val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app.check")
 
         // What the folders answer (7.46.0): each is served by that folder's own endpoint file and declared in the manifest's `serves`.
-        val SCHEDULE_ARM = Address("alarm-ringer", "schedule", "arm")
-        val SCHEDULE_CANCEL_FOR = Address("alarm-ringer", "schedule", "cancel-for")
-        val RING_NOW = Address("alarm-ringer", "ring", "ring-now")
-        val RING_PAUSE = Address("alarm-ringer", "ring", "pause")
-        val RING_STOP_NOW = Address("alarm-ringer", "ring", "stop")
-        val RING_CANCEL_SCHEDULED = Address("alarm-ringer", "ring", "cancel-scheduled")
-        val RING_ABANDON = Address("alarm-ringer", "ring", "abandon")
-        val SCREEN_SHOW_TIMER = Address("alarm-ringer", "screen", "show-timer")
-        val SCREEN_SHOW_DELAY = Address("alarm-ringer", "screen", "show-delay")
-        val SCREEN_HIDE_TIMER = Address("alarm-ringer", "screen", "hide-timer")
-        val SCREEN_HIDE_EXPIRED = Address("alarm-ringer", "screen", "hide-expired")
-        val SCREEN_CANCEL_MISSED = Address("alarm-ringer", "screen", "cancel-missed")
+        val SCHEDULE_ARM = Address("alarm-ringer", "schedule", "alarm.plan")
+        val SCHEDULE_CANCEL_FOR = Address("alarm-ringer", "schedule", "alarm.cancel")
+        val RING_NOW = Address("alarm-ringer", "ring", "alarm.start")
+        val RING_PAUSE = Address("alarm-ringer", "ring", "countdown.pause")
+        val RING_STOP_NOW = Address("alarm-ringer", "ring", "alarm.stop")
+        val RING_CANCEL_SCHEDULED = Address("alarm-ringer", "ring", "alarm.cancel")
+        val RING_ABANDON = Address("alarm-ringer", "ring", "guard.delete")
+        val SCREEN_SHOW_TIMER = Address("alarm-ringer", "screen", "timer.show")
+        val SCREEN_SHOW_DELAY = Address("alarm-ringer", "screen", "delay.show")
+        val SCREEN_HIDE_TIMER = Address("alarm-ringer", "screen", "timer.hide")
+        val SCREEN_HIDE_EXPIRED = Address("alarm-ringer", "screen", "expired.hide")
+        val SCREEN_CANCEL_MISSED = Address("alarm-ringer", "screen", "missed.hide")
         /** The late ring of a restore, kept inside the bus's 5 s limit. */
         const val RING_BUDGET_MS = 4_000L
     }

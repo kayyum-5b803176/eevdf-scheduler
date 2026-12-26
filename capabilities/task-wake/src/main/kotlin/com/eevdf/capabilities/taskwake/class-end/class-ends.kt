@@ -75,7 +75,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
     /** What is running now and since when, asked of the timer's owner (answered from memory). An unanswered question keeps what was known. */
     override suspend fun refreshRunState() {
         val answer = try {
-            withTimeoutOrNull(WakeIds.CURRENT_WAIT_MS) { port.call<Unit, TimerStateSnapshot>(Address("task-list-screen", "timer-state"), Unit, WakeIds.CURRENT_WAIT_MS).orNull() }
+            withTimeoutOrNull(WakeIds.CURRENT_WAIT_MS) { port.call<Unit, TimerStateSnapshot>(Address("task-list-screen", "timer.read"), Unit, WakeIds.CURRENT_WAIT_MS).orNull() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -243,7 +243,7 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
             val running = visible[rs.taskId]
             val classTask = visible[p.taskId]
             if (running != null && classTask != null && s.isInside(running, classTask.id, visible)) {
-                port.post(Address("task-list-screen", "timer-pause"), Unit)
+                port.post(Address("task-list-screen", "timer.pause"), Unit)
             }
         }
         classStore.dismiss(episode, System.currentTimeMillis())       // answered: not asked again for this episode

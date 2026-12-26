@@ -64,13 +64,13 @@ class ApplicationEntry : Application() {
      * know which capabilities participate in the bus (rule 6).
      */
     @Inject lateinit var backupCheckpointHandler: BackupCheckpointHandler
-    @Inject lateinit var backupCopyResponder: BackupCopyResponder   // serves task-storage/backup-copy
-    @Inject lateinit var pressResponder: PressResponder             // serves task-storage/press
+    @Inject lateinit var backupCopyResponder: BackupCopyResponder   // serves task-storage/backup-copy.create
+    @Inject lateinit var pressResponder: PressResponder             // serves task-storage/press.create
     @Inject lateinit var alarmCommandHandler: AlarmCommandHandler
-    @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task-storage/call-switch/mode and /mode-set on the packet network
+    @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task-storage/call-switch-mode.read and .write on the packet network
     @Inject lateinit var accessibilityStatus: AccessibilityStatus   // answers accessibility.status-requested
     @Inject lateinit var overlayCommandHandler: OverlayCommandHandler
-    @Inject lateinit var sharedSettingsResponder: SharedSettingsResponder   // serves settings-storage/shared; before the sync, which asks it
+    @Inject lateinit var sharedSettingsResponder: SharedSettingsResponder   // serves settings-storage/settings.read; before the sync, which asks it
     @Inject lateinit var syncCoordinator: SyncCoordinator
     @Inject lateinit var taskSavedCompactionHandler: TaskSavedCompactionHandler
     @Inject lateinit var soundCueHandler: SoundCueHandler

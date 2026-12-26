@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The timeline page: which task ran when, and on which device and profile, one day at a time. The page is
- * `assets/screens/timeline.screen.yaml`; the runs come from `task-storage/timeline`. It only reads.
+ * `assets/screens/timeline.screen.yaml`; the runs come from `task-storage/timeline.read`. It only reads.
  */
 @AndroidEntryPoint
 class TimelineActivity : ScreenActivity() {
@@ -104,7 +104,7 @@ class TimelineActivity : ScreenActivity() {
     }.timeInMillis
 
     private companion object {
-        val TIMELINE = Address("task-storage", "timeline")
+        val TIMELINE = Address("task-storage", "timeline.read")
         const val REFRESH_MS = 30_000L
     }
 }

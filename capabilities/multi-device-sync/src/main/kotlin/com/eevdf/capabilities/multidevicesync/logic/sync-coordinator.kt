@@ -960,8 +960,8 @@ class SyncCoordinator(
         // The background link's claim on the foreground service. Ids kept from the old
         // SyncLinkService so the user's notification-channel settings carry over.
         private const val LINK_OWNER = "sync-link"
-        private val CLAIM_START = Address("foreground-service", "claim-start")
-        private val CLAIM_STOP = Address("foreground-service", "claim-stop")
+        private val CLAIM_START = Address("foreground-service", "claim.start")
+        private val CLAIM_STOP = Address("foreground-service", "claim.stop")
         private const val LINK_NOTIFICATION_ID = 7421
         private const val LINK_CHANNEL_ID = "eevdf_sync_link"
 

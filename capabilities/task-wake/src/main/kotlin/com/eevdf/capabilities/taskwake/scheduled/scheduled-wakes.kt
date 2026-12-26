@@ -127,7 +127,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
         // locate: the woken task may be a GROUP (a leaf is chosen inside it) or a leaf in a closed group; task-list-screen
         // makes it visible on the tab in use and selects. "{task}" becomes the name of the task that was selected.
         port.post(
-            Address("task-list-screen", "timer-select"),
+            Address("task-list-screen", "timer.select"),
             TaskSelectRequest(taskId, locate = true,
                 message = if (cur.taskId != null && cur.taskId != taskId) "Preempted \"${cur.taskName}\" — start \"{task}\" when ready" else null),
         )
@@ -270,7 +270,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
         val (symlinkId, membershipId) = returnPlacement.remove(back.id) ?: (null to null)
         expectSelect = back.id
         port.post(
-            Address("task-list-screen", "timer-select"),
+            Address("task-list-screen", "timer.select"),
             TaskSelectRequest(back.id, symlinkId = symlinkId, membershipId = membershipId,
                 message = "Returned to \"${back.name}\""),
         )

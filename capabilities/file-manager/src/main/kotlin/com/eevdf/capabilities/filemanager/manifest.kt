@@ -20,8 +20,8 @@ object FileManagerManifest : CapabilityManifest {
     override val subscribes: Set<Topic<*>> = emptySet()
     // Its claim on `foreground-service` (7.38.0): packet-network calls from its top folder, straight through this router.
     override val calls: Set<Address> = setOf(
-        Address("foreground-service", "claim-start"),
-        Address("foreground-service", "claim-stop"),
+        Address("foreground-service", "claim.start"),
+        Address("foreground-service", "claim.stop"),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

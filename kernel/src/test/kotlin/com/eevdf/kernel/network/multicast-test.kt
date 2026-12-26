@@ -344,6 +344,6 @@ class MulticastSequenceTest {
 class MulticastNamesTest {
     @Test
     fun `the timer's multicast has one agreed name`() {
-        assertEquals("multicast/timer/running-changed", Multicasts.TIMER_RUNNING_CHANGED.toString())
+        assertEquals("multicast/timer/changed", Multicasts.TIMER_RUNNING_CHANGED.toString())
     }
 }

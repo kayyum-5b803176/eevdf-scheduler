@@ -180,7 +180,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
   start times are wall-clock data, so a difference over 2 s is reported on the
   sync screen and in the bus log.
 - **Shared clock (7.74.0):** the member list of each round also carries the phone's steady clock (entry `#clock`; an older version
-  ignores it). The dialler then knows both steady clocks at one moment and `clock-report.kt` hands them to `task-storage/clock-match`.
+  ignores it). The dialler then knows both steady clocks at one moment and `clock-report.kt` hands them to `task-storage/clock-match.write`.
   `SharedClock` uses them only to calculate the timeline; saved presses never change.
 - **Settings (7.77.0).** `settings-sync.kt` compares three states: the preferences here, `shared_setting`, and what both last agreed on
   (`settings_sync_state`, never in a backup). Keys: `set|scope|file/key` for a change, `offer|since|place|scope|file/key` for what a device

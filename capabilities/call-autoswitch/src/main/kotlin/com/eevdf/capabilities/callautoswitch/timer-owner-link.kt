@@ -41,9 +41,9 @@ internal class PortTimerOwner(private val port: Port) : TimerOwner {
     override suspend fun start() { port.call<Unit, Unit>(START, Unit) }
 
     private companion object {
-        val STATE = Address("task-list-screen", "timer-state")
-        val SELECT = Address("task-list-screen", "timer-select")
-        val PAUSE = Address("task-list-screen", "timer-pause")
-        val START = Address("task-list-screen", "timer-start")
+        val STATE = Address("task-list-screen", "timer.read")
+        val SELECT = Address("task-list-screen", "timer.select")
+        val PAUSE = Address("task-list-screen", "timer.pause")
+        val START = Address("task-list-screen", "timer.start")
     }
 }

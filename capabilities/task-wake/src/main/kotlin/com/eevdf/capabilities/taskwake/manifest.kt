@@ -20,9 +20,9 @@ import com.eevdf.kernel.eventbus.Topics
  * (`wake.alert-requested`). It also handles CLASS wakes — a deadline or realtime task that became runnable by
  * itself (`scheduler.class-task-woke`) — deciding by Linux's wakeup-preemption rules and raising the same card
  * and alert; with the app closed the alert holds the process and lights the screen like an expired timer. It also
- * ASKS the `alarm-ringer/excluded-app-in-front` endpoint (v6.79.0, answered by alarm-ringer, not in the sets above): an
+ * ASKS the `alarm-ringer/excluded-app.check` endpoint (v6.79.0, answered by alarm-ringer, not in the sets above): an
  * excluded app in front means the alert's banner is posted silently, as for the timer. And, with the "Foreground user"
- * setting on, it ASKS the `app-foreground/user-in-front` endpoint (v6.81.0, answered by app-foreground): a user that is not in
+ * setting on, it ASKS the `app-foreground/user.check` endpoint (v6.81.0, answered by app-foreground): a user that is not in
  * front stays silent, as in Handover. No answer means in front: the alert rings.
  * It also raises the class END card — a deadline budget spent / a realtime window closed while that task or one inside it
  * is running — announced on `scheduler.class-task-closed` (the mirror of `class-task-woke`), with Dismiss and Pause; Pause publishes `timer.pause-requested`, and what is running (and since when) is
@@ -72,84 +72,84 @@ object TaskWakeManifest : CapabilityManifest {
     // What it sends: its ring-decision questions (7.37.0) and its claim on `foreground-service` while an alert is up with the app
     // closed (7.38.0). They all leave from `alert/` (7.43.0), so each goes out by that folder's switch file first (`switchCalls`).
     override val calls: Set<Address> = setOf(
-        Address("multi-device-sync", "logic", "should-ring"),
-        Address("alarm-ringer", "excluded-app-in-front"),
-        Address("app-foreground", "user-in-front"),
-        Address("foreground-service", "claim-start"),
-        Address("foreground-service", "claim-stop"),
+        Address("multi-device-sync", "logic", "ring.check"),
+        Address("alarm-ringer", "excluded-app.check"),
+        Address("app-foreground", "user.check"),
+        Address("foreground-service", "claim.start"),
+        Address("foreground-service", "claim.stop"),
         // 7.68.0: the timer owner's answer, asked over the packet network.
-        Address("task-list-screen", "timer-state"),
+        Address("task-list-screen", "timer.read"),
         // 7.69.0: pause (class-end card) and select (wake, return), sent without waiting as before.
-        Address("task-list-screen", "timer-pause"),
-        Address("task-list-screen", "timer-select"),
+        Address("task-list-screen", "timer.pause"),
+        Address("task-list-screen", "timer.select"),
     )
     // 7.51.0: what `alert/` answers when the other folders (and the coordinator) send it a local packet with flat fields. They are served by
     // `alert/alert-endpoints.kt`; the senders are `scheduled/scheduled-wakes.kt`, `class-wake/class-wakes.kt` and `wake-coordinator.kt`.
     override val serves: Set<Address> = setOf(
-        Address("task-wake", "alert", "post-missed"),
-        Address("task-wake", "alert", "post-notice"),
-        Address("task-wake", "alert", "cancel-notice"),
-        Address("task-wake", "alert", "open-prompt"),
-        Address("task-wake", "alert", "open-state"),
+        Address("task-wake", "alert", "missed.show"),
+        Address("task-wake", "alert", "notice.show"),
+        Address("task-wake", "alert", "notice.hide"),
+        Address("task-wake", "alert", "prompt.show"),
+        Address("task-wake", "alert", "state.show"),
         // 7.54.0: the card slot and the ring, asked for by the other folders.
-        Address("task-wake", "alert", "show-card"),
-        Address("task-wake", "alert", "hide-card"),
-        Address("task-wake", "alert", "ring-wake"),
-        Address("task-wake", "alert", "stop"),
+        Address("task-wake", "alert", "card.show"),
+        Address("task-wake", "alert", "card.hide"),
+        Address("task-wake", "alert", "ring.start"),
+        Address("task-wake", "alert", "ring.stop"),
         // 7.52.0: served by `class-wake/class-wake-endpoints.kt`; the sender is `class-end/class-ends.kt`.
-        Address("task-wake", "class-wake", "yield"),
+        Address("task-wake", "class-wake", "card.hide"),
         // 7.55.0: the last calls between the folders.
-        Address("task-wake", "class-wake", "replan"),
-        Address("task-wake", "class-end", "alerts-on"),
-        Address("task-wake", "class-end", "plan"),
-        Address("task-wake", "class-end", "announce"),
-        Address("task-wake", "class-end", "run-state-changed"),
-        Address("task-wake", "scheduled", "select-preempting"),
-        // 7.68.0: where the timer's multicast `running-changed` arrives.
-        Address("task-wake", "timer-changed"),
+        Address("task-wake", "class-wake", "alarm.plan"),
+        Address("task-wake", "class-end", "alert.check"),
+        Address("task-wake", "class-end", "end.plan"),
+        Address("task-wake", "class-end", "alert.show"),
+        Address("task-wake", "class-end", "timer.changed"),
+        Address("task-wake", "scheduled", "task.select"),
+        // 7.68.0: where the timer's multicast `timer/changed` arrives.
+        Address("task-wake", "timer.changed"),
     )
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED)
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         // A folder's packet leaves by its own switch file first, so each folder lists what it sends (the coordinator is in the top folder: no switch).
         "scheduled" to setOf(
-            Address("task-list-screen", "timer-select"),
-            Address("task-wake", "class-end", "run-state-changed"),
-            Address("task-wake", "alert", "post-missed"),
-            Address("task-wake", "alert", "post-notice"),
-            Address("task-wake", "alert", "cancel-notice"),
-            Address("task-wake", "alert", "show-card"),
-            Address("task-wake", "alert", "hide-card"),
-            Address("task-wake", "alert", "ring-wake"),
-            Address("task-wake", "alert", "stop"),
+            Address("task-list-screen", "timer.select"),
+            Address("task-wake", "class-end", "timer.changed"),
+            Address("task-wake", "alert", "missed.show"),
+            Address("task-wake", "alert", "notice.show"),
+            Address("task-wake", "alert", "notice.hide"),
+            Address("task-wake", "alert", "card.show"),
+            Address("task-wake", "alert", "card.hide"),
+            Address("task-wake", "alert", "ring.start"),
+            Address("task-wake", "alert", "ring.stop"),
         ),
         "class-wake" to setOf(
-            Address("task-wake", "class-end", "alerts-on"),
-            Address("task-wake", "class-end", "plan"),
-            Address("task-wake", "class-end", "announce"),
-            Address("task-wake", "scheduled", "select-preempting"),
-            Address("task-wake", "alert", "post-missed"),
-            Address("task-wake", "alert", "cancel-notice"),
-            Address("task-wake", "alert", "show-card"),
-            Address("task-wake", "alert", "hide-card"),
-            Address("task-wake", "alert", "ring-wake"),
-            Address("task-wake", "alert", "stop"),
+            Address("task-wake", "class-end", "alert.check"),
+            Address("task-wake", "class-end", "end.plan"),
+            Address("task-wake", "class-end", "alert.show"),
+            Address("task-wake", "scheduled", "task.select"),
+            Address("task-wake", "alert", "missed.show"),
+            Address("task-wake", "alert", "notice.hide"),
+            Address("task-wake", "alert", "card.show"),
+            Address("task-wake", "alert", "card.hide"),
+            Address("task-wake", "alert", "ring.start"),
+            Address("task-wake", "alert", "ring.stop"),
         ),
         "class-end" to setOf(
-            Address("task-wake", "class-wake", "yield"),
-            Address("task-wake", "class-wake", "replan"),
-            Address("task-wake", "alert", "show-card"),
-            Address("task-wake", "alert", "hide-card"),
-            Address("task-wake", "alert", "ring-wake"),
-            Address("task-wake", "alert", "stop"),
-            Address("task-list-screen", "timer-state"),
-            Address("task-list-screen", "timer-pause"),
+            Address("task-wake", "class-wake", "card.hide"),
+            Address("task-wake", "class-wake", "alarm.plan"),
+            Address("task-wake", "alert", "card.show"),
+            Address("task-wake", "alert", "card.hide"),
+            Address("task-wake", "alert", "ring.start"),
+            Address("task-wake", "alert", "ring.stop"),
+            Address("task-list-screen", "timer.read"),
+            Address("task-list-screen", "timer.pause"),
         ),
         "alert" to setOf(
-            Address("multi-device-sync", "logic", "should-ring"),
-            Address("alarm-ringer", "excluded-app-in-front"),
-            Address("app-foreground", "user-in-front"),
-            Address("foreground-service", "claim-start"),
-            Address("foreground-service", "claim-stop"),
+            Address("multi-device-sync", "logic", "ring.check"),
+            Address("alarm-ringer", "excluded-app.check"),
+            Address("app-foreground", "user.check"),
+            Address("foreground-service", "claim.start"),
+            Address("foreground-service", "claim.stop"),
         ),
     )
     override val answers: Set<RequestTopic<*, *>> = setOf(

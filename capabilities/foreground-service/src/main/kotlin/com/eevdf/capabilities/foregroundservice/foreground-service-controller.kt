@@ -21,9 +21,9 @@ import com.eevdf.kernel.network.toForegroundServiceRequest
 /**
  * This capability's bus wiring. Features ask; the answer comes back as an event:
  *
- *   foreground-service/claim-start (the request as flat fields) → reply HELD | REFUSED; later the event started (owner, notification)
+ *   foreground-service/claim.start (the request as flat fields) → reply HELD | REFUSED; later the event started (owner, notification)
  *                                                               or refused (owner)
- *   foreground-service/claim-stop  (owner)                    → reply Unit; the event stopped (owner)
+ *   foreground-service/claim.stop  (owner)                    → reply Unit; the event stopped (owner)
  *
  * A claim for an owner that is already held replaces its content — that is how
  * a feature updates what its notification says. Notifications of claims that
@@ -135,7 +135,7 @@ class ForegroundServiceController(
     private companion object {
         const val CAPABILITY_ID = "foreground-service"
         const val TAG = "ForegroundService"
-        val CLAIM_START = Address("foreground-service", "claim-start")
-        val CLAIM_STOP = Address("foreground-service", "claim-stop")
+        val CLAIM_START = Address("foreground-service", "claim.start")
+        val CLAIM_STOP = Address("foreground-service", "claim.stop")
     }
 }

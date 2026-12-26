@@ -29,7 +29,7 @@ object PacketSheet {
         val packet = record.packet ?: return busEvent(record, receiverCount)
         val row = TrafficRowText.of(record, receiverCount)
         val out = mutableListOf<Part>()
-        out += Part.Title(packet.endpoint)
+        out += Part.Title(MessageName.of(record))
         out += Part.Note(TrafficRowText.status(packet.result), TrafficRowText.toneOf(packet.result))
         out += Part.Line("From", packet.fromService)
         out += Part.Line("To", packet.toService)
@@ -43,7 +43,7 @@ object PacketSheet {
         if (packet.repeatOf > 0) out += Part.Line("Repeat", "answered from memory (packet #${packet.repeatOf})")
         if (packet.local) out += Part.Note("Stayed inside ${packet.toService}: no router, no core and no quarantine check.")
         out += Part.Rule
-        out += Part.Label("Route to ${packet.endpoint}")
+        out += Part.Label("Route to ${MessageName.of(record)}")
         val route = route(packet)
         out += Part.Note(routeSummary(packet, route))
         for (hop in route) out += Part.Line("${hop.number}  ${hop.kind}  ${hop.name}", hop.time, hop.tone)
@@ -59,7 +59,7 @@ object PacketSheet {
     private fun multicast(record: BusRecord, m: MulticastInfo, sentAt: String): List<Part> {
         val row = TrafficRowText.of(record, null)
         val out = mutableListOf<Part>()
-        out += Part.Title(m.name)
+        out += Part.Title(MessageName.of(record))
         out += Part.Note("● " + row.metric.substringAfter("Multicast · ").substringBefore(" · "), row.tone)
         out += Part.Line("From", m.fromService)
         out += Part.Line("Sent", sentAt)

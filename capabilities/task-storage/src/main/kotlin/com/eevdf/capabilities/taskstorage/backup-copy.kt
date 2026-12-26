@@ -11,7 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Serves `task-storage/backup-copy` (7.70.2): one consistent copy of the live database, opened and checked before it is handed over.
+ * Serves `task-storage/backup-copy.create` (7.70.2): one consistent copy of the live database, opened and checked before it is handed over.
  * The live file is never read directly, so a write in the middle of a backup cannot tear it. A failure is the caller's answer, never
  * hidden. The caller deletes the file.
  */
@@ -41,6 +41,6 @@ class BackupCopyResponder(private val appContext: Context, net: CoreRouter) {
     }
 
     private companion object {
-        val COPY = Address("task-storage", "backup-copy")
+        val COPY = Address("task-storage", "backup-copy.create")
     }
 }

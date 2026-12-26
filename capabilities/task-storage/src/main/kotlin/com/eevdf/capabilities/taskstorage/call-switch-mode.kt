@@ -40,7 +40,7 @@ interface CallSwitchModeDao {
 
 /**
  * Serves the saved call-switch mode on the packet network, so call-autoswitch never touches the database: it calls
- * `task-storage/call-switch-mode` (read) and `task-storage/call-switch-mode-set` (write). Built when the process starts.
+ * `task-storage/call-switch-mode.read` (read) and `task-storage/call-switch-mode.write` (write). Built when the process starts.
  *
  * A mode that cannot be read counts as GREEN — the behaviour before this existed — so a database problem can never leave call
  * switching silently off.
@@ -60,7 +60,7 @@ class CallSwitchModeResponder(
     }
 
     private companion object {
-        val MODE = Address("task-storage", "call-switch-mode")
-        val MODE_SET = Address("task-storage", "call-switch-mode-set")
+        val MODE = Address("task-storage", "call-switch-mode.read")
+        val MODE_SET = Address("task-storage", "call-switch-mode.write")
     }
 }
