@@ -116,9 +116,13 @@ class SkeletonCardView @JvmOverloads constructor(
             metricView.visibility = if (value != null) View.VISIBLE else View.GONE
         }
 
-    var fullInput: SkeletonFullInput? = null
+    /** What the input slot holds now; [fullInput] draws it anew, [addField] only adds to it. */
+    private var shownInput: SkeletonFullInput? = null
+
+    var fullInput: SkeletonFullInput?
+        get() = shownInput
         set(value) {
-            field = value
+            shownInput = value
             fullInputContainer.removeAllViews()
             if (value != null) fullInputContainer.addView(buildFullInputView(value))
             refreshRows()
@@ -134,13 +138,30 @@ class SkeletonCardView @JvmOverloads constructor(
         refreshRows()
     }
 
-    /** Adds one more field under the ones the card already has (a card that holds several fields). */
+    /**
+     * Adds one more field under the ones the card already has (a card that holds several fields). Only the new field is built (7.78.2):
+     * drawing the whole stack again for each one made 152 input boxes on the edit page where 44 are shown.
+     */
     fun addField(input: SkeletonFullInput) {
-        fullInput = when (val now = fullInput) {
-            null -> input
-            is SkeletonFullInput.Stack -> SkeletonFullInput.Stack(now.parts + input)
-            else -> SkeletonFullInput.Stack(listOf(now, input))
+        val now = shownInput
+        if (now == null) { fullInput = input; return }
+        val column = if (now is SkeletonFullInput.Stack) fullInputContainer.getChildAt(0) as LinearLayout else {
+            val first = fullInputContainer.getChildAt(0)
+            fullInputContainer.removeAllViews()
+            stackColumn().also { addPart(it, first); fullInputContainer.addView(it) }
         }
+        addPart(column, buildFullInputView(input))
+        shownInput = SkeletonFullInput.Stack(if (now is SkeletonFullInput.Stack) now.parts + input else listOf(now, input))
+        refreshRows()
+    }
+
+    /** The column that holds a [SkeletonFullInput.Stack], and one field added under the others in it. */
+    private fun stackColumn() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun addPart(column: LinearLayout, part: View) {
+        column.addView(part, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { if (column.childCount > 0) topMargin = resources.getDimensionPixelSize(R.dimen.app_spacing_sm) })
     }
 
     var smallInputs: List<SkeletonSmallInput> = emptyList()
@@ -258,15 +279,7 @@ class SkeletonCardView @JvmOverloads constructor(
 
     private fun buildOne(input: SkeletonFullInput): View {
         return when (input) {
-            is SkeletonFullInput.Stack -> LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                val gap = resources.getDimensionPixelSize(R.dimen.app_spacing_sm)
-                input.parts.forEachIndexed { i, part ->
-                    addView(buildFullInputView(part), LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ).apply { if (i > 0) topMargin = gap })
-                }
-            }
+            is SkeletonFullInput.Stack -> stackColumn().also { column -> input.parts.forEach { addPart(column, buildFullInputView(it)) } }
             is SkeletonFullInput.Pick -> ThemedInputs.entry(look, input.hint, input.control.entry).also { field ->
                 field.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
                 input.control.write = { input.control.entry.set(it) }

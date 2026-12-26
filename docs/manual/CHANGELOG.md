@@ -3,6 +3,12 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.78.2 — the edit page builds each field once
+
+`versionName` 7.78.1 → 7.78.2, `versionCode` untouched. Not compiled for Android here. Checked: the old way counts exactly the 129 text boxes a phone recorded on the edit page, the new way 38; the architecture guard; no new compile errors against 7.78.1. Nothing is deleted. The page looks and works as before.
+
+- `SkeletonCardView.addField` adds only the new field. It drew all earlier fields of the card again for each one: 152 input boxes were built for a page that shows 44, most of the 1.1 s (release) to 3.8 s (debug) the page took to open. Every page whose cards hold several fields gains.
+
 ## 7.78.1 — Stop saves the order once
 
 `versionName` 7.78.0 → 7.78.1, `versionCode` untouched. Not compiled for Android here. Checked on a copy of a real backup (341 active tasks): 20 simulated stops give the same `tasks` table, every column, the old and the new way; the architecture guard; no new compile errors against 7.78.0. Nothing is deleted. The database layout does not change.

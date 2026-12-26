@@ -3,7 +3,7 @@
 Written 2026-12-25 at versionName 7.70.1. The architecture and history are in `network-architecture-decisions.md`; this file is the working agreement.
 
 ## The project
-Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kernel with the event bus (bus v1) and the packet network (bus v2). Goal: a change limited to one behaviour should not touch other files; capabilities talk only through the bus, the packet network or `AppRoutes` Intent routes, never directly. Latest working copy: version 7.78.1. Source tree is delivered to the user as zips; ask the user for the full source zip if the workspace copy is gone (it is kept at most 30 days).
+Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kernel with the event bus (bus v1) and the packet network (bus v2). Goal: a change limited to one behaviour should not touch other files; capabilities talk only through the bus, the packet network or `AppRoutes` Intent routes, never directly. Latest working copy: version 7.78.2. Source tree is delivered to the user as zips; ask the user for the full source zip if the workspace copy is gone (it is kept at most 30 days).
 
 ## Building and testing
 - Android code CANNOT be compiled in the workspace (no SDK). Only the kernel and the bus-log pure code run in a JVM harness; the flow tests of a capability can be added to a harness run by listing the pure files. The user builds every zip in Android Studio and pastes compile errors, crash logs or screenshots back.
