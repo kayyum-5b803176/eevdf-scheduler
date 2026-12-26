@@ -295,9 +295,8 @@ class TaskRepository @Inject constructor(
         val waitsForSlot = SemaphoreRules.isWaiting(
             task, task.parentId?.let { pid -> rawActive.firstOrNull { it.id == pid } })
         if (!parentAsleep && !waitsForSlot) existing.add(task)
-        EEVDFScheduler.recalculate(existing)
         dao.insert(task)
-        existing.forEach { dao.update(it) }
+        recalculateAndSave(existing)
         // task.saved (rule 3): lets any capability react to a new task without
         // task-storage knowing who's listening — e.g. task-list-screen
         // refreshing its EEVDF stats even when the write came from a
@@ -796,15 +795,13 @@ class TaskRepository @Inject constructor(
 
     /**
      * Recomputes eligibleTime/virtualDeadline/lag for every active task from
-     * its own (possibly just-advanced) vruntime and persists all of them —
-     * cheap relative to correctness risk, and the one place both the primary
-     * path and every door-credited path converge so their derived-field
-     * freshness can never silently diverge from each other.
+     * its own (possibly just-advanced) vruntime and persists them — the one
+     * place both the primary path and every door-credited path converge so
+     * their derived-field freshness can never silently diverge from each other.
      */
     private suspend fun refreshAllAndReturn(taskId: String): Task? {
         val allActive = awakeActiveSync()
-        EEVDFScheduler.recalculate(allActive)
-        allActive.forEach { dao.update(it) }
+        recalculateAndSave(allActive)
         return allActive.find { it.id == taskId }
     }
 
@@ -1145,27 +1142,25 @@ class TaskRepository @Inject constructor(
     }
 
     /**
-     * Recomputes `lag` / `eligibleTime` / `virtualDeadline` for every active
-     * task and stores the ones that changed. Same calculation as
-     * [refreshAllAndReturn], but it writes only those three columns and only
-     * for tasks whose values moved.
-     *
-     * Called after changes made elsewhere were merged in (multi-user sync, a
-     * restore): the task lists sort by the stored copy, and the other user
-     * never sends these columns. Returns how many tasks were rewritten.
+     * Recomputes `lag` / `eligibleTime` / `virtualDeadline` of [tasks], in place, and stores the ones that changed: only those three
+     * columns, all in ONE save. The only way they are written (7.78.1): one full-row save per task told the lists "tasks changed" once
+     * for every task, about a second of work after each Stop with 341 tasks. Returns how many changed.
      */
-    suspend fun recalculateScheduleCache(): Int = withContext(Dispatchers.IO) {
-        // Awake tasks only, exactly like refreshAllAndReturn: a sleeping task is
-        // not part of the pool, so counting it would skew everyone's average.
-        val active = awakeActiveSync()
-        val before = active.associate { it.id to Triple(it.lag, it.eligibleTime, it.virtualDeadline) }
-        EEVDFScheduler.recalculate(active)
-        val changed = active
+    private suspend fun recalculateAndSave(tasks: List<Task>): Int {
+        val before = tasks.associate { it.id to Triple(it.lag, it.eligibleTime, it.virtualDeadline) }
+        EEVDFScheduler.recalculate(tasks)
+        val changed = tasks
             .filter { before[it.id] != Triple(it.lag, it.eligibleTime, it.virtualDeadline) }
             .map { ScheduleCache(it.id, it.lag, it.eligibleTime, it.virtualDeadline) }
         if (changed.isNotEmpty()) dao.updateScheduleCache(changed)
-        changed.size
+        return changed.size
     }
+
+    /**
+     * Called after changes made elsewhere were merged in (multi-user sync, a restore): the lists sort by the stored copy, and the other
+     * user never sends these columns. Awake tasks only: a sleeping one is not in the pool and would skew the average.
+     */
+    suspend fun recalculateScheduleCache(): Int = withContext(Dispatchers.IO) { recalculateAndSave(awakeActiveSync()) }
 
     suspend fun getScheduleOrder(): List<Task> = withContext(Dispatchers.IO) {
         val activeTasks = awakeActiveSync()
@@ -1208,7 +1203,7 @@ class TaskRepository @Inject constructor(
             task.semaphoreHeld = false
             task.semaphoreQueuedAt = 0L
         }
-        persistAwakeDerivedState(all, excludeIds = emptySet())
+        recalculateAndSave(SleepRules.awake(all))
         task.parentId?.let { reconcileSemaphores(setOf(it)) }
         bus.publish(Topics.TASK_SAVED, taskId, "task-storage")
     }
@@ -1267,14 +1262,12 @@ class TaskRepository @Inject constructor(
             // its old slot back. (Under a group without a semaphore this clears both.)
             SemaphoreRules.stamp(t, all, nowMs)
         }
-        val wokenIds = targets.mapTo(HashSet()) { it.id }
-        val awake = SleepRules.awake(all)
-        EEVDFScheduler.recalculate(awake)
+        // The woken ones are saved in full just after this; for the rest only the derived columns moved.
+        recalculateAndSave(SleepRules.awake(all))
         targets.forEach { t ->
             dao.wake(t.id, t.vruntime, t.eligibleTime, t.virtualDeadline, t.lag)
             dao.setSemaphoreSlot(t.id, t.semaphoreHeld, t.semaphoreQueuedAt)
         }
-        awake.filter { it.id !in wokenIds }.forEach { dao.update(it) }
         targets.forEach { bus.publish(Topics.TASK_SAVED, it.id, "task-storage") }
 
         // Class wake: a deadline / realtime task that was hidden and now is not just became runnable.
@@ -1293,13 +1286,6 @@ class TaskRepository @Inject constructor(
     private fun isClassWakeCandidate(t: Task): Boolean =
         !t.isCompleted &&
             (t.schedulerClass == "dl_sched_class" || t.schedulerClass == "rt_sched_class")
-
-    /** Recomputes and persists derived EEVDF state for every awake task (rows already freshly read). */
-    private suspend fun persistAwakeDerivedState(all: List<Task>, excludeIds: Set<String>) {
-        val awake = SleepRules.awake(all)
-        EEVDFScheduler.recalculate(awake)
-        awake.filter { it.id !in excludeIds }.forEach { dao.update(it) }
-    }
 
     // ── Semaphore ─────────────────────────────────────────────────────────────
 

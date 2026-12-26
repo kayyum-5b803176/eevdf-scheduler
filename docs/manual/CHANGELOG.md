@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.78.1 — Stop saves the order once
+
+`versionName` 7.78.0 → 7.78.1, `versionCode` untouched. Not compiled for Android here. Checked on a copy of a real backup (341 active tasks): 20 simulated stops give the same `tasks` table, every column, the old and the new way; the architecture guard; no new compile errors against 7.78.0. Nothing is deleted. The database layout does not change.
+
+- After a Stop the recalculated order (`lag`, `eligibleTime`, `virtualDeadline`) is saved once for all tasks. It was one full-row save per task, and each told the lists that the tasks had changed. In a recording of an older version a Stop kept the app busy for about a second, in about 5,000 pieces of background work.
+- The same for adding a task, putting one to sleep and waking one. `TaskRepository.recalculateAndSave` is the only place that saves these columns after a recalculation.
+- An old copy of a task can no longer overwrite a change made at the same moment, because only these three columns are written.
+
 ## 7.78.0 — one wake on all devices (B4b)
 
 `versionName` 7.77.4 → 7.78.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: two devices with the real wake, sync and bus code (set, ring in Swarm and Handover, answer, move, cancel, out of reach), wake sync tests, the earlier sync, alarm and wake rule tests, the manifest truth test, the architecture guard; no unexpected new compile errors against 7.77.4. Nothing is deleted. The database layout does not change.
