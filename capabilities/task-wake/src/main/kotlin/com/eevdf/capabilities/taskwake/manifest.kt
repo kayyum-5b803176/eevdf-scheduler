@@ -54,7 +54,6 @@ object TaskWakeManifest : CapabilityManifest {
     )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.CURRENT_TASK_CHANGED,
-        Topics.APP_FOREGROUND_CHANGED,
         Topics.WAKE_EDIT_REQUESTED,
         Topics.WAKE_STATE_REQUESTED,
         Topics.CARD_ACTION,
@@ -106,10 +105,13 @@ object TaskWakeManifest : CapabilityManifest {
         Address("task-wake", "scheduled", "task.select"),
         // 7.68.0: where the timer's multicast `timer/changed` arrives.
         Address("task-wake", "timer.changed"),
+        Address("task-wake", "screen.changed"),   // the app came on the screen: show what waits (7.80.4)
         Address("task-wake", "merged-data.changed"),   // a restored backup (7.70.2) or another device (7.78.0) brought or answered wakes
         Address("task-wake", "task.changed"),   // tasks were saved: the next class-wake alarm is planned again (7.78.6)
     )
-    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED, Multicasts.TASK_CHANGED, Multicasts.MERGED_DATA_CHANGED)
+    // Under load this report must not be dropped: a wake decides by it between a card on the screen and a ring (7.80.4).
+    override val critical: Set<Address> = setOf(Address("task-wake", "screen.changed"))
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED, Multicasts.TASK_CHANGED, Multicasts.MERGED_DATA_CHANGED, Multicasts.SCREEN_CHANGED)
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.WAKE_CHANGED)   // 7.78.0: the sync sends it on
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         // A folder's packet leaves by its own switch file first, so each folder lists what it sends (the coordinator is in the top folder: no switch).

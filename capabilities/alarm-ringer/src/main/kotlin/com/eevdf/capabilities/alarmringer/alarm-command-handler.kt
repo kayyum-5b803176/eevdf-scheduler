@@ -15,6 +15,7 @@ import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.Reply
 import kotlinx.coroutines.withTimeoutOrNull
@@ -114,20 +115,23 @@ class AlarmCommandHandler(
         // boot-receiver: the system may have forgotten the timer alarm (a boot after the first unlock, an app update, a
         // force-stop). The saved AlarmState is rebuilt into AlarmManager. Idempotent; kept inside the bus's 5 s limit.
         bus.subscribe(Topics.SYSTEM_RESTORE_REQUESTED, CAPABILITY_ID) { req -> onRestore(req) }
-        bus.subscribe(Topics.FOREGROUND_SERVICE_REFUSED, CAPABILITY_ID) { owner ->
-            when (owner) {
+        net.serve(SERVICE_CLAIM, "alarm-command-handler.kt", EndpointHandler<Fields, Unit> { fields ->
+            val refused = fields.string("state") == "refused"
+            when (fields.string("owner").takeIf { refused }) {
                 // Android refused to keep the countdown alive in the background. The timer and its
                 // AlarmManager alarm are unaffected; only the ongoing notification is missing.
                 ScreenSwitch.TIMER_OWNER ->
-                    Log.w(TAG, "Countdown notification refused by Android (foreground-service.refused)")
+                    Log.w(TAG, "Countdown notification refused by Android (service-claim/changed)")
                 // The expired alarm could not be shown or its worker started. Do not leave the
                 // "already ringing" guard set or the wake lock held; a later expiry must still ring.
                 ScreenSwitch.EXPIRE_OWNER -> {
-                    Log.e(TAG, "Expired alarm refused by Android (foreground-service.refused)")
+                    Log.e(TAG, "Expired alarm refused by Android (service-claim/changed)")
                     tell(RING_ABANDON)
                 }
             }
-        }
+            Unit
+        })
+        net.subscribe(Multicasts.SERVICE_CLAIM_CHANGED, SERVICE_CLAIM)
     }
 
     private suspend fun claimTimerNotification(content: NotificationContent) {
@@ -153,7 +157,7 @@ class AlarmCommandHandler(
      */
     private suspend fun onRestore(req: RestoreRequest) {
         val plan = ScheduleSwitch.planRestore(context, req)
-        val appOnScreen = bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true
+        val appOnScreen = port.call<Unit, Boolean>(ON_SCREEN, Unit, ON_SCREEN_TIMEOUT_MS).orNull() == true
         val line = when (plan.action) {
             RestoreAction.NONE -> "no timer to restore"
             RestoreAction.REARM -> {
@@ -219,6 +223,11 @@ class AlarmCommandHandler(
         val SCHEDULE_DELAY_START = Address("alarm-ringer", "delay.start")
         val RING_EXPIRE = Address("alarm-ringer", "ring.start")
         val RING_STOP = Address("alarm-ringer", "ring.stop")
+        /** Hears that Android refused a claim on the foreground service (7.80.4). */
+        val SERVICE_CLAIM = Address("alarm-ringer", "service-claim.changed")
+        /** Is the app on the screen? No answer means no: a late timer then rings. */
+        val ON_SCREEN = Address("app-foreground", "screen.check")
+        const val ON_SCREEN_TIMEOUT_MS = 1_000L
         val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app.check")
 
         // What the folders answer (7.46.0): each is served by that folder's own endpoint file and declared in the manifest's `serves`.

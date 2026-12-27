@@ -16,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Multicasts
+import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.toForegroundServiceRequest
 
 /**
@@ -40,6 +42,7 @@ class ForegroundServiceController(
     private val registry get() = ForegroundServiceHub.registry
     // Callbacks from the service are not suspend; publish is.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val port = net.port(Node(CAPABILITY_ID, "foreground-service-controller.kt"))
 
     private fun start(request: ForegroundServiceRequest): ForegroundClaimResult {
         val isNew = registry.put(request)
@@ -48,10 +51,15 @@ class ForegroundServiceController(
         } catch (_: Exception) {
             // Android refused to start it (e.g. the app is not on screen and may not start one).
             if (isNew) registry.remove(request.ownerId)
-            scope.launch { bus.publish(Topics.FOREGROUND_SERVICE_REFUSED, request.ownerId, CAPABILITY_ID) }
+            reportRefused(request.ownerId)
             return ForegroundClaimResult.REFUSED
         }
         return ForegroundClaimResult.HELD
+    }
+
+    /** Heard by every owner; each looks whether the name is its own. */
+    private fun reportRefused(ownerId: String) {
+        port.multicast(Multicasts.SERVICE_CLAIM_CHANGED, Fields.of("owner" to ownerId, "state" to "refused"))
     }
 
     private fun stop(ownerId: String) {
@@ -117,9 +125,7 @@ class ForegroundServiceController(
         }
 
         override fun onRefused(ownerIds: List<String>) {
-            scope.launch {
-                for (owner in ownerIds) bus.publish(Topics.FOREGROUND_SERVICE_REFUSED, owner, CAPABILITY_ID)
-            }
+            for (owner in ownerIds) reportRefused(owner)
         }
     }
 

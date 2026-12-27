@@ -114,10 +114,11 @@ class WakeCoordinator(
         s.alert = createAlertWakes(s)
 
         bus.subscribe(Topics.CURRENT_TASK_CHANGED, WakeIds.CAPABILITY_ID) { scheduled.onCurrentChanged(it) }
-        bus.subscribe(Topics.APP_FOREGROUND_CHANGED, WakeIds.CAPABILITY_ID) { isForeground ->
-            s.foreground = isForeground
-            if (isForeground) { scheduled.followTable(); classEnd.announceEnds(); s.evaluate(); classWake.replan() }
-        }
+        val screen = Address("task-wake", "screen.changed")
+        s.net.serve(screen, "wake-coordinator.kt", EndpointHandler<Fields, Unit> { fields ->
+            if (s.screenChanged(fields.sequence ?: 0L, fields.boolean("on"))) { scheduled.followTable(); classEnd.announceEnds(); s.evaluate(); classWake.replan() }
+        })
+        s.net.subscribe(Multicasts.SCREEN_CHANGED, screen)
         bus.subscribe(Topics.WAKE_EDIT_REQUESTED, WakeIds.CAPABILITY_ID)  { port.tellAlert(AlertCalls.OPEN_PROMPT, "task" to it) }
         bus.subscribe(Topics.WAKE_STATE_REQUESTED, WakeIds.CAPABILITY_ID) { port.tellAlert(AlertCalls.OPEN_STATE, "task" to it) }
         bus.subscribe(Topics.WAKE_PROFILE_SET, WakeIds.CAPABILITY_ID) { scheduled.setProfile(it.taskId, it.profile) }

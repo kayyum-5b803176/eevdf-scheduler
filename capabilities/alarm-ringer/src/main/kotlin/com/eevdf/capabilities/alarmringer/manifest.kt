@@ -5,6 +5,8 @@ import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Multicast
+import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Priority
 import com.eevdf.kernel.network.ResourceProfile
 
@@ -22,7 +24,6 @@ object AlarmRingerManifest : CapabilityManifest {
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.TIMER_EXPIRED,
         Topics.REALTIME_WINDOW_EXPIRED,
-        Topics.FOREGROUND_SERVICE_REFUSED,
         // boot-receiver: the system may have forgotten the timer alarm (boot, update, process start): put it back (v6.82.0).
         Topics.SYSTEM_RESTORE_REQUESTED,
     )
@@ -37,6 +38,8 @@ object AlarmRingerManifest : CapabilityManifest {
         Address("alarm-ringer", "ring.stop"),
         // 7.37.0: answers task-wake's "is an Exclude App list app in front?".
         Address("alarm-ringer", "excluded-app.check"),
+        // 7.80.4: Android refused a claim on the foreground service: the "already ringing" guard must not stay set.
+        Address("alarm-ringer", "service-claim.changed"),
         // 7.46.0: what the folders answer when the command handler sends them a local packet (flat fields). Each is served by that
         // folder's own endpoint file: schedule/schedule-endpoints.kt, ring/ring-endpoints.kt, screen/screen-endpoints.kt.
         Address("alarm-ringer", "schedule", "saved-timer.plan"),
@@ -53,6 +56,7 @@ object AlarmRingerManifest : CapabilityManifest {
         Address("alarm-ringer", "screen", "missed.hide"),
     )
     override val critical: Set<Address> = serves
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SERVICE_CLAIM_CHANGED)
     // Critical (7.44.0): the alarm is never queued or refused by the network's limits; its own handlers are not capped either.
     override val profile = ResourceProfile(priority = Priority.CRITICAL)
     // What it sends: the two ring-decision questions it asks when a timer expires (7.37.0) and its claims on `foreground-service`
@@ -60,6 +64,7 @@ object AlarmRingerManifest : CapabilityManifest {
     // service and the stop receiver are in `ring/` and leave by its switch file first (`switchCalls`).
     override val calls: Set<Address> = setOf(
         Address("app-foreground", "user.check"),
+        Address("app-foreground", "screen.check"),
         Address("multi-device-sync", "alarm", "ring.check"),
         Address("foreground-service", "claim.start"),
         Address("foreground-service", "claim.stop"),
@@ -67,6 +72,7 @@ object AlarmRingerManifest : CapabilityManifest {
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         "ring" to setOf(
             Address("app-foreground", "user.check"),
+            Address("app-foreground", "screen.check"),
             Address("multi-device-sync", "alarm", "ring.check"),
             Address("foreground-service", "claim.start"),
             Address("foreground-service", "claim.stop"),

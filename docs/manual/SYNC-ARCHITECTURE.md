@@ -233,7 +233,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
   permanent silent notification) on the shared `foreground-service`
   capability, made with `foreground-service.start-requested`, keeps the
   process — and so the live link — alive while the app is closed. Started
-  only while on screen; if Android refuses, `foreground-service.refused`
+  only while on screen; if Android refuses, `service-claim/changed`
   comes back and the status line says so.
   With the app closed, a merged timer start/pause schedules/cancels this
   phone's alarm (`ALARM_TIMER_START/PAUSE_REQUESTED`), which the task list
@@ -244,7 +244,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
 | Topic | Publisher | Subscriber |
 |---|---|---|
 | `task.changed` (bus v2) | task-storage | multi-device-sync (debounced push) |
-| `app.foreground-changed` | app-foreground | multi-device-sync (true: full sync; false: push now) |
+| `screen/changed` (v2) | app-foreground | multi-device-sync (true: full sync; false: push now) |
 | `full-sync.start` (v2) | task-list-screen | multi-device-sync |
 | `sync-status/changed` (v2; the truth is `status.read`) | multi-device-sync | task-list-screen (toolbar dot) |
 | `merged-data/changed` (v2) | multi-device-sync | task-list-screen (`SyncReconcileDelegate`), task-wake, task-storage |
@@ -271,7 +271,7 @@ first join.
 
 - **Sync runs when the app is on screen.** Android gives the SD card to the
   foreground user. A change is written the moment the app leaves the screen
-  (`app.foreground-changed = false`), and read when it returns.
+  (`screen/changed`, `on` = no), and read when it returns.
 - **A user that has not opened the app does not know about a timer started
   elsewhere**, so it cannot ring for it. Addressed by the planned "keep
   listening" service (build 3).

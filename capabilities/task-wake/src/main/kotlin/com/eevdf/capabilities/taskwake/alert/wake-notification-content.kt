@@ -14,7 +14,7 @@ import com.eevdf.kernel.eventbus.NotificationImportance
  *
  * These notices stand in for the preempt card while the app is not on screen: a wake was missed while the
  * phone was off, or could not be honoured. Tapping one opens the app; the wake coordinator hears the app come
- * to the foreground (`app.foreground-changed`) and puts the card up there. A notice is NOT persistent: it goes
+ * to the foreground (`screen/changed`) and puts the card up there. A notice is NOT persistent: it goes
  * away when tapped and when the wake is cleared.
  *
  * A wake that comes due in time with the app closed is not a notice but a full alert ([alert]): it holds the

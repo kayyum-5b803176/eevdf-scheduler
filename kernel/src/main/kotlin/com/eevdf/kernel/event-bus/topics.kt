@@ -289,26 +289,6 @@ object Topics {
     /** The claim was released. Payload: owner id. */
     val FOREGROUND_SERVICE_STOPPED = Topic<String>("foreground-service.stopped")
 
-    /**
-     * Android refused to run the service (app not allowed to start it from the
-     * background, missing permission for its type, ...). Payload: owner id.
-     * The claim is dropped; the owner decides what to tell the user.
-     */
-    val FOREGROUND_SERVICE_REFUSED = Topic<String>("foreground-service.refused")
-
-    // ── App foreground (published by capabilities/app-foreground) ────────────
-    //
-    // Retained: unlike a one-shot event, "is the app foreground right now" is
-    // exactly the kind of durable state a late-attaching reader needs the
-    // CURRENT answer to, not just future transitions — the same reasoning
-    // ALARM_RINGING's retained flag already documents. Unlike that topic's
-    // cold-start caveat, there's no false-negative risk here: before the
-    // first activity ever starts, "not foreground" is the correct answer,
-    // not a stale one, so `getLast(...) ?: false` is safe from process start.
-
-    /** Payload: true the instant the started-activity count leaves 0, false the instant it returns to 0. */
-    val APP_FOREGROUND_CHANGED = Topic<Boolean>("app.foreground-changed", retained = true)
-
     // ── Current-task dispatch (published by task-list-screen) ────────────────
     //
     // REPLACES 30+ direct writes to `TaskViewModel._currentTask` scattered

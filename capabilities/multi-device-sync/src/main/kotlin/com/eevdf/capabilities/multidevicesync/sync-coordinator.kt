@@ -44,7 +44,7 @@ import java.io.File
  * ── Everything arrives and leaves on the bus (rule 3) ────────────────────────
  *
  *   IN   task.changed             → write my changes out (debounced)
- *        app.foreground-changed   → true: full sync now ("app open — data synced")
+ *        screen/changed (v2)      → true: full sync now ("app open — data synced")
  *                                   false: write my changes out NOW, before the
  *                                   user switches Android user and this process
  *                                   may be frozen or killed
@@ -148,7 +148,7 @@ class SyncCoordinator(
     private val link = LinkSwitch(
         appContext, net, clock, scope, lock, folder, channels,
         openExchange = { steady, progress -> place.exchange(memberName(), steady, progress) },
-        syncEnabled = { isEnabled() }, onScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
+        syncEnabled = { isEnabled() }, onScreen = { onScreen },
         confirm = { place.confirm(it) }, onStatus = { setBtStatus(it) }, onFailure = { news(FAILED, it) },
         onRadio = { scope.launch { refreshDevices() } },
     )
@@ -172,11 +172,35 @@ class SyncCoordinator(
         phoneId = { folder.devices()?.id },
         phoneName = { Build.MODEL ?: "phone" },
         linkedTo = { link.linkedTo(it) },
-        appOnScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
+        appOnScreen = { onScreen },
         sendSoon = { if (link.anyOpen()) quickPush() else schedulePush() },
         report = { text -> news(NOTE, text) },
     )
     private val alarms = AlarmLine(net)
+
+    /** Is the app on the screen? As last reported; this object is made before the first page opens, so it hears every change. */
+    @Volatile private var onScreen = false
+    private var lastScreenReport = 0L
+
+    /** Returns at once. A report that comes after a later one is dropped, so a quick close and open never ends the wrong way round. */
+    @Synchronized private fun onScreenChanged(number: Long, on: Boolean) {
+        if (number <= lastScreenReport) return
+        lastScreenReport = number
+        onScreen = on
+        if (on) {
+            requestSync(quiet = false)
+            scope.launch {
+                link.look()
+                if (onScreen) links.start()
+                updateLinkService()
+            }
+        } else {
+            // First of all: this is the only moment another Android user can start reading.
+            scope.launch { alarms.noteScheduledRun(); pushNow() }
+            // With "keep syncing when closed" the link stays up.
+            scope.launch { if (!keepAliveOn() && !onScreen) links.stop() }
+        }
+    }
 
     init {
         net.serve(TASK_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { _ ->
@@ -187,27 +211,17 @@ class SyncCoordinator(
         })
         net.subscribe(Multicasts.TASK_CHANGED, TASK_CHANGED)
         net.serve(EXCHANGE_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { round -> onRoundDone(round) })
-        bus.subscribe(Topics.APP_FOREGROUND_CHANGED, CAPABILITY_ID) { foreground ->
-            if (foreground) {
-                requestSync(quiet = false)
-                link.look()
-                links.start()
-                updateLinkService()
-            } else {
-                alarms.noteScheduledRun()
-                scope.launch { pushNow() }
-                // With "keep syncing when closed" the link stays up.
-                if (!keepAliveOn()) links.stop()
-            }
-        }
+        net.serve(SCREEN_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { f -> onScreenChanged(f.sequence ?: 0L, f.boolean("on")) })
+        net.subscribe(Multicasts.SCREEN_CHANGED, SCREEN_CHANGED)
         // The toolbar's sync icon; returns at once.
         net.serve(FULL_SYNC_START, "sync-coordinator.kt", EndpointHandler<Unit, Unit> { _ -> syncNow() })
         // For a screen that opens after the last report.
         net.serve(STATUS_READ, "sync-coordinator.kt", EndpointHandler<Unit, Fields> { _ -> status().toFields() })
-        bus.subscribe(Topics.FOREGROUND_SERVICE_REFUSED, CAPABILITY_ID) { owner ->
+        net.serve(SERVICE_CLAIM, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { f ->
             // Android refused to run the background link (for example the app is not on screen).
-            if (owner == LINK_OWNER) setBtStatus("Background sync could not start — open the app and try again")
-        }
+            if (f.string("owner") == LINK_OWNER && f.string("state") == "refused") setBtStatus("Background sync could not start — open the app and try again")
+        })
+        net.subscribe(Multicasts.SERVICE_CLAIM_CHANGED, SERVICE_CLAIM)
         // {path, replace} → {ok, message}, when it is over. On this object's own scope: an asker that goes away does not stop it halfway.
         net.serve(BACKUP_APPLY, "sync-coordinator.kt", EndpointHandler<Fields, Fields> { f ->
             val path = f.string("path")
@@ -355,9 +369,9 @@ class SyncCoordinator(
             if (!isEnabled()) continue
             if (place.path() == null) continue
             // One question a tick, for the links and the dot together: the bus log keeps only the last few hundred lines.
-            val onScreen = bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true
-            val devices = folder.devices(withWaiting = onScreen)
-            if (!onScreen) {
+            val seen = onScreen
+            val devices = folder.devices(withWaiting = seen)
+            if (!seen) {
                 if (devices?.keepAlive == true && link.ready(devices)) link.connect(devices)
                 continue
             }
@@ -564,7 +578,7 @@ class SyncCoordinator(
         scope.launch {
             link.look()
             refreshUi()
-            if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true) links.start()
+            if (onScreen) links.start()
         }
     }
 
@@ -621,7 +635,7 @@ class SyncCoordinator(
 
     /**
      * Asks the foreground-service capability to start or stop the background link to match the
-     * setting. Starting only works while on screen; if Android refuses, FOREGROUND_SERVICE_REFUSED
+     * setting. Starting only works while on screen; if Android refuses, `service-claim/changed`
      * comes back (handled in init). This capability no longer owns a service or a notification.
      */
     private fun updateLinkService() {
@@ -825,6 +839,8 @@ class SyncCoordinator(
 
     companion object {
         const val CAPABILITY_ID = "multi-device-sync"
+        private val SCREEN_CHANGED = Address("multi-device-sync", "screen.changed")
+        private val SERVICE_CLAIM = Address("multi-device-sync", "service-claim.changed")
         private val FULL_SYNC_START = Address("multi-device-sync", "full-sync.start")
         private val BACKUP_APPLY = Address("multi-device-sync", "backup.apply")
         private val SAFETY_COPIES = Address("multi-device-sync", "safety-copies.read")

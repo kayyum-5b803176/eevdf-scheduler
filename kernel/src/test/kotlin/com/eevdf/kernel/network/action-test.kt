@@ -24,6 +24,6 @@ class ActionTest {
             .flatMap { f -> address.findAll(f.readText()).map { f.name to it.groupValues[3] } }
         assertTrue("no addresses found", found.size > 100)
         assertEquals(emptyList<Any>(), found.filterNot { Action.names(it.second) })
-        for (m in listOf(Multicasts.TIMER_RUNNING_CHANGED, Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED, Multicasts.RADIO_CHANGED, Multicasts.CONNECTION_CHANGED, Multicasts.SYNC_STATUS_CHANGED, Multicasts.MERGED_DATA_CHANGED, Multicasts.SYNC_NEWS_CHANGED)) assertEquals(Action.CHANGED.word, m.name)
+        for (m in listOf(Multicasts.TIMER_RUNNING_CHANGED, Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED, Multicasts.RADIO_CHANGED, Multicasts.CONNECTION_CHANGED, Multicasts.SYNC_STATUS_CHANGED, Multicasts.MERGED_DATA_CHANGED, Multicasts.SYNC_NEWS_CHANGED, Multicasts.SCREEN_CHANGED, Multicasts.SERVICE_CLAIM_CHANGED)) assertEquals(Action.CHANGED.word, m.name)
     }
 }

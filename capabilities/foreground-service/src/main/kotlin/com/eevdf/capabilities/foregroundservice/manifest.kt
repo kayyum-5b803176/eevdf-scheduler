@@ -1,6 +1,8 @@
 package com.eevdf.capabilities.foregroundservice
 
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Multicast
+import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
@@ -31,7 +33,6 @@ object ForegroundServiceManifest : CapabilityManifest {
     override val publishes: Set<Topic<*>> = setOf(
         Topics.FOREGROUND_SERVICE_STARTED,
         Topics.FOREGROUND_SERVICE_STOPPED,
-        Topics.FOREGROUND_SERVICE_REFUSED,
         Topics.NOTIFICATION_POST_REQUESTED,
         Topics.NOTIFICATION_CANCEL_REQUESTED,
     )
@@ -43,6 +44,7 @@ object ForegroundServiceManifest : CapabilityManifest {
         Address("foreground-service", "claim.stop"),
     )
     override val critical: Set<Address> = serves
+    override val multicastPublishes: Set<Multicast> = setOf(Multicasts.SERVICE_CLAIM_CHANGED)   // Android refused one (7.80.4)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // If unavailable, a start request is never answered: the feature simply

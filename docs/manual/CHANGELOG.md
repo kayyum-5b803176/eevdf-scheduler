@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.80.4 — "the app is on the screen" and "service refused" go over bus v2
+
+`versionName` 7.80.3 → 7.80.4, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; 166 kernel tests (four files need a library that is not here); opening and closing the app in a simulation with the real sync and the real manifests (one card, two phones, 80 quick changes), and the alarm's question with `app-foreground` quarantined and with no answer; the architecture guard; no unexpected new compile errors in the four other capabilities. Nothing is deleted. The screens and the database do not change.
+
+- `app.foreground-changed` is the multicast `screen/changed`, heard by the sync and `task-wake`. How it is right now is `app.screen.check`, which `alarm-ringer` asks when a timer ends. No answer within a second means "not on the screen": the alarm then comes with its banner and full-screen page.
+- `foreground-service.refused` is `service-claim/changed` with `owner` and `state`, heard by `alarm-ringer` (which lets go of its "already ringing" guard) and the sync.
+- These reports are critical where a missed one would do harm: they are not dropped under load. They are numbered, and one that comes after a later one is ignored, so a quick close and open ends the right way round.
+
 ## 7.80.3 — restoring a backup goes over bus v2
 
 `versionName` 7.80.2 → 7.80.3, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; 166 kernel tests (four files need a library that is not here); restores with the real `RestoreRun`, coordinator and manifests (add missing, replace, a file that is no backup, an asker that goes away); the architecture guard; no unexpected new compile errors in `backup-restore`. Nothing is deleted. The database does not change.

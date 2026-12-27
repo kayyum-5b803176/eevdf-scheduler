@@ -21,11 +21,9 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     )
 
     override val subscribes: Set<Topic<*>> = setOf(
-        Topics.APP_FOREGROUND_CHANGED,
         // v6.42.0 — learn which alarm rings here, and that it was stopped here.
         Topics.ALARM_RINGING,
         Topics.ALARM_STOPPED,
-        Topics.FOREGROUND_SERVICE_REFUSED,
     )
     // The alarm commands it sends to alarm-ringer over the packet network (7.36.0): keep this phone's alarm in step with the other one.
     // The alarm commands it sends to alarm-ringer (7.36.0) and its claim on `foreground-service` for the background link (7.38.0).
@@ -101,6 +99,8 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "link", "link.stop"),
         Address("multi-device-sync", "link", "exchange.start"),        // a round with the linked devices
         Address("multi-device-sync", "exchange.changed"),     // hears what a round did
+        Address("multi-device-sync", "screen.changed"),       // the app came on the screen or left it (7.80.4)
+        Address("multi-device-sync", "service-claim.changed"),   // Android refused the background link (7.80.4)
         Address("multi-device-sync", "full-sync.start"),      // the toolbar's sync icon (7.80.2)
         Address("multi-device-sync", "status.read"),          // how the sync is doing (7.80.2)
         Address("multi-device-sync", "backup.apply"),         // a restore, answered when it is over (7.80.3)
@@ -110,24 +110,26 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     )
     // 7.80.2: what it tells the others; nobody has to listen to the news, they are for the bus log.
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.SYNC_STATUS_CHANGED, Multicasts.MERGED_DATA_CHANGED, Multicasts.SYNC_NEWS_CHANGED)
-    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED, Multicasts.RADIO_CHANGED, Multicasts.CONNECTION_CHANGED)
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED, Multicasts.RADIO_CHANGED, Multicasts.CONNECTION_CHANGED,
+        Multicasts.SCREEN_CHANGED, Multicasts.SERVICE_CLAIM_CHANGED)
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy
     // answer there still rings.
     override val profile = ResourceProfile(priority = Priority.BULK, maxConcurrent = 4, queue = 8)
-    override val critical: Set<Address> = setOf(Address("multi-device-sync", "alarm", "ring.check"), Address("multi-device-sync", "alarm", "wake.check"))
+    // The screen report too: under load it must not be dropped, or the sync would not know that the app was opened or left.
+    override val critical: Set<Address> = setOf(Address("multi-device-sync", "screen.changed"), Address("multi-device-sync", "alarm", "ring.check"), Address("multi-device-sync", "alarm", "wake.check"))
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // Nothing this capability misses can lose data, because none of these
         // topics is how a change is *recorded* — that is done by triggers
         // inside the database, in the same transaction as the change itself.
         // The topics only decide WHEN the recorded changes are written out:
         //
-        //  task.changed / app.foreground-changed / sync.now-requested missed
+        //  task.changed / screen/changed / sync.now-requested missed
         //      → the changes stay recorded and leave on the next sync
         //        (next app open at the latest).
         //  backup.restore-requested missed
         //      → the restore does not happen and the backup screen reports
         //        that nothing was changed; the user's data is untouched.
-        //  foreground-service.refused missed (or foreground-service unavailable)
+        //  service-claim/changed missed (or foreground-service unavailable)
         //      → the link just is not kept alive while the app is closed; sync
         //        works while the app is open, as before the setting was turned on.
     }

@@ -95,7 +95,17 @@ internal class WakeState(
     val lock = Mutex()
 
     @Volatile var current: CurrentTaskState = CurrentTaskState()
+    /** Is the app on the screen? As last reported; the coordinator is made before the first page opens, so it hears every change. */
     @Volatile var foreground: Boolean = false
+    private var lastScreenReport = 0L
+
+    /** `screen/changed`, by its number: one that comes after a later one is dropped. True when the app has just come on the screen. */
+    @Synchronized fun screenChanged(number: Long, on: Boolean): Boolean {
+        if (number <= lastScreenReport) return false
+        lastScreenReport = number
+        foreground = on
+        return on
+    }
 
     /** The task we asked task-list-screen to select; its CURRENT_TASK_CHANGED is ours, not the person's. */
     var expectSelect: String? = null
@@ -117,7 +127,6 @@ internal class WakeState(
     @Volatile var runKnown = false                                     // false until the owner has answered once
 
     init {
-        foreground = bus.getLast(Topics.APP_FOREGROUND_CHANGED) ?: false
         classStore.pending().forEach { classPending[it.episode] = it }
         classStore.pendingEnds().forEach { endPending[it.episode] = it }
     }

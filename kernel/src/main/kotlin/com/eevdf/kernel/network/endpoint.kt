@@ -526,6 +526,15 @@ object Multicasts {
 
     /** A step of the sync worth seeing in the bus log (7.80.2; it was four topics). Fields: `what` (written, exchanged, failed, note) and `text`. Nobody has to listen. */
     val SYNC_NEWS_CHANGED = Multicast("sync-news", "changed")
+
+    /** The app came on the screen or left it (7.80.4; it was `app.foreground-changed`). Field: `on`. The truth is `app-foreground/screen.check`. */
+    val SCREEN_CHANGED = Multicast("screen", "changed")
+
+    /**
+     * What became of a claim on the foreground service (7.80.4; it was `foreground-service.refused`). Fields: `owner` and `state`, which is
+     * `refused`: Android would not run the service, and the claim is dropped. The owner decides what to tell the user.
+     */
+    val SERVICE_CLAIM_CHANGED = Multicast("service-claim", "changed")
 }
 
 /** What one member did with its copy of a multicast: [reply] is `Ok` when it handled it, otherwise how and where it did not (see its trace). */
