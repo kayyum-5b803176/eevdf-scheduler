@@ -16,21 +16,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** What this profile syncs (7.77.0). Kept with the app's settings, so a backup holds it; never synced itself. */
-internal class SyncOptions(context: Context) {
-    private val prefs = context.getSharedPreferences("sync_options", Context.MODE_PRIVATE)
-    fun has(what: String): Boolean = prefs.getBoolean(what, true)
-    fun chosen(): Set<String> = ALL.filterTo(LinkedHashSet()) { has(it) }
-    fun choose(chosen: Set<String>) = prefs.edit().apply { for (w in ALL) putBoolean(w, w in chosen) }.apply()
-
-    companion object {
-        const val TASKS = "Tasks"
-        const val SETTINGS = "Settings"
-        const val MENU = "Menu"
-        val ALL = listOf(TASKS, SETTINGS, MENU)
-    }
-}
-
 /**
  * Keeps the app's settings and the shared table (`shared_setting`, which every device already syncs) in step (7.77.0). What to do is
  * decided by [SettingsMerge]. The settings themselves belong to settings-storage, which is asked over bus v2 (7.77.1): this class opens
@@ -58,10 +43,11 @@ internal class SettingsSync(
         // A hint: the settings are read again every time, so a missed copy is made good by the next one or the next start.
         net.serve(CHANGED_HERE, "settings-sync.kt", EndpointHandler<Fields, Unit> { _ -> check() })
         net.subscribe(Multicasts.SETTINGS_CHANGED, CHANGED_HERE)
+        // The coordinator: sync started or was switched on, the parts were chosen again, or a merge brought settings (7.80.1).
+        net.serve(APPLY, "settings-sync.kt", EndpointHandler<Fields, Fields> { _ -> check(); Fields.EMPTY })
     }
 
-    /** Called when a setting changed here, when sync starts or is switched on, and after every merge or restore that brought settings. */
-    fun check() { scope.launch { reconcile() } }
+    private fun check() { scope.launch { reconcile() } }
 
     private suspend fun reconcile() {
         if (!enabled()) return
@@ -146,5 +132,6 @@ internal class SettingsSync(
         val SHARED = Address("settings-storage", "values.read")
         val USE = Address("settings-storage", "values.apply")
         val CHANGED_HERE = Address("multi-device-sync", SettingsSwitch.FOLDER, "settings.changed")
+        val APPLY = Address("multi-device-sync", SettingsSwitch.FOLDER, "settings.apply")
     }
 }

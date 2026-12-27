@@ -56,8 +56,8 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("bluetooth", "connection.start"),
         Address("bluetooth", "connection.stop"),
     )
-    // What each folder may send, through its own switch file. The files in the top folder (the coordinator and the three `-line.kt`) have
-    // no switch: they leave straight by this router, and their questions to `folder/`, `engine/` and `link/` never leave the capability.
+    // What each folder may send, through its own switch file. The files in the top folder (the coordinator and the `-line.kt` files) have
+    // no switch: they leave straight by this router, and their questions to the folders never leave the capability.
     // `folder/` and `engine/` only answer.
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         "alarm" to setOf(
@@ -88,6 +88,12 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "alarm", "wake.changed"),     // hears that a wake was set or answered here (7.78.0)
         Address("multi-device-sync", "task.changed"),     // hears that tasks were saved here (7.78.6)
         Address("multi-device-sync", "settings", "settings.changed"),   // hears that a setting changed here (7.77.1)
+        // 7.80.1: what the coordinator tells `alarm/` and `settings/`.
+        Address("multi-device-sync", "alarm", "ring-mode.write"),      // every phone rings, or only the one used last
+        Address("multi-device-sync", "alarm", "ring-owner.write"),     // this phone is the one in use
+        Address("multi-device-sync", "alarm", "scheduled-run.write"),  // the run this phone's alarm is set for
+        Address("multi-device-sync", "alarm", "shared-alarm.apply"),   // a merge brought changes
+        Address("multi-device-sync", "settings", "settings.apply"),    // compare the settings with the shared ones
         // 7.79.3: what `folder/folder-endpoints.kt` answers about the shared folder.
         Address("multi-device-sync", "folder", "journal.write"),   // write my changes
         Address("multi-device-sync", "folder", "round.start"),     // one full sync: send, read, tidy

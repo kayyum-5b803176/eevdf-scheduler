@@ -139,7 +139,7 @@ class SyncCoordinator(
     private var pushJob: Job? = null
 
     /** The merge engine: the big work by message ([data]), the quick looks through its switch ([engine]). */
-    private val engine = EngineSwitch(appContext, net, { peerId() }, clock::nowEpochMillis, tasksPaused = { !options.has(SyncOptions.TASKS) }, prepare = { SharedState(it).ensure() })
+    private val engine = EngineSwitch(appContext, net, { peerId() }, clock::nowEpochMillis, tasksPaused = { !options.has(SyncOptions.TASKS) }, prepare = { AlarmSwitch.prepare(it) })
     private val data = EngineLine(net)
 
     /** The shared folder: the work by message ([folder]), the quick looks through its switch ([place]). */
@@ -149,11 +149,6 @@ class SyncCoordinator(
     /** When the oldest save that has not been written to the card yet happened; 0 = none waiting. */
     @Volatile private var pendingSince: Long = 0L
     private val options = SyncOptions(appContext)
-    private val settingsSync = SettingsSync(
-        appContext, net, options, scope, lock, database = { engine.start(); engine.db() }, place = { peerId() }, enabled = { isEnabled() },
-        now = clock::nowEpochMillis, sendSoon = { if (link.anyOpen()) quickPush() else schedulePush() },
-    )
-
     /** The Bluetooth links to the chosen devices: orders by message ([links]), the quick looks through the switch ([link]). */
     private val link = LinkSwitch(
         appContext, net, clock, scope, lock, folder, channels,
@@ -167,32 +162,33 @@ class SyncCoordinator(
     /** Its claim on `foreground-service` for the Bluetooth link: from the top folder, so straight out through the manifest (7.38.0). */
     private val claimPort = net.port(Node("multi-device-sync", "sync-coordinator.kt"))
 
-    /** One alarm across the synced phones: shared stop, ring modes, alarms kept in step while closed. */
-    private val alarms: AlarmSync by lazy {
-        AlarmSync(
-            bus = bus,
-            net = net,
-            clock = clock,
-            scope = scope,
-            lock = lock,
-            syncEnabled = { isEnabled() },
-            database = { engine.db() },
-            phoneId = { folder.devices()?.id },
-            phoneName = { Build.MODEL ?: "phone" },
-            linkedTo = { link.linkedTo(it) },
-            appOnScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
-            sendSoon = { if (link.anyOpen()) quickPush() else schedulePush() },
-            report = { text -> report(Topics.SYNC_MAINTENANCE, text) },
-        )
-    }
+    /** The app's settings on all devices; made here, asked by message ([settings]). */
+    private val settingsSwitch = SettingsSwitch(
+        appContext, net, options, scope, lock, database = { engine.start(); engine.db() }, me = { peerId() }, enabled = { isEnabled() },
+        now = clock::nowEpochMillis, sendSoon = { if (link.anyOpen()) quickPush() else schedulePush() },
+    )
+    private val settings = SettingsLine(net)
+
+    /** One alarm across the synced phones: what happened goes by message ([alarms]), the quick looks through the switch ([alarm]). */
+    private val alarm = AlarmSwitch(
+        bus = bus, net = net, clock = clock, scope = scope, lock = lock,
+        syncEnabled = { isEnabled() },
+        database = { engine.db() },
+        phoneId = { folder.devices()?.id },
+        phoneName = { Build.MODEL ?: "phone" },
+        linkedTo = { link.linkedTo(it) },
+        appOnScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
+        sendSoon = { if (link.anyOpen()) quickPush() else schedulePush() },
+        report = { text -> report(Topics.SYNC_MAINTENANCE, text) },
+    )
+    private val alarms = AlarmLine(net)
 
     init {
-        alarms.start()
         net.serve(TASK_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { _ ->
             schedulePush()
             if (link.anyOpen()) quickPush()
             scope.launch { refreshDot() }
-            alarms.onLocalAction()
+            alarms.usedHere()
         })
         net.subscribe(Multicasts.TASK_CHANGED, TASK_CHANGED)
         net.serve(EXCHANGE_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { round -> onRoundDone(round) })
@@ -203,7 +199,7 @@ class SyncCoordinator(
                 links.start()
                 updateLinkService()
             } else {
-                alarms.onBackground()
+                alarms.noteScheduledRun()
                 scope.launch { pushNow() }
                 // With "keep syncing when closed" the link stays up.
                 if (!keepAliveOn()) links.stop()
@@ -260,7 +256,7 @@ class SyncCoordinator(
         prefs.edit().putBoolean(KEY_ENABLED, enabled).putString(KEY_JOIN_MODE, joinMode.name).apply()
         if (enabled) {
             requestSync(quiet = false)
-            settingsSync.check()
+            scope.launch { settings.apply() }
         } else {
             scope.launch { publishStatus(SyncPhase.DISABLED, null) }
         }
@@ -280,7 +276,7 @@ class SyncCoordinator(
                 if (tasks) data.startTasks() else { data.pauseTasks(); emptyList() }
             }
             if (back.isNotEmpty()) bus.publish(Topics.SYNC_REMOTE_APPLIED, SyncRemoteApplied("sync", back.size, back), CAPABILITY_ID)
-            settingsSync.check()
+            settings.apply()
             if (isEnabled()) syncCycle(quiet = true)
         }
     }
@@ -327,13 +323,13 @@ class SyncCoordinator(
         } catch (e: Exception) {
             report(Topics.SYNC_FAILED, "Sync could not start: ${short(e)}")
         }
-        alarms.refresh()
+        alarm.look()
         link.look()
         refreshUi()
         if (isEnabled()) {
             publishStatus(SyncPhase.IDLE, null)
             syncCycle(quiet = false)
-            settingsSync.check()
+            settings.apply()
         } else {
             publishStatus(SyncPhase.DISABLED, null)
         }
@@ -497,9 +493,9 @@ class SyncCoordinator(
                 SyncRemoteApplied("sync", applied, tables),
                 CAPABILITY_ID,
             )
-            if ("shared_setting" in tables) settingsSync.check()
+            if ("shared_setting" in tables) settings.apply()
             // An alarm stopped elsewhere stops here; with the app closed, alarms follow the other phone.
-            alarms.afterMerge()
+            alarms.applyShared()
         }
         if (writeError != null) {
             val message = "Changes are waiting — folder not writable ($writeError)"
@@ -599,7 +595,7 @@ class SyncCoordinator(
     /** Swarm (every phone rings) or Handover (only the phone used last). One setting for all phones. */
     fun setRingMode(handover: Boolean) {
         scope.launch {
-            alarms.setRingMode(if (handover) RingMode.HANDOVER else RingMode.SWARM)
+            alarms.setHandover(handover)
             refreshUi()
         }
     }
@@ -773,8 +769,8 @@ class SyncCoordinator(
         val bt = folder.devices()
         _ui.value = _ui.value.copy(
             btKeepAlive = bt?.keepAlive == true,
-            ringHandover = alarms.mode == RingMode.HANDOVER,
-            ringOwnerName = alarms.ownerName,
+            ringHandover = alarm.isHandover,
+            ringOwnerName = alarm.ownerName,
             btAvailable = link.isAvailable,
             btEnabled = bt?.bluetooth == true,
             btPermission = link.hasPermission(),

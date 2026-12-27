@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.80.1 — sync: the coordinator tells `alarm/` and `settings/` by message
+
+`versionName` 7.80.0 → 7.80.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests, the architecture guard, and the simulation of one card and three phones, old and new (ring mode, the phone in use, settings, menu options, parts switched off and on). Nothing is deleted. The screens and the database do not change.
+
+- `sync-coordinator` no longer names `AlarmSync` or `SettingsSync`. It sends `sync.ring-mode.write`, `sync.ring-owner.write`, `sync.scheduled-run.write`, `sync.shared-alarm.apply` and `sync.settings.apply` (`AlarmLine`, `SettingsLine`).
+- `alarm/` and `settings/` have a real door now: `AlarmSwitch` and `SettingsSwitch` make what is inside. Still direct, through the switch: is Handover on, and which phone rings, for the sync page.
+- `SyncOptions` (which parts are synced) is in its own file in the top folder, because two folders use it.
+- Correction to 7.80.0: of the kernel tests 166 ran; four test files need a library that is not available here.
+
 ## 7.80.0 — a `bluetooth` capability
 
 `versionName` 7.79.6 → 7.80.0, `versionCode` untouched. **A new Gradle module: sync Gradle once.** Not compiled for Android here. Run in the JVM: the 91 sync tests, the kernel tests, the architecture guard, and one simulation with the real code of both capabilities on stand-ins for Android's Bluetooth: two and three phones, Bluetooth off and on, a phone that was not chosen, no permission, 15 quick closes and opens. The way two phones talk, the screens and the database do not change. Run `scripts/apply-7.80.0-deletions.sh`.
