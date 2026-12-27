@@ -7,15 +7,12 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import com.eevdf.kernel.clock.Clock
-import com.eevdf.kernel.eventbus.BackupRestoreRequest
-import com.eevdf.kernel.eventbus.BackupRestoreResult
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.NotificationIconKind
 import com.eevdf.kernel.eventbus.NotificationImportance
-import com.eevdf.kernel.eventbus.RestoreMode
 import com.eevdf.kernel.eventbus.SyncPhase
 import com.eevdf.kernel.eventbus.SyncRemoteApplied
 import com.eevdf.kernel.eventbus.SyncStatus
@@ -29,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,11 +49,11 @@ import java.io.File
  *                                   user switches Android user and this process
  *                                   may be frozen or killed
  *        full-sync.start (v2)     → full sync now (toolbar icon, settings button)
- *        backup.restore-requested → restore through the merge engine
- *        backup.safety-copies-requested (request) → list of safety copies
+ *        backup.apply (v2)        → restore through the merge engine
+ *        safety-copies.read (v2)  → list of safety copies
  *
  *   OUT  sync-status/changed (v2)         merged-data/changed (v2)
- *        sync-news/changed (v2)           backup.restore-finished
+ *        sync-news/changed (v2)
  *
  * No other capability imports this class. task-list-screen used to call
  * `MultiUserSyncManager` directly (flagged debt since v6.10.8); that
@@ -210,10 +208,17 @@ class SyncCoordinator(
             // Android refused to run the background link (for example the app is not on screen).
             if (owner == LINK_OWNER) setBtStatus("Background sync could not start — open the app and try again")
         }
-        bus.subscribe(Topics.BACKUP_RESTORE_REQUESTED, CAPABILITY_ID) { request ->
-            scope.launch { restore(request) }
-        }
-        bus.respondTo(Topics.SAFETY_COPIES_REQUESTED, CAPABILITY_ID) { engine.safetyCopies().map { it.absolutePath } }
+        // {path, replace} → {ok, message}, when it is over. On this object's own scope: an asker that goes away does not stop it halfway.
+        net.serve(BACKUP_APPLY, "sync-coordinator.kt", EndpointHandler<Fields, Fields> { f ->
+            val path = f.string("path")
+            val replace = f.boolean("replace")
+            scope.async { restore(path, replace) }.await()
+        })
+        // {} → {copies, path1 …}, newest first
+        net.serve(SAFETY_COPIES, "sync-coordinator.kt", EndpointHandler<Unit, Fields> { _ ->
+            val paths = engine.safetyCopies().map { it.absolutePath }
+            Fields.of("copies" to paths.size, *paths.mapIndexed { i, path -> "path${i + 1}" to path }.toTypedArray())
+        })
         scope.launch { startUp() }
     }
 
@@ -506,38 +511,41 @@ class SyncCoordinator(
 
     // Restore (backup-restore asks; this capability owns the merge engine)
 
-    private suspend fun restore(request: BackupRestoreRequest) {
-        var outcome = BackupRestoreResult(false, "Restore did not run")
+    /** Merges the private, temporary database file at [path] and deletes it. */
+    private suspend fun restore(path: String, replace: Boolean): Fields {
+        var ok = false
+        var message = "Restore did not run"
         var applied: SyncRemoteApplied? = null
         val notes = ArrayList<String>()
 
         lock.withLock {
-            outcome = try {
+            try {
                 engine.start()
                 data.safetyCopy("before-restore")?.let { notes.add("Safety copy taken before restore: $it") }
-                val r = data.restore(request.databasePath, replace = request.mode == RestoreMode.REPLACE)
+                val r = data.restore(path, replace)
                 val added = r.long("added").toInt()
                 val updated = r.long("updated").toInt()
                 val removed = r.long("removed").toInt()
                 val tables = r.string("tables").split(',').filter { it.isNotEmpty() }
                 if (added + updated + removed > 0) applied = SyncRemoteApplied("restore", added + updated + removed, tables)
                 if (r.string("skipped").isNotEmpty()) notes.add("Backup tables this app version does not have were skipped: ${r.string("skipped")}")
-                BackupRestoreResult(ok = true, message = "Added $added, updated $updated, removed $removed", added = added, updated = updated, removed = removed)
+                ok = true
+                message = "Added $added, updated $updated, removed $removed"
             } catch (e: Exception) {
                 // The restore runs in one transaction: a failure here means
                 // nothing at all was changed.
-                BackupRestoreResult(false, "Nothing was changed: ${short(e)}")
+                message = "Nothing was changed: ${short(e)}"
             } finally {
-                for (suffix in listOf("", "-wal", "-shm", "-journal")) File(request.databasePath + suffix).delete()
+                for (suffix in listOf("", "-wal", "-shm", "-journal")) File(path + suffix).delete()
             }
         }
 
         for (n in notes) news(NOTE, n)
         applied?.let { port.multicast(Multicasts.MERGED_DATA_CHANGED, it.toFields()) }
-        bus.publish(Topics.BACKUP_RESTORE_FINISHED, outcome, CAPABILITY_ID)
         // If this user is in a sync group the restored rows are now ordinary
         // local changes; send them on their way.
-        if (outcome.ok && isEnabled()) syncCycle(quiet = true)
+        if (ok && isEnabled()) scope.launch { syncCycle(quiet = true) }
+        return Fields.of("ok" to ok, "message" to message)
     }
 
     // The other devices (Bluetooth)
@@ -818,6 +826,8 @@ class SyncCoordinator(
     companion object {
         const val CAPABILITY_ID = "multi-device-sync"
         private val FULL_SYNC_START = Address("multi-device-sync", "full-sync.start")
+        private val BACKUP_APPLY = Address("multi-device-sync", "backup.apply")
+        private val SAFETY_COPIES = Address("multi-device-sync", "safety-copies.read")
         private val STATUS_READ = Address("multi-device-sync", "status.read")
         private const val WRITTEN = "written"
         private const val EXCHANGED = "exchanged"

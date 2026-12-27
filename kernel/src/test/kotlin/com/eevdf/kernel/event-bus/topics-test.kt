@@ -15,8 +15,6 @@ class TopicsTest {
             Topics.PHONE_CALL_STATE_CHANGED.name,
             Topics.OVERLAY_SHOWN.name,
             Topics.BACKUP_EXPORT_REQUESTED.name,
-            Topics.BACKUP_RESTORE_REQUESTED.name,
-            Topics.BACKUP_RESTORE_FINISHED.name,
             Topics.SYSTEM_RESTORE_REQUESTED.name,
             Topics.SYSTEM_RESTORE_REPORTED.name,
             Topics.ACCESSIBILITY_BUBBLE_WANTED.name,

@@ -90,35 +90,17 @@ object Topics {
     /** Published by backup-restore. Payload: unused (Unit) — a pure signal. */
     val BACKUP_EXPORT_REQUESTED = Topic<Unit>("backup.export-requested")
 
-    // ── Restore (published by backup-restore, carried out by multi-device-sync) ─
+    // ── Restore (asked by backup-restore, carried out by multi-device-sync) ─
+    // Bus v2 since 7.80.3: `multi-device-sync/backup.apply`, `safety-copies.read`.
     //
     // REPLACES `backup.import-requested`, which asked task-storage to CLOSE
     // the database so backup-restore could overwrite the .db file and kill
     // the process. Nothing closes or replaces the database any more: a
     // restore reads the backup's rows and writes them into the live database
     // as ordinary edits, through the same merge engine sync uses. That is
-    // why the engine's owner (multi-device-sync) is the subscriber, and why a
+    // why the engine's owner (multi-device-sync) carries it out, and why a
     // restore can no longer collide with a sync or leave a closed Room
     // handle behind.
-
-    /**
-     * Published by backup-restore once it has unpacked the backup's database
-     * to a private file. Subscribed by multi-device-sync, which answers with
-     * [BACKUP_RESTORE_FINISHED]. The handler returns immediately and does the
-     * work on its own coroutine — a restore can take longer than the bus's
-     * hang timeout allows a handler to run.
-     */
-    val BACKUP_RESTORE_REQUESTED = Topic<BackupRestoreRequest>("backup.restore-requested")
-
-    /** Published by multi-device-sync when a requested restore ends, successfully or not. */
-    val BACKUP_RESTORE_FINISHED = Topic<BackupRestoreResult>("backup.restore-finished")
-
-    /**
-     * Asked by backup-restore, answered by multi-device-sync: the automatic
-     * safety copies currently kept (taken before a restore and before first
-     * joining a sync group), newest first, as absolute file paths.
-     */
-    val SAFETY_COPIES_REQUESTED = RequestTopic<Unit, List<String>>("backup.safety-copies-requested")
 
     // ── Sync (published by multi-device-sync unless noted) ───────────────────
     //
@@ -679,26 +661,6 @@ data class SyncStatus(val phase: SyncPhase = SyncPhase.DISABLED, val message: St
  * changed, so a subscriber can ignore what does not concern it.
  */
 data class SyncRemoteApplied(val source: String, val changes: Int, val tables: List<String>)
-
-/** How a backup is brought in — see [Topics.BACKUP_RESTORE_REQUESTED]. */
-enum class RestoreMode {
-    /** Add what the backup has and this device lacks. Never changes or removes anything. */
-    MERGE,
-    /** Make the data equal to the backup: add, overwrite and remove. Travels to every synced member. */
-    REPLACE,
-}
-
-/** Payload for [Topics.BACKUP_RESTORE_REQUESTED]. [databasePath] is a private, temporary SQLite file. */
-data class BackupRestoreRequest(val databasePath: String, val mode: RestoreMode)
-
-/** Payload for [Topics.BACKUP_RESTORE_FINISHED]. */
-data class BackupRestoreResult(
-    val ok: Boolean,
-    val message: String,
-    val added: Int = 0,
-    val updated: Int = 0,
-    val removed: Int = 0,
-)
 
 /** Which short, built-in UI cue to play — see [Topics.SOUND_CUE_REQUESTED]. */
 enum class SoundCue { EXECUTE, WAIT }

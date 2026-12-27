@@ -1,7 +1,6 @@
 package com.eevdf.capabilities.multidevicesync
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
-import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
@@ -15,7 +14,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     override val shortName = "sync"
 
     override val publishes: Set<Topic<*>> = setOf(
-        Topics.BACKUP_RESTORE_FINISHED,
         // v6.42.0 — one alarm across phones (AlarmSync): stop here because it
         // was stopped elsewhere; with the app closed, keep this phone's alarm
         // in step with a timer started/paused on the other phone.
@@ -24,7 +22,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
 
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.APP_FOREGROUND_CHANGED,
-        Topics.BACKUP_RESTORE_REQUESTED,
         // v6.42.0 — learn which alarm rings here, and that it was stopped here.
         Topics.ALARM_RINGING,
         Topics.ALARM_STOPPED,
@@ -96,7 +93,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "engine", "copy.create"),   // a safety copy of the database
         Address("multi-device-sync", "engine", "join.start"),   // first time in a group
         Address("multi-device-sync", "engine", "runs.apply"),   // one running task after a merge
-        Address("multi-device-sync", "engine", "backup.apply"),   // merge a backup
+        Address("multi-device-sync", "engine", "backup-rows.apply"),   // merge a backup
         Address("multi-device-sync", "engine", "tasks.start"),   // tasks take part in the sync, or not
         Address("multi-device-sync", "engine", "tasks.pause"),
         // 7.79.5: what `link/link-endpoints.kt` answers, and what it reports to the coordinator.
@@ -106,6 +103,8 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "exchange.changed"),     // hears what a round did
         Address("multi-device-sync", "full-sync.start"),      // the toolbar's sync icon (7.80.2)
         Address("multi-device-sync", "status.read"),          // how the sync is doing (7.80.2)
+        Address("multi-device-sync", "backup.apply"),         // a restore, answered when it is over (7.80.3)
+        Address("multi-device-sync", "safety-copies.read"),   // the copies made before a restore or before joining (7.80.3)
         Address("multi-device-sync", "link", "radio.changed"),         // hears that Bluetooth went on or off (7.80.0)
         Address("multi-device-sync", "link", "connection.changed"),    // hears that another device connected (7.80.0)
     )
@@ -116,10 +115,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     // answer there still rings.
     override val profile = ResourceProfile(priority = Priority.BULK, maxConcurrent = 4, queue = 8)
     override val critical: Set<Address> = setOf(Address("multi-device-sync", "alarm", "ring.check"), Address("multi-device-sync", "alarm", "wake.check"))
-    override val answers: Set<RequestTopic<*, *>> = setOf(
-        Topics.SAFETY_COPIES_REQUESTED,
-    )
-
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // Nothing this capability misses can lose data, because none of these
         // topics is how a change is *recorded* — that is done by triggers
@@ -144,8 +139,8 @@ object MultiDeviceSyncManifest : CapabilityManifest {
  * If this capability is unavailable the asker gets no answer and rings —
  * the safe default.
  *
- * ALSO ANSWERS one request topic, `Topics.SAFETY_COPIES_REQUESTED`
- * (`bus.respondTo`, not `subscribe`, so it is not in the sets above):
+ * ALSO ANSWERS `safety-copies.read`
+ * (bus v2 since 7.80.3):
  * backup-restore asks which automatic safety copies exist.
  *
  * WHY THIS CAPABILITY CARRIES OUT RESTORES (v6.38.0)

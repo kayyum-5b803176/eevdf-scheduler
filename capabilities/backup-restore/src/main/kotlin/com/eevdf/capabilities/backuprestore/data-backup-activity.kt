@@ -3,10 +3,7 @@ package com.eevdf.capabilities.backuprestore
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
-import com.eevdf.kernel.eventbus.BackupRestoreRequest
-import com.eevdf.kernel.eventbus.BackupRestoreResult
 import com.eevdf.kernel.eventbus.EventBus
-import com.eevdf.kernel.eventbus.RestoreMode
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
@@ -56,13 +53,6 @@ class DataBackupActivity : ScreenActivity() {
     private lateinit var importCard: StatusHandle
     private lateinit var safetyCard: StatusHandle
 
-    /** The card whose work is running, so the restore answer (which arrives on the bus) lands on the right one. */
-    private var active: StatusHandle? = null
-
-    /** Settings from the backup being restored, applied only after the data restore succeeds. */
-    private var pendingSettingsJson: String? = null
-    private var pendingReplace = false
-
     // Export and import use the app's own file manager, never the system file dialogs; each remembers its own folder.
     private val exportLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -88,21 +78,13 @@ class DataBackupActivity : ScreenActivity() {
         importCard.onClick { launchImport() }
         safetyCard.onClick { showSafetyCopies() }
 
-        // The restore itself is carried out elsewhere; this is how the result
-        // comes back. The handler only hops to the main thread and returns.
-        bus.subscribe(Topics.BACKUP_RESTORE_FINISHED, CAPABILITY_ID) { result ->
-            runOnUiThread { onRestoreFinished(result) }
-        }
+        // The restore goes on without this page (see RestoreRun); this shows where it is, also after the phone was turned.
+        lifecycleScope.launch { RestoreRun.state.collect { it?.let(::showRestore) } }
     }
 
     override fun onResume() {
         super.onResume()
         refreshSafetyCount()
-    }
-
-    override fun onDestroy() {
-        bus.unsubscribeAll(CAPABILITY_ID)
-        super.onDestroy()
     }
 
     // ── Export ────────────────────────────────────────────────────────────────
@@ -190,12 +172,12 @@ class DataBackupActivity : ScreenActivity() {
         )
     }
 
-    private fun confirmImport(uri: Uri) = chooseRestoreMode { mode ->
-        startRestore(importCard, mode) { unpackBackup(uri) }
+    private fun confirmImport(uri: Uri) = chooseRestoreMode { replace ->
+        startRestore(IMPORT, replace) { unpackBackup(uri) }
     }
 
     /** Asks how to restore; "replace" needs a second, explicit confirmation. */
-    private fun chooseRestoreMode(onChosen: (RestoreMode) -> Unit) {
+    private fun chooseRestoreMode(onChosen: (replace: Boolean) -> Unit) {
         AlertDialog.Builder(this)
             .setTitle("Restore Backup")
             .setMessage(
@@ -206,12 +188,12 @@ class DataBackupActivity : ScreenActivity() {
                     "reaches every other user too.\n\n" +
                     "A safety copy of the current data is kept first either way."
             )
-            .setPositiveButton("Add missing") { _, _ -> onChosen(RestoreMode.MERGE) }
+            .setPositiveButton("Add missing") { _, _ -> onChosen(false) }
             .setNeutralButton("Replace") { _, _ ->
                 AlertDialog.Builder(this)
                     .setTitle("Replace everything?")
                     .setMessage("Tasks and history that are not in the backup will be removed, for every synced user.")
-                    .setPositiveButton("Replace") { _, _ -> onChosen(RestoreMode.REPLACE) }
+                    .setPositiveButton("Replace") { _, _ -> onChosen(true) }
                     .setNegativeButton("Cancel", null)
                     .show()
             }
@@ -219,45 +201,19 @@ class DataBackupActivity : ScreenActivity() {
             .show()
     }
 
-    /** What [unpackBackup] / a safety copy yields: a private database file, and settings if the backup had any. */
-    private class Unpacked(val database: File, val settingsJson: String?)
+    private fun startRestore(card: String, replace: Boolean, prepare: () -> Unpacked) = RestoreRun.start(this, net, card, replace, prepare)
 
-    private fun startRestore(card: StatusHandle, mode: RestoreMode, prepare: () -> Unpacked) {
-        begin(card, "reading backup…")
-        lifecycleScope.launch {
-            try {
-                val unpacked = withContext(Dispatchers.IO) { prepare() }
-                // Replace makes the settings equal to the backup; Add missing only adds those never set here.
-                pendingSettingsJson = unpacked.settingsJson
-                pendingReplace = mode == RestoreMode.REPLACE
-                active?.state = "restoring…"
-                bus.publish(
-                    Topics.BACKUP_RESTORE_REQUESTED,
-                    BackupRestoreRequest(unpacked.database.absolutePath, mode),
-                    CAPABILITY_ID,
-                )
-                // The answer arrives on Topics.BACKUP_RESTORE_FINISHED — see onRestoreFinished.
-            } catch (e: Exception) {
-                pendingSettingsJson = null
-                end(card, "restore failed", "Restore failed", "Nothing was changed: ${e.message}")
+    private fun showRestore(state: RestoreRun.State) {
+        val card = if (state.card == SAFETY) safetyCard else importCard
+        when (state) {
+            is RestoreRun.State.Reading -> begin(card, "reading backup…")
+            is RestoreRun.State.Restoring -> begin(card, "restoring…")
+            is RestoreRun.State.Ended -> {
+                RestoreRun.shown(state)
+                end(card, if (state.ok) "restored" else "restore failed", if (state.ok) "Restore complete" else "Restore failed", state.message)
+                refreshSafetyCount()
             }
         }
-    }
-
-    private fun onRestoreFinished(result: BackupRestoreResult) {
-        val settingsJson = pendingSettingsJson
-        pendingSettingsJson = null
-        var message = result.message
-        if (result.ok && settingsJson != null) {
-            try {
-                SettingsBackup.importJson(applicationContext, settingsJson, pendingReplace)
-                message += "\nSettings restored — close and reopen the app to see all of them."
-            } catch (e: Exception) {
-                message += "\nSettings could not be restored: ${e.message}"
-            }
-        }
-        end(active ?: importCard, if (result.ok) "restored" else "restore failed", if (result.ok) "Restore complete" else "Restore failed", message)
-        refreshSafetyCount()
     }
 
     /**
@@ -309,7 +265,7 @@ class DataBackupActivity : ScreenActivity() {
      */
     private fun showSafetyCopies() {
         lifecycleScope.launch {
-            val paths = bus.request(Topics.SAFETY_COPIES_REQUESTED, Unit, CAPABILITY_ID).orEmpty()
+            val paths = safetyCopies()
             if (paths.isEmpty()) {
                 showResult("Safety copies", "No safety copies yet. One is made automatically before each restore.")
                 return@launch
@@ -319,8 +275,8 @@ class DataBackupActivity : ScreenActivity() {
                 .setTitle("Safety copies (newest first)")
                 .setItems(labels) { _, which ->
                     val chosen = File(paths[which])
-                    chooseRestoreMode { mode ->
-                        startRestore(safetyCard, mode) {
+                    chooseRestoreMode { replace ->
+                        startRestore(SAFETY, replace) {
                             // Restore from a copy of the copy: the temporary
                             // file handed over is deleted when the restore ends.
                             val temp = File(cacheDir, "restore-${System.currentTimeMillis()}.db")
@@ -343,7 +299,6 @@ class DataBackupActivity : ScreenActivity() {
 
     /** Starts [card]'s work: its line says [message] and all three buttons are dimmed. */
     private fun begin(card: StatusHandle, message: String) {
-        active = card
         card.state = message
         setButtons(false)
     }
@@ -354,7 +309,6 @@ class DataBackupActivity : ScreenActivity() {
      */
     private fun end(card: StatusHandle, state: String, title: String? = null, detail: String? = null) {
         card.state = state
-        active = null
         setButtons(true)
         if (title != null) showResult(title, detail ?: "")
     }
@@ -369,10 +323,17 @@ class DataBackupActivity : ScreenActivity() {
         AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("OK", null).show()
     }
 
+    /** The safety copies kept now, newest first, as file paths. */
+    private suspend fun safetyCopies(): List<String> {
+        val f = net.port(Node(CAPABILITY_ID, "data-backup-activity.kt")).call<Unit, Fields>(SAFETY_COPIES, Unit).orNull() ?: return emptyList()
+        return (1..f.long("copies").toInt()).map { f.string("path$it") }
+    }
+
     /** The Safety copies card's line: how many are kept. */
     private fun refreshSafetyCount() {
+        if (RestoreRun.state.value != null) return   // the line says how the restore is doing
         lifecycleScope.launch {
-            val count = bus.request(Topics.SAFETY_COPIES_REQUESTED, Unit, CAPABILITY_ID)?.size ?: 0
+            val count = safetyCopies().size
             safetyCard.state = if (count == 0) "none saved" else "$count saved"
         }
     }
@@ -380,6 +341,9 @@ class DataBackupActivity : ScreenActivity() {
     private companion object {
         const val CAPABILITY_ID = "backup-restore"
         val TIMER_SETTLED = Address("task-list-screen", "backup.wait")
+        val SAFETY_COPIES = Address("multi-device-sync", "safety-copies.read")
+        const val IMPORT = "import"
+        const val SAFETY = "safety"
         val DATABASE_COPY = Address("task-storage", "backup-copy.create")
         const val SETTLE_MS = 60_000L
         const val COPY_MS = 120_000L

@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.80.3 — restoring a backup goes over bus v2
+
+`versionName` 7.80.2 → 7.80.3, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; 166 kernel tests (four files need a library that is not here); restores with the real `RestoreRun`, coordinator and manifests (add missing, replace, a file that is no backup, an asker that goes away); the architecture guard; no unexpected new compile errors in `backup-restore`. Nothing is deleted. The database does not change.
+
+- Three bus v1 topics are gone. `backup.restore-requested` and `backup.restore-finished` are one question, `sync.backup.apply`, whose answer is how it ended; `backup.safety-copies-requested` is `sync.safety-copies.read`.
+- A restore belongs to the app and not to the page (`RestoreRun`). Before, leaving the page during a restore lost the settings that were in the backup. Now they are brought in too, and the page shows how it ended when it is opened again, also after the phone was turned.
+- If the sync cannot take the restore, the page says so; before, it stayed on "restoring…".
+- Inside the sync, the engine's own message is now `sync.backup-rows.apply`, because every title is used once.
+
 ## 7.80.2 — the sync's news and "sync now" go over bus v2
 
 `versionName` 7.80.1 → 7.80.2, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; 166 kernel tests (four files need a library that is not here); the sync with the real manifests of `task-list-screen`, `task-wake` and `task-storage` as listeners; the architecture guard; no unexpected new compile errors in those three. Nothing is deleted. The screens and the database do not change.

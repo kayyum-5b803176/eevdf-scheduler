@@ -51,7 +51,7 @@ class BackupCheckpointHandler(
         }
         // v6.38.0: there is no import-side subscription any more. A restore
         // no longer overwrites the .db file — it writes rows into the live
-        // database (see Topics.BACKUP_RESTORE_REQUESTED) — so Room is never
+        // database (see `sync.backup.apply`) — so Room is never
         // closed and no capability has to restart the process afterwards.
     }
 

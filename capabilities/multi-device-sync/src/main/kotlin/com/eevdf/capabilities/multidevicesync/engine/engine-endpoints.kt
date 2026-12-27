@@ -46,7 +46,7 @@ internal class EngineEndpoints(
             }
         })
         // {path, replace} → {added, updated, removed, tables, skipped}
-        net.serve(BACKUP_APPLY, FILE, EndpointHandler<Fields, Fields> { f ->
+        net.serve(ROWS_APPLY, FILE, EndpointHandler<Fields, Fields> { f ->
             val path = f.string("path")
             val mode = if (f.boolean("replace")) SyncEngine.RestoreMode.REPLACE else SyncEngine.RestoreMode.MERGE
             answerOrError {
@@ -77,7 +77,7 @@ internal class EngineEndpoints(
         val COPY_CREATE = Address("multi-device-sync", "engine", "copy.create")
         val JOIN_START = Address("multi-device-sync", "engine", "join.start")
         val RUNS_APPLY = Address("multi-device-sync", "engine", "runs.apply")
-        val BACKUP_APPLY = Address("multi-device-sync", "engine", "backup.apply")
+        val ROWS_APPLY = Address("multi-device-sync", "engine", "backup-rows.apply")
         val TASKS_START = Address("multi-device-sync", "engine", "tasks.start")
         val TASKS_PAUSE = Address("multi-device-sync", "engine", "tasks.pause")
     }

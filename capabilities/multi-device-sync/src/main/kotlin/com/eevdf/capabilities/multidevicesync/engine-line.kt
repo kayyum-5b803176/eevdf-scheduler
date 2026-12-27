@@ -23,7 +23,7 @@ internal class EngineLine(net: CoreRouter) {
     suspend fun repairRuns(): Int = port.askLocal(RUNS_APPLY, Fields.EMPTY, LOCAL_WRITE_MS).long("repaired").toInt()
 
     /** Merges the backup at [path], all or nothing: `added`, `updated`, `removed`, `tables`, `skipped`. */
-    suspend fun restore(path: String, replace: Boolean): Fields = port.askLocal(BACKUP_APPLY, Fields.of("path" to path, "replace" to replace), LOCAL_LONG_MS)
+    suspend fun restore(path: String, replace: Boolean): Fields = port.askLocal(ROWS_APPLY, Fields.of("path" to path, "replace" to replace), LOCAL_LONG_MS)
 
     /** Tasks take part again: own changes are stamped, the parked ones merged. The tables that may have changed. */
     suspend fun startTasks(): List<String> = port.askLocal(TASKS_START, Fields.EMPTY, LOCAL_LONG_MS).string("tables").split(',').filter { it.isNotEmpty() }
@@ -33,7 +33,7 @@ internal class EngineLine(net: CoreRouter) {
         val COPY_CREATE = Address("multi-device-sync", "engine", "copy.create")
         val JOIN_START = Address("multi-device-sync", "engine", "join.start")
         val RUNS_APPLY = Address("multi-device-sync", "engine", "runs.apply")
-        val BACKUP_APPLY = Address("multi-device-sync", "engine", "backup.apply")
+        val ROWS_APPLY = Address("multi-device-sync", "engine", "backup-rows.apply")
         val TASKS_START = Address("multi-device-sync", "engine", "tasks.start")
         val TASKS_PAUSE = Address("multi-device-sync", "engine", "tasks.pause")
     }

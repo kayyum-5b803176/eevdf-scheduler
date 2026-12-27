@@ -22,7 +22,7 @@ is closed, replaced or restarted.
 
 | File (`multidevicesync/`) | Job | Android? |
 |---|---|---|
-| `engine-line.kt` | Asks the engine by bus v2 message: `copy.create`, `join.start`, `runs.apply`, `backup.apply`, `tasks.start`, `tasks.pause` | no |
+| `engine-line.kt` | Asks the engine by bus v2 message: `copy.create`, `join.start`, `runs.apply`, `backup-rows.apply`, `tasks.start`, `tasks.pause` | no |
 | `engine/engine-switch.kt` / `engine/engine-endpoints.kt` | The engine's only door / what it answers | switch only |
 | `engine/sync-engine.kt` | The merge. Local changes → stamped lines; remote lines → rows. Restore. | no |
 | `engine/sync-schema.kt` | Bookkeeping tables + change-capture triggers; table discovery | no |
@@ -249,9 +249,8 @@ sync then reads them, so the merge engine does not know a second phone exists.
 | `sync-status/changed` (v2; the truth is `status.read`) | multi-device-sync | task-list-screen (toolbar dot) |
 | `merged-data/changed` (v2) | multi-device-sync | task-list-screen (`SyncReconcileDelegate`), task-wake, task-storage |
 | `sync-news/changed` (v2): written, exchanged, failed, note | multi-device-sync | bus log |
-| `backup.restore-requested` | backup-restore | multi-device-sync |
-| `backup.restore-finished` | multi-device-sync | backup-restore |
-| `backup.safety-copies-requested` (request) | backup-restore | multi-device-sync |
+| `backup.apply` (v2), answered when it is over | backup-restore | multi-device-sync |
+| `safety-copies.read` (v2) | backup-restore | multi-device-sync |
 | `alarm.should-ring-requested` (request) | alarm-ringer | multi-device-sync |
 | `alarm.ringing` / `alarm.stopped` | alarm-ringer | multi-device-sync (+ sound, vibration, task list) |
 | `alarm.stop-requested` / `alarm.timer-start-requested` / `alarm.timer-pause-requested` | multi-device-sync (also task-list-screen) | alarm-ringer |
@@ -261,7 +260,7 @@ Retired: `backup.import-requested`, `task.conflict-detected`.
 ## 7. Restore
 
 backup-restore unpacks the backup's database to a private temp file and
-publishes `backup.restore-requested(path, MERGE | REPLACE)`.
+asks `sync.backup.apply {path, replace}`.
 `SyncEngine.restoreFrom` reads it with the plain SQLite API (no Room, so no
 version check) and writes rows by table and column name, in one transaction.
 The same mutex guards sync and restore. A safety copy (`VACUUM INTO`, last 5
