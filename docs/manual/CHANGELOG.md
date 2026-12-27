@@ -3,6 +3,12 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.79.2 — fix: the build stopped on an old file
+
+`versionName` 7.79.1 → 7.79.2, `versionCode` untouched. No Kotlin code changes. Run `scripts/apply-7.79.2-deletions.sh`.
+
+- `setting-text.kt` moved from `multi-device-sync/logic/` to `settings-storage` in the 7.77 line without a deletion script, so an old copy could stay. It did no harm until 7.79.1 moved `MiniJson` out of that package; then it did not compile. The script removes the whole old `logic/` folder.
+
 ## 7.79.1 — sync: one folder per job
 
 `versionName` 7.79.0 → 7.79.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 84 sync tests, in the old and the new layout; the architecture guard; the same compile errors as 7.79.0. Behaviour and the database do not change. Run `scripts/apply-7.79.1-deletions.sh`: it deletes the old `logic/` folder.
