@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.80.2 — the sync's news and "sync now" go over bus v2
+
+`versionName` 7.80.1 → 7.80.2, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; 166 kernel tests (four files need a library that is not here); the sync with the real manifests of `task-list-screen`, `task-wake` and `task-storage` as listeners; the architecture guard; no unexpected new compile errors in those three. Nothing is deleted. The screens and the database do not change.
+
+- Seven bus v1 topics are gone. `sync.now-requested` is `sync.full-sync.start`; `sync.status-changed` is the multicast `sync-status/changed`, and a screen that opens later asks `sync.status.read`; `sync.remote-applied` is `merged-data/changed`, heard by the task list, `task-wake` and `task-storage`.
+- `sync.local-published`, `sync.failed`, `sync.maintenance` and `sync.device-exchanged` had no listener: they are one message for the bus log, `sync-news/changed`, with `what` (written, exchanged, failed, note) and `text`.
+- Reports are numbered. The toolbar dot drops one that comes after a later one; a listener that missed a report about merged data looks at everything.
+- The task list hears both through `TimerOwnerHost`, which holds the one view model.
+
 ## 7.80.1 — sync: the coordinator tells `alarm/` and `settings/` by message
 
 `versionName` 7.80.0 → 7.80.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests, the architecture guard, and the simulation of one card and three phones, old and new (ring mode, the phone in use, settings, menu options, parts switched off and on). Nothing is deleted. The screens and the database do not change.

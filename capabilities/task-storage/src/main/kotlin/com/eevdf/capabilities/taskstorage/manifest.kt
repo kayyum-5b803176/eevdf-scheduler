@@ -13,7 +13,6 @@ object TaskStorageManifest : CapabilityManifest {
     override val publishes = setOf(Topics.CLASS_TASK_WOKE, Topics.WAKE_PROFILE_SET)
     override val subscribes = setOf(
         Topics.BACKUP_EXPORT_REQUESTED,
-        Topics.SYNC_REMOTE_APPLIED,   // presses came from another device or a backup: history and totals follow (7.73.0)
     )
     override val serves: Set<Address> = setOf(
         // The saved call-switch mode, asked by call-autoswitch (packet network, 7.32.0).
@@ -27,8 +26,11 @@ object TaskStorageManifest : CapabilityManifest {
         Address("task-storage", "timeline.read"),
         // One checked copy of the database for backup-restore (7.70.2).
         Address("task-storage", "backup-copy.create"),
+        // Presses came from another device or a backup: history and totals follow (7.73.0; bus v2 since 7.80.2).
+        Address("task-storage", "merged-data.changed"),
     )
 
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.MERGED_DATA_CHANGED)
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.TASK_CHANGED)   // tasks were saved (task-news.kt, 7.78.6)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

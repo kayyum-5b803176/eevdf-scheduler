@@ -52,7 +52,7 @@ Everything marked "no" runs in JVM unit tests against a real SQLite file
    file and fsyncs. Only then are they removed from the outbox.
 4. Another member reads the new bytes of that file, merges them
    (`SyncEngine.apply`) and saves its read position in the same transaction.
-5. `sync.remote-applied` is published; task-list-screen re-reads its timer
+5. `merged-data/changed` is sent (bus v2); task-list-screen re-reads its timer
    (`SyncReconcileDelegate`). Lists refresh by themselves (Room LiveData).
 
 ## 4. The merge rules
@@ -245,14 +245,13 @@ sync then reads them, so the merge engine does not know a second phone exists.
 |---|---|---|
 | `task.changed` (bus v2) | task-storage | multi-device-sync (debounced push) |
 | `app.foreground-changed` | app-foreground | multi-device-sync (true: full sync; false: push now) |
-| `sync.now-requested` | task-list-screen | multi-device-sync |
-| `sync.status-changed` (retained) | multi-device-sync | task-list-screen (toolbar dot) |
-| `sync.remote-applied` | multi-device-sync | task-list-screen (`SyncReconcileDelegate`) |
-| `sync.local-published` / `sync.failed` / `sync.maintenance` | multi-device-sync | bus log |
+| `full-sync.start` (v2) | task-list-screen | multi-device-sync |
+| `sync-status/changed` (v2; the truth is `status.read`) | multi-device-sync | task-list-screen (toolbar dot) |
+| `merged-data/changed` (v2) | multi-device-sync | task-list-screen (`SyncReconcileDelegate`), task-wake, task-storage |
+| `sync-news/changed` (v2): written, exchanged, failed, note | multi-device-sync | bus log |
 | `backup.restore-requested` | backup-restore | multi-device-sync |
 | `backup.restore-finished` | multi-device-sync | backup-restore |
 | `backup.safety-copies-requested` (request) | backup-restore | multi-device-sync |
-| `sync.device-exchanged` | multi-device-sync | bus log |
 | `alarm.should-ring-requested` (request) | alarm-ringer | multi-device-sync |
 | `alarm.ringing` / `alarm.stopped` | alarm-ringer | multi-device-sync (+ sound, vibration, task list) |
 | `alarm.stop-requested` / `alarm.timer-start-requested` / `alarm.timer-pause-requested` | multi-device-sync (also task-list-screen) | alarm-ringer |
@@ -281,7 +280,7 @@ first join.
   that user's app next syncs. Also build 3 (ring modes).
 - **The self-check only fires when two members are quiet at the same point**
   (they alternate use, so mostly yes) and can only repair what a snapshot
-  contains. It reports through `sync.maintenance`.
+  contains. It reports through `sync-news/changed`.
 - **Bluetooth needs the app open on both phones** unless background sync is
   switched on. Two phones only. Background sync between Android users of the
   same phone depends on Android keeping the switched-away user running.

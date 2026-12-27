@@ -22,9 +22,6 @@ object TaskListScreenManifest : CapabilityManifest {
         // to change "which task is dispatched." See its KDoc and
         // Topics.CURRENT_TASK_CHANGED's KDoc.
         Topics.CURRENT_TASK_CHANGED,
-        // The toolbar sync icon (v6.38.0 — replaces the direct
-        // MultiUserSyncManager.scheduleExport() call).
-        Topics.SYNC_NOW_REQUESTED,
         // Declared by the manifest truth test (7.29.0): used in this capability's code.
         Topics.CARD_HIDE,
         Topics.CARD_SHOW,
@@ -46,10 +43,6 @@ object TaskListScreenManifest : CapabilityManifest {
         Topics.TIMER_EXPIRED,
         Topics.ALARM_STOPPED,
         Topics.OVERLAY_SHOWN,
-        // v6.38.0: the toolbar dot, and "data changed underneath you — re-read
-        // the timer" (TaskViewModel.subscribeToSync / SyncReconcileDelegate).
-        Topics.SYNC_STATUS_CHANGED,
-        Topics.SYNC_REMOTE_APPLIED,
         // Declared by the manifest truth test (7.29.0): used in this capability's code.
         Topics.CARD_ACTION,
         Topics.WAKE_ARMED_CHANGED,
@@ -63,6 +56,8 @@ object TaskListScreenManifest : CapabilityManifest {
         Address("alarm-ringer", "delay.start"),
         Address("alarm-ringer", "ring.start"),
         Address("alarm-ringer", "ring.stop"),
+        Address("multi-device-sync", "full-sync.start"),   // the toolbar's sync icon (7.80.2)
+        Address("multi-device-sync", "status.read"),       // the toolbar dot, when the list is made
     )
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.TIMER_STATE_REQUESTED,
@@ -77,9 +72,11 @@ object TaskListScreenManifest : CapabilityManifest {
         // 7.70.2: answers once the run a backup paused is saved.
         Address("task-list-screen", "backup.wait"),
         Address("task-list-screen", "task.changed"),   // tasks were saved: the order and INT-A / INT-B are read again (7.78.6)
+        Address("task-list-screen", "sync-status.changed"),   // the toolbar dot (7.80.2)
+        Address("task-list-screen", "merged-data.changed"),   // rows changed underneath: read the timer again (7.80.2)
     )
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED)
-    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TASK_CHANGED)
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TASK_CHANGED, Multicasts.SYNC_STATUS_CHANGED, Multicasts.MERGED_DATA_CHANGED)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // The list screen is the user's main view, not a dependency of other

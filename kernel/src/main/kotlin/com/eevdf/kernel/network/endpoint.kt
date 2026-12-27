@@ -517,6 +517,15 @@ object Multicasts {
 
     /** A paired device connected to this one (7.80.0). Fields: `id`, the number to open it by, `address`, and `service`, the id both devices use. */
     val CONNECTION_CHANGED = Multicast("connection", "changed")
+
+    /** How the sync is doing (7.80.2; it was `sync.status-changed`). Fields: `phase`, `message`, `waiting`. The truth is `multi-device-sync/status.read`. */
+    val SYNC_STATUS_CHANGED = Multicast("sync-status", "changed")
+
+    /** Rows from another device or a restored backup were merged into the live database (7.80.2; it was `sync.remote-applied`). Fields: `source`, `changes`, `tables`. */
+    val MERGED_DATA_CHANGED = Multicast("merged-data", "changed")
+
+    /** A step of the sync worth seeing in the bus log (7.80.2; it was four topics). Fields: `what` (written, exchanged, failed, note) and `text`. Nobody has to listen. */
+    val SYNC_NEWS_CHANGED = Multicast("sync-news", "changed")
 }
 
 /** What one member did with its copy of a multicast: [reply] is `Ok` when it handled it, otherwise how and where it did not (see its trace). */

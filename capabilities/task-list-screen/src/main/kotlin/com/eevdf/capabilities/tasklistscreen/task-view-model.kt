@@ -4,7 +4,12 @@ import com.eevdf.capabilities.taskstorage.SortHelper
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.CallState
 import com.eevdf.kernel.eventbus.EventBus
+import com.eevdf.kernel.eventbus.SyncRemoteApplied
+import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.toSyncStatus
 import com.eevdf.kernel.eventbus.LatestValue
 import com.eevdf.kernel.eventbus.TimerRunningState
 import com.eevdf.kernel.eventbus.Topics
@@ -209,7 +214,10 @@ class TaskViewModel @Inject constructor(
     val           overlayShownTaskId: LiveData<String?> = _overlayShownTaskId
 
     // ── Multi-user sync (bus-only — see the MULTI-USER SYNC section below) ───
-    private val _syncState = MutableLiveData<SyncStatus>(bus.getLast(Topics.SYNC_STATUS_CHANGED) ?: SyncStatus())
+    private val _syncState = MutableLiveData(SyncStatus())
+    private val syncPort = net.port(Node("task-list-screen", "task-view-model.kt"))
+    /** The number of the last report heard; one that comes after a later one is dropped. */
+    @Volatile private var lastSyncReport = 0L
 
     /** Sync state for the toolbar dot observer in MainActivity. */
     val syncState: LiveData<SyncStatus> = _syncState
@@ -463,7 +471,7 @@ class TaskViewModel @Inject constructor(
         // delivered during construction can never observe them uninitialised.
         subscribeToBackupRequests()
         subscribeToOverlayShown()
-        subscribeToSync()
+        askSyncStatus()
 
         // ── Wire TimerEngine outputs via named observers ───────────────────────
         tickObserver = Observer { remainingSecs: Long ->
@@ -893,7 +901,7 @@ class TaskViewModel @Inject constructor(
         // v6.38.0: no import-side subscription. A restore no longer needs the
         // timer stopped and the selection cleared before it runs — it merges
         // rows into the live database and this screen reconciles afterwards
-        // through Topics.SYNC_REMOTE_APPLIED (see subscribeToSync).
+        // through merged-data/changed (see onMergedData).
     }
 
     /**
@@ -951,40 +959,38 @@ class TaskViewModel @Inject constructor(
     // direct MultiUserSyncManager/SyncState dependency flagged since v6.10.8
     // is gone). Everything below is bus-only:
     //
-    //   sync.status-changed (retained)  → the toolbar dot
-    //   sync.remote-applied             → re-read the timer in place
-    //   sync.now-requested              ← the toolbar icon tap
+    //   sync-status/changed, status.read → the toolbar dot
+    //   merged-data/changed              → re-read the timer in place
+    //   full-sync.start                  ← the toolbar icon tap
     //
     // There is no "restartNeeded" any more. A received sync used to replace
     // the database file, so the app killed and relaunched itself; now rows
     // change underneath the running app and [SyncReconcileDelegate] brings
     // the in-memory timer back in line.
 
-    // (_syncState / syncState / syncReconcile are declared with the other
+    // (_syncState / syncPort / lastSyncReport / syncReconcile are declared with the other
     // fields above init{} — Kotlin initialises properties in source order,
     // and init{} is where the subscriptions that use them are registered.)
 
-    /**
-     * Subscribed under [subscriberId], NOT [CAPABILITY_ID]: MainActivity calls
-     * `bus.unsubscribeAll(CAPABILITY_ID)` in onStop, which also removes
-     * every ViewModel subscription made under that id — and this ViewModel
-     * outlives the Activity across a stop and a rotation. Losing this subscription
-     * would mean a timer stopped by another user keeps counting here.
-     * Removed in [onCleared].
-     */
-    private fun subscribeToSync() {
-        bus.subscribe(Topics.SYNC_STATUS_CHANGED, subscriberId) { status ->
-            _syncState.postValue(status)
-        }
-        bus.subscribe(Topics.SYNC_REMOTE_APPLIED, subscriberId) { event ->
-            // Returns at once: the bus allows a handler 5 seconds, and the
-            // reconcile waits briefly and reads the database.
-            viewModelScope.launch { syncReconcile.onRemoteApplied(event) }
+    /** The sync's state as it is now; from here on [TimerOwnerHost], which hears the reports, passes them on. */
+    private fun askSyncStatus() {
+        viewModelScope.launch {
+            val now = syncPort.call<Unit, Fields>(Address("multi-device-sync", "status.read"), Unit).orNull()?.toSyncStatus() ?: return@launch
+            if (lastSyncReport == 0L) _syncState.postValue(now)
         }
     }
 
+    @Synchronized internal fun onSyncStatus(report: Long, status: SyncStatus) {
+        if (report <= lastSyncReport) return
+        lastSyncReport = report
+        _syncState.postValue(status)
+    }
+
+    /** Rows were merged into the database. Returns at once: the reconcile waits briefly and reads the database. */
+    internal fun onMergedData(event: SyncRemoteApplied) { viewModelScope.launch { syncReconcile.onRemoteApplied(event) } }
+
     /** The toolbar sync icon: ask for a full sync now. */
     fun requestSyncNow() {
-        viewModelScope.launch { bus.publish(Topics.SYNC_NOW_REQUESTED, Unit, CAPABILITY_ID) }
+        viewModelScope.launch { syncPort.call<Unit, Unit>(Address("multi-device-sync", "full-sync.start"), Unit) }
     }
 }

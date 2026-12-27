@@ -18,6 +18,8 @@ import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.toSyncRemoteApplied
+import com.eevdf.kernel.network.toSyncStatus
 import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.TimerRunningState
 import com.eevdf.kernel.eventbus.TimerStateSnapshot
@@ -163,6 +165,18 @@ class TimerOwnerHost @Inject constructor(
         val taskChanged = Address("task-list-screen", "task.changed")
         net.serve(taskChanged, "timer-owner-host.kt", EndpointHandler<Fields, Unit> { _ -> owner?.onTasksSaved(); Unit })
         net.subscribe(Multicasts.TASK_CHANGED, taskChanged)
+        // The sync (7.80.2). With no owner yet there is nothing to tell: it asks for the state, and reads the database, when it is made.
+        val syncStatus = Address("task-list-screen", "sync-status.changed")
+        net.serve(syncStatus, "timer-owner-host.kt", EndpointHandler<Fields, Unit> { f -> owner?.onSyncStatus(f.sequence ?: 0L, f.toSyncStatus()); Unit })
+        net.subscribe(Multicasts.SYNC_STATUS_CHANGED, syncStatus)
+        val merged = Address("task-list-screen", "merged-data.changed")
+        net.serve(merged, "timer-owner-host.kt", EndpointHandler<Fields, Unit> { f ->
+            val event = f.toSyncRemoteApplied()
+            // After a report that was lost, the tasks may have changed too.
+            owner?.onMergedData(if (f.missedCopies > 0) event.copy(tables = event.tables + "tasks") else event)
+            Unit
+        })
+        net.subscribe(Multicasts.MERGED_DATA_CHANGED, merged)
     }
 
     // ── answering ─────────────────────────────────────────────────────────────

@@ -11,6 +11,8 @@ import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.NotificationIconKind
 import com.eevdf.kernel.eventbus.NotificationImportance
 import com.eevdf.kernel.eventbus.ServiceLaunch
+import com.eevdf.kernel.eventbus.SyncRemoteApplied
+import com.eevdf.kernel.eventbus.SyncStatus
 
 /**
  * Typed payloads written as flat [Fields] and read back (7.59.0), so a packet that carries one can be written as bytes ([PayloadCodec]).
@@ -108,6 +110,18 @@ fun Fields.toAlarmDelayStartRequest(): AlarmDelayStartRequest = AlarmDelayStartR
 fun AlarmTimerExpireRequest.toFields(): Fields = Fields.of("task" to taskName, "type" to taskType).withSchema(ALARM_REQUEST_SCHEMA)
 
 fun Fields.toAlarmTimerExpireRequest(): AlarmTimerExpireRequest = AlarmTimerExpireRequest(taskName = string("task"), taskType = stringOr("type", "DEFAULT"))
+
+/** The sync's state (7.80.2): `phase`, `waiting`, and `message` when there is one. */
+fun SyncStatus.toFields(): Fields =
+    Fields.of("phase" to phase.name, "waiting" to waiting, *listOfNotNull(message?.let { "message" to it }).toTypedArray())
+
+fun Fields.toSyncStatus(): SyncStatus = SyncStatus(enumOf("phase"), stringOr("message", "").ifEmpty { null }, booleanOr("waiting", false))
+
+/** Merged rows (7.80.2): `source`, `changes` and `tables`, the table names with commas between them. */
+fun SyncRemoteApplied.toFields(): Fields = Fields.of("source" to source, "changes" to changes, "tables" to tables.joinToString(","))
+
+fun Fields.toSyncRemoteApplied(): SyncRemoteApplied =
+    SyncRemoteApplied(string("source"), long("changes").toInt(), string("tables").split(',').filter { it.isNotEmpty() })
 
 private const val EXTRA = "content.fullScreen.extra."
 

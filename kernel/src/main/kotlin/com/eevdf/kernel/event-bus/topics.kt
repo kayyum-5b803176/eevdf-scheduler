@@ -122,48 +122,8 @@ object Topics {
 
     // ── Sync (published by multi-device-sync unless noted) ───────────────────
     //
-    // Every step of a sync is a topic, so the bus-log screen shows what
-    // actually happened — what was written to the card, what arrived, what
-    // went wrong — not just that "a sync ran".
-
-    /**
-     * The sync feature's current state, for anything that displays it (the
-     * toolbar dot in task-list-screen). Retained, so a screen that opens
-     * later still learns the current state. Replaces task-list-screen
-     * reading `MultiUserSyncManager.syncState` by direct import.
-     */
-    val SYNC_STATUS_CHANGED = Topic<SyncStatus>("sync.status-changed", retained = true)
-
-    /**
-     * Published by whoever wants a sync right now (task-list-screen's toolbar
-     * icon). Payload: unused. Replaces the direct
-     * `MultiUserSyncManager.scheduleExport()` calls.
-     */
-    val SYNC_NOW_REQUESTED = Topic<Unit>("sync.now-requested")
-
-    /** This member's own changes were written to the shared folder. */
-    val SYNC_LOCAL_PUBLISHED = Topic<SyncLocalPublished>("sync.local-published")
-
-    /**
-     * Changes made elsewhere (another user, a restore) were merged into the
-     * live database. Subscribed by task-list-screen, which re-reads whatever
-     * it keeps in memory — the running timer above all — instead of the app
-     * being restarted, which is what used to happen here.
-     */
-    val SYNC_REMOTE_APPLIED = Topic<SyncRemoteApplied>("sync.remote-applied")
-
-    /** A sync could not complete. Payload: a short human-readable reason. Nothing is lost; it is retried. */
-    val SYNC_FAILED = Topic<String>("sync.failed")
-
-    /**
-     * An exchange with the other phone over Bluetooth finished. Published by
-     * multi-device-sync; read by the bus log. What arrived is merged by the
-     * normal sync that follows (and reported through [SYNC_REMOTE_APPLIED]).
-     */
-    val SYNC_DEVICE_EXCHANGED = Topic<SyncDeviceExchanged>("sync.device-exchanged")
-
-    /** Housekeeping worth seeing in the log: snapshot written/loaded, damaged lines skipped, safety copy taken. */
-    val SYNC_MAINTENANCE = Topic<String>("sync.maintenance")
+    // The sync's own news is on bus v2 since 7.80.2: `Multicasts.SYNC_STATUS_CHANGED`, `MERGED_DATA_CHANGED`
+    // and `SYNC_NEWS_CHANGED`; "sync now" is `multi-device-sync/full-sync.start`.
 
     /**
      * Published by task-list-screen AND call-autoswitch — both are
@@ -703,34 +663,17 @@ data class ClassClose(val taskId: String, val cause: ClassCloseCause, val atEpoc
 /** Payload for [Topics.WAKE_PROFILE_SET]. [profile] is DEFAULT / NOTIFICATION / ALARM / CUSTOM. */
 data class WakeProfileSet(val taskId: String, val profile: String)
 
-/** Coarse state of the sync feature — see [Topics.SYNC_STATUS_CHANGED]. */
+/** Coarse state of the sync feature — see `Multicasts.SYNC_STATUS_CHANGED`. */
 enum class SyncPhase { DISABLED, IDLE, SYNCING, OK, ERROR }
 
 /**
- * Payload for [Topics.SYNC_STATUS_CHANGED]. [message] is set for [SyncPhase.ERROR]. [waiting] (with [SyncPhase.OK]): other devices are
+ * Payload of `Multicasts.SYNC_STATUS_CHANGED`. [message] is set for [SyncPhase.ERROR]. [waiting] (with [SyncPhase.OK]): other devices are
  * chosen, and none of them has confirmed the newest changes yet.
  */
 data class SyncStatus(val phase: SyncPhase = SyncPhase.DISABLED, val message: String? = null, val waiting: Boolean = false)
 
 /**
- * Payload for [Topics.SYNC_DEVICE_EXCHANGED]. [clockOffsetMs] is the other
- * phone's clock minus this one's.
- */
-data class SyncDeviceExchanged(
-    val device: String,
-    val filesSent: Int,
-    val filesReceived: Int,
-    val bytesSent: Long,
-    val bytesReceived: Long,
-    val filesDeleted: Int,
-    val clockOffsetMs: Long,
-)
-
-/** Payload for [Topics.SYNC_LOCAL_PUBLISHED]. */
-data class SyncLocalPublished(val changes: Int, val bytes: Long)
-
-/**
- * Payload for [Topics.SYNC_REMOTE_APPLIED].
+ * Payload of `Multicasts.MERGED_DATA_CHANGED`.
  *
  * [source] is "sync" or "restore". [tables] names the tables that actually
  * changed, so a subscriber can ignore what does not concern it.

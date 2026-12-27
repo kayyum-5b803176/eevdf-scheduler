@@ -16,8 +16,6 @@ import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.eventbus.NotificationIconKind
 import com.eevdf.kernel.eventbus.NotificationImportance
 import com.eevdf.kernel.eventbus.RestoreMode
-import com.eevdf.kernel.eventbus.SyncDeviceExchanged
-import com.eevdf.kernel.eventbus.SyncLocalPublished
 import com.eevdf.kernel.eventbus.SyncPhase
 import com.eevdf.kernel.eventbus.SyncRemoteApplied
 import com.eevdf.kernel.eventbus.SyncStatus
@@ -52,13 +50,12 @@ import java.io.File
  *                                   false: write my changes out NOW, before the
  *                                   user switches Android user and this process
  *                                   may be frozen or killed
- *        sync.now-requested       → full sync now (toolbar icon, settings button)
+ *        full-sync.start (v2)     → full sync now (toolbar icon, settings button)
  *        backup.restore-requested → restore through the merge engine
  *        backup.safety-copies-requested (request) → list of safety copies
  *
- *   OUT  sync.status-changed (retained)   sync.local-published
- *        sync.remote-applied              sync.failed
- *        sync.maintenance                 backup.restore-finished
+ *   OUT  sync-status/changed (v2)         merged-data/changed (v2)
+ *        sync-news/changed (v2)           backup.restore-finished
  *
  * No other capability imports this class. task-list-screen used to call
  * `MultiUserSyncManager` directly (flagged debt since v6.10.8); that
@@ -154,13 +151,13 @@ class SyncCoordinator(
         appContext, net, clock, scope, lock, folder, channels,
         openExchange = { steady, progress -> place.exchange(memberName(), steady, progress) },
         syncEnabled = { isEnabled() }, onScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
-        confirm = { place.confirm(it) }, onStatus = { setBtStatus(it) }, onFailure = { report(Topics.SYNC_FAILED, it) },
+        confirm = { place.confirm(it) }, onStatus = { setBtStatus(it) }, onFailure = { news(FAILED, it) },
         onRadio = { scope.launch { refreshDevices() } },
     )
     private val links = LinkLine(net)
 
-    /** Its claim on `foreground-service` for the Bluetooth link: from the top folder, so straight out through the manifest (7.38.0). */
-    private val claimPort = net.port(Node("multi-device-sync", "sync-coordinator.kt"))
+    /** Its way out: its reports, and its claim on `foreground-service` for the Bluetooth link: from the top folder, so straight out through the manifest (7.38.0). */
+    private val port = net.port(Node("multi-device-sync", "sync-coordinator.kt"))
 
     /** The app's settings on all devices; made here, asked by message ([settings]). */
     private val settingsSwitch = SettingsSwitch(
@@ -179,7 +176,7 @@ class SyncCoordinator(
         linkedTo = { link.linkedTo(it) },
         appOnScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
         sendSoon = { if (link.anyOpen()) quickPush() else schedulePush() },
-        report = { text -> report(Topics.SYNC_MAINTENANCE, text) },
+        report = { text -> news(NOTE, text) },
     )
     private val alarms = AlarmLine(net)
 
@@ -205,7 +202,10 @@ class SyncCoordinator(
                 if (!keepAliveOn()) links.stop()
             }
         }
-        bus.subscribe(Topics.SYNC_NOW_REQUESTED, CAPABILITY_ID) { syncNow() }
+        // The toolbar's sync icon; returns at once.
+        net.serve(FULL_SYNC_START, "sync-coordinator.kt", EndpointHandler<Unit, Unit> { _ -> syncNow() })
+        // For a screen that opens after the last report.
+        net.serve(STATUS_READ, "sync-coordinator.kt", EndpointHandler<Unit, Fields> { _ -> status().toFields() })
         bus.subscribe(Topics.FOREGROUND_SERVICE_REFUSED, CAPABILITY_ID) { owner ->
             // Android refused to run the background link (for example the app is not on screen).
             if (owner == LINK_OWNER) setBtStatus("Background sync could not start — open the app and try again")
@@ -275,7 +275,7 @@ class SyncCoordinator(
             val back = if (tasks == SyncOptions.TASKS in before) emptyList() else lock.withLock {
                 if (tasks) data.startTasks() else { data.pauseTasks(); emptyList() }
             }
-            if (back.isNotEmpty()) bus.publish(Topics.SYNC_REMOTE_APPLIED, SyncRemoteApplied("sync", back.size, back), CAPABILITY_ID)
+            if (back.isNotEmpty()) port.multicast(Multicasts.MERGED_DATA_CHANGED, SyncRemoteApplied("sync", back.size, back).toFields())
             settings.apply()
             if (isEnabled()) syncCycle(quiet = true)
         }
@@ -321,7 +321,7 @@ class SyncCoordinator(
         try {
             lock.withLock { engine.start() }
         } catch (e: Exception) {
-            report(Topics.SYNC_FAILED, "Sync could not start: ${short(e)}")
+            news(FAILED, "Sync could not start: ${short(e)}")
         }
         alarm.look()
         link.look()
@@ -401,7 +401,7 @@ class SyncCoordinator(
     private suspend fun pushNow() {
         pendingSince = 0L
         if (!isEnabled()) return
-        var published: SyncLocalPublished? = null
+        var published: String? = null
         var failure: String? = null
         lock.withLock {
             try {
@@ -409,7 +409,7 @@ class SyncCoordinator(
                 if (!engine.isMember()) return@withLock // joining is done by a full cycle
                 val (lines, bytes) = folder.write()
                 if (lines > 0) {
-                    published = SyncLocalPublished(lines, bytes)
+                    published = "$lines change(s), $bytes B"
                     noteWritten(bytes)
                 }
             } catch (e: Exception) {
@@ -418,8 +418,8 @@ class SyncCoordinator(
                 failure = "Changes are waiting — folder not reachable (${short(e)})"
             }
         }
-        published?.let { bus.publish(Topics.SYNC_LOCAL_PUBLISHED, it, CAPABILITY_ID) }
-        failure?.let { publishStatus(SyncPhase.ERROR, it); report(Topics.SYNC_FAILED, it) }
+        published?.let { news(WRITTEN, it) }
+        failure?.let { publishStatus(SyncPhase.ERROR, it); news(FAILED, it) }
         if (published != null && failure == null) publishStatus(SyncPhase.OK, null)
         refreshUi()
     }
@@ -459,7 +459,7 @@ class SyncCoordinator(
         if (r == null) {
             val message = failure ?: "Sync failed"
             publishStatus(SyncPhase.ERROR, message)
-            report(Topics.SYNC_FAILED, message)
+            news(FAILED, message)
             refreshUi()
             return
         }
@@ -470,29 +470,25 @@ class SyncCoordinator(
         val tables = r.string("tables").split(',').filter { it.isNotEmpty() }
         val writeError = r.stringOr("writeError", "").ifEmpty { null }
         link.livesOn(r.stringOr("device", "").ifEmpty { null })
-        for (n in notes) report(Topics.SYNC_MAINTENANCE, n)
+        for (n in notes) news(NOTE, n)
         if (lines > 0) {
-            bus.publish(Topics.SYNC_LOCAL_PUBLISHED, SyncLocalPublished(lines, r.long("bytes")), CAPABILITY_ID)
+            news(WRITTEN, "$lines change(s), ${r.long("bytes")} B")
             links.exchange()
         }
-        if (r.long("announced") > 0) report(Topics.SYNC_MAINTENANCE, "Joined: shared ${r.long("announced")} rows that only this user had")
-        if (r.long("discarded") > 0) report(Topics.SYNC_MAINTENANCE, "Joined: dropped ${r.long("discarded")} rows the group did not have")
-        if (r.boolean("snapshotLoaded")) report(Topics.SYNC_MAINTENANCE, "Caught up from a snapshot")
-        if (r.boolean("snapshotWritten")) report(Topics.SYNC_MAINTENANCE, "Journal folded into a new snapshot")
-        if (r.string("drift").isNotEmpty()) report(Topics.SYNC_MAINTENANCE, "Self-check: data differed from ${r.string("drift")} at the same point — repairing from snapshots")
-        if (r.long("repairLoaded") > 0) report(Topics.SYNC_MAINTENANCE, "Repair: merged ${r.long("repairLoaded")} snapshot(s) from other users")
-        if (r.long("filesRemoved") > 0) report(Topics.SYNC_MAINTENANCE, "Removed ${r.long("filesRemoved")} old journal file(s) everyone has already read")
-        if (r.long("damagedLines") > 0) report(Topics.SYNC_MAINTENANCE, "Skipped ${r.long("damagedLines")} damaged journal line(s)")
-        if (r.long("gaps") > 0) report(Topics.SYNC_MAINTENANCE, "Part of another member's journal was missing (${r.long("gaps")})")
-        if (r.long("parked") > 0 && options.has(SyncOptions.TASKS)) report(Topics.SYNC_MAINTENANCE, "Kept ${r.long("parked")} change(s) this app version cannot use yet")
-        if (repaired > 0) report(Topics.SYNC_MAINTENANCE, "Two timers were running after merging; paused $repaired")
+        if (r.long("announced") > 0) news(NOTE, "Joined: shared ${r.long("announced")} rows that only this user had")
+        if (r.long("discarded") > 0) news(NOTE, "Joined: dropped ${r.long("discarded")} rows the group did not have")
+        if (r.boolean("snapshotLoaded")) news(NOTE, "Caught up from a snapshot")
+        if (r.boolean("snapshotWritten")) news(NOTE, "Journal folded into a new snapshot")
+        if (r.string("drift").isNotEmpty()) news(NOTE, "Self-check: data differed from ${r.string("drift")} at the same point — repairing from snapshots")
+        if (r.long("repairLoaded") > 0) news(NOTE, "Repair: merged ${r.long("repairLoaded")} snapshot(s) from other users")
+        if (r.long("filesRemoved") > 0) news(NOTE, "Removed ${r.long("filesRemoved")} old journal file(s) everyone has already read")
+        if (r.long("damagedLines") > 0) news(NOTE, "Skipped ${r.long("damagedLines")} damaged journal line(s)")
+        if (r.long("gaps") > 0) news(NOTE, "Part of another member's journal was missing (${r.long("gaps")})")
+        if (r.long("parked") > 0 && options.has(SyncOptions.TASKS)) news(NOTE, "Kept ${r.long("parked")} change(s) this app version cannot use yet")
+        if (repaired > 0) news(NOTE, "Two timers were running after merging; paused $repaired")
         if (applied > 0) {
             _ui.value = _ui.value.copy(lastAppliedChanges = applied)
-            bus.publish(
-                Topics.SYNC_REMOTE_APPLIED,
-                SyncRemoteApplied("sync", applied, tables),
-                CAPABILITY_ID,
-            )
+            port.multicast(Multicasts.MERGED_DATA_CHANGED, SyncRemoteApplied("sync", applied, tables).toFields())
             if ("shared_setting" in tables) settings.apply()
             // An alarm stopped elsewhere stops here; with the app closed, alarms follow the other phone.
             alarms.applyShared()
@@ -500,7 +496,7 @@ class SyncCoordinator(
         if (writeError != null) {
             val message = "Changes are waiting — folder not writable ($writeError)"
             publishStatus(SyncPhase.ERROR, message)
-            report(Topics.SYNC_FAILED, message)
+            news(FAILED, message)
         } else {
             _ui.value = _ui.value.copy(lastSyncMs = clock.nowEpochMillis(), sessionSyncs = _ui.value.sessionSyncs + 1)
             publishStatus(SyncPhase.OK, null)
@@ -536,8 +532,8 @@ class SyncCoordinator(
             }
         }
 
-        for (n in notes) report(Topics.SYNC_MAINTENANCE, n)
-        applied?.let { bus.publish(Topics.SYNC_REMOTE_APPLIED, it, CAPABILITY_ID) }
+        for (n in notes) news(NOTE, n)
+        applied?.let { port.multicast(Multicasts.MERGED_DATA_CHANGED, it.toFields()) }
         bus.publish(Topics.BACKUP_RESTORE_FINISHED, outcome, CAPABILITY_ID)
         // If this user is in a sync group the restored rows are now ordinary
         // local changes; send them on their way.
@@ -626,7 +622,7 @@ class SyncCoordinator(
             if (devices?.keepAlive == true && link.ready(devices)) {
                 val peer = devices.peers.takeIf { it.isNotEmpty() }?.joinToString { it.name } ?: lastPeerName ?: "the other phone"
                 lastPeerName = peer
-                claimPort.call<Fields, ForegroundClaimResult>(CLAIM_START,
+                port.call<Fields, ForegroundClaimResult>(CLAIM_START,
                     ForegroundServiceRequest(
                         ownerId = LINK_OWNER, type = ForegroundServiceType.CONNECTED_DEVICE,
                         content = NotificationContent(
@@ -643,7 +639,7 @@ class SyncCoordinator(
                     ).toFields(),
                 )
             } else {
-                claimPort.call<String, Unit>(CLAIM_STOP, LINK_OWNER)
+                port.call<String, Unit>(CLAIM_STOP, LINK_OWNER)
             }
         }
     }
@@ -675,13 +671,10 @@ class SyncCoordinator(
         )
         scope.launch {
             if (moved) {
-                bus.publish(
-                    Topics.SYNC_DEVICE_EXCHANGED,
-                    SyncDeviceExchanged(name, filesSent, filesReceived, bytesSent, bytesReceived, filesDeleted, clockOffsetMs),
-                    CAPABILITY_ID,
-                )
+                news(EXCHANGED, "with $name: sent $filesSent file(s) / $bytesSent B, received $filesReceived / $bytesReceived B, " +
+                    "deleted $filesDeleted, its clock is $clockOffsetMs ms ahead")
             }
-            if (clockWarning != null && previousWarning == null) report(Topics.SYNC_MAINTENANCE, clockWarning)
+            if (clockWarning != null && previousWarning == null) news(NOTE, clockWarning)
             if (confirmed) refreshDot()
             if (filesReceived > 0) syncCycle(quiet = true)
         }
@@ -786,21 +779,22 @@ class SyncCoordinator(
         )
     }
 
+    private fun status() = _ui.value.let { SyncStatus(it.phase, it.message, it.waiting) }
+
     /** [devices]: a fresh answer with `waiting`, when the caller has one. */
     private suspend fun publishStatus(phase: SyncPhase, message: String?, devices: SyncDevices? = null) {
         val waiting = phase == SyncPhase.OK && (devices ?: folder.devices(withWaiting = true))?.waiting == true
         val current = _ui.value
         if (current.phase == phase && current.message == message && current.waiting == waiting) return
         _ui.value = current.copy(phase = phase, message = message, waiting = waiting)
-        bus.publish(Topics.SYNC_STATUS_CHANGED, SyncStatus(phase, message, waiting), CAPABILITY_ID)
+        port.multicast(Multicasts.SYNC_STATUS_CHANGED, status().toFields())
     }
 
     /** Green or orange: only while all is well; a problem stays red. */
     private suspend fun refreshDot(devices: SyncDevices? = null) { if (_ui.value.phase == SyncPhase.OK) publishStatus(SyncPhase.OK, null, devices) }
 
-    private suspend fun report(topic: com.eevdf.kernel.eventbus.Topic<String>, text: String) {
-        bus.publish(topic, text, CAPABILITY_ID)
-    }
+    /** A line in the bus log: what was written, what arrived, what went wrong, not just that "a sync ran". */
+    private fun news(what: String, text: String) { port.multicast(Multicasts.SYNC_NEWS_CHANGED, Fields.of("what" to what, "text" to text)) }
 
     private fun short(e: Throwable): String = (e.message ?: e.javaClass.simpleName).take(120)
 
@@ -823,6 +817,12 @@ class SyncCoordinator(
 
     companion object {
         const val CAPABILITY_ID = "multi-device-sync"
+        private val FULL_SYNC_START = Address("multi-device-sync", "full-sync.start")
+        private val STATUS_READ = Address("multi-device-sync", "status.read")
+        private const val WRITTEN = "written"
+        private const val EXCHANGED = "exchanged"
+        private const val FAILED = "failed"
+        private const val NOTE = "note"
         private val TASK_CHANGED = Address("multi-device-sync", "task.changed")
         private val EXCHANGE_CHANGED = Address("multi-device-sync", "exchange.changed")
 

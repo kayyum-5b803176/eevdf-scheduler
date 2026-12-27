@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 /**
  * Brings what this screen holds in memory back in line with the database
  * after changes made somewhere else were merged into it — another Android
- * user, another device, or a restored backup (`Topics.SYNC_REMOTE_APPLIED`).
+ * user, another device, or a restored backup (`merged-data/changed`).
  *
  * WHAT THIS REPLACES
  * ------------------

@@ -18,11 +18,12 @@ import androidx.room.Query
 import com.eevdf.capabilities.runhistory.TimelineRun
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.EventBus
-import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Multicasts
+import com.eevdf.kernel.network.toSyncRemoteApplied
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -192,7 +193,7 @@ interface PressDao {
  *
  * The figures are also worked out when the app starts, when a slice runs out, and when sync or a restored backup brought presses.
  */
-class PressResponder(private val appContext: Context, private val db: TaskDatabase, private val clock: Clock, bus: EventBus, net: CoreRouter) {
+class PressResponder(private val appContext: Context, private val db: TaskDatabase, private val clock: Clock, @Suppress("UNUSED_PARAMETER") bus: EventBus, net: CoreRouter) {
 
     private val dao = db.pressDao()
     private val ledger = TimelineLedger(db)
@@ -214,10 +215,14 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
         net.serve(TIMELINE, "press.kt", EndpointHandler<Fields, Timeline.Answer> { asked ->
             withContext(Dispatchers.IO) { timeline(asked.long("from"), asked.long("to"), asked.long("now")) }
         })
-        bus.subscribe(Topics.SYNC_REMOTE_APPLIED, "task-storage") { event ->
+        // Another device's rows or a backup were merged (bus v2 since 7.80.2). After a report that was lost, everything is worked out again.
+        net.serve(MERGED, "press.kt", EndpointHandler<Fields, Unit> { fields ->
+            val event = fields.toSyncRemoteApplied()
             val restored = event.source == "restore"
-            if (restored || event.tables.any { it in SHARED }) later(everything = "total_base" in event.tables, why = event.source, restored = restored)
-        }
+            val lost = fields.missedCopies > 0
+            if (restored || lost || event.tables.any { it in SHARED }) later(everything = lost || "total_base" in event.tables, why = event.source, restored = restored)
+        })
+        net.subscribe(Multicasts.MERGED_DATA_CHANGED, MERGED)
         later(everything = true, why = "start")
     }
 
@@ -318,6 +323,7 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
         val SHARED = setOf("clock_match", "place_device", "presses", "total_base", "tasks", "run_log")
         val PRESS = Address("task-storage", "press.create")
         val TIMELINE = Address("task-storage", "timeline.read")
+        val MERGED = Address("task-storage", "merged-data.changed")
         val CLOCK_MATCH = Address("task-storage", "clock-match.write")
         const val MATCH_EVERY_MS = 6 * 3_600_000L
         const val MATCH_WORST_MS = 2_000L

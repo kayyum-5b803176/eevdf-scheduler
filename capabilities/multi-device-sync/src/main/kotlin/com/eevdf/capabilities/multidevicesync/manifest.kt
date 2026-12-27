@@ -15,12 +15,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     override val shortName = "sync"
 
     override val publishes: Set<Topic<*>> = setOf(
-        Topics.SYNC_STATUS_CHANGED,
-        Topics.SYNC_LOCAL_PUBLISHED,
-        Topics.SYNC_REMOTE_APPLIED,
-        Topics.SYNC_FAILED,
-        Topics.SYNC_MAINTENANCE,
-        Topics.SYNC_DEVICE_EXCHANGED,
         Topics.BACKUP_RESTORE_FINISHED,
         // v6.42.0 — one alarm across phones (AlarmSync): stop here because it
         // was stopped elsewhere; with the app closed, keep this phone's alarm
@@ -30,7 +24,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
 
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.APP_FOREGROUND_CHANGED,
-        Topics.SYNC_NOW_REQUESTED,
         Topics.BACKUP_RESTORE_REQUESTED,
         // v6.42.0 — learn which alarm rings here, and that it was stopped here.
         Topics.ALARM_RINGING,
@@ -111,9 +104,13 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "link", "link.stop"),
         Address("multi-device-sync", "link", "exchange.start"),        // a round with the linked devices
         Address("multi-device-sync", "exchange.changed"),     // hears what a round did
+        Address("multi-device-sync", "full-sync.start"),      // the toolbar's sync icon (7.80.2)
+        Address("multi-device-sync", "status.read"),          // how the sync is doing (7.80.2)
         Address("multi-device-sync", "link", "radio.changed"),         // hears that Bluetooth went on or off (7.80.0)
         Address("multi-device-sync", "link", "connection.changed"),    // hears that another device connected (7.80.0)
     )
+    // 7.80.2: what it tells the others; nobody has to listen to the news, they are for the bus log.
+    override val multicastPublishes: Set<Multicast> = setOf(Multicasts.SYNC_STATUS_CHANGED, Multicasts.MERGED_DATA_CHANGED, Multicasts.SYNC_NEWS_CHANGED)
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED, Multicasts.RADIO_CHANGED, Multicasts.CONNECTION_CHANGED)
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy
     // answer there still rings.
@@ -172,6 +169,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
  *    `TaskFieldClassification` and its test. The engine works from the
  *    database's own schema, so a new Task field needs no registration here.
  *  - The direct `task-list-screen → multi-device-sync` import (flagged debt
- *    since v6.10.8). The toolbar dot now reads `SYNC_STATUS_CHANGED`, the
- *    icon tap publishes `SYNC_NOW_REQUESTED`.
+ *    since v6.10.8). The toolbar dot now reads `sync-status/changed`, the
+ *    icon tap asks `full-sync.start`.
  */

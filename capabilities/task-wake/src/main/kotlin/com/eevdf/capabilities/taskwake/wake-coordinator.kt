@@ -34,6 +34,7 @@ import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
+import com.eevdf.kernel.network.toSyncRemoteApplied
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
@@ -145,11 +146,15 @@ class WakeCoordinator(
         bus.subscribe(Topics.SYSTEM_RESTORE_REQUESTED, WakeIds.CAPABILITY_ID) { req -> onRestore(req) }
 
         // 7.70.2: a restored backup brought wakes back: set the future ones in AlarmManager and refresh the icons.
-        bus.subscribe(Topics.SYNC_REMOTE_APPLIED, WakeIds.CAPABILITY_ID) { event ->
+        val merged = Address("task-wake", "merged-data.changed")
+        s.net.serve(merged, "wake-coordinator.kt", EndpointHandler<Fields, Unit> { fields ->
+            val event = fields.toSyncRemoteApplied()
             if (event.source == "restore") classWake.requestReplan()
             // 7.78.0: a wake was set, moved or answered on another device. Off the bus's thread: a wake already due may ring at once.
-            if (event.source == "restore" || "task_wake" in event.tables) s.scope.launch { scheduled.followTable(); s.evaluate() }
-        }
+            // Also after a report that was lost: it may have been about a wake.
+            if (event.source == "restore" || fields.missedCopies > 0 || "task_wake" in event.tables) s.scope.launch { scheduled.followTable(); s.evaluate() }
+        })
+        s.net.subscribe(Multicasts.MERGED_DATA_CHANGED, merged)
 
         s.scope.launch { scheduled.publishArmed() }          // the wake icons need to know what is armed, whatever the switch says
     }

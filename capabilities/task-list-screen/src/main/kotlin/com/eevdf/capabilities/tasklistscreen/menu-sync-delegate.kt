@@ -52,7 +52,7 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
             activity.syncDotView  = syncView.dot
             activity.syncIconView = syncView.icon
             syncView.setOnClickListener {
-                // Tap sync icon → ask for a full sync now (Topics.SYNC_NOW_REQUESTED)
+                // Tap sync icon → ask for a full sync now (full-sync.start)
                 activity.viewModel.requestSyncNow()
                 Toast.makeText(activity, "Syncing…", Toast.LENGTH_SHORT).show()
             }
@@ -301,7 +301,7 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
 
     /**
      * Updates the sync status dot color and the sync icon spin animation
-     * from the current [SyncStatus] (`Topics.SYNC_STATUS_CHANGED`).
+     * from the current [SyncStatus] (`sync-status/changed`).
      *
      *   DISABLED / IDLE  → gray dot,  no spin
      *   SYNCING          → amber dot, spin animation
