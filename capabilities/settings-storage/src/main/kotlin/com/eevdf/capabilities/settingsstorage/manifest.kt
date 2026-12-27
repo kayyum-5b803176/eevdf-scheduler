@@ -12,16 +12,15 @@ object SettingsStorageManifest : CapabilityManifest {
     override val publishes: Set<Topic<*>> = emptySet()
     override val subscribes: Set<Topic<*>> = emptySet()
 
-    /** The settings for the sync, over bus v2 (7.77.1). */
     override val serves: Set<Address> = setOf(
-        Address("settings-storage", "values.read"),       // every synced setting of this device, and when each was last changed
-        Address("settings-storage", "values.apply"),   // put these values in use
+        Address("settings-storage", "merged-data.changed"),   // rows of the `setting` table came from another device or a backup (7.81.0)
     )
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.MERGED_DATA_CHANGED)
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // No-op: no event-bus (v1) topics. Screens read their settings through `contract` as a declared compile-time dependency, and
-        // each accessor returns a documented default when a key is unset. When the sync gets no answer it changes nothing and asks again.
+        // each accessor returns a documented default when a key is unset.
     }
 }
 

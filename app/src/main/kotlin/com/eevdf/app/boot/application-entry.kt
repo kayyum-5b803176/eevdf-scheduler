@@ -6,7 +6,7 @@ import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
 import com.eevdf.capabilities.accessibility.AccessibilityStatus
 import com.eevdf.capabilities.bluetooth.BluetoothConnections
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
-import com.eevdf.capabilities.settingsstorage.SharedSettingsResponder
+import com.eevdf.capabilities.settingsstorage.SettingKeeper
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
 import com.eevdf.capabilities.taskstorage.PressResponder
@@ -71,7 +71,7 @@ class ApplicationEntry : Application() {
     @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task-storage/call-mode.read and .write on the packet network
     @Inject lateinit var accessibilityStatus: AccessibilityStatus   // answers accessibility.status-requested
     @Inject lateinit var overlayCommandHandler: OverlayCommandHandler
-    @Inject lateinit var sharedSettingsResponder: SharedSettingsResponder   // serves settings-storage/values.read; before the sync, which asks it
+    @Inject lateinit var settingKeeper: SettingKeeper               // writes a changed setting to its table; before anything can change one
     @Inject lateinit var bluetoothConnections: BluetoothConnections     // serves bluetooth/…; before the sync, which asks it
     @Inject lateinit var syncCoordinator: SyncCoordinator
     @Inject lateinit var taskSavedCompactionHandler: TaskSavedCompactionHandler
@@ -102,7 +102,7 @@ class ApplicationEntry : Application() {
         // Route crash-guard-contained failures to logcat. The kernel contains
         // them; this decides what to do with the report.
         CrashIsolation.install(LogcatCrashReporter)
-        // Publishes Topics.APP_FOREGROUND_CHANGED — alarm-ringer (and any
+        // Reports `screen/changed` — alarm-ringer (and any
         // future reader) consumes it via the bus, not this call.
         appForegroundTracker.install(this)
         // Last, after every handler above has subscribed: the process started, so put back what the system forgot

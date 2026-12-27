@@ -25,8 +25,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("foreground-service", "claim.start"),
         Address("foreground-service", "claim.stop"),
         Address("task-storage", "clock-match.write"),   // which device this is and how two clocks compared (7.74.0)
-        Address("settings-storage", "values.read"),       // the settings here, and putting synced ones in use (7.77.1)
-        Address("settings-storage", "values.apply"),
         // Bluetooth itself belongs to the `bluetooth` capability (7.80.0).
         Address("bluetooth", "radio.read"),
         Address("bluetooth", "devices.read"),
@@ -43,10 +41,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
             Address("alarm-ringer", "schedule.start"),
             Address("alarm-ringer", "schedule.pause"),
             Address("alarm-ringer", "ring.stop"),
-        ),
-        "settings" to setOf(
-            Address("settings-storage", "values.read"),
-            Address("settings-storage", "values.apply"),
         ),
         // `link/link-switch.kt` (7.79.5): how the clocks of two devices compared, and its report after a round.
         "link" to setOf(
@@ -66,14 +60,13 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "alarm", "wake.check"),       // should a wake ring here? (7.78.0)
         Address("multi-device-sync", "alarm", "wake.changed"),     // hears that a wake was set or answered here (7.78.0)
         Address("multi-device-sync", "task.changed"),     // hears that tasks were saved here (7.78.6)
-        Address("multi-device-sync", "settings", "settings.changed"),   // hears that a setting changed here (7.77.1)
+        Address("multi-device-sync", "settings.changed"),   // hears that a setting was saved in its table here (7.81.0)
         Address("multi-device-sync", "alarm", "alarm.changed"),    // the alarm rings here, or was stopped here (7.80.6)
-        // 7.80.1: what the coordinator tells `alarm/` and `settings/`.
+        // 7.80.1: what the coordinator tells `alarm/`.
         Address("multi-device-sync", "alarm", "ring-mode.write"),      // every phone rings, or only the one used last
         Address("multi-device-sync", "alarm", "ring-owner.write"),     // this phone is the one in use
         Address("multi-device-sync", "alarm", "scheduled-run.write"),  // the run this phone's alarm is set for
         Address("multi-device-sync", "alarm", "shared-alarm.apply"),   // a merge brought changes
-        Address("multi-device-sync", "settings", "settings.apply"),    // compare the settings with the shared ones
         // 7.79.3: what `folder/folder-endpoints.kt` answers about the shared folder.
         Address("multi-device-sync", "folder", "journal.write"),   // write my changes
         Address("multi-device-sync", "folder", "round.start"),     // one full sync: send, read, tidy

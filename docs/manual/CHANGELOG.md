@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.81.0 — settings and menu options have their own table
+
+`versionName` 7.80.6 → 7.81.0, `versionCode` untouched. **Database 39 → 40** (one new table, nothing existing changes). Three `build.gradle.kts` files change, so Gradle must sync. Not compiled for Android here, and the database upgrade was not run on a device. Run in the JVM: 86 sync tests, 9 settings tests, 166 kernel tests (four files need a library that is not here); the architecture guard; no unexpected new compile errors; a simulation with the real sync and keeper, stand-in Android: two profiles on one card, 21 times tap a menu option, leave 0 to 700 ms later, open the other profile. 7.80.6 lost 12 of 21, this version none. Files that go: `scripts/apply-7.81.0-deletions.sh`. No screen changes.
+
+- **Fixed: a menu option changed just before leaving the app did not reach the SD card.** The settings waited half a second before they were ready to be sent, and the card was already written by then. Now the row is written at once, and what changes while the app is off the screen goes to the card within about half a second instead of up to 5 minutes.
+- New table `setting`: `name`, `reach` (all devices, phones, one model), `value`, `changedAt`. One row for each setting, the six menu options included. `settings-storage` owns it.
+- `SettingKeeper` replaces `SharedSettingsResponder`. The preferences files stay as the copy in memory that screens read, so no screen had to change.
+- The sync has no settings code any more: `settings/` and `settings-line.kt` are gone, and so are the messages `values.read` and `values.apply`. The copies in `shared_setting` are deleted; that table keeps only what the alarms share.
+- Settings on a device that still has an older version do not sync with this one. Tasks do. Update every device.
+
 ## 7.80.6 — the alarm's start and stop go over bus v2; the sync is off bus v1
 
 `versionName` 7.80.5 → 7.80.6, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; 166 kernel tests (four files need a library that is not here); the real `sound` and `vibration` handlers with stand-in players and the real manifests: 840 alarms, each stopped at once, never left one sounding; the architecture guard; no unexpected new compile errors in the five other modules. Nothing is deleted. The screens and the database do not change.

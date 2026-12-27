@@ -12,6 +12,8 @@ import com.eevdf.capabilities.runhistory.RunDailySummary
 import com.eevdf.capabilities.runhistory.RunLogEntry
 import com.eevdf.capabilities.runhistory.RunMonthlySummary
 import com.eevdf.capabilities.runhistory.TimelineRun
+import com.eevdf.capabilities.settingsstorage.Setting
+import com.eevdf.capabilities.settingsstorage.SettingDao
 import com.eevdf.capabilities.taskstorage.Task
 
 @Database(
@@ -34,8 +36,9 @@ import com.eevdf.capabilities.taskstorage.Task
         ClockMatch::class,              // ← new: how two devices' clocks compared when they met
         PlaceDevice::class,             // ← new: which device a place lives on
         TotalBase::class,               // ← new: each task's total at the shared beginning
+        Setting::class,                 // ← new: the settings, one row each (owned by settings-storage)
     ],
-    version  = 39,                      // ← bumped from 38 (clock_match, place_device)
+    version  = 40,                      // ← bumped from 39 (setting)
     exportSchema = true
 )
 abstract class TaskDatabase : RoomDatabase() {
@@ -51,6 +54,7 @@ abstract class TaskDatabase : RoomDatabase() {
     abstract fun taskForkDao(): TaskForkDao             // ← new: forks
     abstract fun callSwitchModeDao(): CallSwitchModeDao // ← new: bubble mode
     abstract fun pressDao(): PressDao                   // ← new: Start / Stop presses
+    abstract fun settingDao(): SettingDao               // ← new: settings
 
     companion object {
         @Volatile
@@ -651,6 +655,16 @@ abstract class TaskDatabase : RoomDatabase() {
             }
         }
 
+        /** version 39 → 40 — adds `setting` (see [Setting]). Empty at first; `SettingKeeper` fills it at the next start. Nothing existing changes. */
+        private val MIGRATION_39_40 = object : Migration(39, 40) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `setting` (`name` TEXT NOT NULL, `reach` TEXT NOT NULL, `value` TEXT NOT NULL, " +
+                        "`changedAt` INTEGER NOT NULL, PRIMARY KEY(`name`, `reach`))"
+                )
+            }
+        }
+
         /** version 38 → 39 — adds `clock_match` and `place_device` (see [SharedClock]). Both start empty; nothing existing changes. */
         private val MIGRATION_38_39 = object : Migration(38, 39) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -861,7 +875,7 @@ abstract class TaskDatabase : RoomDatabase() {
                         MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25,
                         MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
                         MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33,
-                        MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39,
+                        MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40,
                     )
                     .build()
                 INSTANCE = instance

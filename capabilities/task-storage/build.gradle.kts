@@ -23,6 +23,8 @@ dependencies {
     // TaskRepository writes run-log entries, and scheduling/load-ewma-reconstructor.kt
     // (moved here in v6.10.2) reads RunLogEntry/RunDailySummary.
     implementation(project(":capabilities:run-history"))
+    // The `setting` table (7.81.0): settings-storage owns the row and its DAO, the database here only holds them, like run-history's.
+    implementation(project(":capabilities:settings-storage"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.livedata.ktx)

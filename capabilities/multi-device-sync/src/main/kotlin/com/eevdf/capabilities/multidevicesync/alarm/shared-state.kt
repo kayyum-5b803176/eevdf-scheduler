@@ -50,6 +50,8 @@ internal class SharedState(private val db: SyncDb) {
                 "stoppedAt INTEGER NOT NULL DEFAULT 0, stoppedBy TEXT)"
         )
         db.exec("CREATE TABLE IF NOT EXISTS shared_setting(k TEXT NOT NULL PRIMARY KEY, v TEXT)")
+        // Copies of the app's settings, 7.77.0 to 7.80.6. They are rows of `setting` now.
+        db.exec("DELETE FROM shared_setting WHERE k LIKE 'set|%' OR k LIKE 'offer|%'")
     }
 
     // ── Settings ──────────────────────────────────────────────────────────────

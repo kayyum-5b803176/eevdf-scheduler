@@ -114,6 +114,16 @@ internal object SyncSchema {
      */
     private val PER_COLUMN_TABLES = setOf("tasks", "task_wake")   // a wake set here and its profile chosen there: both stay
 
+    /** Goes on while the tasks are paused: the settings, and what the alarms of all devices share. */
+    val NOT_TASKS = setOf("setting", "shared_setting")
+
+    /**
+     * When a row was changed: [markedAt], or what the row itself says. A setting carries the time a person changed it (7.81.0): the first
+     * rows after an update are written long after that, and must not beat a newer change on another device.
+     */
+    fun changedAt(t: TableInfo, row: Map<String, Any?>?, markedAt: Long): Long =
+        if (t.name == "setting") (row?.get("changedAt") as? Number)?.toLong() ?: markedAt else markedAt
+
     /**
      * What counts as news the first time a table is synced ([markIfNew]); a table not listed sends every row. A wake that is off is no
      * news: sent with today's date it would switch off a wake that is set on another device.

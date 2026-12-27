@@ -156,13 +156,6 @@ class SyncCoordinator(
     /** Its way out: its reports, and its claim on `foreground-service` for the Bluetooth link: from the top folder, so straight out through the manifest (7.38.0). */
     private val port = net.port(Node("multi-device-sync", "sync-coordinator.kt"))
 
-    /** The app's settings on all devices; made here, asked by message ([settings]). */
-    private val settingsSwitch = SettingsSwitch(
-        appContext, net, options, scope, lock, database = { engine.start(); engine.db() }, me = { peerId() }, enabled = { isEnabled() },
-        now = clock::nowEpochMillis, sendSoon = { if (link.anyOpen()) quickPush() else schedulePush() },
-    )
-    private val settings = SettingsLine(net)
-
     /** One alarm across the synced phones: what happened goes by message ([alarms]), the quick looks through the switch ([alarm]). */
     private val alarm = AlarmSwitch(
         net = net, clock = clock, scope = scope, lock = lock,
@@ -172,7 +165,7 @@ class SyncCoordinator(
         phoneName = { Build.MODEL ?: "phone" },
         linkedTo = { link.linkedTo(it) },
         appOnScreen = { onScreen },
-        sendSoon = { if (link.anyOpen()) quickPush() else schedulePush() },
+        sendSoon = { sendSoon() },
         report = { text -> news(NOTE, text) },
     )
     private val alarms = AlarmLine(net)
@@ -209,6 +202,9 @@ class SyncCoordinator(
             alarms.usedHere()
         })
         net.subscribe(Multicasts.TASK_CHANGED, TASK_CHANGED)
+        // A setting changed here and is in its table already (7.81.0). To the sync it is a row like any other.
+        net.serve(SETTINGS_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { _ -> sendSoon() })
+        net.subscribe(Multicasts.SETTINGS_CHANGED, SETTINGS_CHANGED)
         net.serve(EXCHANGE_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { round -> onRoundDone(round) })
         net.serve(SCREEN_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { f -> onScreenChanged(f.sequence ?: 0L, f.boolean("on")) })
         net.subscribe(Multicasts.SCREEN_CHANGED, SCREEN_CHANGED)
@@ -274,7 +270,6 @@ class SyncCoordinator(
         prefs.edit().putBoolean(KEY_ENABLED, enabled).putString(KEY_JOIN_MODE, joinMode.name).apply()
         if (enabled) {
             requestSync(quiet = false)
-            scope.launch { settings.apply() }
         } else {
             scope.launch { publishStatus(SyncPhase.DISABLED, null) }
         }
@@ -294,7 +289,6 @@ class SyncCoordinator(
                 if (tasks) data.startTasks() else { data.pauseTasks(); emptyList() }
             }
             if (back.isNotEmpty()) port.multicast(Multicasts.MERGED_DATA_CHANGED, SyncRemoteApplied("sync", back.size, back).toFields())
-            settings.apply()
             if (isEnabled()) syncCycle(quiet = true)
         }
     }
@@ -347,7 +341,6 @@ class SyncCoordinator(
         if (isEnabled()) {
             publishStatus(SyncPhase.IDLE, null)
             syncCycle(quiet = false)
-            settings.apply()
         } else {
             publishStatus(SyncPhase.DISABLED, null)
         }
@@ -395,6 +388,7 @@ class SyncCoordinator(
      *    and again, and a row saved ten times is still ONE journal line;
      *  - but never wait longer than [PUSH_MAX_WAIT_MS] since the first unsent
      *    save;
+     *  - what changes while the app is off the screen is written at once;
      *  - and always write the moment the app leaves the screen (see init), which
      *    is the only moment another Android user can start reading.
      *
@@ -405,7 +399,8 @@ class SyncCoordinator(
         if (!isEnabled()) return
         val now = clock.nowEpochMillis()
         if (pendingSince == 0L) pendingSince = now
-        val wait = minOf(PUSH_QUIET_MS, maxOf(0L, PUSH_MAX_WAIT_MS - (now - pendingSince)))
+        // Off the screen there is no typing to wait for, and another Android user may read the card any moment (7.81.0).
+        val wait = if (!onScreen) BT_EVENT_DEBOUNCE_MS else minOf(PUSH_QUIET_MS, maxOf(0L, PUSH_MAX_WAIT_MS - (now - pendingSince)))
         pushJob?.cancel()
         pushJob = scope.launch {
             delay(wait)
@@ -507,7 +502,6 @@ class SyncCoordinator(
         if (applied > 0) {
             _ui.value = _ui.value.copy(lastAppliedChanges = applied)
             port.multicast(Multicasts.MERGED_DATA_CHANGED, SyncRemoteApplied("sync", applied, tables).toFields())
-            if ("shared_setting" in tables) settings.apply()
             // An alarm stopped elsewhere stops here; with the app closed, alarms follow the other phone.
             alarms.applyShared()
         }
@@ -701,6 +695,9 @@ class SyncCoordinator(
         }
     }
 
+    /** Something that others should have soon: at once over a live link, else with the next write to the card. */
+    private fun sendSoon() { if (link.anyOpen()) quickPush() else schedulePush() }
+
     private var quickPushJob: Job? = null
 
     /**
@@ -849,6 +846,7 @@ class SyncCoordinator(
         private const val FAILED = "failed"
         private const val NOTE = "note"
         private val TASK_CHANGED = Address("multi-device-sync", "task.changed")
+        private val SETTINGS_CHANGED = Address("multi-device-sync", "settings.changed")
         private val EXCHANGE_CHANGED = Address("multi-device-sync", "exchange.changed")
 
         // The background link's claim on the foreground service. Ids kept from the old

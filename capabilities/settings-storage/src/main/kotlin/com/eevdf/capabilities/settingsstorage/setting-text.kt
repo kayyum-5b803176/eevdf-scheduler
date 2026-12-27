@@ -2,7 +2,7 @@ package com.eevdf.capabilities.settingsstorage
 
 /**
  * A setting's value as a text with its type, the same on every device; "" is "not set" (7.77.0; moved here from the sync in 7.77.1).
- * These texts are kept in the shared table, so the way they are written must never change.
+ * These texts are kept in the `setting` table, so the way they are written must never change.
  */
 internal object SettingText {
     fun write(value: Any): String = when (value) {

@@ -112,8 +112,8 @@ internal class SyncEngine(
      * others send is parked, both with their real times, so [resumeTasks] merges them as if nothing had been paused.
      */
     @Volatile var tasksPaused = false
-    private val notPaused: String get() = if (tasksPaused) " AND tbl = '$SETTINGS_TABLE'" else ""
-    private fun usable(table: String): TableInfo? = tables[table]?.takeUnless { tasksPaused && table != SETTINGS_TABLE }
+    private val notPaused: String get() = if (tasksPaused) " AND tbl IN (${SyncSchema.NOT_TASKS.joinToString { "'$it'" }})" else ""
+    private fun usable(table: String): TableInfo? = tables[table]?.takeUnless { tasksPaused && table !in SyncSchema.NOT_TASKS }
 
     /** Own changes get their stamps first, then the parked ones are merged. Returns the tables that may have changed. */
     fun resumeTasks(): List<String> = db.transaction { tasksPaused = false; capture(); replayParked(); tables.keys.toList() }
@@ -244,8 +244,9 @@ internal class SyncEngine(
         produced
     }
 
-    private fun captureRow(t: TableInfo, pkValues: List<Any?>, dirtyTs: Long): Int {
+    private fun captureRow(t: TableInfo, pkValues: List<Any?>, markedAt: Long): Int {
         val row = loadLocalRow(t, pkValues)
+        val dirtyTs = SyncSchema.changedAt(t, row, markedAt)
         val meta: RowMeta? = if (t.localIds) {
             val lid = (pkValues[0] as? Number)?.toLong() ?: return 0
             loadMetaByLid(t, lid)
@@ -1164,6 +1165,5 @@ internal class SyncEngine(
         private const val META_BOOTSTRAPPED = "bootstrapped"
         private const val META_ANNOUNCED = "announced"
         private const val META_SCHEMA = "schema"
-        private const val SETTINGS_TABLE = "shared_setting"
     }
 }
