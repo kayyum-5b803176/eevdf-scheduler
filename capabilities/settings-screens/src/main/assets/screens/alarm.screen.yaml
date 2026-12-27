@@ -18,7 +18,7 @@ body:
 
         If the user in front does not have this app, nobody is alerted until you switch back to this user.
 
-        The setting is saved for this user only: turn it on in each user that should stay quiet. It only matters on a phone with more than one user.
+        It is on at first. Turn it off to let this user ring also while another user is in front. It only matters on a phone with more than one user.
   - status:
       id: scheduler-service
       label: Scheduler service

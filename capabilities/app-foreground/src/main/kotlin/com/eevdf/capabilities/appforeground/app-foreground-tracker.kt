@@ -36,8 +36,7 @@ import com.eevdf.kernel.network.Node
  * locally instead of this class growing an exception per caller.
  *
  * It also answers the `app-foreground/user.check` endpoint — "is this Android user the one in front?" — through
- * [ForegroundUserProbe]. That is the same generic question one level up (no caller gets a special case): the app on screen
- * is one of the probe's inputs.
+ * [ForegroundUserProbe]. That is the same generic question one level up (no caller gets a special case).
  *
  * [install] must be called once, from `Application.onCreate`.
  */
@@ -74,12 +73,9 @@ class AppForegroundTracker(
 
     /** Answers "is this Android user in front?" — asked by alarm-ringer and task-wake when "Foreground user" is on. */
     private fun installUserForegroundAnswer(application: Application) {
-        val probe = ForegroundUserProbe(application) { startedActivityCount > 0 }
-        probe.start()
+        val probe = ForegroundUserProbe(application)
         net.serve(USER_IN_FRONT, "app-foreground-tracker.kt", EndpointHandler<Unit, Boolean> { _ ->
-            val answer = probe.check()
-            Log.d(TAG, "user in front: ${answer.inFront} (via ${answer.via})")
-            answer.inFront
+            probe.inFront().also { Log.d(TAG, "user in front: $it") }
         })
     }
 

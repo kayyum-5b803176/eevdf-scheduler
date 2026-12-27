@@ -22,7 +22,7 @@ import javax.inject.Inject
  *     again, and a timer or wake more than 2 minutes late gets a silent "missed" notice. OFF: nothing is restored or
  *     announced by itself; alarms are set again the next time the app is opened. This is the main switch of `boot-receiver`.
  *
- *   • Foreground user — OFF (default): nothing changes. ON: while this Android user is not the one in the foreground, an
+ *   • Foreground user — OFF: rings always. ON (default): while this Android user is not the one in the foreground, an
  *     expired timer and a wake (scheduled or class) stay silent to a person, as in multi-device Handover; everything
  *     underneath goes on as before. Saved for this Android user only ([ForegroundUserPrefs]).
  *

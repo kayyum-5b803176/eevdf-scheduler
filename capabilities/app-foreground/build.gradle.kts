@@ -3,7 +3,7 @@ plugins {
 }
 android {
     namespace = "com.eevdf.capabilities.appforeground"
-    defaultConfig { minSdk = 26 }
+    defaultConfig { minSdk = 31 }
 }
 dependencies {
     implementation(project(":kernel"))

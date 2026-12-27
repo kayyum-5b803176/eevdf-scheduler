@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.83.0 — "Foreground user only" works on Android 12 and 13, and is on by default
+
+`versionName` 7.82.1 → 7.83.0, `versionCode` untouched. Not compiled for Android here, and the answer of a real phone was not checked. Run in the JVM: the check with a stand-in `UserManager`; the architecture guard; no unexpected new compile errors in the three changed modules. Nothing is deleted. The database does not change.
+
+- **Fixed: a user in the background still rang, sometimes.** Android was asked who is in front only from Android 14 on. On Android 12 and 13 the answer was guessed from the user switches the app had heard; an app that Android had closed and started again had heard none, took itself for the one in front, and rang. `UserManager.isUserForeground` exists since Android 12, the oldest version this app runs on, and is now the only thing asked. The guessing is gone.
+- In a work profile or a cloned app the alarm rings as before: it is on screen together with its owner, but Android calls it "not in front".
+- **"Foreground user only" is on by default.** Someone who switched it on or off keeps that choice.
+- `app-foreground` has `minSdk` 31, like the app.
+
 ## 7.82.1 — the shared app is named after its package
 
 `versionName` 7.82.0 → 7.82.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: share and export of the real `AboutActivity` with stand-in Android; the architecture guard. Nothing is deleted.
