@@ -49,7 +49,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("settings-storage", "values.read"),       // the settings here, and putting synced ones in use (7.77.1)
         Address("settings-storage", "values.apply"),
     )
-    // The folder `logic/` has a switch file (`logic/logic-switch.kt`); what its files may send is everything this capability calls. `folder/` (`folder/folder-switch.kt`) sends nothing.
+    // The folder `logic/` has a switch file (`logic/logic-switch.kt`); what its files may send is everything this capability calls. `folder/` (`folder/folder-switch.kt`) and `engine/` (`engine/engine-switch.kt`) send nothing.
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         "logic" to setOf(
             Address("alarm-ringer", "schedule.start"),
@@ -65,6 +65,13 @@ object MultiDeviceSyncManifest : CapabilityManifest {
             Address("multi-device-sync", "folder", "round.start"),
             Address("multi-device-sync", "folder", "devices.read"),
             Address("multi-device-sync", "folder", "devices.write"),
+            // And of `engine/` by `engine-line.kt` (7.79.4).
+            Address("multi-device-sync", "engine", "copy.create"),
+            Address("multi-device-sync", "engine", "join.start"),
+            Address("multi-device-sync", "engine", "runs.apply"),
+            Address("multi-device-sync", "engine", "backup.apply"),
+            Address("multi-device-sync", "engine", "tasks.start"),
+            Address("multi-device-sync", "engine", "tasks.pause"),
         ),
     )
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
@@ -79,6 +86,13 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "folder", "round.start"),     // one full sync: send, read, tidy
         Address("multi-device-sync", "folder", "devices.read"),    // this device and the chosen devices
         Address("multi-device-sync", "folder", "devices.write"),
+        // 7.79.4: what `engine/engine-endpoints.kt` does to the database.
+        Address("multi-device-sync", "engine", "copy.create"),   // a safety copy of the database
+        Address("multi-device-sync", "engine", "join.start"),   // first time in a group
+        Address("multi-device-sync", "engine", "runs.apply"),   // one running task after a merge
+        Address("multi-device-sync", "engine", "backup.apply"),   // merge a backup
+        Address("multi-device-sync", "engine", "tasks.start"),   // tasks take part in the sync, or not
+        Address("multi-device-sync", "engine", "tasks.pause"),
     )
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED)
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy

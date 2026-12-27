@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.79.4 — sync: the merge engine is asked over bus v2
+
+`versionName` 7.79.3 → 7.79.4, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 91 sync tests, 3 of them new (`engine-endpoints-test.kt`); the old and the new version in one simulation (one card, two phones, restore, tasks switched off and on), same results; the architecture guard. The database does not change. Run `scripts/apply-7.79.4-deletions.sh`.
+
+- `engine/` has a switch (`EngineSwitch`) and answers six messages: `sync.copy.create` (safety copy), `sync.join.start`, `sync.runs.apply`, `sync.backup.apply`, `sync.tasks.start`, `sync.tasks.pause` (`EngineEndpoints`). `sync-coordinator` asks through `EngineLine` and no longer names the engine or its database classes.
+- Still direct, through the switch: is something waiting, has this profile joined, and the engine itself for `folder/`, because a sync hands it thousands of lines inside one database transaction.
+- `shared-state.kt` moved from `engine/` to `alarm/`: it holds what the alarm shares.
+- What every folder needs for a local message is in `local-packets.kt`.
+
 ## 7.79.3 — sync: the shared folder is asked over bus v2
 
 `versionName` 7.79.2 → 7.79.3, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 88 sync tests, 4 of them new (`folder-endpoints-test.kt`); the old and the new version in one simulation (two profiles on one card, two phones with the real link code over a stand-in Bluetooth, a card that goes away), same results; the architecture guard. The files in the folder and the database do not change. Run `scripts/apply-7.79.3-deletions.sh`.

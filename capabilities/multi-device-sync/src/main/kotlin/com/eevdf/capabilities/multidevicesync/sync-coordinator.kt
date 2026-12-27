@@ -6,7 +6,6 @@ import com.eevdf.kernel.eventbus.ForegroundClaimResult
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import com.eevdf.capabilities.taskstorage.TaskDatabase
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.BackupRestoreRequest
 import com.eevdf.kernel.eventbus.BackupRestoreResult
@@ -41,13 +40,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Decides WHEN to sync and reports what happened. The merging itself is
- * [SyncEngine]; the card and one full pass are behind `folder/` ([FolderLine] asks, 7.79.3).
+ * `engine/` ([EngineLine] asks, 7.79.4); the card and one full pass are behind `folder/` ([FolderLine] asks, 7.79.3).
  *
  * ── Everything arrives and leaves on the bus (rule 3) ────────────────────────
  *
@@ -138,11 +134,14 @@ class SyncCoordinator(
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
-    @Volatile private var engine: SyncEngine? = null
     private var pushJob: Job? = null
 
+    /** The merge engine: the big work by message ([data]), the quick looks through its switch ([engine]). */
+    private val engine = EngineSwitch(appContext, net, { peerId() }, clock::nowEpochMillis, tasksPaused = { !options.has(SyncOptions.TASKS) }, prepare = { SharedState(it).ensure() })
+    private val data = EngineLine(net)
+
     /** The shared folder: the work by message ([folder]), the quick looks through its switch ([place]). */
-    private val place = FolderSwitch(appContext, net, { folderUri() }, { peerId() }, { engine }, clock::nowEpochMillis, { appVersion() }, { memberName() })
+    private val place = FolderSwitch(appContext, net, { folderUri() }, { peerId() }, { engine.live() }, clock::nowEpochMillis, { appVersion() }, { memberName() })
     private val folder = FolderLine(net)
 
     private val link = BluetoothLink(appContext)
@@ -152,7 +151,7 @@ class SyncCoordinator(
     private val clocks = ClockReport(appContext, net)
     private val options = SyncOptions(appContext)
     private val settingsSync = SettingsSync(
-        appContext, net, options, scope, lock, database = { engine(); db() }, place = { peerId() }, enabled = { isEnabled() },
+        appContext, net, options, scope, lock, database = { engine.start(); engine.db() }, place = { peerId() }, enabled = { isEnabled() },
         now = clock::nowEpochMillis, sendSoon = { if (links.anyOpen()) quickPush() else schedulePush() },
     )
 
@@ -180,7 +179,7 @@ class SyncCoordinator(
             scope = scope,
             lock = lock,
             syncEnabled = { isEnabled() },
-            database = { db() },
+            database = { engine.db() },
             phoneId = { folder.devices()?.id },
             phoneName = { Build.MODEL ?: "phone" },
             linkedTo = { links.linkedTo(it) },
@@ -219,7 +218,7 @@ class SyncCoordinator(
         bus.subscribe(Topics.BACKUP_RESTORE_REQUESTED, CAPABILITY_ID) { request ->
             scope.launch { restore(request) }
         }
-        bus.respondTo(Topics.SAFETY_COPIES_REQUESTED, CAPABILITY_ID) { safetyCopies().map { it.absolutePath } }
+        bus.respondTo(Topics.SAFETY_COPIES_REQUESTED, CAPABILITY_ID) { engine.safetyCopies().map { it.absolutePath } }
         scope.launch { startUp() }
     }
 
@@ -279,8 +278,7 @@ class SyncCoordinator(
         scope.launch {
             val tasks = SyncOptions.TASKS in chosen
             val back = if (tasks == SyncOptions.TASKS in before) emptyList() else lock.withLock {
-                val e = engine()
-                if (tasks) e.resumeTasks() else { e.tasksPaused = true; emptyList() }
+                if (tasks) data.startTasks() else { data.pauseTasks(); emptyList() }
             }
             if (back.isNotEmpty()) bus.publish(Topics.SYNC_REMOTE_APPLIED, SyncRemoteApplied("sync", back.size, back), CAPABILITY_ID)
             settingsSync.check()
@@ -301,9 +299,9 @@ class SyncCoordinator(
      */
     suspend fun wouldJoinExistingGroup(): Boolean = lock.withLock {
         try {
-            val e = engine()
-            if (e.isBootstrapped && e.isAnnounced) return@withLock false
-            place.hasOthers(peerId()) && hasLocalTasks()
+            engine.start()
+            if (engine.isMember()) return@withLock false
+            place.hasOthers(peerId()) && runCatching { engine.hasTasks() }.getOrDefault(false)
         } catch (_: Exception) {
             false
         }
@@ -313,7 +311,7 @@ class SyncCoordinator(
     fun refreshMembers() {
         scope.launch {
             lock.withLock {
-                if (place.problem() != null || runCatching { engine() }.isFailure) return@withLock
+                if (place.problem() != null || runCatching { engine.start() }.isFailure) return@withLock
                 val members = runCatching { place.members() }.getOrDefault(emptyList())
                     .map { Member(it.name, it.isMe, it.lastWriteMs, it.bytes) }
                 _ui.value = _ui.value.copy(members = members, folderBytes = runCatching { place.bytes() }.getOrDefault(0L))
@@ -326,7 +324,7 @@ class SyncCoordinator(
     private suspend fun startUp() {
         migrateLegacySettings()
         try {
-            lock.withLock { engine() }
+            lock.withLock { engine.start() }
         } catch (e: Exception) {
             report(Topics.SYNC_FAILED, "Sync could not start: ${short(e)}")
         }
@@ -364,7 +362,7 @@ class SyncCoordinator(
             }
             if (devices != null) links.connect(devices)
             val changed = place.changed()
-            val pending = runCatching { engine?.hasPendingLocalChanges() == true }.getOrDefault(false)
+            val pending = runCatching { engine.hasPendingChanges() }.getOrDefault(false)
             if (changed || pending) syncCycle(quiet = true) else refreshDot(devices)
         }
     }
@@ -411,8 +409,8 @@ class SyncCoordinator(
         var failure: String? = null
         lock.withLock {
             try {
-                val e = engine()
-                if (!e.isBootstrapped || !e.isAnnounced) return@withLock // joining is done by a full cycle
+                engine.start()
+                if (!engine.isMember()) return@withLock // joining is done by a full cycle
                 val (lines, bytes) = folder.write()
                 if (lines > 0) {
                     published = SyncLocalPublished(lines, bytes)
@@ -441,19 +439,17 @@ class SyncCoordinator(
 
         lock.withLock {
             try {
-                val e = engine()
+                engine.start()
                 place.problem()?.let { throw IllegalStateException(it) } // before anything is touched
-                if (!e.isBootstrapped) {
+                if (!engine.hasJoined()) {
                     // First time this user joins a group. Whatever happens
                     // next, the data as it was is kept on internal storage.
-                    safetyCopy("before-join")?.let { notes.add("Safety copy taken before joining: ${it.name}") }
-                    e.bootstrap()
+                    data.safetyCopy("before-join")?.let { notes.add("Safety copy taken before joining: $it") }
+                    data.join()
                 }
                 val r = folder.round(keepMine = prefs.getString(KEY_JOIN_MODE, null) != JoinMode.GROUP_ONLY.name)
                 if (r.long("applied") > 0) {
-                    repaired = TaskRunInvariants.enforceSingleRunningTask(db())
-                    // Both phones may have credited the same expired run.
-                    repaired += TaskRunInvariants.dedupeRecentRuns(db(), clock.nowEpochMillis() - DEDUPE_WINDOW_MS)
+                    repaired = data.repairRuns()
                     if (repaired > 0) runCatching { folder.write() }
                 }
                 noteWritten(r.long("bytes"))
@@ -525,26 +521,16 @@ class SyncCoordinator(
 
         lock.withLock {
             outcome = try {
-                val e = engine()
-                safetyCopy("before-restore")?.let { notes.add("Safety copy taken before restore: ${it.name}") }
-                FileSyncDb(request.databasePath).use { source ->
-                    require(SyncSchema.describe(source, "tasks") != null) {
-                        "This file does not contain Scheduler data"
-                    }
-                    val mode = if (request.mode == RestoreMode.REPLACE) SyncEngine.RestoreMode.REPLACE
-                    else SyncEngine.RestoreMode.MERGE
-                    val r = DeviceTables.restoreAll(e, db(), source, mode, clock.nowEpochMillis())
-                    val changes = r.added + r.updated + r.removed
-                    if (changes > 0) applied = SyncRemoteApplied("restore", changes, r.tablesRestored.toList())
-                    if (r.tablesSkipped.isNotEmpty()) {
-                        notes.add("Backup tables this app version does not have were skipped: ${r.tablesSkipped.joinToString()}")
-                    }
-                    BackupRestoreResult(
-                        ok = true,
-                        message = "Added ${r.added}, updated ${r.updated}, removed ${r.removed}",
-                        added = r.added, updated = r.updated, removed = r.removed,
-                    )
-                }
+                engine.start()
+                data.safetyCopy("before-restore")?.let { notes.add("Safety copy taken before restore: $it") }
+                val r = data.restore(request.databasePath, replace = request.mode == RestoreMode.REPLACE)
+                val added = r.long("added").toInt()
+                val updated = r.long("updated").toInt()
+                val removed = r.long("removed").toInt()
+                val tables = r.string("tables").split(',').filter { it.isNotEmpty() }
+                if (added + updated + removed > 0) applied = SyncRemoteApplied("restore", added + updated + removed, tables)
+                if (r.string("skipped").isNotEmpty()) notes.add("Backup tables this app version does not have were skipped: ${r.string("skipped")}")
+                BackupRestoreResult(ok = true, message = "Added $added, updated $updated, removed $removed", added = added, updated = updated, removed = removed)
             } catch (e: Exception) {
                 // The restore runs in one transaction: a failure here means
                 // nothing at all was changed.
@@ -560,24 +546,6 @@ class SyncCoordinator(
         // If this user is in a sync group the restored rows are now ordinary
         // local changes; send them on their way.
         if (outcome.ok && isEnabled()) syncCycle(quiet = true)
-    }
-
-    // ── Safety copies ─────────────────────────────────────────────────────────
-
-    private fun safetyDir() = File(appContext.filesDir, "safety-copies")
-
-    private fun safetyCopies(): List<File> =
-        safetyDir().listFiles { f -> f.name.endsWith(".db") }?.sortedByDescending { it.name } ?: emptyList()
-
-    /** Returns the copy, or null if it could not be made (never a reason to block the user). */
-    private fun safetyCopy(reason: String): File? = try {
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(clock.nowEpochMillis()))
-        val target = File(safetyDir(), "$stamp-$reason.db")
-        db().copyTo(target)
-        safetyCopies().drop(KEEP_SAFETY_COPIES).forEach { it.delete() }
-        target
-    } catch (_: Exception) {
-        null
     }
 
     // The other devices (Bluetooth)
@@ -745,22 +713,6 @@ class SyncCoordinator(
 
     // Plumbing
 
-    private fun db(): RoomSyncDb = RoomSyncDb(TaskDatabase.getDatabase(appContext))
-
-    /** Call only while holding [lock]. */
-    private fun engine(): SyncEngine = engine ?: run {
-        // Created before the engine looks at the schema, so they are synced like any table.
-        SharedState(db()).ensure()
-        SyncEngine(db(), peerId(), clock::nowEpochMillis).also {
-            it.tasksPaused = !options.has(SyncOptions.TASKS)
-            it.init()
-            engine = it
-        }
-    }
-
-    private fun hasLocalTasks(): Boolean =
-        runCatching { (db().queryLong("SELECT EXISTS(SELECT 1 FROM tasks)") ?: 0L) != 0L }.getOrDefault(false)
-
     /**
      * This member's identity. Kept in its own preferences file — not the
      * database, and not `eevdf_prefs` — so neither a restore of the data nor
@@ -801,13 +753,12 @@ class SyncCoordinator(
     private fun refreshUiSoon() { refreshOwn(); scope.launch { refreshDevices() } }
 
     private fun refreshOwn() {
-        val e = engine
         _ui.value = _ui.value.copy(
             enabled = isEnabled(),
-            joined = runCatching { e?.isBootstrapped == true && e.isAnnounced }.getOrDefault(false),
+            joined = runCatching { engine.isMember() }.getOrDefault(false),
             folderLabel = place.label(),
             memberName = memberName(),
-            pendingChanges = runCatching { e?.outboxSize() ?: 0L }.getOrDefault(0L),
+            pendingChanges = runCatching { engine.outboxSize() }.getOrDefault(0L),
         )
     }
 
@@ -893,11 +844,7 @@ class SyncCoordinator(
         /** Above this, running timers would visibly disagree between the phones. */
         private const val BT_CLOCK_WARN_MS = 2_000L
 
-        /** How far back to look for a run credited on both phones. */
-        private const val DEDUPE_WINDOW_MS = 48L * 60L * 60L * 1000L
-
         private const val PUSH_QUIET_MS = 5L * 60L * 1000L
         private const val PUSH_MAX_WAIT_MS = 15L * 60L * 1000L
-        private const val KEEP_SAFETY_COPIES = 5
     }
 }

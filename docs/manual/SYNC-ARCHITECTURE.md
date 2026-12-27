@@ -22,6 +22,8 @@ is closed, replaced or restarted.
 
 | File (`multidevicesync/`) | Job | Android? |
 |---|---|---|
+| `engine-line.kt` | Asks the engine by bus v2 message: `copy.create`, `join.start`, `runs.apply`, `backup.apply`, `tasks.start`, `tasks.pause` | no |
+| `engine/engine-switch.kt` / `engine/engine-endpoints.kt` | The engine's only door / what it answers | switch only |
 | `engine/sync-engine.kt` | The merge. Local changes → stamped lines; remote lines → rows. Restore. | no |
 | `engine/sync-schema.kt` | Bookkeeping tables + change-capture triggers; table discovery | no |
 | `engine/sync-ops.kt` / `engine/mini-json.kt` | Line format, checksums, fingerprints | no |

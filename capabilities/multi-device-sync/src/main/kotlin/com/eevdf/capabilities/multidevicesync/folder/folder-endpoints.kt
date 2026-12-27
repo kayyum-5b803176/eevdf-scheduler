@@ -32,12 +32,12 @@ internal class FolderEndpoints(
     fun serve() {
         // {} → {lines, bytes}
         net.serve(JOURNAL_WRITE, FILE, EndpointHandler<Fields, Fields> { _ ->
-            answer { session().pushOnly().let { (lines, bytes) -> Fields.of("lines" to lines, "bytes" to bytes) } }
+            answerOrError { session().pushOnly().let { (lines, bytes) -> Fields.of("lines" to lines, "bytes" to bytes) } }
         })
         // {keepMine} → what the sync did, and `device`, this device's id
         net.serve(ROUND_START, FILE, EndpointHandler<Fields, Fields> { f ->
             val choice = if (f.boolean("keepMine")) SyncSession.JoinChoice.KEEP_MINE else SyncSession.JoinChoice.GROUP_ONLY
-            answer {
+            answerOrError {
                 val r = session().cycle(choice)
                 sessionDir?.let { lastSeen = fingerprint(it, me()) }
                 report(r)
@@ -46,10 +46,10 @@ internal class FolderEndpoints(
         // {withWaiting} → {id, bluetooth, keepAlive, peers, address1, name1, device1 …, waiting}
         net.serve(DEVICES_READ, FILE, EndpointHandler<Fields, Fields> { f ->
             val withWaiting = f.booleanOr("withWaiting", false)
-            answer { devices(withWaiting) }
+            answerOrError { devices(withWaiting) }
         })
         // any of {bluetooth, keepAlive, peers with address1, name1 …, learnedAddress with learnedDevice}: only what is there is changed
-        net.serve(DEVICES_WRITE, FILE, EndpointHandler<Fields, Fields> { f -> answer { change(f); Fields.EMPTY } })
+        net.serve(DEVICES_WRITE, FILE, EndpointHandler<Fields, Fields> { f -> answerOrError { change(f); Fields.EMPTY } })
     }
 
     // ── For the switch ────────────────────────────────────────────────────────
@@ -66,14 +66,6 @@ internal class FolderEndpoints(
     fun bytes(): Long = session().folderBytes()
 
     // ── The work ──────────────────────────────────────────────────────────────
-
-    private fun answer(work: () -> Fields): Fields = try {
-        work()
-    } catch (e: com.eevdf.kernel.network.MalformedPacket) {
-        throw e
-    } catch (e: Exception) {
-        Fields.of("error" to (e.message ?: e.javaClass.simpleName))
-    }
 
     /** One session per folder: it remembers which snapshots it has read. Throws when the folder cannot be used. */
     private fun session(): SyncSession {
