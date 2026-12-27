@@ -34,7 +34,8 @@ class AboutActivity : ScreenActivity() {
     private val installed: File get() = File(applicationInfo.sourceDir)
     private val version: String get() = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
     private val line: String get() = "$version · ${Formatter.formatShortFileSize(this, installed.length())}"
-    private val fileName: String get() = "eevdf-scheduler-v$version.apk"
+    /** With the full package name, so a debug app (`….debug`) and a release app are told apart. */
+    private val fileName: String get() = "$packageName-v$version.apk"
 
     // The app's own file manager, as for a backup; it remembers the folder used for the app apart from the backup's.
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

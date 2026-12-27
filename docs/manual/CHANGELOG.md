@@ -3,6 +3,12 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.82.1 — the shared app is named after its package
+
+`versionName` 7.82.0 → 7.82.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: share and export of the real `AboutActivity` with stand-in Android; the architecture guard. Nothing is deleted.
+
+- The APK from Settings → data → about is named `<package>-v<version>.apk`: `com.eevdf.scheduler.debug-v7.82.1.apk` for a debug build, `com.eevdf.scheduler-v7.82.1.apk` for a release build. It was `eevdf-scheduler-v<version>.apk`.
+
 ## 7.82.0 — About: share or export the app itself
 
 `versionName` 7.81.1 → 7.82.0, `versionCode` untouched. `gradle.properties` changes, so Gradle must sync. Not compiled for Android here; the APK mark below was not checked on a real build. Run in the JVM: the real `AboutActivity` with stand-in Android (share, export, replace, a folder that cannot be written, no app to share with, a "test only" app); 36 screen file tests; the architecture guard; no unexpected new compile errors in the four changed modules. Nothing is deleted. The database does not change.
