@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.81.1 — fix: a pause on one device also stops the timer card on the other
+
+`versionName` 7.81.0 → 7.81.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the real `sync-reconcile-delegate.kt`, old and new, with a stand-in screen and database; the architecture guard; no new compile errors in `task-list-screen`. Nothing is deleted. The screens and the database do not change.
+
+- **Fixed: the timer card kept counting after the timer was paused on another device,** until it expired. The task list showed the pause. A rule meant for a timer started on this device a moment ago ("younger than 3 seconds: ignore a stop") was also used for one that came from another device, whose clock can be ahead. Then the ignored time was longer, and in one direction only. The rule was already in 7.0.0.
+- `SyncReconcileDelegate` compares no clocks any more. It waits until a Start or Pause made here is saved, then follows the database.
+- **Fixed with it:** a pause made here could be undone when changes from another device arrived before it was saved.
+
 ## 7.81.0 — settings and menu options have their own table
 
 `versionName` 7.80.6 → 7.81.0, `versionCode` untouched. **Database 39 → 40** (one new table, nothing existing changes). Three `build.gradle.kts` files change, so Gradle must sync. Not compiled for Android here, and the database upgrade was not run on a device. Run in the JVM: 86 sync tests, 9 settings tests, 166 kernel tests (four files need a library that is not here); the architecture guard; no unexpected new compile errors; a simulation with the real sync and keeper, stand-in Android: two profiles on one card, 21 times tap a menu option, leave 0 to 700 ms later, open the other profile. 7.80.6 lost 12 of 21, this version none. Files that go: `scripts/apply-7.81.0-deletions.sh`. No screen changes.

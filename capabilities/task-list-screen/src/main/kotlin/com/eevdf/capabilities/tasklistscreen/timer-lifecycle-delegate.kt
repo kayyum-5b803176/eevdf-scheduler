@@ -10,6 +10,7 @@ import com.eevdf.capabilities.countdowntimer.TimerStartEvent
 import com.eevdf.capabilities.taskstorage.TaskTimerState
 import com.eevdf.capabilities.taskstorage.timerState
 import com.eevdf.capabilities.taskstorage.withTimerState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -34,6 +35,10 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
 
     private val alarm by lazy { AlarmLine(vm.net, "timer-lifecycle-delegate.kt") }
     private val presses by lazy { PressLine(vm) }
+
+    /** The save of the last Start or Pause made here; main thread. Until it is done the database still says what was before the tap. */
+    var savingTap: Job? = null
+        private set
 
     fun startTimer() {
         if (vm._timerRunning.value == true ||
@@ -126,7 +131,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
         // Record which task ran inside each ancestor group so the Queue tab's
         // global-rotate Next can return to the most recently used task per group.
         vm.lastRun.update(task, vm.activeTasks.value ?: emptyList())
-        vm.viewModelScope.launch {
+        savingTap = vm.viewModelScope.launch {
             vm.repository.update(updated)
         }
         vm.viewModelScope.launch {
@@ -156,7 +161,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
             // switch; preserve whatever placement is already selected.
             vm.currentTaskOwner.set(paused, vm.currentInstanceRef.value)
             vm._timerSeconds.value = paused.remainingSeconds
-            vm.viewModelScope.launch { vm.repository.update(paused) }
+            savingTap = vm.viewModelScope.launch { vm.repository.update(paused) }
             // Clear the engine so stale activeTask can't overwrite the current task on
             // the next pauseTimer() call (fixes Next-stuck / random-jump bug).
             vm.timerEngine.clear()

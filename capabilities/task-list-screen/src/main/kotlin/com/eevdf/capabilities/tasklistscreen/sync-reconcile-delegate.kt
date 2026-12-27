@@ -73,7 +73,7 @@ internal class SyncReconcileDelegate(private val vm: TaskViewModel) {
         delay(SETTLE_MS)
         if (vm._alarmTaskName.value != null || vm.notice.isDelayRunning() || vm.notice.isWaitRunning()) return
 
-        val dbRunning = vm.repository.getRunningTask()
+        val dbRunning = runningAfterMyTaps()
         val current = vm.currentTask.value
         val countingHere = vm._timerRunning.value == true
 
@@ -83,8 +83,6 @@ internal class SyncReconcileDelegate(private val vm: TaskViewModel) {
                 dbRunning.startTimeEpoch == current.startTimeEpoch &&
                 dbRunning.accumulatedMs == current.accumulatedMs
             if (sameRun) return
-            // Started here a moment ago and not saved yet — not a remote stop.
-            if (vm.clock.nowEpochMillis() - current.startTimeEpoch < JUST_STARTED_MS) return
             stopCountingSilently()
             if (dbRunning == null) {
                 reseat(vm.repository.getTaskById(current.id))
@@ -96,6 +94,19 @@ internal class SyncReconcileDelegate(private val vm: TaskViewModel) {
             adopt(dbRunning)
         } else if (current != null && !countingHere) {
             reseat(vm.repository.getTaskById(current.id))
+        }
+    }
+
+    /**
+     * The running task in the database, read when no Start or Pause made here is still being saved, so a difference is always a change
+     * made elsewhere. No clock is compared: the start time may come from another device, whose clock can be ahead (7.81.1).
+     */
+    private suspend fun runningAfterMyTaps(): Task? {
+        while (true) {
+            val tap = vm.timerLifecycle.savingTap
+            tap?.join()
+            val running = vm.repository.getRunningTask()
+            if (vm.timerLifecycle.savingTap === tap) return running   // else: tapped again while reading
         }
     }
 
@@ -163,6 +174,5 @@ internal class SyncReconcileDelegate(private val vm: TaskViewModel) {
         const val CAPABILITY_ID = "task-list-screen"
         const val TASKS_TABLE = "tasks"
         const val SETTLE_MS = 400L
-        const val JUST_STARTED_MS = 3_000L
     }
 }
