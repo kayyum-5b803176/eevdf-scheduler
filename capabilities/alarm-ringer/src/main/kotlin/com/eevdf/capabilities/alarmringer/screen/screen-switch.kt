@@ -23,7 +23,7 @@ internal object ScreenSwitch {
     fun timer(taskName: String, remainingSecs: Long, nowMs: Long): NotificationContent =
         AlarmNotificationContent.timer(taskName, remainingSecs, nowMs)
 
-    /** Registers what this folder answers on the packet network (7.46.0): `timer.show`, `timer.hide`, `delay.show`, `expired.hide`, `missed.hide`. */
+    /** Registers what this folder answers on the packet network (7.46.0): `timer.show`, `timer.hide`, `delay.show`, `expired.hide`, `missed.hide`, and hears `screen.changed`. */
     fun serve(bus: EventBus, net: CoreRouter, clock: Clock) = ScreenEndpoints(bus, net, clock).serve()
 
     /** The silent "Missed timer" notice. */
@@ -35,6 +35,9 @@ internal object ScreenSwitch {
 
     /** A due time as text. */
     fun formatDue(ms: Long): String = AlarmNotificationContent.formatDue(ms)
+
+    /** Is the app on the screen, as last reported? */
+    val appOnScreen: Boolean get() = AppOnScreen.now
 
     /** Is the alarm page on screen (the overlay tracker's answer)? */
     val overlayShowing: Boolean get() = AlarmOverlayTracker.isShowing

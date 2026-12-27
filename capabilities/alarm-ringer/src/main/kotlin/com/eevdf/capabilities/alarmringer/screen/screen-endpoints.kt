@@ -10,6 +10,7 @@ import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Multicasts
 
 /**
  * What the `screen/` folder answers on the packet network (7.46.0): show or hide the countdown and delay notifications, let go of the
@@ -25,6 +26,9 @@ internal class ScreenEndpoints(
     private val claims = ClaimLine(net, "screen", "screen-endpoints.kt")
 
     fun serve() {
+        // {on}: the app came on the screen or left it (bus v2 report of app-foreground, 7.80.5).
+        net.serve(SCREEN_CHANGED, "screen-endpoints.kt", EndpointHandler<Fields, Unit> { f -> AppOnScreen.heard(f.sequence ?: 0L, f.boolean("on")) })
+        net.subscribe(Multicasts.SCREEN_CHANGED, SCREEN_CHANGED)
         // {task, secs}: the countdown notification, as a claim on the shared foreground service (a second one updates it in place).
         net.serve(SHOW_TIMER, "screen-endpoints.kt", EndpointHandler<Fields, Unit> { f ->
             claimTimer(AlarmNotificationContent.timer(f.string("task"), f.long("secs"), clock.nowEpochMillis()))
@@ -61,6 +65,7 @@ internal class ScreenEndpoints(
     }
 
     private companion object {
+        val SCREEN_CHANGED = Address("alarm-ringer", "screen", "screen.changed")
         val SHOW_TIMER = Address("alarm-ringer", "screen", "timer.show")
         val SHOW_DELAY = Address("alarm-ringer", "screen", "delay.show")
         val HIDE_TIMER = Address("alarm-ringer", "screen", "timer.hide")

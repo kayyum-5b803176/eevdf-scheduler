@@ -16,9 +16,9 @@ import com.eevdf.kernel.network.Node
  * Tracks whether this app itself currently has any Activity started
  * (visible) — i.e. whether the app is in the foreground — and reports
  * `screen/changed` ([Multicasts.SCREEN_CHANGED]) on every 0↔1 transition.
- * `app-foreground/screen.check` answers how it is right now (bus v2 since
- * 7.80.4). Reached only over the bus: there is deliberately no direct-read
- * property here.
+ * Whoever needs it remembers the last report; before the first one the app is
+ * not on the screen (bus v2 since 7.80.4). There is deliberately no
+ * direct-read property here.
  *
  * Deliberately dependency-free otherwise: no `androidx.lifecycle:
  * lifecycle-process` artifact, no `UsageStatsManager`. Same counting
@@ -76,8 +76,6 @@ class AppForegroundTracker(
     private fun installUserForegroundAnswer(application: Application) {
         val probe = ForegroundUserProbe(application) { startedActivityCount > 0 }
         probe.start()
-        // "Is the app on the screen?" Before the first activity starts, "no" is the right answer.
-        net.serve(ON_SCREEN, "app-foreground-tracker.kt", EndpointHandler<Unit, Boolean> { _ -> startedActivityCount > 0 })
         net.serve(USER_IN_FRONT, "app-foreground-tracker.kt", EndpointHandler<Unit, Boolean> { _ ->
             val answer = probe.check()
             Log.d(TAG, "user in front: ${answer.inFront} (via ${answer.via})")
@@ -92,7 +90,6 @@ class AppForegroundTracker(
 
     private companion object {
         const val CAPABILITY_ID = "app-foreground"
-        val ON_SCREEN = Address("app-foreground", "screen.check")
         val USER_IN_FRONT = Address("app-foreground", "user.check")
         const val TAG = "AppForeground"
     }

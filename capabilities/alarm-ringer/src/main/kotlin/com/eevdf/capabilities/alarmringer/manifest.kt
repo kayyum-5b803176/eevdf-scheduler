@@ -54,9 +54,14 @@ object AlarmRingerManifest : CapabilityManifest {
         Address("alarm-ringer", "screen", "timer.hide"),
         Address("alarm-ringer", "screen", "expired.hide"),
         Address("alarm-ringer", "screen", "missed.hide"),
+        Address("alarm-ringer", "screen", "screen.changed"),   // hears that the app came on the screen or left it (7.80.5)
     )
-    override val critical: Set<Address> = serves
-    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SERVICE_CLAIM_CHANGED)
+    // The two reports it hears follow the ordinary rules of the bus (7.80.5).
+    override val critical: Set<Address> = serves - setOf(
+        Address("alarm-ringer", "screen", "screen.changed"),
+        Address("alarm-ringer", "service-claim.changed"),
+    )
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SERVICE_CLAIM_CHANGED, Multicasts.SCREEN_CHANGED)
     // Critical (7.44.0): the alarm is never queued or refused by the network's limits; its own handlers are not capped either.
     override val profile = ResourceProfile(priority = Priority.CRITICAL)
     // What it sends: the two ring-decision questions it asks when a timer expires (7.37.0) and its claims on `foreground-service`
@@ -64,7 +69,6 @@ object AlarmRingerManifest : CapabilityManifest {
     // service and the stop receiver are in `ring/` and leave by its switch file first (`switchCalls`).
     override val calls: Set<Address> = setOf(
         Address("app-foreground", "user.check"),
-        Address("app-foreground", "screen.check"),
         Address("multi-device-sync", "alarm", "ring.check"),
         Address("foreground-service", "claim.start"),
         Address("foreground-service", "claim.stop"),
@@ -72,7 +76,6 @@ object AlarmRingerManifest : CapabilityManifest {
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         "ring" to setOf(
             Address("app-foreground", "user.check"),
-            Address("app-foreground", "screen.check"),
             Address("multi-device-sync", "alarm", "ring.check"),
             Address("foreground-service", "claim.start"),
             Address("foreground-service", "claim.stop"),

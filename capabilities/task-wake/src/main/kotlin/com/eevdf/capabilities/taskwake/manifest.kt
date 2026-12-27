@@ -109,8 +109,6 @@ object TaskWakeManifest : CapabilityManifest {
         Address("task-wake", "merged-data.changed"),   // a restored backup (7.70.2) or another device (7.78.0) brought or answered wakes
         Address("task-wake", "task.changed"),   // tasks were saved: the next class-wake alarm is planned again (7.78.6)
     )
-    // Under load this report must not be dropped: a wake decides by it between a card on the screen and a ring (7.80.4).
-    override val critical: Set<Address> = setOf(Address("task-wake", "screen.changed"))
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED, Multicasts.TASK_CHANGED, Multicasts.MERGED_DATA_CHANGED, Multicasts.SCREEN_CHANGED)
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.WAKE_CHANGED)   // 7.78.0: the sync sends it on
     override val switchCalls: Map<String, Set<Address>> = mapOf(

@@ -115,8 +115,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy
     // answer there still rings.
     override val profile = ResourceProfile(priority = Priority.BULK, maxConcurrent = 4, queue = 8)
-    // The screen report too: under load it must not be dropped, or the sync would not know that the app was opened or left.
-    override val critical: Set<Address> = setOf(Address("multi-device-sync", "screen.changed"), Address("multi-device-sync", "alarm", "ring.check"), Address("multi-device-sync", "alarm", "wake.check"))
+    override val critical: Set<Address> = setOf(Address("multi-device-sync", "alarm", "ring.check"), Address("multi-device-sync", "alarm", "wake.check"))
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // Nothing this capability misses can lose data, because none of these
         // topics is how a change is *recorded* — that is done by triggers

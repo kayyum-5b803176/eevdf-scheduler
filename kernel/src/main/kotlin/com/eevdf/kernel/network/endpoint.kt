@@ -527,7 +527,7 @@ object Multicasts {
     /** A step of the sync worth seeing in the bus log (7.80.2; it was four topics). Fields: `what` (written, exchanged, failed, note) and `text`. Nobody has to listen. */
     val SYNC_NEWS_CHANGED = Multicast("sync-news", "changed")
 
-    /** The app came on the screen or left it (7.80.4; it was `app.foreground-changed`). Field: `on`. The truth is `app-foreground/screen.check`. */
+    /** The app came on the screen or left it (7.80.4; it was `app.foreground-changed`). Field: `on`. Remember the last one; before the first report it is no. */
     val SCREEN_CHANGED = Multicast("screen", "changed")
 
     /**

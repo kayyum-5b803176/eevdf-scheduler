@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.80.5 — the alarm remembers whether the app is open, as before 7.80.4
+
+`versionName` 7.80.4 → 7.80.5, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 166 kernel tests (four files need a library that is not here); the simulation of 7.80.4 again, with the alarm's memory (600 quick changes, `app-foreground` quarantined); the architecture guard; no unexpected new compile errors. Nothing is deleted.
+
+- When a timer ends, `alarm-ringer` asks nobody whether the app is open. It uses what the last `screen/changed` report said (`AppOnScreen`), as it did with the bus v1 value: no waiting, no missing answer, no fallback. Before the first report the app is not open.
+- The question `app.screen.check` of 7.80.4 is removed.
+- The reports added in 7.80.4 are not critical any more: they follow the ordinary rules of the bus in `alarm-ringer`, `task-wake` and the sync.
+
 ## 7.80.4 — "the app is on the screen" and "service refused" go over bus v2
 
 `versionName` 7.80.3 → 7.80.4, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; 166 kernel tests (four files need a library that is not here); opening and closing the app in a simulation with the real sync and the real manifests (one card, two phones, 80 quick changes), and the alarm's question with `app-foreground` quarantined and with no answer; the architecture guard; no unexpected new compile errors in the four other capabilities. Nothing is deleted. The screens and the database do not change.

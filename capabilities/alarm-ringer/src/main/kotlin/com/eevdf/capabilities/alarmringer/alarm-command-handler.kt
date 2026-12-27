@@ -157,7 +157,7 @@ class AlarmCommandHandler(
      */
     private suspend fun onRestore(req: RestoreRequest) {
         val plan = ScheduleSwitch.planRestore(context, req)
-        val appOnScreen = port.call<Unit, Boolean>(ON_SCREEN, Unit, ON_SCREEN_TIMEOUT_MS).orNull() == true
+        val appOnScreen = ScreenSwitch.appOnScreen
         val line = when (plan.action) {
             RestoreAction.NONE -> "no timer to restore"
             RestoreAction.REARM -> {
@@ -225,9 +225,6 @@ class AlarmCommandHandler(
         val RING_STOP = Address("alarm-ringer", "ring.stop")
         /** Hears that Android refused a claim on the foreground service (7.80.4). */
         val SERVICE_CLAIM = Address("alarm-ringer", "service-claim.changed")
-        /** Is the app on the screen? No answer means no: a late timer then rings. */
-        val ON_SCREEN = Address("app-foreground", "screen.check")
-        const val ON_SCREEN_TIMEOUT_MS = 1_000L
         val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app.check")
 
         // What the folders answer (7.46.0): each is served by that folder's own endpoint file and declared in the manifest's `serves`.

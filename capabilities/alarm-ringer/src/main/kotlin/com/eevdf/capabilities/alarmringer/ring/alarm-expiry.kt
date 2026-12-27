@@ -42,7 +42,6 @@ internal object AlarmExpiry {
     /** This file's way to the ring-decision answers: from this file, to the destination only (7.37.0). */
     private val NODE = Node("alarm-ringer", "ring", "alarm-expiry.kt")
     private val USER_IN_FRONT = Address("app-foreground", "user.check")
-    private val ON_SCREEN = Address("app-foreground", "screen.check")
     private val SHOULD_RING = Address("multi-device-sync", "alarm", "ring.check")
 
     /** How long to wait for the multi-device ring decision before ringing anyway. */
@@ -50,9 +49,6 @@ internal object AlarmExpiry {
 
     /** How long to wait for "is this user in front?" before ringing anyway. */
     private const val USER_FOREGROUND_TIMEOUT_MS = 1_000L
-
-    /** How long to wait for "is the app on the screen?" before showing the alarm as if it were not. */
-    private const val ON_SCREEN_TIMEOUT_MS = 1_000L
 
     /** The CPU stays awake this long while the claim and the service come up. */
     private const val PRE_SERVICE_WAKE_MS = 15_000L
@@ -64,9 +60,9 @@ internal object AlarmExpiry {
         }
         AlarmWakeLock.acquire(context, PRE_SERVICE_WAKE_MS)
         try {
-            // Asked over the bus (rule 3), never a direct import. AND-ed with our own overlay signal so the alarm screen itself cannot count as
+            // As app-foreground last reported it over the bus (rule 3), never a direct import. AND-ed with our own overlay signal so the alarm screen itself cannot count as
             // "the user is using the app" (see AlarmOverlayTracker's KDoc).
-            val appForeground = !ScreenSwitch.overlayShowing && isAppOnScreen(net)
+            val appForeground = ScreenSwitch.appOnScreen && !ScreenSwitch.overlayShowing
 
             // Best-effort UsageStatsManager read for the Exclude App feature only; any failure
             // degrades to "no match" and must never take down the alarm itself.
@@ -124,18 +120,6 @@ internal object AlarmExpiry {
             AlarmRingHandoff.clear()
             AlarmWakeLock.release()
         }
-    }
-
-    /**
-     * Is the app on the screen? Asked of `app-foreground` (7.80.4). No answer within a second means no: the alarm then comes with its
-     * banner and full-screen page, which is one too many rather than one too few.
-     */
-    private suspend fun isAppOnScreen(net: CoreRouter): Boolean = try {
-        net.port(NODE).call<Unit, Boolean>(ON_SCREEN, Unit, ON_SCREEN_TIMEOUT_MS).orNull() == true
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        false
     }
 
     /**
