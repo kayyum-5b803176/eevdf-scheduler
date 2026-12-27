@@ -58,6 +58,7 @@ object Actions {
         FileManagerRoute.ACTION_IMPORT -> "Import backup"
         FileManagerRoute.ACTION_SYNC   -> "Sync folder"
         FileManagerRoute.ACTION_SAFETY -> "Safety copies"
+        FileManagerRoute.ACTION_APP    -> "Export application"
         else                           -> "Files"
     }
 
@@ -65,7 +66,7 @@ object Actions {
     fun defaultDir(ctx: Context, action: String): File {
         val internal = Environment.getExternalStorageDirectory()
         return when (action) {
-            FileManagerRoute.ACTION_EXPORT ->
+            FileManagerRoute.ACTION_EXPORT, FileManagerRoute.ACTION_APP ->
                 File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "eevdf")
             FileManagerRoute.ACTION_IMPORT ->
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)

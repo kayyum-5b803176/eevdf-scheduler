@@ -62,7 +62,14 @@ class PilotScreensTest {
         assertEquals("files", s.tabs[3].items[2].id)
         // every row that has a target names one
         val targets = s.allNodes().mapNotNull { it.text("to") }
-        assertEquals(11, targets.size)
+        assertEquals(12, targets.size)
+    }
+
+    @Test fun `about has one card, explained behind its info icon`() {
+        val s = load("about") ?: return
+        assertEquals(listOf("application"), s.body.map { it.id })
+        assertEquals("Application", s.body[0].text("label"))
+        assertEquals(false, s.body[0].text("help").isNullOrBlank())
     }
 
     @Test fun `rules has its five toggles in order, each with an explanation`() {

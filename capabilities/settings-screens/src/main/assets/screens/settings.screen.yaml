@@ -27,4 +27,4 @@ tabs:
       - nav: { label: multiuser sync,  subtitle: "share task state across devices", to: sync }
       - nav: { id: files, label: files, subtitle: "browse, copy, move and manage files" }
       - nav: { label: logs,  subtitle: "no settings available yet" }
-      - nav: { label: about, subtitle: "no settings available yet" }
+      - nav: { label: about, subtitle: "version, share or export the app", to: AboutActivity }

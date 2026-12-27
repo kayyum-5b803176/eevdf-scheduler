@@ -517,6 +517,7 @@ class SkeletonCardView @JvmOverloads constructor(
                     SkeletonIcon.HAMBURGER -> R.drawable.outline_menu_24
                     SkeletonIcon.PREVIEW   -> R.drawable.outline_play_arrow_24
                     SkeletonIcon.EXPORT    -> R.drawable.outline_download_24
+                    SkeletonIcon.SHARE     -> R.drawable.outline_share_24
                     SkeletonIcon.SYNC      -> R.drawable.outline_sync_24
                     SkeletonIcon.ACCESSIBILITY -> R.drawable.outline_accessibility_24
                     SkeletonIcon.MOVE      -> R.drawable.outline_open_with_24

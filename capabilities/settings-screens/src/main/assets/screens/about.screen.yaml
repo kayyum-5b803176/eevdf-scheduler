@@ -1,0 +1,13 @@
+# Settings > data > about. One card about the installed app: its version and size, and two icons that AboutActivity adds, share and export.
+screen: about
+title: About
+body:
+  - menu:
+      id: application
+      label: Application
+      help: |-
+        Share: sends this app as an APK file to another device.
+
+        Export: saves the APK file in a folder. Use a folder on the SD card for another user of this phone, and open the file there.
+
+        The file holds only the app, not your tasks or settings.

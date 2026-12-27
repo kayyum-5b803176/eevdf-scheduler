@@ -21,6 +21,7 @@ public object FileManagerRoute {
     public const val ACTION_SYNC: String   = "sync"
     public const val ACTION_SAFETY: String = "safety"
     public const val ACTION_FILES: String  = "files"
+    public const val ACTION_APP: String    = "app"       // the app itself as an APK file (7.82.0)
 
     // What the caller wants back.
     public const val MODE_SAVE_FILE: String   = "save-file"     // a path to write a new file to (the screen has a name field)

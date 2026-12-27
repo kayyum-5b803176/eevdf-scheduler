@@ -76,5 +76,21 @@
             android:exported="false"
             android:parentActivityName="com.eevdf.capabilities.settingsscreens.ButtonActionActivity" />
 
+        <activity
+            android:name="com.eevdf.capabilities.settingsscreens.AboutActivity"
+            android:exported="false"
+            android:parentActivityName="com.eevdf.capabilities.settingsscreens.SettingsActivity" />
+
+        <!-- "Share" on the About page hands the copy of the app to another app through this. -->
+        <provider
+            android:name="com.eevdf.capabilities.settingsscreens.AboutFileProvider"
+            android:authorities="${applicationId}.about.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/about_paths" />
+        </provider>
+
     </application>
 </manifest>

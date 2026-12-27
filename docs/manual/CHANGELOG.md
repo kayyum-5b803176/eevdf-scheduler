@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.82.0 — About: share or export the app itself
+
+`versionName` 7.81.1 → 7.82.0, `versionCode` untouched. `gradle.properties` changes, so Gradle must sync. Not compiled for Android here; the APK mark below was not checked on a real build. Run in the JVM: the real `AboutActivity` with stand-in Android (share, export, replace, a folder that cannot be written, no app to share with, a "test only" app); 36 screen file tests; the architecture guard; no unexpected new compile errors in the four changed modules. Nothing is deleted. The database does not change.
+
+- **Fixed: a copy of the installed app could not be installed** ("package appears to be invalid"). The Run button of Android Studio marks its APK "test only", which every installer except adb refuses. `android.injected.testOnly=false` switches the mark off. The app has to be built and installed once more before a copy of it works.
+- **New page: Settings → data → about**, with the card **Application**: the version and size, and two icons, as on the backup card. Share hands `eevdf-scheduler-v<version>.apk` to another app. Export saves it with the in-app file manager, which remembers this folder apart from the backup's; the first time it opens Documents/eevdf.
+- An app that still has the mark, or was installed in several parts, is not shared: a dialog says why.
+- Design system: new icon `SHARE`. Navigation routes: new file manager action `app`.
+
 ## 7.81.1 — fix: a pause on one device also stops the timer card on the other
 
 `versionName` 7.81.0 → 7.81.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the real `sync-reconcile-delegate.kt`, old and new, with a stand-in screen and database; the architecture guard; no new compile errors in `task-list-screen`. Nothing is deleted. The screens and the database do not change.
