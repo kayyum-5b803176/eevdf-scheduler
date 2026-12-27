@@ -193,7 +193,7 @@ object Topics {
 
     /**
      * Published by `sound` itself, right after a sound genuinely starts
-     * playing — whether triggered by `alarm/changed` or [SOUND_CUE_REQUESTED].
+     * playing — whether triggered by `alarm.changed` or [SOUND_CUE_REQUESTED].
      * Payload: a short human-readable description of what started, e.g.
      * `"alarm:ALARM"` or `"cue:EXECUTE"` — not itself meant to be parsed by
      * another capability, just to be legible in the bus log.
@@ -202,7 +202,7 @@ object Topics {
 
     /**
      * Published by `sound`, right after it stops playing in response to
-     * `alarm/changed`. Payload: unused (Unit) — a pure signal. NOT published
+     * `alarm.changed`. Payload: unused (Unit) — a pure signal. NOT published
      * for [SOUND_CUE_REQUESTED] playback, which is one-shot and
      * self-terminating with no explicit stop call to hang this off of (see
      * `SoundCueHandler`'s KDoc).

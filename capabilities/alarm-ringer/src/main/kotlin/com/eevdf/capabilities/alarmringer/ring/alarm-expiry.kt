@@ -31,7 +31,7 @@ import kotlinx.coroutines.CancellationException
  *     process alive — with [AlarmForegroundService] to start once it is showing. This is the event
  *     you see in the bus log as `foreground-service.start-requested` / `.started`.
  *
- * The service then rings (reports `alarm/changed`, broadcast, full-screen fallback). Nothing here
+ * The service then rings (reports `alarm.changed`, broadcast, full-screen fallback). Nothing here
  * or there builds or posts a notification.
  */
 internal object AlarmExpiry {

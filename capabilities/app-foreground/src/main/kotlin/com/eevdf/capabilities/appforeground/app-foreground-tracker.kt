@@ -15,7 +15,7 @@ import com.eevdf.kernel.network.Node
 /**
  * Tracks whether this app itself currently has any Activity started
  * (visible) — i.e. whether the app is in the foreground — and reports
- * `screen/changed` ([Multicasts.SCREEN_CHANGED]) on every 0↔1 transition.
+ * `screen.changed` ([Multicasts.SCREEN_CHANGED]) on every 0↔1 transition.
  * Whoever needs it remembers the last report; before the first one the app is
  * not on the screen (bus v2 since 7.80.4). There is deliberately no
  * direct-read property here.

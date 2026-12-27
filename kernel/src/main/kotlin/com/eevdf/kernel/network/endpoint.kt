@@ -488,11 +488,11 @@ data class Retry(val times: Int = 2, val delayMillis: Long = 200) {
 }
 
 /**
- * Where a multicast goes (7.65.0): one name that many endpoints can join, `domain/name`. It is its own type, not an [Address], so a
+ * Where a multicast goes (7.65.0): one name that many endpoints can join, `thing.action` like every message (7.83.1). It is its own type, not an [Address], so a
  * unicast call to it, or a multicast to an endpoint, does not compile. The sender never learns who the members are.
  */
 data class Multicast(val domain: String, val name: String) {
-    override fun toString() = "multicast/$domain/$name"
+    override fun toString() = "multicast/$domain.$name"
 }
 
 /** The multicast addresses the app uses (7.68.0), in one place so a publisher and its subscribers, which never see each other, agree on the name. */

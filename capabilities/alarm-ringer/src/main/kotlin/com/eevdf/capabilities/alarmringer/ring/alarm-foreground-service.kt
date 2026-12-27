@@ -23,7 +23,7 @@ import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 
 /**
- * The alarm worker: holds the ringing alarm's wake lock, announces it (`alarm/changed`, the ALARM_ALERT
+ * The alarm worker: holds the ringing alarm's wake lock, announces it (`alarm.changed`, the ALARM_ALERT
  * broadcast, the full-screen fallback) and ends it. It is NOT a foreground service and posts no
  * notification: the "Timer expired" notification is a claim on the foreground-service capability,
  * made over the bus by [AlarmExpiry], which then starts this service.
@@ -178,7 +178,7 @@ class AlarmForegroundService : Service() {
                     // Replaces the short lock taken at expiry with the long one.
                     acquireWakeLock()
 
-                    // alarm/changed (rule 3): `sound` and `vibration` (two fully independent
+                    // alarm.changed (rule 3): `sound` and `vibration` (two fully independent
                     // capabilities, each reachable ONLY via the bus) own the playback. This
                     // service has zero import of either. The visual alarm (the notification,
                     // plus AlarmActivity's full-screen intent) does NOT depend on either being
@@ -232,7 +232,7 @@ class AlarmForegroundService : Service() {
         //
         // onDestroy fires in two cases:
         //   1. Explicit stop (ACTION_STOP, ACTION_TIMER_PAUSE): stopEverything()
-        //      already reported alarm/changed (waited for, so sound and
+        //      already reported alarm.changed (waited for, so sound and
         //      vibration are confirmed stopped) before this runs.
         //   2. OOM kill by Android: alarm MUST remain scheduled so it fires later.
         //      No direct SoundManager/VibrationManager calls belong here any

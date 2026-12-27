@@ -100,7 +100,7 @@ class MulticastTest {
         assertNull(row.packet)
         val m = row.multicast!!
         assertEquals("running-changed", m.name)
-        assertEquals("multicast/timer/running-changed", m.address)
+        assertEquals("multicast/timer.running-changed", m.address)
         assertEquals("task-list-screen", m.fromService)
         assertNull(m.refused)
         assertEquals(mapOf("good" to PacketResult.OK, "bad" to PacketResult.FAILED), m.members.associate { it.service to it.result })
@@ -348,6 +348,6 @@ class MulticastSequenceTest {
 class MulticastNamesTest {
     @Test
     fun `the timer's multicast has one agreed name`() {
-        assertEquals("multicast/timer/changed", Multicasts.TIMER_RUNNING_CHANGED.toString())
+        assertEquals("multicast/timer.changed", Multicasts.TIMER_RUNNING_CHANGED.toString())
     }
 }

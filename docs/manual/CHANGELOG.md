@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.83.1 — one spelling for a report: `screen.changed`
+
+`versionName` 7.83.0 → 7.83.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 166 kernel tests (four files need a library that is not here); 62 bus log tests; the architecture guard. Nothing is deleted. Nothing changes in how the app works.
+
+- A bus v2 report to everyone (a multicast) was written `screen/changed` where it is sent and `screen.changed` where it is heard. It is `screen.changed` everywhere now, as the bus log's titles already showed it. The dot is for the message, the `/` only for owner and folder.
+- The full address in the bus log is `multicast/screen.changed` (was `multicast/screen/changed`).
+- Code comments, two log lines, tests and `SYNC-ARCHITECTURE.md` follow; the naming rule is in the working rules. Older entries of this file keep the old spelling.
+
 ## 7.83.0 — "Foreground user only" works on Android 12 and 13, and is on by default
 
 `versionName` 7.82.1 → 7.83.0, `versionCode` untouched. Not compiled for Android here, and the answer of a real phone was not checked. Run in the JVM: the check with a stand-in `UserManager`; the architecture guard; no unexpected new compile errors in the three changed modules. Nothing is deleted. The database does not change.

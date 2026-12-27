@@ -28,8 +28,8 @@ import kotlinx.coroutines.sync.withLock
  * Keeps the `setting` table and the settings files the same (7.81.0). The table is what counts: it is what other devices and a backup
  * bring. The files are its copy in memory: a screen reads a setting while it draws, when no database may be asked.
  *
- *  • A setting changed here: its row is written at once, without waiting for more, and `settings/changed` tells the sync there is something to send.
- *  • Rows came from another device or a backup (`merged-data/changed`): they are put in use here.
+ *  • A setting changed here: its row is written at once, without waiting for more, and `settings.changed` tells the sync there is something to send.
+ *  • Rows came from another device or a backup (`merged-data.changed`): they are put in use here.
  *
  * Between a tap and its row the change is marked in `setting_unsaved`, so one that was cut off (the app was stopped in that moment) is
  * written at the next start instead of being taken for an old value.

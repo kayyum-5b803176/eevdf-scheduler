@@ -43,7 +43,7 @@ import java.io.File
  * ── Everything arrives and leaves on the bus (rule 3) ────────────────────────
  *
  *   IN   task.changed             → write my changes out (debounced)
- *        screen/changed (v2)      → true: full sync now ("app open — data synced")
+ *        screen.changed (v2)      → true: full sync now ("app open — data synced")
  *                                   false: write my changes out NOW, before the
  *                                   user switches Android user and this process
  *                                   may be frozen or killed
@@ -51,8 +51,8 @@ import java.io.File
  *        backup.apply (v2)        → restore through the merge engine
  *        safety-copies.read (v2)  → list of safety copies
  *
- *   OUT  sync-status/changed (v2)         merged-data/changed (v2)
- *        sync-news/changed (v2)
+ *   OUT  sync-status.changed (v2)         merged-data.changed (v2)
+ *        sync-news.changed (v2)
  *
  * No other capability imports this class. task-list-screen used to call
  * `MultiUserSyncManager` directly (flagged debt since v6.10.8); that
@@ -628,7 +628,7 @@ class SyncCoordinator(
 
     /**
      * Asks the foreground-service capability to start or stop the background link to match the
-     * setting. Starting only works while on screen; if Android refuses, `service-claim/changed`
+     * setting. Starting only works while on screen; if Android refuses, `service-claim.changed`
      * comes back (handled in init). This capability no longer owns a service or a notification.
      */
     private fun updateLinkService() {

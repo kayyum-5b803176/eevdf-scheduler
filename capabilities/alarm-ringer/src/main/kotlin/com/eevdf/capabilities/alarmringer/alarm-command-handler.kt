@@ -121,11 +121,11 @@ class AlarmCommandHandler(
                 // Android refused to keep the countdown alive in the background. The timer and its
                 // AlarmManager alarm are unaffected; only the ongoing notification is missing.
                 ScreenSwitch.TIMER_OWNER ->
-                    Log.w(TAG, "Countdown notification refused by Android (service-claim/changed)")
+                    Log.w(TAG, "Countdown notification refused by Android (service-claim.changed)")
                 // The expired alarm could not be shown or its worker started. Do not leave the
                 // "already ringing" guard set or the wake lock held; a later expiry must still ring.
                 ScreenSwitch.EXPIRE_OWNER -> {
-                    Log.e(TAG, "Expired alarm refused by Android (service-claim/changed)")
+                    Log.e(TAG, "Expired alarm refused by Android (service-claim.changed)")
                     tell(RING_ABANDON)
                 }
             }

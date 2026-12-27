@@ -903,7 +903,7 @@ class TaskViewModel @Inject constructor(
         // v6.38.0: no import-side subscription. A restore no longer needs the
         // timer stopped and the selection cleared before it runs — it merges
         // rows into the live database and this screen reconciles afterwards
-        // through merged-data/changed (see onMergedData).
+        // through merged-data.changed (see onMergedData).
     }
 
     /**
@@ -961,8 +961,8 @@ class TaskViewModel @Inject constructor(
     // direct MultiUserSyncManager/SyncState dependency flagged since v6.10.8
     // is gone). Everything below is bus-only:
     //
-    //   sync-status/changed, status.read → the toolbar dot
-    //   merged-data/changed              → re-read the timer in place
+    //   sync-status.changed, status.read → the toolbar dot
+    //   merged-data.changed              → re-read the timer in place
     //   full-sync.start                  ← the toolbar icon tap
     //
     // There is no "restartNeeded" any more. A received sync used to replace

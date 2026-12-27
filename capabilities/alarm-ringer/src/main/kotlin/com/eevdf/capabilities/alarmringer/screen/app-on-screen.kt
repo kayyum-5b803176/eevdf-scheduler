@@ -1,7 +1,7 @@
 package com.eevdf.capabilities.alarmringer
 
 /**
- * Is the app on the screen? What `app-foreground` last reported (`screen/changed`), remembered here, so a timer that ends decides at once
+ * Is the app on the screen? What `app-foreground` last reported (`screen.changed`), remembered here, so a timer that ends decides at once
  * and asks nobody (7.80.5). Before the first report the answer is no, which is right: no page has opened yet, for example when an alarm
  * started the process.
  */

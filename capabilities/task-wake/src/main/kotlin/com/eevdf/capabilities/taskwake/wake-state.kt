@@ -99,7 +99,7 @@ internal class WakeState(
     @Volatile var foreground: Boolean = false
     private var lastScreenReport = 0L
 
-    /** `screen/changed`, by its number: one that comes after a later one is dropped. True when the app has just come on the screen. */
+    /** `screen.changed`, by its number: one that comes after a later one is dropped. True when the app has just come on the screen. */
     @Synchronized fun screenChanged(number: Long, on: Boolean): Boolean {
         if (number <= lastScreenReport) return false
         lastScreenReport = number

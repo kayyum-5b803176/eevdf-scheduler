@@ -204,7 +204,7 @@ object CapabilityBindings {
         net: CoreRouter,
     ): TaskSavedCompactionHandler = TaskSavedCompactionHandler(runLog, net)
 
-    /** sound: plays/stops alarm sound on alarm/changed, plays cue sounds. */
+    /** sound: plays/stops alarm sound on alarm.changed, plays cue sounds. */
     @Provides
     @Singleton
     fun provideSoundCueHandler(
@@ -213,7 +213,7 @@ object CapabilityBindings {
         net: CoreRouter,
     ): SoundCueHandler = SoundCueHandler(context, bus, net)
 
-    /** vibration: vibrates/stops on alarm/changed, plays pattern previews. */
+    /** vibration: vibrates/stops on alarm.changed, plays pattern previews. */
     @Provides
     @Singleton
     fun provideVibrationCueHandler(

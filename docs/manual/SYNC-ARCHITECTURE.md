@@ -52,7 +52,7 @@ Everything marked "no" runs in JVM unit tests against a real SQLite file
    file and fsyncs. Only then are they removed from the outbox.
 4. Another member reads the new bytes of that file, merges them
    (`SyncEngine.apply`) and saves its read position in the same transaction.
-5. `merged-data/changed` is sent (bus v2); task-list-screen re-reads its timer
+5. `merged-data.changed` is sent (bus v2); task-list-screen re-reads its timer
    (`SyncReconcileDelegate`). Lists refresh by themselves (Room LiveData).
 
 ## 4. The merge rules
@@ -210,7 +210,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
   `shared_alarm(id = taskId@runStart, state ringing|stopped, …)` and
   `shared_setting(ring_mode, ring_owner, ring_owner_name)`. "ringing" is
   INSERT OR IGNORE and "stopped" is never undone.
-- **Stop everywhere:** `alarm/changed` says stopped here (any stop path) → write
+- **Stop everywhere:** `alarm.changed` says stopped here (any stop path) → write
   "stopped" → sent at once. A merge bringing "stopped" for the alarm ringing
   here → `alarm.stop-requested` (the same full stop as the Stop button). This
   includes a stop by another Android user of the same phone.
@@ -233,7 +233,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
   permanent silent notification) on the shared `foreground-service`
   capability, made with `foreground-service.start-requested`, keeps the
   process — and so the live link — alive while the app is closed. Started
-  only while on screen; if Android refuses, `service-claim/changed`
+  only while on screen; if Android refuses, `service-claim.changed`
   comes back and the status line says so.
   With the app closed, a merged timer start/pause schedules/cancels this
   phone's alarm (`ALARM_TIMER_START/PAUSE_REQUESTED`), which the task list
@@ -244,15 +244,15 @@ sync then reads them, so the merge engine does not know a second phone exists.
 | Topic | Publisher | Subscriber |
 |---|---|---|
 | `task.changed` (bus v2) | task-storage | multi-device-sync (debounced push) |
-| `screen/changed` (v2) | app-foreground | multi-device-sync (true: full sync; false: push now) |
+| `screen.changed` (v2) | app-foreground | multi-device-sync (true: full sync; false: push now) |
 | `full-sync.start` (v2) | task-list-screen | multi-device-sync |
-| `sync-status/changed` (v2; the truth is `status.read`) | multi-device-sync | task-list-screen (toolbar dot) |
-| `merged-data/changed` (v2) | multi-device-sync | task-list-screen (`SyncReconcileDelegate`), task-wake, task-storage |
-| `sync-news/changed` (v2): written, exchanged, failed, note | multi-device-sync | bus log |
+| `sync-status.changed` (v2; the truth is `status.read`) | multi-device-sync | task-list-screen (toolbar dot) |
+| `merged-data.changed` (v2) | multi-device-sync | task-list-screen (`SyncReconcileDelegate`), task-wake, task-storage |
+| `sync-news.changed` (v2): written, exchanged, failed, note | multi-device-sync | bus log |
 | `backup.apply` (v2), answered when it is over | backup-restore | multi-device-sync |
 | `safety-copies.read` (v2) | backup-restore | multi-device-sync |
 | `alarm.should-ring-requested` (request) | alarm-ringer | multi-device-sync |
-| `alarm/changed` (v2), `state` = ringing or stopped | alarm-ringer | multi-device-sync (+ sound, vibration, task list) |
+| `alarm.changed` (v2), `state` = ringing or stopped | alarm-ringer | multi-device-sync (+ sound, vibration, task list) |
 | `alarm.stop-requested` / `alarm.timer-start-requested` / `alarm.timer-pause-requested` | multi-device-sync (also task-list-screen) | alarm-ringer |
 
 Retired: `backup.import-requested`, `task.conflict-detected`.
@@ -271,7 +271,7 @@ first join.
 
 - **Sync runs when the app is on screen.** Android gives the SD card to the
   foreground user. A change is written the moment the app leaves the screen
-  (`screen/changed`, `on` = no), and read when it returns.
+  (`screen.changed`, `on` = no), and read when it returns.
 - **A user that has not opened the app does not know about a timer started
   elsewhere**, so it cannot ring for it. Addressed by the planned "keep
   listening" service (build 3).
@@ -279,7 +279,7 @@ first join.
   that user's app next syncs. Also build 3 (ring modes).
 - **The self-check only fires when two members are quiet at the same point**
   (they alternate use, so mostly yes) and can only repair what a snapshot
-  contains. It reports through `sync-news/changed`.
+  contains. It reports through `sync-news.changed`.
 - **Bluetooth needs the app open on both phones** unless background sync is
   switched on. Two phones only. Background sync between Android users of the
   same phone depends on Android keeping the switched-away user running.

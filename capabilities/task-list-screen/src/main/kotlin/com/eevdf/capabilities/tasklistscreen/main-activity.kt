@@ -300,7 +300,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        // From here to onStop() a stopped alarm (alarm/changed, heard by [TimerOwnerHost]) also ends the ringing state of this screen.
+        // From here to onStop() a stopped alarm (alarm.changed, heard by [TimerOwnerHost]) also ends the ringing state of this screen.
         viewModel.screenStarted = true
     }
 

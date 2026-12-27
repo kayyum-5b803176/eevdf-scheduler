@@ -103,7 +103,7 @@ object TaskWakeManifest : CapabilityManifest {
         Address("task-wake", "class-end", "class-end.show"),
         Address("task-wake", "class-end", "class-timer.changed"),
         Address("task-wake", "scheduled", "task.select"),
-        // 7.68.0: where the timer's multicast `timer/changed` arrives.
+        // 7.68.0: where the timer's multicast `timer.changed` arrives.
         Address("task-wake", "timer.changed"),
         Address("task-wake", "screen.changed"),   // the app came on the screen: show what waits (7.80.4)
         Address("task-wake", "merged-data.changed"),   // a restored backup (7.70.2) or another device (7.78.0) brought or answered wakes

@@ -107,13 +107,13 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         // inside the database, in the same transaction as the change itself.
         // The topics only decide WHEN the recorded changes are written out:
         //
-        //  task.changed / screen/changed / sync.now-requested missed
+        //  task.changed / screen.changed / sync.now-requested missed
         //      → the changes stay recorded and leave on the next sync
         //        (next app open at the latest).
         //  backup.restore-requested missed
         //      → the restore does not happen and the backup screen reports
         //        that nothing was changed; the user's data is untouched.
-        //  service-claim/changed missed (or foreground-service unavailable)
+        //  service-claim.changed missed (or foreground-service unavailable)
         //      → the link just is not kept alive while the app is closed; sync
         //        works while the app is open, as before the setting was turned on.
     }
@@ -150,6 +150,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
  *    `TaskFieldClassification` and its test. The engine works from the
  *    database's own schema, so a new Task field needs no registration here.
  *  - The direct `task-list-screen → multi-device-sync` import (flagged debt
- *    since v6.10.8). The toolbar dot now reads `sync-status/changed`, the
+ *    since v6.10.8). The toolbar dot now reads `sync-status.changed`, the
  *    icon tap asks `full-sync.start`.
  */

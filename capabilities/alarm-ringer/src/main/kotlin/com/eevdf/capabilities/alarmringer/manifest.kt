@@ -123,6 +123,6 @@ object AlarmRingerManifest : CapabilityManifest {
  * expires: multi-device-sync answers whether THIS phone should make a sound
  * (Handover mode keeps the other phones silent). No answer within 1 s means
  * ring. A silent alarm still posts its notification (no banner, no
- * full-screen screen) and reports `alarm/changed` with silent = true, which
+ * full-screen screen) and reports `alarm.changed` with silent = true, which
  * sound and vibration skip; stopping works exactly as for a ringing alarm.
  */

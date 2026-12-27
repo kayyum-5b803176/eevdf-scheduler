@@ -41,7 +41,7 @@ import com.eevdf.kernel.network.toFields
  *
  * ── Wiring (rule 3) ──────────────────────────────────────────────────────────
  *
- * Bus only: listens to alarm/changed, sends the
+ * Bus only: listens to alarm.changed, sends the
  * existing alarm commands. The shared record lives in [SharedState].
  */
 internal class AlarmSync(

@@ -11,7 +11,7 @@ internal data class RadioState(val available: Boolean = false, val permitted: Bo
 
 /**
  * The asking side of the `bluetooth` capability's messages (7.80.0). [state] is remembered: `radio.read` is asked when the app opens and when a
- * permission may have changed, and between those `radio/changed` reports every change, so a look at it costs nothing.
+ * permission may have changed, and between those `radio.changed` reports every change, so a look at it costs nothing.
  */
 internal class RadioLine(net: CoreRouter) {
     private val port = net.port(Node("multi-device-sync", LinkSwitch.FOLDER, "radio-line.kt"))

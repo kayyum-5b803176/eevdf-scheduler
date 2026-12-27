@@ -100,7 +100,7 @@ data class MemberResult(
  */
 data class MulticastInfo(
     val packetId: Long,
-    /** The multicast address, for example `multicast/timer/changed`. */
+    /** The multicast address, for example `multicast/timer.changed`. */
     val address: String,
     /** The last part of the address: what it is about. */
     val name: String,

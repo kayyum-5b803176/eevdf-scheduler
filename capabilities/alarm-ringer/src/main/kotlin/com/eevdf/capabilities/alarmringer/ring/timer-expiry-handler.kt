@@ -41,7 +41,7 @@ import com.eevdf.kernel.eventbus.Topics
  * gets made through the topics that already own that responsibility — the
  * same "logging or future adaptive behavior" use this capability's own
  * [PermissionChecker]-adjacent tooling already exists for (see
- * this capability's own AlarmDeliveryLog, the same pattern used for alarm/changed itself).
+ * this capability's own AlarmDeliveryLog, the same pattern used for alarm.changed itself).
  */
 class TimerExpiryHandler(
     appContext: Context,

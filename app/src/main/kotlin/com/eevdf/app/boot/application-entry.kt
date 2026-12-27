@@ -102,7 +102,7 @@ class ApplicationEntry : Application() {
         // Route crash-guard-contained failures to logcat. The kernel contains
         // them; this decides what to do with the report.
         CrashIsolation.install(LogcatCrashReporter)
-        // Reports `screen/changed` — alarm-ringer (and any
+        // Reports `screen.changed` — alarm-ringer (and any
         // future reader) consumes it via the bus, not this call.
         appForegroundTracker.install(this)
         // Last, after every handler above has subscribed: the process started, so put back what the system forgot

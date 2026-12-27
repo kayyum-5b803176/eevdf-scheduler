@@ -9,7 +9,7 @@ import android.content.Context
  * record, not a history — since nothing reads this yet.
  *
  * RESOLVED: this used to be recorded from a separate capability
- * (`notification`'s `AlarmDeliveryHandler`, subscribed to `alarm/changed`)
+ * (`notification`'s `AlarmDeliveryHandler`, subscribed to `alarm.changed`)
  * specifically because `AlarmNotificationPolicy`'s decision-making lived
  * there too. Now that the whole decision (and this log) live inside
  * alarm-ringer alongside the code that actually rings the alarm,

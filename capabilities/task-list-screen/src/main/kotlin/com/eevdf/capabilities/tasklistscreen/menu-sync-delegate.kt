@@ -301,7 +301,7 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
 
     /**
      * Updates the sync status dot color and the sync icon spin animation
-     * from the current [SyncStatus] (`sync-status/changed`).
+     * from the current [SyncStatus] (`sync-status.changed`).
      *
      *   DISABLED / IDLE  → gray dot,  no spin
      *   SYNCING          → amber dot, spin animation

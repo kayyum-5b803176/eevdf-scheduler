@@ -11,11 +11,11 @@ object MessageName {
     /** Each capability's short name, from the manifests. The page sets it before it draws anything; without it the full name shows. */
     @Volatile var owners: Map<String, String> = emptyMap()
 
-    /** [topic] as the log records it: `sync.failed` stays, `net:a/b/c.read` is `<short a>.c.read`, `net:multicast/timer/changed` is `timer.changed`. */
+    /** [topic] as the log records it: `sync.failed` stays, `net:a/b/c.read` is `<short a>.c.read`, `net:multicast/timer.changed` is `timer.changed`. */
     fun of(topic: String): String {
         if (!topic.startsWith(V2)) return topic
         val parts = topic.removePrefix(V2).split('/')
-        if (parts[0] == "multicast") return parts.drop(1).joinToString(".")
+        if (parts[0] == "multicast") return parts.last()
         return "${owners[parts[0]] ?: parts[0]}.${parts.last()}"
     }
 
