@@ -24,7 +24,7 @@ internal data class SyncDevices(
  * local packet, so they do not name the classes that read and write it. The answering side is `folder/folder-endpoints.kt`.
  */
 internal class FolderLine(net: CoreRouter) {
-    private val port = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "folder-line.kt"))
+    private val port = net.port(Node("multi-device-sync", "folder-line.kt"))
 
     /** Writes this member's changes to the folder: lines and bytes. Ask only while holding the sync lock. Throws when it did not work. */
     suspend fun write(): Pair<Int, Long> = ask(JOURNAL_WRITE, Fields.EMPTY, LOCAL_WRITE_MS).let { it.long("lines").toInt() to it.long("bytes") }

@@ -30,7 +30,7 @@ import com.eevdf.kernel.network.toFields
  *                   "stopped" for the alarm ringing here, it stops it here
  *                   exactly as the Stop button would (the `alarm-ringer/ring.stop` endpoint).
  *
- *  RING MODES       Answers the `multi-device-sync/logic/ring.check` endpoint from memory
+ *  RING MODES       Answers the `multi-device-sync/alarm/ring.check` endpoint from memory
  *                   (see [RingPolicy]). Handover keeps track of the phone that
  *                   last started, paused or changed a timer.
  *
@@ -63,8 +63,8 @@ internal class AlarmSync(
     private val sendSoon: () -> Unit,
     private val report: suspend (String) -> Unit,
 ) {
-    /** This file's way to `alarm-ringer`'s commands: from this file in `logic/`, so out through `logic/logic-switch.kt` first (7.36.0). */
-    private val port = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "alarm-sync.kt"))
+    /** This file's way to `alarm-ringer`'s commands: from this file in `alarm/`, so out through `alarm/alarm-switch.kt` first (7.36.0). */
+    private val port = net.port(Node("multi-device-sync", AlarmSwitch.FOLDER, "alarm-sync.kt"))
 
     private data class Ringing(val alarmId: String, val taskId: String, val name: String)
 
@@ -251,9 +251,9 @@ internal class AlarmSync(
         val SCHEDULE_START = Address("alarm-ringer", "schedule.start")
         val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule.pause")
         val RING_STOP = Address("alarm-ringer", "ring.stop")
-        val SHOULD_RING = Address("multi-device-sync", "logic", "ring.check")
-        val WAKE_CHECK = Address("multi-device-sync", "logic", "wake.check")
-        val WAKE_CHANGED = Address("multi-device-sync", "logic", "wake.changed")
+        val SHOULD_RING = Address("multi-device-sync", "alarm", "ring.check")
+        val WAKE_CHECK = Address("multi-device-sync", "alarm", "wake.check")
+        val WAKE_CHANGED = Address("multi-device-sync", "alarm", "wake.changed")
         const val OWNER_DEBOUNCE_MS = 1_000L
         const val PRUNE_EVERY_MS = 24L * 60L * 60L * 1000L
         const val KEEP_ALARMS_MS = 7L * 24L * 60L * 60L * 1000L

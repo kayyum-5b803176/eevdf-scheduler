@@ -8,7 +8,7 @@ import com.eevdf.kernel.network.Node
 
 /** The asking side of the `link/` messages (7.79.5): the coordinator's orders to the Bluetooth links. Answered by `link/link-endpoints.kt`. */
 internal class LinkLine(net: CoreRouter) {
-    private val port = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "link-line.kt"))
+    private val port = net.port(Node("multi-device-sync", "link-line.kt"))
 
     /** Listens for the chosen devices and dials them. Does nothing when Bluetooth sync is off or it already listens. */
     suspend fun start() = send(LINK_START, Fields.EMPTY)

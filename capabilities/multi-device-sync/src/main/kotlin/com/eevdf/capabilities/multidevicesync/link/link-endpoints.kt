@@ -38,6 +38,6 @@ internal class LinkEndpoints(private val net: CoreRouter, private val links: () 
         val LINK_START = Address("multi-device-sync", "link", "link.start")
         val LINK_STOP = Address("multi-device-sync", "link", "link.stop")
         val EXCHANGE_START = Address("multi-device-sync", "link", "exchange.start")
-        val EXCHANGE_CHANGED = Address("multi-device-sync", "logic", "exchange.changed")
+        val EXCHANGE_CHANGED = Address("multi-device-sync", "exchange.changed")
     }
 }

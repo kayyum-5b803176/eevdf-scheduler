@@ -161,8 +161,8 @@ class SyncCoordinator(
     )
     private val links = LinkLine(net)
 
-    /** Its claim on `foreground-service` for the Bluetooth link: from this file in `logic/`, so out through `logic/logic-switch.kt` first (7.38.0). */
-    private val claimPort = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "sync-coordinator.kt"))
+    /** Its claim on `foreground-service` for the Bluetooth link: from the top folder, so straight out through the manifest (7.38.0). */
+    private val claimPort = net.port(Node("multi-device-sync", "sync-coordinator.kt"))
 
     /** One alarm across the synced phones: shared stop, ring modes, alarms kept in step while closed. */
     private val alarms: AlarmSync by lazy {
@@ -819,8 +819,8 @@ class SyncCoordinator(
 
     companion object {
         const val CAPABILITY_ID = "multi-device-sync"
-        private val TASK_CHANGED = Address("multi-device-sync", "logic", "task.changed")
-        private val EXCHANGE_CHANGED = Address("multi-device-sync", "logic", "exchange.changed")
+        private val TASK_CHANGED = Address("multi-device-sync", "task.changed")
+        private val EXCHANGE_CHANGED = Address("multi-device-sync", "exchange.changed")
 
         // The background link's claim on the foreground service. Ids kept from the old
         // SyncLinkService so the user's notification-channel settings carry over.

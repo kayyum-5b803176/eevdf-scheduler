@@ -72,7 +72,7 @@ object TaskWakeManifest : CapabilityManifest {
     // What it sends: its ring-decision questions (7.37.0) and its claim on `foreground-service` while an alert is up with the app
     // closed (7.38.0). They all leave from `alert/` (7.43.0), so each goes out by that folder's switch file first (`switchCalls`).
     override val calls: Set<Address> = setOf(
-        Address("multi-device-sync", "logic", "wake.check"),
+        Address("multi-device-sync", "alarm", "wake.check"),
         Address("alarm-ringer", "excluded-app.check"),
         Address("app-foreground", "user.check"),
         Address("foreground-service", "claim.start"),
@@ -147,7 +147,7 @@ object TaskWakeManifest : CapabilityManifest {
             Address("task-list-screen", "timer.pause"),
         ),
         "alert" to setOf(
-            Address("multi-device-sync", "logic", "wake.check"),
+            Address("multi-device-sync", "alarm", "wake.check"),
             Address("alarm-ringer", "excluded-app.check"),
             Address("app-foreground", "user.check"),
             Address("foreground-service", "claim.start"),

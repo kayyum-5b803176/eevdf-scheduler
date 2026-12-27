@@ -49,46 +49,32 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("settings-storage", "values.read"),       // the settings here, and putting synced ones in use (7.77.1)
         Address("settings-storage", "values.apply"),
     )
-    // The folder `logic/` has a switch file (`logic/logic-switch.kt`); what its files may send is everything this capability calls. `folder/` (`folder/folder-switch.kt`) and `engine/` (`engine/engine-switch.kt`) send nothing.
+    // What each folder may send, through its own switch file. The files in the top folder (the coordinator and the three `-line.kt`) have
+    // no switch: they leave straight by this router, and their questions to `folder/`, `engine/` and `link/` never leave the capability.
+    // `folder/` and `engine/` only answer.
     override val switchCalls: Map<String, Set<Address>> = mapOf(
-        "logic" to setOf(
+        "alarm" to setOf(
             Address("alarm-ringer", "schedule.start"),
             Address("alarm-ringer", "schedule.pause"),
             Address("alarm-ringer", "ring.stop"),
-            Address("foreground-service", "claim.start"),
-            Address("foreground-service", "claim.stop"),
+        ),
+        "settings" to setOf(
             Address("settings-storage", "values.read"),
             Address("settings-storage", "values.apply"),
-            // Asked of the `folder/` folder by `folder-line.kt` (7.79.3); these packets stay inside this capability.
-            Address("multi-device-sync", "folder", "journal.write"),
-            Address("multi-device-sync", "folder", "round.start"),
-            Address("multi-device-sync", "folder", "devices.read"),
-            Address("multi-device-sync", "folder", "devices.write"),
-            // And of `engine/` by `engine-line.kt` (7.79.4).
-            Address("multi-device-sync", "engine", "copy.create"),
-            Address("multi-device-sync", "engine", "join.start"),
-            Address("multi-device-sync", "engine", "runs.apply"),
-            Address("multi-device-sync", "engine", "backup.apply"),
-            Address("multi-device-sync", "engine", "tasks.start"),
-            Address("multi-device-sync", "engine", "tasks.pause"),
-            // And of `link/` by `link-line.kt` (7.79.5).
-            Address("multi-device-sync", "link", "link.start"),
-            Address("multi-device-sync", "link", "link.stop"),
-            Address("multi-device-sync", "link", "exchange.start"),
         ),
         // `link/link-switch.kt` (7.79.5): how the clocks of two devices compared, and its report after a round.
         "link" to setOf(
             Address("task-storage", "clock-match.write"),
-            Address("multi-device-sync", "logic", "exchange.changed"),
+            Address("multi-device-sync", "exchange.changed"),
         ),
     )
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
     override val serves: Set<Address> = setOf(
-        Address("multi-device-sync", "logic", "ring.check"),
-        Address("multi-device-sync", "logic", "wake.check"),       // should a wake ring here? (7.78.0)
-        Address("multi-device-sync", "logic", "wake.changed"),     // hears that a wake was set or answered here (7.78.0)
-        Address("multi-device-sync", "logic", "task.changed"),     // hears that tasks were saved here (7.78.6)
-        Address("multi-device-sync", "logic", "settings.changed"),   // hears that a setting changed here (7.77.1)
+        Address("multi-device-sync", "alarm", "ring.check"),
+        Address("multi-device-sync", "alarm", "wake.check"),       // should a wake ring here? (7.78.0)
+        Address("multi-device-sync", "alarm", "wake.changed"),     // hears that a wake was set or answered here (7.78.0)
+        Address("multi-device-sync", "task.changed"),     // hears that tasks were saved here (7.78.6)
+        Address("multi-device-sync", "settings", "settings.changed"),   // hears that a setting changed here (7.77.1)
         // 7.79.3: what `folder/folder-endpoints.kt` answers about the shared folder.
         Address("multi-device-sync", "folder", "journal.write"),   // write my changes
         Address("multi-device-sync", "folder", "round.start"),     // one full sync: send, read, tidy
@@ -105,13 +91,13 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "link", "link.start"),
         Address("multi-device-sync", "link", "link.stop"),
         Address("multi-device-sync", "link", "exchange.start"),        // a round with the linked devices
-        Address("multi-device-sync", "logic", "exchange.changed"),     // hears what a round did
+        Address("multi-device-sync", "exchange.changed"),     // hears what a round did
     )
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED)
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy
     // answer there still rings.
     override val profile = ResourceProfile(priority = Priority.BULK, maxConcurrent = 4, queue = 8)
-    override val critical: Set<Address> = setOf(Address("multi-device-sync", "logic", "ring.check"), Address("multi-device-sync", "logic", "wake.check"))
+    override val critical: Set<Address> = setOf(Address("multi-device-sync", "alarm", "ring.check"), Address("multi-device-sync", "alarm", "wake.check"))
     override val answers: Set<RequestTopic<*, *>> = setOf(
         Topics.SAFETY_COPIES_REQUESTED,
     )
@@ -135,7 +121,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
 }
 
 /**
- * ALSO ANSWERS the `multi-device-sync/logic/ring.check` endpoint (v6.42.0): asked by
+ * ALSO ANSWERS the `multi-device-sync/alarm/ring.check` endpoint (v6.42.0): asked by
  * alarm-ringer at expiry; answered from memory by AlarmSync (Swarm / Handover).
  * If this capability is unavailable the asker gets no answer and rings —
  * the safe default.

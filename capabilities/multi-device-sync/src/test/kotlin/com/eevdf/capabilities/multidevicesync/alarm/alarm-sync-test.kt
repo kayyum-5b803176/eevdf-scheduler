@@ -189,7 +189,7 @@ class AlarmSyncTest {
         a.sync(); b.sync(); b.refresh()
         assertEquals("B should stay silent", false, b.alarms.shouldRing("Alpha"))
         // 7.78.0: a wake of the same task is another matter; the old timer alarm must not silence it.
-        val wake = runBlocking { b.net.port(com.eevdf.kernel.network.Node("task-wake", "alert", "x.kt")).call<Unit, Boolean>(Address("multi-device-sync", "logic", "wake.check"), Unit).orNull() }
+        val wake = runBlocking { b.net.port(com.eevdf.kernel.network.Node("task-wake", "alert", "x.kt")).call<Unit, Boolean>(Address("multi-device-sync", "alarm", "wake.check"), Unit).orNull() }
         assertEquals("a wake rings", true, wake)
     }
 

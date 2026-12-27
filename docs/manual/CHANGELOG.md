@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.79.6 — sync: the name `logic` is gone from the bus
+
+`versionName` 7.79.5 → 7.79.6, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; `manifest-truth-test`, which failed since 7.79.1; the simulation of one card and two phones; "may this ring?" with the real manifests of `alarm-ringer`, `task-wake` and the sync, also while the sync is quarantined; the architecture guard. The titles in the bus log and the database do not change. Run `scripts/apply-7.79.6-deletions.sh`.
+
+- `multi-device-sync/logic/ring.check`, `wake.check` and `wake.changed` are now in `alarm/`; `settings.changed` in `settings/`; `task.changed` and `exchange.changed` in the top folder. `alarm-ringer` and `task-wake` ask at the new address.
+- `alarm/` and `settings/` have their own switch file. `logic-switch.kt` is removed.
+- Each folder may send only what it needs (`switchCalls`): only `alarm/` can order `alarm-ringer`, only `settings/` can ask `settings-storage`.
+
 ## 7.79.5 — sync: the Bluetooth links are asked over bus v2
 
 `versionName` 7.79.4 → 7.79.5, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; one simulation with the real link code over a stand-in Bluetooth (link, tasks and a menu option both ways, the other app closed and opened again), same results as 7.79.4; the architecture guard. The Bluetooth protocol and the database do not change. No file moved.

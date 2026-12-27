@@ -52,7 +52,7 @@ internal class SettingsSync(
 ) {
     /** What was last agreed on with the others: the sync's own notes, not a setting. */
     private val state = appContext.getSharedPreferences("settings_sync_state", Context.MODE_PRIVATE)
-    private val port = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "settings-sync.kt"))
+    private val port = net.port(Node("multi-device-sync", SettingsSwitch.FOLDER, "settings-sync.kt"))
 
     init {
         // A hint: the settings are read again every time, so a missed copy is made good by the next one or the next start.
@@ -145,6 +145,6 @@ internal class SettingsSync(
         const val HAD = "had:"
         val SHARED = Address("settings-storage", "values.read")
         val USE = Address("settings-storage", "values.apply")
-        val CHANGED_HERE = Address("multi-device-sync", LogicSwitch.FOLDER, "settings.changed")
+        val CHANGED_HERE = Address("multi-device-sync", SettingsSwitch.FOLDER, "settings.changed")
     }
 }

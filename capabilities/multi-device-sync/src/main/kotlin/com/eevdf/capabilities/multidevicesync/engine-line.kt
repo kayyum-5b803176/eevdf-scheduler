@@ -10,7 +10,7 @@ import com.eevdf.kernel.network.Node
  * lock. Each throws with the reason when it could not be done. The answering side is `engine/engine-endpoints.kt`.
  */
 internal class EngineLine(net: CoreRouter) {
-    private val port = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "engine-line.kt"))
+    private val port = net.port(Node("multi-device-sync", "engine-line.kt"))
 
     /** Copies the whole database aside; the copy's name, or null when it could not be made (never a reason to stop). */
     suspend fun safetyCopy(reason: String): String? =

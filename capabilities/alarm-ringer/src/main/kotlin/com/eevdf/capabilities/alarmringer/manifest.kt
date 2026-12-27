@@ -60,14 +60,14 @@ object AlarmRingerManifest : CapabilityManifest {
     // service and the stop receiver are in `ring/` and leave by its switch file first (`switchCalls`).
     override val calls: Set<Address> = setOf(
         Address("app-foreground", "user.check"),
-        Address("multi-device-sync", "logic", "ring.check"),
+        Address("multi-device-sync", "alarm", "ring.check"),
         Address("foreground-service", "claim.start"),
         Address("foreground-service", "claim.stop"),
     )
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         "ring" to setOf(
             Address("app-foreground", "user.check"),
-            Address("multi-device-sync", "logic", "ring.check"),
+            Address("multi-device-sync", "alarm", "ring.check"),
             Address("foreground-service", "claim.start"),
             Address("foreground-service", "claim.stop"),
         ),
@@ -111,7 +111,7 @@ object AlarmRingerManifest : CapabilityManifest {
  * "Foreground user" setting is on: a user that is not in front takes the same silent path as below. No answer within 1 s
  * means in front: the alarm rings.
  *
- * ALSO ASKS the `multi-device-sync/logic/ring.check` endpoint (v6.42.0) when a timer
+ * ALSO ASKS the `multi-device-sync/alarm/ring.check` endpoint (v6.42.0) when a timer
  * expires: multi-device-sync answers whether THIS phone should make a sound
  * (Handover mode keeps the other phones silent). No answer within 1 s means
  * ring. A silent alarm still posts its notification (no banner, no
