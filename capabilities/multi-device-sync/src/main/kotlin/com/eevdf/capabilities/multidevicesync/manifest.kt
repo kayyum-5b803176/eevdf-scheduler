@@ -57,7 +57,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
             Address("alarm-ringer", "ring.stop"),
             Address("foreground-service", "claim.start"),
             Address("foreground-service", "claim.stop"),
-            Address("task-storage", "clock-match.write"),
             Address("settings-storage", "values.read"),
             Address("settings-storage", "values.apply"),
             // Asked of the `folder/` folder by `folder-line.kt` (7.79.3); these packets stay inside this capability.
@@ -72,6 +71,15 @@ object MultiDeviceSyncManifest : CapabilityManifest {
             Address("multi-device-sync", "engine", "backup.apply"),
             Address("multi-device-sync", "engine", "tasks.start"),
             Address("multi-device-sync", "engine", "tasks.pause"),
+            // And of `link/` by `link-line.kt` (7.79.5).
+            Address("multi-device-sync", "link", "link.start"),
+            Address("multi-device-sync", "link", "link.stop"),
+            Address("multi-device-sync", "link", "exchange.start"),
+        ),
+        // `link/link-switch.kt` (7.79.5): how the clocks of two devices compared, and its report after a round.
+        "link" to setOf(
+            Address("task-storage", "clock-match.write"),
+            Address("multi-device-sync", "logic", "exchange.changed"),
         ),
     )
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
@@ -93,6 +101,11 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "engine", "backup.apply"),   // merge a backup
         Address("multi-device-sync", "engine", "tasks.start"),   // tasks take part in the sync, or not
         Address("multi-device-sync", "engine", "tasks.pause"),
+        // 7.79.5: what `link/link-endpoints.kt` answers, and what it reports to the coordinator.
+        Address("multi-device-sync", "link", "link.start"),
+        Address("multi-device-sync", "link", "link.stop"),
+        Address("multi-device-sync", "link", "exchange.start"),        // a round with the linked devices
+        Address("multi-device-sync", "logic", "exchange.changed"),     // hears what a round did
     )
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED)
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy

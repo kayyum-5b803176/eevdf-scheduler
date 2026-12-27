@@ -31,6 +31,8 @@ is closed, replaced or restarted.
 | `folder-line.kt` | Asks the folder by bus v2 message: `journal.write`, `round.start`, `devices.read`, `devices.write` | no |
 | `folder/folder-switch.kt` / `folder/folder-endpoints.kt` | The folder's only door / what it answers | switch only |
 | `folder/sync-session.kt` | One full cycle: send, read, join, send, tidy | no |
+| `link-line.kt` | Orders the Bluetooth links by bus v2 message: `link.start`, `link.stop`, `exchange.start` | no |
+| `link/link-switch.kt` / `link/link-endpoints.kt` | The links' only door / what they answer; reports `exchange.changed` after a round | switch only |
 | `engine/task-run-invariants.kt` | "Only one task runs" repair after a merge | no |
 | `engine/android-sync-db.kt` | `SyncDb` over live Room, and over a backup file | yes |
 | `sync-coordinator.kt` | When to sync; bus in/out; safety copies; UI state | yes |

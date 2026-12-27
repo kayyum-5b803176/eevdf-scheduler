@@ -1,0 +1,43 @@
+package com.eevdf.capabilities.multidevicesync
+
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.EndpointHandler
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Node
+
+/**
+ * What the `link/` folder answers on the packet network (7.79.5), and the one report it sends: `exchange.changed`, after every round with
+ * another device. Flat [Fields]. Registered by [LinkSwitch]. Every order returns at once; the links work on their own.
+ */
+internal class LinkEndpoints(private val net: CoreRouter, private val links: () -> PhoneLinks) {
+    private val port = net.port(Node("multi-device-sync", LinkSwitch.FOLDER, FILE))
+
+    fun serve() {
+        // {} → {}
+        net.serve(LINK_START, FILE, EndpointHandler<Fields, Fields> { _ -> answerOrError { links().start(); Fields.EMPTY } })
+        // {} → {}
+        net.serve(LINK_STOP, FILE, EndpointHandler<Fields, Fields> { _ -> answerOrError { links().stop(); Fields.EMPTY } })
+        // {dial} → {}: a round with every linked device; with `dial` the missing ones are tried again too
+        net.serve(EXCHANGE_START, FILE, EndpointHandler<Fields, Fields> { f ->
+            val dial = f.booleanOr("dial", false)
+            answerOrError { if (dial) links().syncNow() else links().requestRound(); Fields.EMPTY }
+        })
+    }
+
+    /** `confirmed`: the other device proved it has everything of this member. */
+    suspend fun report(r: DeviceExchange.Result) {
+        port.call<Fields, Unit>(EXCHANGE_CHANGED, Fields.of(
+            "name" to r.remoteName, "filesSent" to r.filesSent, "filesReceived" to r.filesReceived, "bytesSent" to r.bytesSent,
+            "bytesReceived" to r.bytesReceived, "filesDeleted" to r.filesDeleted, "clockOffsetMs" to r.clockOffsetMs, "confirmed" to (r.confirmed != null),
+        ), LOCAL_SMALL_MS)
+    }
+
+    private companion object {
+        const val FILE = "link-endpoints.kt"
+        val LINK_START = Address("multi-device-sync", "link", "link.start")
+        val LINK_STOP = Address("multi-device-sync", "link", "link.stop")
+        val EXCHANGE_START = Address("multi-device-sync", "link", "exchange.start")
+        val EXCHANGE_CHANGED = Address("multi-device-sync", "logic", "exchange.changed")
+    }
+}

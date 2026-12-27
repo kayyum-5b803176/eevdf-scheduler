@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.79.5 — sync: the Bluetooth links are asked over bus v2
+
+`versionName` 7.79.4 → 7.79.5, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; one simulation with the real link code over a stand-in Bluetooth (link, tasks and a menu option both ways, the other app closed and opened again), same results as 7.79.4; the architecture guard. The Bluetooth protocol and the database do not change. No file moved.
+
+- `link/` has a switch (`LinkSwitch`) and answers three orders: `sync.link.start`, `sync.link.stop`, `sync.exchange.start` (`LinkEndpoints`). `sync-coordinator` asks through `LinkLine`.
+- After a round with another device `link/` reports `sync.exchange.changed`; before, the coordinator was called with the link's own class.
+- `task-storage/clock-match.write` leaves through the switch `link`, where `clock-report.kt` is.
+- Still direct, through the switch: is a link open, is Bluetooth on, and the look every few seconds for a missing device.
+
 ## 7.79.4 — sync: the merge engine is asked over bus v2
 
 `versionName` 7.79.3 → 7.79.4, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 91 sync tests, 3 of them new (`engine-endpoints-test.kt`); the old and the new version in one simulation (one card, two phones, restore, tasks switched off and on), same results; the architecture guard. The database does not change. Run `scripts/apply-7.79.4-deletions.sh`.

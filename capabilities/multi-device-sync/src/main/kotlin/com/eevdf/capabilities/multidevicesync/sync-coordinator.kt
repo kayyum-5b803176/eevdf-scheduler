@@ -144,29 +144,23 @@ class SyncCoordinator(
     private val place = FolderSwitch(appContext, net, { folderUri() }, { peerId() }, { engine.live() }, clock::nowEpochMillis, { appVersion() }, { memberName() })
     private val folder = FolderLine(net)
 
-    private val link = BluetoothLink(appContext)
-
     /** When the oldest save that has not been written to the card yet happened; 0 = none waiting. */
     @Volatile private var pendingSince: Long = 0L
-    private val clocks = ClockReport(appContext, net)
     private val options = SyncOptions(appContext)
     private val settingsSync = SettingsSync(
         appContext, net, options, scope, lock, database = { engine.start(); engine.db() }, place = { peerId() }, enabled = { isEnabled() },
-        now = clock::nowEpochMillis, sendSoon = { if (links.anyOpen()) quickPush() else schedulePush() },
+        now = clock::nowEpochMillis, sendSoon = { if (link.anyOpen()) quickPush() else schedulePush() },
     )
 
-    /** The live Bluetooth links to the chosen devices. */
-    private val links: PhoneLinks by lazy {
-        PhoneLinks(
-            link = link, clock = clock, scope = scope, lock = lock,
-            folder = folder,
-            openExchange = { progress -> place.exchange(memberName(), clocks::steady, progress) },
-            ready = { bluetoothReady(it) },
-            mayDial = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true || it.keepAlive },
-            onRound = { onRoundDone(it) }, onStatus = { setBtStatus(it) },
-            onFailure = { report(Topics.SYNC_FAILED, it) },
-        )
-    }
+    /** The Bluetooth links to the chosen devices: orders by message ([links]), the quick looks through the switch ([link]). */
+    private val link = LinkSwitch(
+        appContext, net, clock, scope, lock, folder,
+        openExchange = { steady, progress -> place.exchange(memberName(), steady, progress) },
+        syncEnabled = { isEnabled() }, onScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
+        confirm = { place.confirm(it) }, onStatus = { setBtStatus(it) }, onFailure = { report(Topics.SYNC_FAILED, it) },
+    )
+    private val links = LinkLine(net)
+
     /** Its claim on `foreground-service` for the Bluetooth link: from this file in `logic/`, so out through `logic/logic-switch.kt` first (7.38.0). */
     private val claimPort = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "sync-coordinator.kt"))
 
@@ -182,9 +176,9 @@ class SyncCoordinator(
             database = { engine.db() },
             phoneId = { folder.devices()?.id },
             phoneName = { Build.MODEL ?: "phone" },
-            linkedTo = { links.linkedTo(it) },
+            linkedTo = { link.linkedTo(it) },
             appOnScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
-            sendSoon = { if (links.anyOpen()) quickPush() else schedulePush() },
+            sendSoon = { if (link.anyOpen()) quickPush() else schedulePush() },
             report = { text -> report(Topics.SYNC_MAINTENANCE, text) },
         )
     }
@@ -193,11 +187,12 @@ class SyncCoordinator(
         alarms.start()
         net.serve(TASK_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { _ ->
             schedulePush()
-            if (links.anyOpen()) quickPush()
+            if (link.anyOpen()) quickPush()
             scope.launch { refreshDot() }
             alarms.onLocalAction()
         })
         net.subscribe(Multicasts.TASK_CHANGED, TASK_CHANGED)
+        net.serve(EXCHANGE_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { round -> onRoundDone(round) })
         bus.subscribe(Topics.APP_FOREGROUND_CHANGED, CAPABILITY_ID) { foreground ->
             if (foreground) {
                 requestSync(quiet = false)
@@ -289,7 +284,7 @@ class SyncCoordinator(
     /** Asks for a full sync now (and an exchange with the other phone). Safe from any thread. */
     fun syncNow() {
         requestSync(quiet = false)
-        links.syncNow()
+        scope.launch { links.exchange(dial = true) }
     }
 
     /**
@@ -357,10 +352,10 @@ class SyncCoordinator(
             val onScreen = bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true
             val devices = folder.devices(withWaiting = onScreen)
             if (!onScreen) {
-                if (devices?.keepAlive == true && bluetoothReady(devices)) links.connect(devices)
+                if (devices?.keepAlive == true && link.ready(devices)) link.connect(devices)
                 continue
             }
-            if (devices != null) links.connect(devices)
+            if (devices != null) link.connect(devices)
             val changed = place.changed()
             val pending = runCatching { engine.hasPendingChanges() }.getOrDefault(false)
             if (changed || pending) syncCycle(quiet = true) else refreshDot(devices)
@@ -473,11 +468,11 @@ class SyncCoordinator(
         val applied = r.long("applied").toInt()
         val tables = r.string("tables").split(',').filter { it.isNotEmpty() }
         val writeError = r.stringOr("writeError", "").ifEmpty { null }
-        clocks.livesOn(r.stringOr("device", "").ifEmpty { null })
+        link.livesOn(r.stringOr("device", "").ifEmpty { null })
         for (n in notes) report(Topics.SYNC_MAINTENANCE, n)
         if (lines > 0) {
             bus.publish(Topics.SYNC_LOCAL_PUBLISHED, SyncLocalPublished(lines, r.long("bytes")), CAPABILITY_ID)
-            links.requestRound()
+            links.exchange()
         }
         if (r.long("announced") > 0) report(Topics.SYNC_MAINTENANCE, "Joined: shared ${r.long("announced")} rows that only this user had")
         if (r.long("discarded") > 0) report(Topics.SYNC_MAINTENANCE, "Joined: dropped ${r.long("discarded")} rows the group did not have")
@@ -562,7 +557,7 @@ class SyncCoordinator(
 
     fun bluetoothPermissionGranted() {
         refreshUiSoon()
-        if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true) links.start()
+        if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true) scope.launch { links.start() }
     }
 
     /**
@@ -613,7 +608,7 @@ class SyncCoordinator(
 
     private suspend fun keepAliveOn(): Boolean {
         val s = folder.devices()
-        return s?.keepAlive == true && bluetoothReady(s)
+        return s?.keepAlive == true && link.ready(s)
     }
 
     /**
@@ -624,7 +619,7 @@ class SyncCoordinator(
     private fun updateLinkService() {
         scope.launch {
             val devices = folder.devices()
-            if (devices?.keepAlive == true && bluetoothReady(devices)) {
+            if (devices?.keepAlive == true && link.ready(devices)) {
                 val peer = devices.peers.takeIf { it.isNotEmpty() }?.joinToString { it.name } ?: lastPeerName ?: "the other phone"
                 lastPeerName = peer
                 claimPort.call<Fields, ForegroundClaimResult>(CLAIM_START,
@@ -651,21 +646,26 @@ class SyncCoordinator(
 
     @Volatile private var lastPeerName: String? = null
 
-    private fun bluetoothReady(s: SyncDevices?): Boolean =
-        isEnabled() && s != null && s.bluetooth && s.peers.isNotEmpty() &&
-            link.isAvailable && link.hasPermission() && link.isOn()
-
-    private fun onRoundDone(r: DeviceExchange.Result) {
-        val moved = r.bytesSent > 0 || r.bytesReceived > 0 || r.filesDeleted > 0
-        val clockWarning = if (kotlin.math.abs(r.clockOffsetMs) > BT_CLOCK_WARN_MS) {
-            "The phones' clocks differ by ${kotlin.math.abs(r.clockOffsetMs) / 1000} s. Timers started on one phone will " +
+    /** The report of `link/` after a round with another device. */
+    private fun onRoundDone(r: Fields) {
+        val filesSent = r.long("filesSent").toInt()
+        val filesReceived = r.long("filesReceived").toInt()
+        val bytesSent = r.long("bytesSent")
+        val bytesReceived = r.long("bytesReceived")
+        val filesDeleted = r.long("filesDeleted").toInt()
+        val clockOffsetMs = r.long("clockOffsetMs")
+        val name = r.string("name")
+        val confirmed = r.boolean("confirmed")
+        val moved = bytesSent > 0 || bytesReceived > 0 || filesDeleted > 0
+        val clockWarning = if (kotlin.math.abs(clockOffsetMs) > BT_CLOCK_WARN_MS) {
+            "The phones' clocks differ by ${kotlin.math.abs(clockOffsetMs) / 1000} s. Timers started on one phone will " +
                 "look that much off on the other. Turn on automatic date & time on both."
         } else null
         val previousWarning = _ui.value.btClockWarning
         _ui.value = _ui.value.copy(
             btLastExchangeMs = if (moved) clock.nowEpochMillis() else _ui.value.btLastExchangeMs,
             btLastSummary = if (moved) {
-                "sent ${r.filesSent} file(s) / ${kb(r.bytesSent)}, received ${r.filesReceived} / ${kb(r.bytesReceived)}"
+                "sent ${filesSent} file(s) / ${kb(bytesSent)}, received ${filesReceived} / ${kb(bytesReceived)}"
             } else _ui.value.btLastSummary,
             btClockWarning = clockWarning,
         )
@@ -673,14 +673,13 @@ class SyncCoordinator(
             if (moved) {
                 bus.publish(
                     Topics.SYNC_DEVICE_EXCHANGED,
-                    SyncDeviceExchanged(r.remoteName, r.filesSent, r.filesReceived, r.bytesSent, r.bytesReceived, r.filesDeleted, r.clockOffsetMs),
+                    SyncDeviceExchanged(name, filesSent, filesReceived, bytesSent, bytesReceived, filesDeleted, clockOffsetMs),
                     CAPABILITY_ID,
                 )
             }
             if (clockWarning != null && previousWarning == null) report(Topics.SYNC_MAINTENANCE, clockWarning)
-            clocks.met(r) { folder.devices()?.id }
-            if (r.confirmed != null) { place.confirm(r); refreshDot() }
-            if (r.filesReceived > 0) syncCycle(quiet = true)
+            if (confirmed) refreshDot()
+            if (filesReceived > 0) syncCycle(quiet = true)
         }
     }
 
@@ -697,7 +696,7 @@ class SyncCoordinator(
         quickPushJob = scope.launch {
             delay(BT_EVENT_DEBOUNCE_MS)
             pushNow()
-            links.requestRound()
+            links.exchange()
         }
     }
 
@@ -821,6 +820,7 @@ class SyncCoordinator(
     companion object {
         const val CAPABILITY_ID = "multi-device-sync"
         private val TASK_CHANGED = Address("multi-device-sync", "logic", "task.changed")
+        private val EXCHANGE_CHANGED = Address("multi-device-sync", "logic", "exchange.changed")
 
         // The background link's claim on the foreground service. Ids kept from the old
         // SyncLinkService so the user's notification-channel settings carry over.

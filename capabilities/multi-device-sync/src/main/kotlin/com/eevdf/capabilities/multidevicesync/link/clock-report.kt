@@ -16,7 +16,7 @@ import com.eevdf.kernel.network.Reply
  */
 internal class ClockReport(private val appContext: Context, net: CoreRouter) {
 
-    private val port = net.port(Node("multi-device-sync", LogicSwitch.FOLDER, "clock-report.kt"))
+    private val port = net.port(Node("multi-device-sync", LinkSwitch.FOLDER, "clock-report.kt"))
     @Volatile private var toldDevice: String? = null
     private val toldClocks = java.util.Collections.synchronizedSet(HashSet<DeviceExchange.Clocks>())
 
