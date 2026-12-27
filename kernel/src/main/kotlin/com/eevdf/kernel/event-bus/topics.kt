@@ -52,26 +52,6 @@ object Topics {
     val TIMER_EXPIRED = Topic<String>("timer.expired")
 
     /**
-     * Published by alarm-ringer. Payload: [AlarmRingingEvent] (task name + type).
-     *
-     * Retained: a best-effort echo of the last alarm that started ringing, so
-     * a subscriber attaching after the fact (rather than being live at the
-     * moment of the event) has something to read via
-     * `bus.getLast(Topics.ALARM_RINGING)`. NOT the authoritative "is an alarm
-     * ringing right now" check — that already exists as
-     * `kernel/contracts/AlarmRingingQuery`, a synchronous query against
-     * AlarmScheduler's real persisted state, used specifically for cold-start
-     * recovery. This retained value can go stale (e.g. after
-     * `Topics.ALARM_STOPPED`, since retention isn't cleared on a different
-     * topic firing) — treat it as "the last alarm.ringing payload", not as
-     * live ringing state.
-     */
-    val ALARM_RINGING = Topic<AlarmRingingEvent>("alarm.ringing", retained = true)
-
-    /** Published by alarm-ringer. Payload: the stopped task's id. */
-    val ALARM_STOPPED = Topic<String>("alarm.stopped")
-
-    /**
      * Published by task-list-screen's `ListBuilderDelegate` (the RT-window
      * transition-detection point — see its own KDoc), not by task-scheduling
      * despite the name suggesting otherwise; see task-scheduling's
@@ -213,7 +193,7 @@ object Topics {
 
     /**
      * Published by `sound` itself, right after a sound genuinely starts
-     * playing — whether triggered by [ALARM_RINGING] or [SOUND_CUE_REQUESTED].
+     * playing — whether triggered by `alarm/changed` or [SOUND_CUE_REQUESTED].
      * Payload: a short human-readable description of what started, e.g.
      * `"alarm:ALARM"` or `"cue:EXECUTE"` — not itself meant to be parsed by
      * another capability, just to be legible in the bus log.
@@ -222,7 +202,7 @@ object Topics {
 
     /**
      * Published by `sound`, right after it stops playing in response to
-     * [ALARM_STOPPED]. Payload: unused (Unit) — a pure signal. NOT published
+     * `alarm/changed`. Payload: unused (Unit) — a pure signal. NOT published
      * for [SOUND_CUE_REQUESTED] playback, which is one-shot and
      * self-terminating with no explicit stop call to hang this off of (see
      * `SoundCueHandler`'s KDoc).
@@ -810,10 +790,10 @@ data class ForegroundServiceRequest(
 data class AlarmDelayStartRequest(val taskName: String, val delaySecs: Long)
 
 /**
- * Payload for [Topics.ALARM_RINGING].
+ * Payload of `Multicasts.ALARM_CHANGED` when it rings.
  *
  * Carries [taskType] (not just the task name) because the two real
- * subscribers this topic exists for — `sound` and `vibration` — need it to
+ * listeners this report exists for — `sound` and `vibration` — need it to
  * pick the right ALARM/NOTIFICATION/CUSTOM preference profile, exactly like
  * [AlarmTimerExpireRequest] already does for the same reason.
  */

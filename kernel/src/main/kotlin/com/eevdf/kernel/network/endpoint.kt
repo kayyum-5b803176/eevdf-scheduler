@@ -535,6 +535,13 @@ object Multicasts {
      * `refused`: Android would not run the service, and the claim is dropped. The owner decides what to tell the user.
      */
     val SERVICE_CLAIM_CHANGED = Multicast("service-claim", "changed")
+
+    /**
+     * The timer alarm began to ring or was stopped (7.80.6; it was `alarm.ringing` and `alarm.stopped`). Fields: `state` (ringing, stopped),
+     * `task`, and for a ringing one `type` and `silent`. One report for both, so its number says which came last: a listener that hears
+     * them the wrong way round ignores the older one ([SequenceWatch]) and never starts a sound that was already stopped.
+     */
+    val ALARM_CHANGED = Multicast("alarm", "changed")
 }
 
 /** What one member did with its copy of a multicast: [reply] is `Ok` when it handled it, otherwise how and where it did not (see its trace). */

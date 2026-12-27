@@ -662,6 +662,8 @@ class TaskViewModel @Inject constructor(
         alarmOverrun.startInAppOverrunCounter(_taskName, initialElapsedSeconds)
 
     fun stopAlarmSound() = alarmOverrun.stopAlarmSound()
+    /** Is the task list visible? Set by it, on the main thread. */
+    internal var screenStarted = false
 
     fun isAlarmActive(): Boolean = alarmOverrun.isAlarmActive()
 

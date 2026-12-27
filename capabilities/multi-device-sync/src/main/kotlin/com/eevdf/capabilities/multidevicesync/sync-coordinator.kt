@@ -16,7 +16,6 @@ import com.eevdf.kernel.eventbus.NotificationImportance
 import com.eevdf.kernel.eventbus.SyncPhase
 import com.eevdf.kernel.eventbus.SyncRemoteApplied
 import com.eevdf.kernel.eventbus.SyncStatus
-import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
@@ -77,7 +76,7 @@ import java.io.File
  */
 class SyncCoordinator(
     context: Context,
-    private val bus: EventBus,
+    @Suppress("UNUSED_PARAMETER") bus: EventBus,
     private val net: CoreRouter,
     private val clock: Clock,
     /** The bytes of a connection to another device; the one thing of `bluetooth` that is not a message. */
@@ -166,7 +165,7 @@ class SyncCoordinator(
 
     /** One alarm across the synced phones: what happened goes by message ([alarms]), the quick looks through the switch ([alarm]). */
     private val alarm = AlarmSwitch(
-        bus = bus, net = net, clock = clock, scope = scope, lock = lock,
+        net = net, clock = clock, scope = scope, lock = lock,
         syncEnabled = { isEnabled() },
         database = { engine.db() },
         phoneId = { folder.devices()?.id },

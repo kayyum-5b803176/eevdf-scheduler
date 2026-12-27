@@ -1,7 +1,6 @@
 package com.eevdf.capabilities.multidevicesync
 
 import com.eevdf.kernel.clock.Clock
-import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.CoreRouter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.Mutex
@@ -13,7 +12,6 @@ import kotlinx.coroutines.sync.Mutex
  * send is `switchCalls["alarm"]` in the manifest. A trace that stops here names this file.
  */
 internal class AlarmSwitch(
-    bus: EventBus,
     net: CoreRouter,
     clock: Clock,
     scope: CoroutineScope,
@@ -28,7 +26,7 @@ internal class AlarmSwitch(
     sendSoon: () -> Unit,
     report: suspend (String) -> Unit,
 ) {
-    private val alarms = AlarmSync(bus, net, clock, scope, lock, syncEnabled, database, phoneId, phoneName, linkedTo, appOnScreen, sendSoon, report)
+    private val alarms = AlarmSync(net, clock, scope, lock, syncEnabled, database, phoneId, phoneName, linkedTo, appOnScreen, sendSoon, report)
 
     init {
         alarms.start()

@@ -14,8 +14,6 @@ object AlarmRingerManifest : CapabilityManifest {
     override val capabilityId = "alarm-ringer"
     override val shortName = "alarm"
     override val publishes: Set<Topic<*>> = setOf(
-        Topics.ALARM_RINGING,
-        Topics.ALARM_STOPPED,
         // The countdown / delay / expired notifications are claims on `foreground-service`.
         Topics.NOTIFICATION_CANCEL_REQUESTED,
         Topics.NOTIFICATION_POST_REQUESTED,   // the silent "Missed timer" notice after a boot (v6.82.0)
@@ -61,6 +59,7 @@ object AlarmRingerManifest : CapabilityManifest {
         Address("alarm-ringer", "screen", "screen.changed"),
         Address("alarm-ringer", "service-claim.changed"),
     )
+    override val multicastPublishes: Set<Multicast> = setOf(Multicasts.ALARM_CHANGED)   // it rings, or was stopped (7.80.6)
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SERVICE_CLAIM_CHANGED, Multicasts.SCREEN_CHANGED)
     // Critical (7.44.0): the alarm is never queued or refused by the network's limits; its own handlers are not capped either.
     override val profile = ResourceProfile(priority = Priority.CRITICAL)
@@ -124,6 +123,6 @@ object AlarmRingerManifest : CapabilityManifest {
  * expires: multi-device-sync answers whether THIS phone should make a sound
  * (Handover mode keeps the other phones silent). No answer within 1 s means
  * ring. A silent alarm still posts its notification (no banner, no
- * full-screen screen) and publishes ALARM_RINGING with silent = true, which
+ * full-screen screen) and reports `alarm/changed` with silent = true, which
  * sound and vibration skip; stopping works exactly as for a ringing alarm.
  */

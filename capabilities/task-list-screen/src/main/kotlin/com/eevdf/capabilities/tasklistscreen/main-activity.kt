@@ -23,7 +23,6 @@ import com.eevdf.capabilities.navigationroutes.AppRoutes
 import com.eevdf.capabilities.settingsstorage.contract.AutoSwitchPrefs
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.capabilities.settingsstorage.contract.DisplayPrefs
 import com.eevdf.capabilities.settingsstorage.contract.HardwareKeyPrefs
 import android.view.KeyEvent
@@ -301,14 +300,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Replaces the old alarmStopReceiver (a raw BroadcastReceiver for the
-        // local ACTION_STOP_ALARM intent) -- alarm-ringer publishes
-        // Topics.ALARM_STOPPED on the bus instead (see AlarmStopReceiver's
-        // KDoc). Torn down by the same unsubscribeAll(CAPABILITY_ID) call in
-        // onStop() below -- no separate lifecycle to manage.
-        viewModel.bus.subscribe(Topics.ALARM_STOPPED, CAPABILITY_ID) {
-            viewModel.stopAlarmSound()
-        }
+        // From here to onStop() a stopped alarm (alarm/changed, heard by [TimerOwnerHost]) also ends the ringing state of this screen.
+        viewModel.screenStarted = true
     }
 
     override fun onStop() {
@@ -318,6 +311,7 @@ class MainActivity : AppCompatActivity() {
         // registered under it: the ViewModel uses its own per-instance id ([TaskViewModel.subscriberId]) and
         // the wake links their own ([WakeLinks]). Only what onStart() registers again belongs here.
         viewModel.bus.unsubscribeAll(CAPABILITY_ID)
+        viewModel.screenStarted = false
     }
 
     /**

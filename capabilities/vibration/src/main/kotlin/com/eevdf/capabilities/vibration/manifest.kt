@@ -3,6 +3,9 @@ package com.eevdf.capabilities.vibration
 import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Multicast
+import com.eevdf.kernel.network.Multicasts
 
 /**
  * Fully isolated: zero dependency on `sound`, `alarm-ringer`,
@@ -17,14 +20,17 @@ import com.eevdf.kernel.eventbus.Topics
  */
 object VibrationManifest : CapabilityManifest {
     override val capabilityId = "vibration"
+    override val shortName = "vibration"
     override val publishes: Set<Topic<*>> = setOf(Topics.VIBRATION_STARTED, Topics.VIBRATION_STOPPED)
     override val subscribes: Set<Topic<*>> = setOf(
-        Topics.ALARM_RINGING,
-        Topics.ALARM_STOPPED,
         Topics.VIBRATION_PREVIEW_REQUESTED,
         Topics.WAKE_ALERT_REQUESTED,
         Topics.WAKE_ALERT_STOP_REQUESTED,
     )
+
+    // Hears that the timer alarm rings or was stopped (bus v2 since 7.80.6).
+    override val serves: Set<Address> = setOf(Address("vibration", "alarm.changed"))
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.ALARM_CHANGED)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // If unavailable: no alarm vibration, no pattern preview plays. The

@@ -204,21 +204,23 @@ object CapabilityBindings {
         net: CoreRouter,
     ): TaskSavedCompactionHandler = TaskSavedCompactionHandler(runLog, net)
 
-    /** sound: plays/stops alarm sound on alarm.ringing/stopped, plays cue sounds. */
+    /** sound: plays/stops alarm sound on alarm/changed, plays cue sounds. */
     @Provides
     @Singleton
     fun provideSoundCueHandler(
         @ApplicationContext context: Context,
         bus: EventBus,
-    ): SoundCueHandler = SoundCueHandler(context, bus)
+        net: CoreRouter,
+    ): SoundCueHandler = SoundCueHandler(context, bus, net)
 
-    /** vibration: vibrates/stops on alarm.ringing/stopped, plays pattern previews. */
+    /** vibration: vibrates/stops on alarm/changed, plays pattern previews. */
     @Provides
     @Singleton
     fun provideVibrationCueHandler(
         @ApplicationContext context: Context,
         bus: EventBus,
-    ): VibrationCueHandler = VibrationCueHandler(context, bus)
+        net: CoreRouter,
+    ): VibrationCueHandler = VibrationCueHandler(context, bus, net)
 
     /** notification: cancels a notification on notification.cancel-requested. */
     @Provides

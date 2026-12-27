@@ -3,9 +3,18 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.80.6 — the alarm's start and stop go over bus v2; the sync is off bus v1
+
+`versionName` 7.80.5 → 7.80.6, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; 166 kernel tests (four files need a library that is not here); the real `sound` and `vibration` handlers with stand-in players and the real manifests: 840 alarms, each stopped at once, never left one sounding; the architecture guard; no unexpected new compile errors in the five other modules. Nothing is deleted. The screens and the database do not change.
+
+- `alarm.ringing` and `alarm.stopped` are one report, `alarm/changed`, with `state`, `task`, `type` and `silent`. One report has one row of numbers, so a listener knows which came last and never starts a sound that was already stopped.
+- Heard by `sound`, `vibration`, the task list and the sync. `alarm-ringer` waits for the stop, so the sound is really off before it goes on, as before.
+- The task list hears it through `TimerOwnerHost` and acts only while it is visible, as before.
+- **`multi-device-sync` uses no bus v1 topic any more.** 45 topics are left in other capabilities.
+
 ## 7.80.5 — the alarm remembers whether the app is open, as before 7.80.4
 
-`versionName` 7.80.4 → 7.80.5, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 166 kernel tests (four files need a library that is not here); the simulation of 7.80.4 again, with the alarm's memory (600 quick changes, `app-foreground` quarantined); the architecture guard; no unexpected new compile errors. Nothing is deleted.
+`versionName` 7.80.4 → 7.80.5, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 166 kernel tests (four files need a library that is not here); the simulation of 7.80.4 again, with the alarm's memory (300 changes 1 ms apart, `app-foreground` quarantined; 300 changes in the same instant can leave a wrong value, because the bus takes at most 64 reports of one kind at once); the architecture guard; no unexpected new compile errors. Nothing is deleted.
 
 - When a timer ends, `alarm-ringer` asks nobody whether the app is open. It uses what the last `screen/changed` report said (`AppOnScreen`), as it did with the bus v1 value: no waiting, no missing answer, no fallback. Before the first report the app is not open.
 - The question `app.screen.check` of 7.80.4 is removed.

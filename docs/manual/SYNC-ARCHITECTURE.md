@@ -210,7 +210,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
   `shared_alarm(id = taskId@runStart, state ringing|stopped, …)` and
   `shared_setting(ring_mode, ring_owner, ring_owner_name)`. "ringing" is
   INSERT OR IGNORE and "stopped" is never undone.
-- **Stop everywhere:** `alarm.stopped` here (any stop path) → write
+- **Stop everywhere:** `alarm/changed` says stopped here (any stop path) → write
   "stopped" → sent at once. A merge bringing "stopped" for the alarm ringing
   here → `alarm.stop-requested` (the same full stop as the Stop button). This
   includes a stop by another Android user of the same phone.
@@ -252,7 +252,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
 | `backup.apply` (v2), answered when it is over | backup-restore | multi-device-sync |
 | `safety-copies.read` (v2) | backup-restore | multi-device-sync |
 | `alarm.should-ring-requested` (request) | alarm-ringer | multi-device-sync |
-| `alarm.ringing` / `alarm.stopped` | alarm-ringer | multi-device-sync (+ sound, vibration, task list) |
+| `alarm/changed` (v2), `state` = ringing or stopped | alarm-ringer | multi-device-sync (+ sound, vibration, task list) |
 | `alarm.stop-requested` / `alarm.timer-start-requested` / `alarm.timer-pause-requested` | multi-device-sync (also task-list-screen) | alarm-ringer |
 
 Retired: `backup.import-requested`, `task.conflict-detected`.

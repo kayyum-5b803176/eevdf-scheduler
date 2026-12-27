@@ -1,6 +1,10 @@
 package com.eevdf.capabilities.alarmringer
 
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Multicasts
+import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.alarmStoppedFields
+import com.eevdf.kernel.network.toFields
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -12,19 +16,14 @@ import android.os.PowerManager
 import android.util.Log
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.AlarmRingingEvent
-import com.eevdf.kernel.eventbus.EventBus
-import com.eevdf.kernel.eventbus.Topics
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 
 /**
- * The alarm worker: holds the ringing alarm's wake lock, announces it (`alarm.ringing`, the ALARM_ALERT
+ * The alarm worker: holds the ringing alarm's wake lock, announces it (`alarm/changed`, the ALARM_ALERT
  * broadcast, the full-screen fallback) and ends it. It is NOT a foreground service and posts no
  * notification: the "Timer expired" notification is a claim on the foreground-service capability,
  * made over the bus by [AlarmExpiry], which then starts this service.
@@ -59,19 +58,10 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class AlarmForegroundService : Service() {
 
-    @Inject lateinit var bus: EventBus
     @Inject lateinit var net: CoreRouter
 
-    /** Kernel's single source of "now" — injected the same way [bus] is (kernel rule 1). */
+    /** Kernel's single source of "now" — injected (kernel rule 1). */
     @Inject lateinit var clock: Clock
-
-    /**
-     * Started at [onCreate] because [Service] callbacks (`onStartCommand`,
-     * `onDestroy`) are not `suspend`, but [EventBus.publish] is. Cancelled in
-     * [onDestroy] — the service is short-lived per ring, so this scope's
-     * lifetime matches it exactly; nothing here needs to outlive the service.
-     */
-    private lateinit var scope: CoroutineScope
 
     companion object {
         private const val TAG = "SchedulerAlarm"
@@ -152,7 +142,6 @@ class AlarmForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true
-        scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
         // Nothing is promoted or posted here: the "Timer expired" notification and keeping the
         // process alive are a claim on the foreground-service capability, made over the bus
         // before this service is started (see AlarmExpiry).
@@ -189,18 +178,12 @@ class AlarmForegroundService : Service() {
                     // Replaces the short lock taken at expiry with the long one.
                     acquireWakeLock()
 
-                    // alarm.ringing (rule 3): `sound` and `vibration` (two fully independent
+                    // alarm/changed (rule 3): `sound` and `vibration` (two fully independent
                     // capabilities, each reachable ONLY via the bus) own the playback. This
                     // service has zero import of either. The visual alarm (the notification,
                     // plus AlarmActivity's full-screen intent) does NOT depend on either being
                     // available.
-                    scope.launch {
-                        bus.publish(
-                            Topics.ALARM_RINGING,
-                            AlarmRingingEvent(pending.taskName, pending.taskType, pending.silent),
-                            "alarm-ringer",
-                        )
-                    }
+                    alarmPort().multicast(Multicasts.ALARM_CHANGED, AlarmRingingEvent(pending.taskName, pending.taskType, pending.silent).toFields())
 
                     // AOSP-parity: broadcast that the alarm started ringing so any listener
                     // (overlay, external apps / Tasker) can react. Sent unrestricted (exported,
@@ -249,7 +232,7 @@ class AlarmForegroundService : Service() {
         //
         // onDestroy fires in two cases:
         //   1. Explicit stop (ACTION_STOP, ACTION_TIMER_PAUSE): stopEverything()
-        //      already published Topics.ALARM_STOPPED (blocking, so sound and
+        //      already reported alarm/changed (waited for, so sound and
         //      vibration are confirmed stopped) before this runs.
         //   2. OOM kill by Android: alarm MUST remain scheduled so it fires later.
         //      No direct SoundManager/VibrationManager calls belong here any
@@ -261,7 +244,6 @@ class AlarmForegroundService : Service() {
         // in case 2, which is the root cause of the random alarm disappearance bug.
         running = false
         releaseWakeLock()
-        scope.cancel()
     }
 
     // ── WakeLock ──────────────────────────────────────────────────────────────
@@ -286,6 +268,8 @@ class AlarmForegroundService : Service() {
     // on the foreground-service capability, made over the bus by AlarmExpiry before this service
     // starts; this service only lets go of the claim when the alarm ends, which takes the
     // notification down.
+
+    private fun alarmPort() = net.port(Node("alarm-ringer", "ring", "alarm-foreground-service.kt"))
 
     private fun releaseExpiredClaim() {
         runBlocking {
@@ -317,21 +301,11 @@ class AlarmForegroundService : Service() {
             // argument at all, so an empty name here costs nothing.
             val ringingTaskName = ScheduleSwitch.ringingTimer(this)?.taskName.orEmpty()
 
-            // sound/vibration (rule 3): a BLOCKING publish, not a direct call —
-            // this capability has zero import of `sound`/`vibration` at all.
-            // Reliability comes from runIsolated's bounded 5s timeout inside
-            // EventBus.publish, not from calling SoundManager/VibrationManager
-            // directly: publish() (structured concurrency) does not return
-            // until every subscriber's handler has completed or been cut off,
-            // so blocking on it here gives the exact same "confirmed stopped
-            // before we proceed" guarantee the old direct calls gave, entirely
-            // through the bus. AlarmStopReceiver ALSO publishes this same
-            // topic independently (with its own taskName lookup) when the
-            // user taps Stop — a harmless duplicate, since sound/vibration's
-            // own stop() is idempotent; this call is what makes the guarantee
-            // unconditional rather than dependent on that receiver's async,
-            // fire-and-forget publish happening to land in time.
-            runBlocking { bus.publish(Topics.ALARM_STOPPED, ringingTaskName, "alarm-ringer") }
+            // sound/vibration (rule 3): this capability has no import of either. The report is waited for, so both have really stopped
+            // before the service goes on; every listener has 5 seconds. AlarmStopReceiver reports the same when the user taps Stop:
+            // a harmless repeat, since their stop() may be called twice.
+            // This is the main thread. A listener that needs it must only post there and return, or it would wait for itself.
+            runBlocking { alarmPort().multicast(Multicasts.ALARM_CHANGED, alarmStoppedFields(ringingTaskName)).await() }
         }
 
         isAlarmRinging = false

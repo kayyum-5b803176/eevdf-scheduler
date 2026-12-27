@@ -19,6 +19,7 @@ import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.toSyncRemoteApplied
+import com.eevdf.kernel.network.toAlarmRingingEvent
 import com.eevdf.kernel.network.toSyncStatus
 import com.eevdf.kernel.eventbus.TaskSelectRequest
 import com.eevdf.kernel.eventbus.TimerRunningState
@@ -177,6 +178,13 @@ class TimerOwnerHost @Inject constructor(
             Unit
         })
         net.subscribe(Multicasts.MERGED_DATA_CHANGED, merged)
+        // The alarm was stopped (7.80.6). Only posted to the main thread: the sender waits there, and waiting back would never end.
+        val alarm = Address("task-list-screen", "alarm.changed")
+        net.serve(alarm, "timer-owner-host.kt", EndpointHandler<Fields, Unit> { f ->
+            if (f.toAlarmRingingEvent() == null) scope.launch(Dispatchers.Main) { owner?.let { if (it.screenStarted) it.stopAlarmSound() } }
+            Unit
+        })
+        net.subscribe(Multicasts.ALARM_CHANGED, alarm)
     }
 
     // ── answering ─────────────────────────────────────────────────────────────

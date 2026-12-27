@@ -1,10 +1,9 @@
 package com.eevdf.capabilities.multidevicesync
 
 import com.eevdf.kernel.eventbus.AlarmRingingEvent
+import com.eevdf.kernel.network.toFields
 import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
-import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.BusLog
-import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
@@ -59,7 +58,6 @@ class AlarmSyncTest {
         var linkedTo: String? = null,
     ) {
         val db = JdbcSyncDb(File(root, "$name.db").absolutePath)
-        val bus = EventBus(Supervisor())
         val net = CoreRouter(Supervisor(), BusLog())   // open rules; the test plays alarm-ringer
         val lock = Mutex()
         val engine: SyncEngine
@@ -75,7 +73,7 @@ class AlarmSyncTest {
             engine = SyncEngine(db, name, { time }); engine.init()
             session = SyncSession(engine, SyncFolder(folder, name), { time }, "test", "user-$name")
             alarms = AlarmSync(
-                bus = bus, net = net, clock = { time }, scope = scope, lock = lock,
+                net = net, clock = { time }, scope = scope, lock = lock,
                 syncEnabled = { true }, database = { db },
                 phoneId = { phone }, phoneName = { "phone $phone" },
                 linkedTo = { it == linkedTo }, appOnScreen = { onScreen },
@@ -92,8 +90,8 @@ class AlarmSyncTest {
         fun sync() { tick(); runBlocking { lock.withLock { session.cycle() } } }
         fun merged() = runBlocking { alarms.afterMerge() }
         fun refresh() = runBlocking { alarms.refresh() }
-        fun ring(task: String) = runBlocking { bus.publish(Topics.ALARM_RINGING, AlarmRingingEvent(task), "alarm-ringer") }
-        fun stop(task: String) = runBlocking { bus.publish(Topics.ALARM_STOPPED, task, "alarm-ringer") }
+        fun ring(task: String) = runBlocking { net.port(com.eevdf.kernel.network.Node("alarm-ringer", "x.kt")).multicast(com.eevdf.kernel.network.Multicasts.ALARM_CHANGED, AlarmRingingEvent(task).toFields()).await() }
+        fun stop(task: String) = runBlocking { net.port(com.eevdf.kernel.network.Node("alarm-ringer", "x.kt")).multicast(com.eevdf.kernel.network.Multicasts.ALARM_CHANGED, com.eevdf.kernel.network.alarmStoppedFields(task)).await() }
         fun shared() = SharedState(db)
     }
 

@@ -1,6 +1,7 @@
 package com.eevdf.kernel.network
 
 import com.eevdf.kernel.eventbus.AlarmDelayStartRequest
+import com.eevdf.kernel.eventbus.AlarmRingingEvent
 import com.eevdf.kernel.eventbus.AlarmTimerExpireRequest
 import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
@@ -110,6 +111,16 @@ fun Fields.toAlarmDelayStartRequest(): AlarmDelayStartRequest = AlarmDelayStartR
 fun AlarmTimerExpireRequest.toFields(): Fields = Fields.of("task" to taskName, "type" to taskType).withSchema(ALARM_REQUEST_SCHEMA)
 
 fun Fields.toAlarmTimerExpireRequest(): AlarmTimerExpireRequest = AlarmTimerExpireRequest(taskName = string("task"), taskType = stringOr("type", "DEFAULT"))
+
+/** `Multicasts.ALARM_CHANGED` for an alarm that began to ring (7.80.6). */
+fun AlarmRingingEvent.toFields(): Fields = Fields.of("state" to "ringing", "task" to taskName, "type" to taskType, "silent" to silent)
+
+/** The same report for one that was stopped; [taskName] may be empty when it is not known. */
+fun alarmStoppedFields(taskName: String): Fields = Fields.of("state" to "stopped", "task" to taskName)
+
+/** The alarm that rings, or null when the report says it was stopped. */
+fun Fields.toAlarmRingingEvent(): AlarmRingingEvent? =
+    if (string("state") == "ringing") AlarmRingingEvent(string("task"), stringOr("type", "DEFAULT"), booleanOr("silent", false)) else null
 
 /** The sync's state (7.80.2): `phase`, `waiting`, and `message` when there is one. */
 fun SyncStatus.toFields(): Fields =

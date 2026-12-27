@@ -2,7 +2,6 @@ package com.eevdf.capabilities.multidevicesync
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.Topic
-import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.Multicast
 import com.eevdf.kernel.network.Multicasts
@@ -13,18 +12,10 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     override val capabilityId = "multi-device-sync"
     override val shortName = "sync"
 
-    override val publishes: Set<Topic<*>> = setOf(
-        // v6.42.0 — one alarm across phones (AlarmSync): stop here because it
-        // was stopped elsewhere; with the app closed, keep this phone's alarm
-        // in step with a timer started/paused on the other phone.
-        // "Keep syncing when the app is closed": a claim on the shared foreground service.
-    )
+    // Nothing on bus v1 any more (7.80.6): everything arrives and leaves over bus v2.
+    override val publishes: Set<Topic<*>> = emptySet()
+    override val subscribes: Set<Topic<*>> = emptySet()
 
-    override val subscribes: Set<Topic<*>> = setOf(
-        // v6.42.0 — learn which alarm rings here, and that it was stopped here.
-        Topics.ALARM_RINGING,
-        Topics.ALARM_STOPPED,
-    )
     // The alarm commands it sends to alarm-ringer over the packet network (7.36.0): keep this phone's alarm in step with the other one.
     // The alarm commands it sends to alarm-ringer (7.36.0) and its claim on `foreground-service` for the background link (7.38.0).
     override val calls: Set<Address> = setOf(
@@ -76,6 +67,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "alarm", "wake.changed"),     // hears that a wake was set or answered here (7.78.0)
         Address("multi-device-sync", "task.changed"),     // hears that tasks were saved here (7.78.6)
         Address("multi-device-sync", "settings", "settings.changed"),   // hears that a setting changed here (7.77.1)
+        Address("multi-device-sync", "alarm", "alarm.changed"),    // the alarm rings here, or was stopped here (7.80.6)
         // 7.80.1: what the coordinator tells `alarm/` and `settings/`.
         Address("multi-device-sync", "alarm", "ring-mode.write"),      // every phone rings, or only the one used last
         Address("multi-device-sync", "alarm", "ring-owner.write"),     // this phone is the one in use
@@ -111,7 +103,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     // 7.80.2: what it tells the others; nobody has to listen to the news, they are for the bus log.
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.SYNC_STATUS_CHANGED, Multicasts.MERGED_DATA_CHANGED, Multicasts.SYNC_NEWS_CHANGED)
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED, Multicasts.RADIO_CHANGED, Multicasts.CONNECTION_CHANGED,
-        Multicasts.SCREEN_CHANGED, Multicasts.SERVICE_CLAIM_CHANGED)
+        Multicasts.SCREEN_CHANGED, Multicasts.SERVICE_CLAIM_CHANGED, Multicasts.ALARM_CHANGED)
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy
     // answer there still rings.
     override val profile = ResourceProfile(priority = Priority.BULK, maxConcurrent = 4, queue = 8)

@@ -41,7 +41,6 @@ object TaskListScreenManifest : CapabilityManifest {
         Topics.TIMER_PAUSE_REQUESTED,
         Topics.BACKUP_EXPORT_REQUESTED,
         Topics.TIMER_EXPIRED,
-        Topics.ALARM_STOPPED,
         Topics.OVERLAY_SHOWN,
         // Declared by the manifest truth test (7.29.0): used in this capability's code.
         Topics.CARD_ACTION,
@@ -73,10 +72,11 @@ object TaskListScreenManifest : CapabilityManifest {
         Address("task-list-screen", "backup.wait"),
         Address("task-list-screen", "task.changed"),   // tasks were saved: the order and INT-A / INT-B are read again (7.78.6)
         Address("task-list-screen", "sync-status.changed"),   // the toolbar dot (7.80.2)
+        Address("task-list-screen", "alarm.changed"),         // the alarm was stopped: the card too (7.80.6)
         Address("task-list-screen", "merged-data.changed"),   // rows changed underneath: read the timer again (7.80.2)
     )
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.TIMER_RUNNING_CHANGED)
-    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TASK_CHANGED, Multicasts.SYNC_STATUS_CHANGED, Multicasts.MERGED_DATA_CHANGED)
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.TASK_CHANGED, Multicasts.SYNC_STATUS_CHANGED, Multicasts.MERGED_DATA_CHANGED, Multicasts.ALARM_CHANGED)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // The list screen is the user's main view, not a dependency of other

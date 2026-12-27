@@ -2,12 +2,12 @@ package com.eevdf.capabilities.multidevicesync
 
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.AlarmTimerStartRequest
-import com.eevdf.kernel.eventbus.EventBus
-import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Multicasts
+import com.eevdf.kernel.network.SequenceWatch
+import com.eevdf.kernel.network.toAlarmRingingEvent
 import com.eevdf.kernel.network.Node
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -41,11 +41,10 @@ import com.eevdf.kernel.network.toFields
  *
  * ── Wiring (rule 3) ──────────────────────────────────────────────────────────
  *
- * Bus only: listens to alarm.ringing and alarm.stopped, publishes the
+ * Bus only: listens to alarm/changed, sends the
  * existing alarm commands. The shared record lives in [SharedState].
  */
 internal class AlarmSync(
-    private val bus: EventBus,
     private val net: CoreRouter,
     private val clock: Clock,
     private val scope: CoroutineScope,
@@ -81,6 +80,7 @@ internal class AlarmSync(
     /** The run this phone's alarm was last scheduled for while the app was closed. */
     @Volatile private var scheduledRunId: String? = null
     private var ownerJob: Job? = null
+    private val alarmReports = SequenceWatch()
     @Volatile private var lastPrune = 0L
 
     val mode: RingMode get() = ringMode
@@ -91,12 +91,13 @@ internal class AlarmSync(
         // A wake was set or answered here (7.78.0): send it, and when a person did it this device is the one in use.
         net.serve(WAKE_CHANGED, "alarm-sync.kt", EndpointHandler<Fields, Unit> { f -> sendSoon(); if (f.booleanOr("person", false)) onLocalAction() })
         net.subscribe(Multicasts.WAKE_CHANGED, WAKE_CHANGED)
-        bus.subscribe(Topics.ALARM_RINGING, CAPABILITY_ID) { event ->
-            scope.launch { onRinging(event.taskName) }
-        }
-        bus.subscribe(Topics.ALARM_STOPPED, CAPABILITY_ID) { taskName ->
-            scope.launch { onStopped(taskName) }
-        }
+        // The alarm rings here, or was stopped here (bus v2 since 7.80.6). Returns at once; an older report after a later one is ignored.
+        net.serve(ALARM_CHANGED, "alarm-sync.kt", EndpointHandler<Fields, Unit> { f ->
+            val event = f.toAlarmRingingEvent()
+            val task = f.string("task")
+            if (!alarmReports.accept(f).stale) scope.launch { if (event != null) onRinging(task) else onStopped(task) }
+        })
+        net.subscribe(Multicasts.ALARM_CHANGED, ALARM_CHANGED)
     }
 
     // ── The ring question ─────────────────────────────────────────────────────
@@ -247,13 +248,13 @@ internal class AlarmSync(
     }
 
     private companion object {
-        const val CAPABILITY_ID = "multi-device-sync"
         val SCHEDULE_START = Address("alarm-ringer", "schedule.start")
         val SCHEDULE_PAUSE = Address("alarm-ringer", "schedule.pause")
         val RING_STOP = Address("alarm-ringer", "ring.stop")
         val SHOULD_RING = Address("multi-device-sync", "alarm", "ring.check")
         val WAKE_CHECK = Address("multi-device-sync", "alarm", "wake.check")
         val WAKE_CHANGED = Address("multi-device-sync", "alarm", "wake.changed")
+        val ALARM_CHANGED = Address("multi-device-sync", "alarm", "alarm.changed")
         const val OWNER_DEBOUNCE_MS = 1_000L
         const val PRUNE_EVERY_MS = 24L * 60L * 60L * 1000L
         const val KEEP_ALARMS_MS = 7L * 24L * 60L * 60L * 1000L
