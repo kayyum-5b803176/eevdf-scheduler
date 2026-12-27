@@ -33,11 +33,11 @@ internal class PhoneLinks(
     private val scope: CoroutineScope,
     /** The coordinator's one lock: a round never overlaps a local sync, a restore or another round. */
     private val lock: Mutex,
-    private val folder: () -> SyncFolder?,
-    private val name: () -> String,
-    private val steady: () -> DeviceExchange.Steady,
-    private val ready: (SyncFolder.DeviceSettings?) -> Boolean,
-    private val mayDial: () -> Boolean,
+    private val folder: FolderLine,
+    /** Copies files over one link; its argument hears the byte count. Null when the folder is not there. */
+    private val openExchange: ((Long) -> Unit) -> DeviceExchange?,
+    private val ready: (SyncDevices?) -> Boolean,
+    private val mayDial: (SyncDevices) -> Boolean,
     private val onRound: (DeviceExchange.Result) -> Unit,
     private val onStatus: (String) -> Unit,
     private val onFailure: suspend (String) -> Unit,
@@ -61,8 +61,9 @@ internal class PhoneLinks(
     /** Listens while the app is on screen, and dials the chosen devices once straight away. One at a time: two listeners would lose one. */
     @Synchronized fun start() {
         if (listenJob?.isActive == true) return
-        if (!ready(settings())) return
         listenJob = scope.launch {
+            val chosen = folder.devices()
+            if (!ready(chosen)) return@launch
             var mine: BluetoothServerSocket? = null
             try {
                 val socketServer = link.listen().also { mine = it }
@@ -74,12 +75,12 @@ internal class PhoneLinks(
                     delay((0L..DIAL_JITTER_MS).random())
                     connect(force = true)
                 }
-                if (!anyOpen()) onStatus("Waiting for ${names(settings()?.peers.orEmpty())}")
+                if (!anyOpen()) onStatus("Waiting for ${names(chosen?.peers.orEmpty())}")
                 while (isActive) {
                     val socket = socketServer.accept() // blocks; ends when stop() closes the server
                     val address = link.remoteAddress(socket)
                     // Only a device chosen on this side may connect.
-                    if (address == null || settings()?.peers.orEmpty().none { it.address.equals(address, ignoreCase = true) }) close(socket)
+                    if (address == null || folder.devices()?.peers.orEmpty().none { it.address.equals(address, ignoreCase = true) }) close(socket)
                     else run(socket, address, initiator = false)
                 }
             } catch (_: IOException) {
@@ -106,9 +107,9 @@ internal class PhoneLinks(
     }
 
     /** Dials the chosen devices that have no link and whose time it is, one after another. */
-    suspend fun connect(force: Boolean = false) {
-        val s = settings() ?: return
-        if (!ready(s) || !mayDial()) return
+    suspend fun connect(known: SyncDevices? = null, force: Boolean = false) {
+        val s = known ?: folder.devices() ?: return
+        if (!ready(s) || !mayDial(s)) return
         // Listening ended when Bluetooth went off. Called every few seconds, so it is picked up again soon after Bluetooth is back (7.75.2).
         if (listenJob?.isActive != true) { start(); return }
         if (!dialing.compareAndSet(false, true)) return
@@ -140,12 +141,12 @@ internal class PhoneLinks(
     /** Starts a live session on [socket]; returns at once. */
     private fun run(socket: BluetoothSocket, address: String, initiator: Boolean) {
         scope.launch {
-            val dir = folder()
-            if (dir == null) { close(socket); return@launch }
-            val myId = dir.deviceId()
             val lastProgress = AtomicLong(clock.nowEpochMillis())
             val inRound = AtomicBoolean(false)
-            val exchange = DeviceExchange(dir, name(), clock::nowEpochMillis, steady) { lastProgress.set(clock.nowEpochMillis()) }
+            val devices = folder.devices()
+            val exchange = openExchange { lastProgress.set(clock.nowEpochMillis()) }
+            if (devices == null || exchange == null) { close(socket); return@launch }
+            val myId = devices.id
             val holder = arrayOfNulls<DeviceSession>(1)
             var asked = 0
             var askedAt = 0L
@@ -157,7 +158,7 @@ internal class PhoneLinks(
                 closeLink = { close(socket) },
                 onConnected = { peer ->
                     table.add(holder[0]!!, myId, peer.deviceId, address, dialer = if (initiator) myId else peer.deviceId)
-                        .also { kept -> if (kept) remember(dir, address, peer.deviceId) }
+                        .also { kept -> if (kept) remember(address, peer.deviceId) }
                 },
                 aroundRound = { body ->
                     runBlocking {
@@ -183,7 +184,7 @@ internal class PhoneLinks(
             )
             holder[0] = session
             // A round whose bytes stop moving is cut off; it resumes on the next link. The other device may be busy with a third one.
-            val patience = if (dir.deviceSettings().peers.size > 1) STALL_MANY_MS else STALL_MS
+            val patience = if (devices.peers.size > 1) STALL_MANY_MS else STALL_MS
             val watchdog = launch {
                 while (isActive) {
                     delay(2_000L)
@@ -217,16 +218,10 @@ internal class PhoneLinks(
 
     private fun showOpen() = onStatus("Connected to ${table.open().mapNotNull { it.peer?.name }.joinToString()} — changes go across within a second or two")
 
-    private fun remember(dir: SyncFolder, address: String, device: String) {
-        try {
-            val s = dir.deviceSettings()
-            val peers = s.peers.map { if (it.address.equals(address, ignoreCase = true)) it.copy(deviceId = device) else it }
-            if (peers != s.peers) dir.saveDeviceSettings(s.copy(peers = peers))
-        } catch (_: Exception) { }
-    }
+    /** Called on the link's own thread, which waits for it. */
+    private fun remember(address: String, device: String) = runBlocking { try { folder.learned(address, device) } catch (_: Exception) { } }
 
-    private fun settings(): SyncFolder.DeviceSettings? = try { folder()?.deviceSettings() } catch (_: Exception) { null }
-    private fun names(peers: List<SyncFolder.PeerDevice>) = peers.joinToString { it.name }.ifEmpty { "the other devices" }
+    private fun names(peers: List<SyncDevices.Peer>) = peers.joinToString { it.name }.ifEmpty { "the other devices" }
     private fun close(socket: BluetoothSocket) { try { socket.close() } catch (_: IOException) { } }
 
     private companion object {

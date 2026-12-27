@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.79.3 — sync: the shared folder is asked over bus v2
+
+`versionName` 7.79.2 → 7.79.3, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 88 sync tests, 4 of them new (`folder-endpoints-test.kt`); the old and the new version in one simulation (two profiles on one card, two phones with the real link code over a stand-in Bluetooth, a card that goes away), same results; the architecture guard. The files in the folder and the database do not change. Run `scripts/apply-7.79.3-deletions.sh`.
+
+- `folder/` has a switch (`FolderSwitch`) and answers four messages: `sync.journal.write`, `sync.round.start`, `sync.devices.read`, `sync.devices.write` (`FolderEndpoints`). `sync-coordinator` and `phone-links` ask through `FolderLine` and no longer name `SyncFolder` or `SyncSession`.
+- A folder that cannot be used is an ordinary answer with a reason, so a missing card never counts as a failure of the capability.
+- Still direct, through the switch: is the folder there, did it change, who is in it, and the Bluetooth copy (`device-exchange.kt`, now in `folder/`), whose streams do not fit in a message.
+- Path code moved out of `sync-coordinator.kt` into `folder/folder-path.kt`. The settings page no longer reads the folder on the screen thread when a folder is chosen or sync is switched.
+
 ## 7.79.2 — fix: the build stopped on an old file
 
 `versionName` 7.79.1 → 7.79.2, `versionCode` untouched. No Kotlin code changes. Run `scripts/apply-7.79.2-deletions.sh`.

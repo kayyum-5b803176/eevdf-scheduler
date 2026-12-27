@@ -6,8 +6,6 @@ import com.eevdf.kernel.eventbus.ForegroundClaimResult
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.os.storage.StorageManager
 import com.eevdf.capabilities.taskstorage.TaskDatabase
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.BackupRestoreRequest
@@ -49,7 +47,7 @@ import java.util.Locale
 
 /**
  * Decides WHEN to sync and reports what happened. The merging itself is
- * [SyncEngine]; the card is [SyncFolder]; one full pass is [SyncSession].
+ * [SyncEngine]; the card and one full pass are behind `folder/` ([FolderLine] asks, 7.79.3).
  *
  * ── Everything arrives and leaves on the bus (rule 3) ────────────────────────
  *
@@ -141,10 +139,11 @@ class SyncCoordinator(
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
     @Volatile private var engine: SyncEngine? = null
-    private var session: SyncSession? = null
-    private var sessionDir: File? = null
     private var pushJob: Job? = null
-    private var lastFingerprint: String = ""
+
+    /** The shared folder: the work by message ([folder]), the quick looks through its switch ([place]). */
+    private val place = FolderSwitch(appContext, net, { folderUri() }, { peerId() }, { engine }, clock::nowEpochMillis, { appVersion() }, { memberName() })
+    private val folder = FolderLine(net)
 
     private val link = BluetoothLink(appContext)
 
@@ -161,9 +160,10 @@ class SyncCoordinator(
     private val links: PhoneLinks by lazy {
         PhoneLinks(
             link = link, clock = clock, scope = scope, lock = lock,
-            folder = { phoneFolder() }, name = { memberName() }, steady = clocks::steady,
+            folder = folder,
+            openExchange = { progress -> place.exchange(memberName(), clocks::steady, progress) },
             ready = { bluetoothReady(it) },
-            mayDial = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true || keepAliveOn() },
+            mayDial = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true || it.keepAlive },
             onRound = { onRoundDone(it) }, onStatus = { setBtStatus(it) },
             onFailure = { report(Topics.SYNC_FAILED, it) },
         )
@@ -181,7 +181,7 @@ class SyncCoordinator(
             lock = lock,
             syncEnabled = { isEnabled() },
             database = { db() },
-            phoneId = { runCatching { phoneFolder()?.deviceId() }.getOrNull() },
+            phoneId = { folder.devices()?.id },
             phoneName = { Build.MODEL ?: "phone" },
             linkedTo = { links.linkedTo(it) },
             appOnScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
@@ -230,24 +230,23 @@ class SyncCoordinator(
     fun folderUri(): Uri? = prefs.getString(KEY_FOLDER, null)?.let { runCatching { Uri.parse(it) }.getOrNull() }
 
     /** The sync folder's real path, or null when none is chosen or it is not reachable now. Where the file manager starts. */
-    fun folderPath(): String? = resolveFolder()?.absolutePath
+    fun folderPath(): String? = place.path()?.absolutePath
 
     /**
      * Chooses the sync folder from a real path (what the in-app file manager returns). It is stored in the form the
-     * rest of this class already reads — a tree URI, `primary:Rel` or `<volume uuid>:Rel` — so [treeUriToFile] and
-     * [displayPath] work unchanged and an existing setup keeps working. False when the path is on no known volume.
+     * rest of this class already reads — a tree URI, `primary:Rel` or `<volume uuid>:Rel` — so reading it back
+     * works unchanged and an existing setup keeps working. False when the path is on no known volume.
      */
     fun setFolderPath(dir: File): Boolean {
-        val uri = pathToTreeUri(appContext, dir) ?: return false
+        val uri = place.toUri(dir) ?: return false
         setFolder(uri)
         return true
     }
 
     fun setFolder(uri: Uri) {
         prefs.edit().putString(KEY_FOLDER, uri.toString()).apply()
-        session = null
-        lastFingerprint = ""
-        refreshUi()
+        place.forget()
+        refreshUiSoon()
         if (isEnabled()) requestSync(quiet = false)
     }
 
@@ -267,7 +266,7 @@ class SyncCoordinator(
         } else {
             scope.launch { publishStatus(SyncPhase.DISABLED, null) }
         }
-        refreshUi()
+        refreshUiSoon()
     }
 
     /** What can be synced, and what this profile syncs of it. */
@@ -304,10 +303,7 @@ class SyncCoordinator(
         try {
             val e = engine()
             if (e.isBootstrapped && e.isAnnounced) return@withLock false
-            val dir = resolveFolder() ?: return@withLock false
-            val folder = SyncFolder(dir, peerId())
-            val othersPresent = folder.segments().keys.any { it != peerId() } || folder.snapshots().isNotEmpty()
-            othersPresent && hasLocalTasks()
+            place.hasOthers(peerId()) && hasLocalTasks()
         } catch (_: Exception) {
             false
         }
@@ -317,10 +313,10 @@ class SyncCoordinator(
     fun refreshMembers() {
         scope.launch {
             lock.withLock {
-                val s = runCatching { currentSession() }.getOrNull() ?: return@withLock
-                val members = runCatching { s.members() }.getOrDefault(emptyList())
+                if (place.problem() != null || runCatching { engine() }.isFailure) return@withLock
+                val members = runCatching { place.members() }.getOrDefault(emptyList())
                     .map { Member(it.name, it.isMe, it.lastWriteMs, it.bytes) }
-                _ui.value = _ui.value.copy(members = members, folderBytes = runCatching { s.folderBytes() }.getOrDefault(0L))
+                _ui.value = _ui.value.copy(members = members, folderBytes = runCatching { place.bytes() }.getOrDefault(0L))
             }
         }
     }
@@ -358,16 +354,18 @@ class SyncCoordinator(
         while (scope.isActive) {
             delay(POLL_MS)
             if (!isEnabled()) continue
-            if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) != true) {
-                if (keepAliveOn()) links.connect()
+            if (place.path() == null) continue
+            // One question a tick, for the links and the dot together: the bus log keeps only the last few hundred lines.
+            val onScreen = bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true
+            val devices = folder.devices(withWaiting = onScreen)
+            if (!onScreen) {
+                if (devices?.keepAlive == true && bluetoothReady(devices)) links.connect(devices)
                 continue
             }
-            val dir = resolveFolder() ?: continue
-            links.connect()
-            val changed = fingerprint(dir) != lastFingerprint
+            if (devices != null) links.connect(devices)
+            val changed = place.changed()
             val pending = runCatching { engine?.hasPendingLocalChanges() == true }.getOrDefault(false)
-            if (changed || pending) syncCycle(quiet = true)
-            refreshDot()
+            if (changed || pending) syncCycle(quiet = true) else refreshDot(devices)
         }
     }
 
@@ -415,7 +413,7 @@ class SyncCoordinator(
             try {
                 val e = engine()
                 if (!e.isBootstrapped || !e.isAnnounced) return@withLock // joining is done by a full cycle
-                val (lines, bytes) = currentSession().pushOnly()
+                val (lines, bytes) = folder.write()
                 if (lines > 0) {
                     published = SyncLocalPublished(lines, bytes)
                     noteWritten(bytes)
@@ -436,7 +434,7 @@ class SyncCoordinator(
         if (!isEnabled()) return
         if (!quiet) publishStatus(SyncPhase.SYNCING, null)
 
-        var result: SyncSession.CycleResult? = null
+        var result: Fields? = null
         var failure: String? = null
         val notes = ArrayList<String>()
         var repaired = 0
@@ -444,22 +442,21 @@ class SyncCoordinator(
         lock.withLock {
             try {
                 val e = engine()
-                val s = currentSession() // throws, before anything is touched, if the folder is unusable
+                place.problem()?.let { throw IllegalStateException(it) } // before anything is touched
                 if (!e.isBootstrapped) {
                     // First time this user joins a group. Whatever happens
                     // next, the data as it was is kept on internal storage.
                     safetyCopy("before-join")?.let { notes.add("Safety copy taken before joining: ${it.name}") }
                     e.bootstrap()
                 }
-                val r = s.cycle(joinChoice())
-                if (r.applied.applied > 0) {
+                val r = folder.round(keepMine = prefs.getString(KEY_JOIN_MODE, null) != JoinMode.GROUP_ONLY.name)
+                if (r.long("applied") > 0) {
                     repaired = TaskRunInvariants.enforceSingleRunningTask(db())
                     // Both phones may have credited the same expired run.
                     repaired += TaskRunInvariants.dedupeRecentRuns(db(), clock.nowEpochMillis() - DEDUPE_WINDOW_MS)
-                    if (repaired > 0) runCatching { s.pushOnly() }
+                    if (repaired > 0) runCatching { folder.write() }
                 }
-                sessionDir?.let { lastFingerprint = fingerprint(it) }
-                noteWritten(r.bytesWritten)
+                noteWritten(r.long("bytes"))
                 result = r
             } catch (e: Exception) {
                 failure = short(e)
@@ -476,35 +473,38 @@ class SyncCoordinator(
         }
 
         // ── Tell the rest of the app, in the order things happened ───────────
-        clocks.livesOn(phoneFolder())
+        val lines = r.long("lines").toInt()
+        val applied = r.long("applied").toInt()
+        val tables = r.string("tables").split(',').filter { it.isNotEmpty() }
+        val writeError = r.stringOr("writeError", "").ifEmpty { null }
+        clocks.livesOn(r.stringOr("device", "").ifEmpty { null })
         for (n in notes) report(Topics.SYNC_MAINTENANCE, n)
-        if (r.linesWritten > 0) {
-            bus.publish(Topics.SYNC_LOCAL_PUBLISHED, SyncLocalPublished(r.linesWritten, r.bytesWritten), CAPABILITY_ID)
+        if (lines > 0) {
+            bus.publish(Topics.SYNC_LOCAL_PUBLISHED, SyncLocalPublished(lines, r.long("bytes")), CAPABILITY_ID)
             links.requestRound()
         }
-        if (r.announced > 0) report(Topics.SYNC_MAINTENANCE, "Joined: shared ${r.announced} rows that only this user had")
-        if (r.discarded > 0) report(Topics.SYNC_MAINTENANCE, "Joined: dropped ${r.discarded} rows the group did not have")
-        if (r.snapshotLoaded) report(Topics.SYNC_MAINTENANCE, "Caught up from a snapshot")
-        if (r.snapshotWritten) report(Topics.SYNC_MAINTENANCE, "Journal folded into a new snapshot")
-        if (r.drift.isNotEmpty()) report(Topics.SYNC_MAINTENANCE, "Self-check: data differed from ${r.drift.joinToString()} at the same point — repairing from snapshots")
-        if (r.repairLoaded > 0) report(Topics.SYNC_MAINTENANCE, "Repair: merged ${r.repairLoaded} snapshot(s) from other users")
-        if (r.journalFilesRemoved > 0) report(Topics.SYNC_MAINTENANCE, "Removed ${r.journalFilesRemoved} old journal file(s) everyone has already read")
-        if (r.damagedLines > 0) report(Topics.SYNC_MAINTENANCE, "Skipped ${r.damagedLines} damaged journal line(s)")
-        if (r.gaps > 0) report(Topics.SYNC_MAINTENANCE, "Part of another member's journal was missing (${r.gaps})")
-        if (r.applied.parked > 0 && options.has(SyncOptions.TASKS)) report(Topics.SYNC_MAINTENANCE, "Kept ${r.applied.parked} change(s) this app version cannot use yet")
+        if (r.long("announced") > 0) report(Topics.SYNC_MAINTENANCE, "Joined: shared ${r.long("announced")} rows that only this user had")
+        if (r.long("discarded") > 0) report(Topics.SYNC_MAINTENANCE, "Joined: dropped ${r.long("discarded")} rows the group did not have")
+        if (r.boolean("snapshotLoaded")) report(Topics.SYNC_MAINTENANCE, "Caught up from a snapshot")
+        if (r.boolean("snapshotWritten")) report(Topics.SYNC_MAINTENANCE, "Journal folded into a new snapshot")
+        if (r.string("drift").isNotEmpty()) report(Topics.SYNC_MAINTENANCE, "Self-check: data differed from ${r.string("drift")} at the same point — repairing from snapshots")
+        if (r.long("repairLoaded") > 0) report(Topics.SYNC_MAINTENANCE, "Repair: merged ${r.long("repairLoaded")} snapshot(s) from other users")
+        if (r.long("filesRemoved") > 0) report(Topics.SYNC_MAINTENANCE, "Removed ${r.long("filesRemoved")} old journal file(s) everyone has already read")
+        if (r.long("damagedLines") > 0) report(Topics.SYNC_MAINTENANCE, "Skipped ${r.long("damagedLines")} damaged journal line(s)")
+        if (r.long("gaps") > 0) report(Topics.SYNC_MAINTENANCE, "Part of another member's journal was missing (${r.long("gaps")})")
+        if (r.long("parked") > 0 && options.has(SyncOptions.TASKS)) report(Topics.SYNC_MAINTENANCE, "Kept ${r.long("parked")} change(s) this app version cannot use yet")
         if (repaired > 0) report(Topics.SYNC_MAINTENANCE, "Two timers were running after merging; paused $repaired")
-        if (r.applied.applied > 0) {
-            _ui.value = _ui.value.copy(lastAppliedChanges = r.applied.applied)
+        if (applied > 0) {
+            _ui.value = _ui.value.copy(lastAppliedChanges = applied)
             bus.publish(
                 Topics.SYNC_REMOTE_APPLIED,
-                SyncRemoteApplied("sync", r.applied.applied, r.applied.tables.toList()),
+                SyncRemoteApplied("sync", applied, tables),
                 CAPABILITY_ID,
             )
-            if ("shared_setting" in r.applied.tables) settingsSync.check()
+            if ("shared_setting" in tables) settingsSync.check()
             // An alarm stopped elsewhere stops here; with the app closed, alarms follow the other phone.
             alarms.afterMerge()
         }
-        val writeError = r.writeError
         if (writeError != null) {
             val message = "Changes are waiting — folder not writable ($writeError)"
             publishStatus(SyncPhase.ERROR, message)
@@ -593,7 +593,7 @@ class SyncCoordinator(
     fun pairedPhones(): List<Pair<String, String>> = link.pairedDevices()
 
     fun bluetoothPermissionGranted() {
-        refreshUi()
+        refreshUiSoon()
         if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true) links.start()
     }
 
@@ -605,16 +605,12 @@ class SyncCoordinator(
         chooseJob?.cancel()
         chooseJob = scope.launch {
             if (chosen != null) delay(CHOOSE_QUIET_MS)   // several ticks in a row are one choice; the last one counts
-            val folder = phoneFolder()
-            if (folder == null) {
+            if (place.path() == null) {
                 _ui.value = _ui.value.copy(btStatus = "Choose the sync folder first")
                 return@launch
             }
             try {
-                val s = folder.deviceSettings()
-                val known = s.peers.associateBy { it.address }
-                val peers = chosen?.map { (address, name) -> SyncFolder.PeerDevice(address, name, known[address]?.deviceId) } ?: s.peers
-                folder.saveDeviceSettings(s.copy(bluetoothEnabled = enabled, peers = peers))
+                folder.setBluetooth(enabled, chosen)
             } catch (e: Exception) {
                 _ui.value = _ui.value.copy(btStatus = "Could not save: ${short(e)}")
                 return@launch
@@ -640,15 +636,15 @@ class SyncCoordinator(
     /** "Keep syncing when the app is closed" — this phone, all its Android users. */
     fun setKeepAlive(on: Boolean) {
         scope.launch {
-            val folder = phoneFolder() ?: return@launch
-            try { folder.saveDeviceSettings(folder.deviceSettings().copy(keepAlive = on)) } catch (_: Exception) { }
+            if (place.path() == null) return@launch
+            try { folder.setKeepAlive(on) } catch (_: Exception) { }
             updateLinkService()
             refreshUi()
         }
     }
 
-    private fun keepAliveOn(): Boolean {
-        val s = bluetoothSettings()
+    private suspend fun keepAliveOn(): Boolean {
+        val s = folder.devices()
         return s?.keepAlive == true && bluetoothReady(s)
     }
 
@@ -659,8 +655,9 @@ class SyncCoordinator(
      */
     private fun updateLinkService() {
         scope.launch {
-            if (keepAliveOn()) {
-                val peer = bluetoothSettings()?.peers?.takeIf { it.isNotEmpty() }?.joinToString { it.name } ?: lastPeerName ?: "the other phone"
+            val devices = folder.devices()
+            if (devices?.keepAlive == true && bluetoothReady(devices)) {
+                val peer = devices.peers.takeIf { it.isNotEmpty() }?.joinToString { it.name } ?: lastPeerName ?: "the other phone"
                 lastPeerName = peer
                 claimPort.call<Fields, ForegroundClaimResult>(CLAIM_START,
                     ForegroundServiceRequest(
@@ -686,13 +683,8 @@ class SyncCoordinator(
 
     @Volatile private var lastPeerName: String? = null
 
-    private fun phoneFolder(): SyncFolder? = resolveFolder()?.let { SyncFolder(it, peerId()) }
-
-    private fun bluetoothSettings(): SyncFolder.DeviceSettings? =
-        try { phoneFolder()?.deviceSettings() } catch (_: Exception) { null }
-
-    private fun bluetoothReady(s: SyncFolder.DeviceSettings?): Boolean =
-        isEnabled() && s != null && s.bluetoothEnabled && s.peers.isNotEmpty() &&
+    private fun bluetoothReady(s: SyncDevices?): Boolean =
+        isEnabled() && s != null && s.bluetooth && s.peers.isNotEmpty() &&
             link.isAvailable && link.hasPermission() && link.isOn()
 
     private fun onRoundDone(r: DeviceExchange.Result) {
@@ -718,8 +710,8 @@ class SyncCoordinator(
                 )
             }
             if (clockWarning != null && previousWarning == null) report(Topics.SYNC_MAINTENANCE, clockWarning)
-            clocks.met(phoneFolder(), r)
-            r.confirmed?.let { files -> engine?.let { Confirmation.note(it, files) }; refreshDot() }
+            clocks.met(r) { folder.devices()?.id }
+            if (r.confirmed != null) { place.confirm(r); refreshDot() }
             if (r.filesReceived > 0) syncCycle(quiet = true)
         }
     }
@@ -766,21 +758,6 @@ class SyncCoordinator(
         }
     }
 
-    /** Call only while holding [lock]. Throws if no usable folder is set. */
-    private fun currentSession(): SyncSession {
-        val dir = resolveFolder() ?: throw IllegalStateException(folderProblem())
-        val existing = session
-        if (existing != null && sessionDir == dir) return existing
-        return SyncSession(engine(), SyncFolder(dir, peerId()), clock::nowEpochMillis, appVersion(), memberName()).also {
-            session = it
-            sessionDir = dir
-        }
-    }
-
-    private fun joinChoice(): SyncSession.JoinChoice =
-        if (prefs.getString(KEY_JOIN_MODE, null) == JoinMode.GROUP_ONLY.name) SyncSession.JoinChoice.GROUP_ONLY
-        else SyncSession.JoinChoice.KEEP_MINE
-
     private fun hasLocalTasks(): Boolean =
         runCatching { (db().queryLong("SELECT EXISTS(SELECT 1 FROM tasks)") ?: 0L) != 0L }.getOrDefault(false)
 
@@ -818,27 +795,35 @@ class SyncCoordinator(
         )
     }
 
-    private fun refreshUi() {
+    private suspend fun refreshUi() { refreshOwn(); refreshDevices() }
+
+    /** For a caller that cannot wait: this profile's part at once, the devices, which are read from the folder, a moment later. */
+    private fun refreshUiSoon() { refreshOwn(); scope.launch { refreshDevices() } }
+
+    private fun refreshOwn() {
         val e = engine
         _ui.value = _ui.value.copy(
             enabled = isEnabled(),
             joined = runCatching { e?.isBootstrapped == true && e.isAnnounced }.getOrDefault(false),
-            folderLabel = folderUri()?.let { displayPath(it) },
+            folderLabel = place.label(),
             memberName = memberName(),
             pendingChanges = runCatching { e?.outboxSize() ?: 0L }.getOrDefault(0L),
         )
-        val bt = bluetoothSettings()
+    }
+
+    private suspend fun refreshDevices() {
+        val bt = folder.devices()
         _ui.value = _ui.value.copy(
             btKeepAlive = bt?.keepAlive == true,
             ringHandover = alarms.mode == RingMode.HANDOVER,
             ringOwnerName = alarms.ownerName,
             btAvailable = link.isAvailable,
-            btEnabled = bt?.bluetoothEnabled == true,
+            btEnabled = bt?.bluetooth == true,
             btPermission = link.hasPermission(),
             btPeers = bt?.peers.orEmpty().associate { it.address to it.name },
             btStatus = when {
                 !link.isAvailable -> "This phone has no Bluetooth"
-                bt?.bluetoothEnabled != true -> "Off"
+                bt?.bluetooth != true -> "Off"
                 !link.hasPermission() -> "Allow \"Nearby devices\" for this app (needed once in every Android user)"
                 !link.isOn() -> "Bluetooth is switched off"
                 bt.peers.isEmpty() -> "Choose the other devices"
@@ -847,16 +832,17 @@ class SyncCoordinator(
         )
     }
 
-    private suspend fun publishStatus(phase: SyncPhase, message: String?) {
+    /** [devices]: a fresh answer with `waiting`, when the caller has one. */
+    private suspend fun publishStatus(phase: SyncPhase, message: String?, devices: SyncDevices? = null) {
+        val waiting = phase == SyncPhase.OK && (devices ?: folder.devices(withWaiting = true))?.waiting == true
         val current = _ui.value
-        val waiting = phase == SyncPhase.OK && Confirmation.waiting(engine, phoneFolder())
         if (current.phase == phase && current.message == message && current.waiting == waiting) return
         _ui.value = current.copy(phase = phase, message = message, waiting = waiting)
         bus.publish(Topics.SYNC_STATUS_CHANGED, SyncStatus(phase, message, waiting), CAPABILITY_ID)
     }
 
     /** Green or orange: only while all is well; a problem stays red. */
-    private suspend fun refreshDot() { if (_ui.value.phase == SyncPhase.OK) publishStatus(SyncPhase.OK, null) }
+    private suspend fun refreshDot(devices: SyncDevices? = null) { if (_ui.value.phase == SyncPhase.OK) publishStatus(SyncPhase.OK, null, devices) }
 
     private suspend fun report(topic: com.eevdf.kernel.eventbus.Topic<String>, text: String) {
         bus.publish(topic, text, CAPABILITY_ID)
@@ -879,82 +865,6 @@ class SyncCoordinator(
         legacy.edit()
             .remove("multiuser_sync_enabled").remove("multiuser_sync_last_version")
             .apply()
-    }
-
-    // ── Folder access ─────────────────────────────────────────────────────────
-
-    /**
-     * A cheap "did anything change" check: the names and sizes of the files
-     * other members write. No file is opened.
-     */
-    private fun fingerprint(dir: File): String {
-        val me = "j-${peerId()}-"
-        val sb = StringBuilder()
-        for (sub in listOf("journal", "snap")) {
-            val files = File(File(dir, SyncFolder.DIR), sub).listFiles() ?: continue
-            for (f in files.sortedBy { it.name }) {
-                if (f.name.startsWith(me)) continue
-                sb.append(f.name).append(':').append(f.length()).append(';')
-            }
-        }
-        return sb.toString()
-    }
-
-    private fun folderProblem(): String = when {
-        folderUri() == null -> "No sync folder chosen"
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager() ->
-            "Allow 'All files access' for this app so it can use the sync folder"
-        else -> "Sync folder is not reachable (is the SD card inserted?)"
-    }
-
-    private fun resolveFolder(): File? {
-        val uri = folderUri() ?: return null
-        val file = treeUriToFile(uri) ?: return null
-        return if (file.isDirectory) file else null
-    }
-
-    /**
-     * Turns the folder-picker's tree URI into a real path, so files are read
-     * and appended with plain java.io — an append through the Storage Access
-     * Framework cannot be flushed to the card reliably.
-     *
-     *   primary:Download/Sync   → /storage/emulated/<user>/Download/Sync
-     *   ABCD-1234:Sync          → /storage/ABCD-1234/Sync      (SD card / USB)
-     */
-    private fun treeUriToFile(treeUri: Uri): File? = try {
-        val rawPath = treeUri.path
-        if (rawPath == null || !rawPath.startsWith("/tree/")) {
-            null
-        } else {
-            val docId = rawPath.removePrefix("/tree/").substringBefore("/document/")
-            val colon = docId.indexOf(':')
-            if (colon < 0) {
-                null
-            } else {
-                val volume = docId.substring(0, colon)
-                val relative = docId.substring(colon + 1)
-                val root: File? = if (volume.equals("primary", ignoreCase = true)) {
-                    Environment.getExternalStorageDirectory()
-                } else {
-                    val sm = appContext.getSystemService(Context.STORAGE_SERVICE) as StorageManager
-                    sm.storageVolumes.firstOrNull { it.uuid?.equals(volume, ignoreCase = true) == true }?.directory
-                        ?: File("/storage/$volume").takeIf { it.isDirectory }
-                }
-                root?.let { if (relative.isEmpty()) it else File(it, relative) }
-            }
-        }
-    } catch (_: Exception) {
-        null
-    }
-
-    private fun displayPath(uri: Uri): String {
-        val docId = (uri.path ?: return uri.toString()).removePrefix("/tree/").substringBefore("/document/")
-        val colon = docId.indexOf(':')
-        if (colon < 0) return docId
-        val volume = docId.substring(0, colon)
-        val relative = docId.substring(colon + 1)
-        val label = if (volume.equals("primary", ignoreCase = true)) "Internal storage" else "SD card ($volume)"
-        return if (relative.isEmpty()) label else "$label / $relative"
     }
 
     companion object {

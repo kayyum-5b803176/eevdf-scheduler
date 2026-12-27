@@ -25,16 +25,16 @@ internal class ClockReport(private val appContext: Context, net: CoreRouter) {
     )
 
     /** Once per app start is enough: the device of a profile does not change. */
-    suspend fun livesOn(folder: SyncFolder?) {
-        val device = try { folder?.deviceId() } catch (_: java.io.IOException) { null } ?: return
+    suspend fun livesOn(device: String?) {
+        if (device == null) return
         if (device != toldDevice && send(Fields.of("device" to device))) toldDevice = device
     }
 
     /** Every round of one connection carries the same measurement; it is sent once. */
-    suspend fun met(folder: SyncFolder?, result: DeviceExchange.Result) {
+    suspend fun met(result: DeviceExchange.Result, thisDevice: suspend () -> String?) {
         val c = result.clocks ?: return
-        val device = try { folder?.deviceId() } catch (_: java.io.IOException) { null } ?: return
         if (c in toldClocks) return
+        val device = thisDevice() ?: return
         val sent = send(Fields.of(
             "device" to device, "aElapsed" to c.myElapsed, "aAt" to c.myAt, "b" to result.remoteDevice,
             "bBoot" to c.theirBoot, "bElapsed" to c.theirElapsed, "bAt" to c.theirAt, "errorMs" to c.errorMs,

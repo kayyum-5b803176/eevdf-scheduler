@@ -54,7 +54,7 @@ internal class AlarmSync(
     private val syncEnabled: () -> Boolean,
     private val database: () -> SyncDb,
     /** This phone's id (the sync folder's), or null when no folder is set. */
-    private val phoneId: () -> String?,
+    private val phoneId: suspend () -> String?,
     private val phoneName: () -> String,
     /** Is there a live Bluetooth link to this phone id? */
     private val linkedTo: (String) -> Boolean,

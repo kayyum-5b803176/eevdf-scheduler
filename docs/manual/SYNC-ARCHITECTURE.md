@@ -26,6 +26,8 @@ is closed, replaced or restarted.
 | `engine/sync-schema.kt` | Bookkeeping tables + change-capture triggers; table discovery | no |
 | `engine/sync-ops.kt` / `engine/mini-json.kt` | Line format, checksums, fingerprints | no |
 | `folder/sync-folder.kt` | The only code that touches the card | no (java.io) |
+| `folder-line.kt` | Asks the folder by bus v2 message: `journal.write`, `round.start`, `devices.read`, `devices.write` | no |
+| `folder/folder-switch.kt` / `folder/folder-endpoints.kt` | The folder's only door / what it answers | switch only |
 | `folder/sync-session.kt` | One full cycle: send, read, join, send, tidy | no |
 | `engine/task-run-invariants.kt` | "Only one task runs" repair after a merge | no |
 | `engine/android-sync-db.kt` | `SyncDb` over live Room, and over a backup file | yes |
@@ -142,7 +144,7 @@ once an hour.
 
 ## 5c. Two phones (Bluetooth)
 
-`device-exchange.kt` (pure, tested over a pipe) + `bluetooth-link.kt` (radio).
+`folder/device-exchange.kt` (pure, tested over a pipe) + `bluetooth-link.kt` (radio).
 Bluetooth **copies the sync folder's files** between two phones; the normal
 sync then reads them, so the merge engine does not know a second phone exists.
 

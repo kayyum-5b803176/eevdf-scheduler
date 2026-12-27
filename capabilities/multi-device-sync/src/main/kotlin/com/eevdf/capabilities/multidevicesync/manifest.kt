@@ -49,7 +49,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("settings-storage", "values.read"),       // the settings here, and putting synced ones in use (7.77.1)
         Address("settings-storage", "values.apply"),
     )
-    // The folder `logic/` has a switch file (`logic/logic-switch.kt`); what its files may send is everything this capability calls.
+    // The folder `logic/` has a switch file (`logic/logic-switch.kt`); what its files may send is everything this capability calls. `folder/` (`folder/folder-switch.kt`) sends nothing.
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         "logic" to setOf(
             Address("alarm-ringer", "schedule.start"),
@@ -60,6 +60,11 @@ object MultiDeviceSyncManifest : CapabilityManifest {
             Address("task-storage", "clock-match.write"),
             Address("settings-storage", "values.read"),
             Address("settings-storage", "values.apply"),
+            // Asked of the `folder/` folder by `folder-line.kt` (7.79.3); these packets stay inside this capability.
+            Address("multi-device-sync", "folder", "journal.write"),
+            Address("multi-device-sync", "folder", "round.start"),
+            Address("multi-device-sync", "folder", "devices.read"),
+            Address("multi-device-sync", "folder", "devices.write"),
         ),
     )
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
@@ -69,6 +74,11 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "logic", "wake.changed"),     // hears that a wake was set or answered here (7.78.0)
         Address("multi-device-sync", "logic", "task.changed"),     // hears that tasks were saved here (7.78.6)
         Address("multi-device-sync", "logic", "settings.changed"),   // hears that a setting changed here (7.77.1)
+        // 7.79.3: what `folder/folder-endpoints.kt` answers about the shared folder.
+        Address("multi-device-sync", "folder", "journal.write"),   // write my changes
+        Address("multi-device-sync", "folder", "round.start"),     // one full sync: send, read, tidy
+        Address("multi-device-sync", "folder", "devices.read"),    // this device and the chosen devices
+        Address("multi-device-sync", "folder", "devices.write"),
     )
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED)
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy
