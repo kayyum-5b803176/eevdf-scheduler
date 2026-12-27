@@ -222,7 +222,10 @@ class MultiUserSyncActivity : ScreenActivity() {
 
     /** Lists the phones already paired in Android's Bluetooth settings; nothing is scanned. */
     private fun choosePhone() {
-        val phones = coordinator.pairedPhones()
+        lifecycleScope.launch { showPhones(coordinator.pairedPhones()) }
+    }
+
+    private fun showPhones(phones: List<Pair<String, String>>) {
         if (phones.isEmpty()) {
             MaterialAlertDialogBuilder(this)
                 .setTitle("No paired devices")

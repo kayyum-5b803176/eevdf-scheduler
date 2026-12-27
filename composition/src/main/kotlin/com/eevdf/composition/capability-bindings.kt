@@ -16,6 +16,9 @@ import com.eevdf.capabilities.sound.SoundCueHandler
 import com.eevdf.capabilities.vibration.VibrationCueHandler
 import com.eevdf.capabilities.featuretoggles.FeatureFlags
 import com.eevdf.capabilities.featuretoggles.SharedPrefsFeatureFlags
+import com.eevdf.capabilities.bluetooth.BluetoothConnections
+import com.eevdf.capabilities.multidevicesync.DeviceChannel
+import com.eevdf.capabilities.multidevicesync.DeviceChannels
 import com.eevdf.capabilities.multidevicesync.SyncCoordinator
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
 import com.eevdf.capabilities.bootreceiver.BootRestorer
@@ -174,7 +177,24 @@ object CapabilityBindings {
         bus: EventBus,
         net: CoreRouter,
         clock: Clock,
-    ): SyncCoordinator = SyncCoordinator(context, bus, net, clock)
+        bluetooth: BluetoothConnections,
+    ): SyncCoordinator = SyncCoordinator(
+        context,
+        bus,
+        net,
+        clock,
+        // The one place the sync and bluetooth capabilities meet: the bytes of a connection are a stream, which no message can
+        // carry, so the sync asks for them through its own interface. Everything else between the two goes over the bus.
+        DeviceChannels { id -> bluetooth.open(id)?.let { DeviceChannel(it.input, it.output, it::close) } },
+    )
+
+    /** bluetooth: the one owner of the radio; answers radio, devices, listening and connection over the packet network. */
+    @Provides
+    @Singleton
+    fun provideBluetoothConnections(
+        @ApplicationContext context: Context,
+        net: CoreRouter,
+    ): BluetoothConnections = BluetoothConnections(context, net)
 
     /** run-history: opportunistic tier-compaction check each time tasks are saved. */
     @Provides

@@ -4,6 +4,7 @@ import android.app.Application
 import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
 import com.eevdf.capabilities.accessibility.AccessibilityStatus
+import com.eevdf.capabilities.bluetooth.BluetoothConnections
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
 import com.eevdf.capabilities.settingsstorage.SharedSettingsResponder
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
@@ -71,6 +72,7 @@ class ApplicationEntry : Application() {
     @Inject lateinit var accessibilityStatus: AccessibilityStatus   // answers accessibility.status-requested
     @Inject lateinit var overlayCommandHandler: OverlayCommandHandler
     @Inject lateinit var sharedSettingsResponder: SharedSettingsResponder   // serves settings-storage/values.read; before the sync, which asks it
+    @Inject lateinit var bluetoothConnections: BluetoothConnections     // serves bluetooth/…; before the sync, which asks it
     @Inject lateinit var syncCoordinator: SyncCoordinator
     @Inject lateinit var taskSavedCompactionHandler: TaskSavedCompactionHandler
     @Inject lateinit var soundCueHandler: SoundCueHandler

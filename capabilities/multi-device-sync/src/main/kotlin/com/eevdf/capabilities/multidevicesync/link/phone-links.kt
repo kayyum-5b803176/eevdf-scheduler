@@ -1,7 +1,5 @@
 package com.eevdf.capabilities.multidevicesync
 
-import android.bluetooth.BluetoothServerSocket
-import android.bluetooth.BluetoothSocket
 import com.eevdf.kernel.clock.Clock
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -28,7 +26,8 @@ import kotlinx.coroutines.sync.withLock
  * every attempt wakes the radio.
  */
 internal class PhoneLinks(
-    private val link: BluetoothLink,
+    private val radio: RadioLine,
+    private val channels: DeviceChannels,
     private val clock: Clock,
     private val scope: CoroutineScope,
     /** The coordinator's one lock: a round never overlaps a local sync, a restore or another round. */
@@ -49,8 +48,10 @@ internal class PhoneLinks(
     /** Devices that answered but were linked elsewhere: not asked again while this device has another link. */
     private val refused: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val dialing = AtomicBoolean(false)
-    private var listenJob: Job? = null
-    @Volatile private var server: BluetoothServerSocket? = null
+    private var startJob: Job? = null
+    private val listening = Mutex()
+    /** Between [start] and [stop]. */
+    @Volatile private var wanted = false
 
     fun anyOpen(): Boolean = table.open().isNotEmpty()
     fun linkedTo(device: String): Boolean = table.open().any { it.peer?.deviceId == device }
@@ -58,45 +59,39 @@ internal class PhoneLinks(
     /** Something was written to the folder: tell every linked device. */
     fun requestRound() = table.open().forEach { it.requestRound() }
 
-    /** Listens while the app is on screen, and dials the chosen devices once straight away. One at a time: two listeners would lose one. */
+    /** Listens while the app is on screen, and dials the chosen devices once straight away. Does nothing when it already listens. */
     @Synchronized fun start() {
-        if (listenJob?.isActive == true) return
-        listenJob = scope.launch {
+        wanted = true
+        if (startJob?.isActive == true || radio.state.listening) return
+        startJob = scope.launch {
             val chosen = folder.devices()
             if (!ready(chosen)) return@launch
-            var mine: BluetoothServerSocket? = null
-            try {
-                val socketServer = link.listen().also { mine = it }
-                server = socketServer
-                // The app was opened, or Bluetooth came back: the moment the other devices are most likely waiting.
-                retries.clear()
-                refused.clear()
-                scope.launch {
-                    delay((0L..DIAL_JITTER_MS).random())
-                    connect(force = true)
-                }
-                if (!anyOpen()) onStatus("Waiting for ${names(chosen?.peers.orEmpty())}")
-                while (isActive) {
-                    val socket = socketServer.accept() // blocks; ends when stop() closes the server
-                    val address = link.remoteAddress(socket)
-                    // Only a device chosen on this side may connect.
-                    if (address == null || folder.devices()?.peers.orEmpty().none { it.address.equals(address, ignoreCase = true) }) close(socket)
-                    else run(socket, address, initiator = false)
-                }
-            } catch (_: IOException) {
-                // closed by stop(), or Bluetooth switched off
-            } finally {
-                if (server === mine) server = null   // after a quick stop and start it is the next one's
+            if (!listening.withLock { radio.startListening() }) return@launch
+            // The app was opened, or Bluetooth came back: the moment the other devices are most likely waiting.
+            retries.clear()
+            refused.clear()
+            scope.launch {
+                delay((0L..DIAL_JITTER_MS).random())
+                connect(force = true)
             }
+            if (!anyOpen()) onStatus("Waiting for ${names(chosen?.peers.orEmpty())}")
         }
     }
 
-    @Synchronized fun stop() {
-        try { server?.close() } catch (_: IOException) { }
-        server = null
-        listenJob?.cancel()
-        listenJob = null
+    suspend fun stop() {
+        wanted = false
+        startJob?.cancel()
+        // A start that is under way ends first, so what it began is stopped too.
+        listening.withLock { radio.stopListening() }
         table.open().forEach { it.close() }
+    }
+
+    /** Another device connected: connection [id]. Only a device chosen on this side may, and only while the links are wanted. */
+    fun arrived(id: Long, address: String) {
+        scope.launch {
+            if (!wanted || folder.devices()?.peers.orEmpty().none { it.address.equals(address, ignoreCase = true) }) radio.drop(id)
+            else run(id, address, initiator = false)
+        }
     }
 
     /** "Sync now": the linked devices at once, and the missing ones are tried again. */
@@ -111,7 +106,7 @@ internal class PhoneLinks(
         val s = known ?: folder.devices() ?: return
         if (!ready(s) || !mayDial(s)) return
         // Listening ended when Bluetooth went off. Called every few seconds, so it is picked up again soon after Bluetooth is back (7.75.2).
-        if (listenJob?.isActive != true) { start(); return }
+        if (!radio.state.listening) { start(); return }
         if (!dialing.compareAndSet(false, true)) return
         try {
             for (peer in s.peers) {
@@ -124,28 +119,29 @@ internal class PhoneLinks(
                 retry.lastMs = now
                 // Longer each time; a completed round sets it back. A device that is away, or keeps refusing, costs little.
                 if (!first) retry.waitMs = minOf(retry.waitMs * 2, RETRY_MAX_MS)
-                val socket = try {
-                    link.connect(peer.address)
+                val id = try {
+                    radio.connect(peer.address)
                 } catch (_: IOException) {
                     // Out of range, Bluetooth off there, or the app not open there. Routine: no entry in the bus log.
                     if (!anyOpen()) onStatus("Not reachable — is the app open on ${names(s.peers)}?")
                     continue
                 }
-                if (table.has(peer.deviceId, peer.address)) close(socket) else run(socket, peer.address, initiator = true)
+                if (table.has(peer.deviceId, peer.address)) radio.drop(id) else run(id, peer.address, initiator = true)
             }
         } finally {
             dialing.set(false)
         }
     }
 
-    /** Starts a live session on [socket]; returns at once. */
-    private fun run(socket: BluetoothSocket, address: String, initiator: Boolean) {
+    /** Starts a live session on connection [id]; returns at once. */
+    private fun run(id: Long, address: String, initiator: Boolean) {
         scope.launch {
+            val channel = channels.open(id) ?: return@launch
             val lastProgress = AtomicLong(clock.nowEpochMillis())
             val inRound = AtomicBoolean(false)
             val devices = folder.devices()
             val exchange = openExchange { lastProgress.set(clock.nowEpochMillis()) }
-            if (devices == null || exchange == null) { close(socket); return@launch }
+            if (devices == null || exchange == null) { channel.close(); return@launch }
             val myId = devices.id
             val holder = arrayOfNulls<DeviceSession>(1)
             var asked = 0
@@ -153,9 +149,9 @@ internal class PhoneLinks(
             val session = DeviceSession(
                 exchange = exchange,
                 initiator = initiator,
-                input = socket.inputStream,
-                output = socket.outputStream,
-                closeLink = { close(socket) },
+                input = channel.input,
+                output = channel.output,
+                closeLink = { channel.close() },
                 onConnected = { peer ->
                     table.add(holder[0]!!, myId, peer.deviceId, address, dialer = if (initiator) myId else peer.deviceId)
                         .also { kept -> if (kept) remember(address, peer.deviceId) }
@@ -222,7 +218,6 @@ internal class PhoneLinks(
     private fun remember(address: String, device: String) = runBlocking { try { folder.learned(address, device) } catch (_: Exception) { } }
 
     private fun names(peers: List<SyncDevices.Peer>) = peers.joinToString { it.name }.ifEmpty { "the other devices" }
-    private fun close(socket: BluetoothSocket) { try { socket.close() } catch (_: IOException) { } }
 
     private companion object {
         const val RETRY_FIRST_MS = 10L * 1000L

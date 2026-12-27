@@ -5,6 +5,7 @@ import com.eevdf.capabilities.addtaskscreen.AddTaskScreenManifest
 import com.eevdf.capabilities.alarmringer.AlarmRingerManifest
 import com.eevdf.capabilities.appforeground.AppForegroundManifest
 import com.eevdf.capabilities.backuprestore.BackupRestoreManifest
+import com.eevdf.capabilities.bluetooth.BluetoothManifest
 import com.eevdf.capabilities.bootreceiver.BootReceiverManifest
 import com.eevdf.capabilities.callautoswitch.CallAutoswitchManifest
 import com.eevdf.capabilities.countdowntimer.CountdownTimerManifest
@@ -46,6 +47,7 @@ object AllManifests {
         AlarmRingerManifest,
         AppForegroundManifest,
         BackupRestoreManifest,
+        BluetoothManifest,
         BootReceiverManifest,
         CallAutoswitchManifest,
         CountdownTimerManifest,

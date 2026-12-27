@@ -63,4 +63,5 @@ include(
     ":capabilities:task-wake",
     ":capabilities:timer-card",
     ":capabilities:file-manager",
+    ":capabilities:bluetooth",
 )

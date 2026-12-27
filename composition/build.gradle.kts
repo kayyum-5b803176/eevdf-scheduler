@@ -41,6 +41,7 @@ dependencies {
     implementation(project(":capabilities:settings-screens"))
     implementation(project(":capabilities:stats-screens"))
     implementation(project(":capabilities:multi-device-sync"))
+    implementation(project(":capabilities:bluetooth"))
     implementation(project(":capabilities:bus-log"))
     implementation(project(":capabilities:timeline-screen"))
     implementation(project(":capabilities:file-manager"))

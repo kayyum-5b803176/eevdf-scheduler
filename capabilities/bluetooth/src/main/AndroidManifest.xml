@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-capability manifest fragment; AGP merges these at build time. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Paired devices only, no scanning, so Android 12+ needs only "Nearby devices" (BLUETOOTH_CONNECT). Bluetooth
+         is optional: the app installs and works on a phone without it. (In multi-device-sync until 7.80.0.) -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+</manifest>

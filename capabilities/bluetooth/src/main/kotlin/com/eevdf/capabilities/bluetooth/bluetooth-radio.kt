@@ -1,4 +1,4 @@
-package com.eevdf.capabilities.multidevicesync
+package com.eevdf.capabilities.bluetooth
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -6,13 +6,16 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import java.io.IOException
 import java.util.UUID
 
 /**
- * The radio, and nothing else: list the phones this phone is already paired
+ * The radio, and nothing else: list the devices this phone is already paired
  * with, listen for one of them, or connect to one of them.
  *
  * Classic Bluetooth RFCOMM, the "secure" variant: it only works between phones
@@ -23,7 +26,7 @@ import java.util.UUID
  * Every call that touches the adapter can throw SecurityException if that
  * permission was withdrawn; callers treat it like the radio being off.
  */
-internal class BluetoothLink(private val context: Context) {
+internal class BluetoothRadio(private val context: Context) {
 
     private val adapter: BluetoothAdapter? =
         context.getSystemService(BluetoothManager::class.java)?.adapter
@@ -35,6 +38,18 @@ internal class BluetoothLink(private val context: Context) {
 
     fun isOn(): Boolean = try { adapter?.isEnabled == true } catch (_: SecurityException) { false }
 
+    /** Calls [onChange] each time the user switches Bluetooth on or off, for as long as the app lives. */
+    fun watch(onChange: () -> Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                if (state == BluetoothAdapter.STATE_ON || state == BluetoothAdapter.STATE_OFF) onChange()
+            }
+        }
+        // Sent by Android itself only, so no exported flag is needed.
+        context.registerReceiver(receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
+    }
+
     /** Paired devices as (name, address). Empty without permission. */
     @SuppressLint("MissingPermission")
     fun pairedDevices(): List<Pair<String, String>> = try {
@@ -43,12 +58,13 @@ internal class BluetoothLink(private val context: Context) {
         emptyList()
     }
 
+    /** Both devices must use the same [service]. */
     @SuppressLint("MissingPermission")
     @Throws(IOException::class)
-    fun listen(): BluetoothServerSocket {
+    fun listen(name: String, service: UUID): BluetoothServerSocket {
         val a = adapter ?: throw IOException("This phone has no Bluetooth")
         return try {
-            a.listenUsingRfcommWithServiceRecord(SERVICE_NAME, SERVICE_UUID)
+            a.listenUsingRfcommWithServiceRecord(name, service)
         } catch (e: SecurityException) {
             throw IOException("Nearby devices permission is missing", e)
         }
@@ -57,10 +73,10 @@ internal class BluetoothLink(private val context: Context) {
     /** Blocks until connected or failed (Android gives up after roughly 5–12 s). */
     @SuppressLint("MissingPermission")
     @Throws(IOException::class)
-    fun connect(address: String): BluetoothSocket {
+    fun connect(address: String, service: UUID): BluetoothSocket {
         val a = adapter ?: throw IOException("This phone has no Bluetooth")
         try {
-            val socket = a.getRemoteDevice(address).createRfcommSocketToServiceRecord(SERVICE_UUID)
+            val socket = a.getRemoteDevice(address).createRfcommSocketToServiceRecord(service)
             try {
                 socket.connect()
             } catch (e: IOException) {
@@ -76,11 +92,5 @@ internal class BluetoothLink(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun remoteAddress(socket: BluetoothSocket): String? = try { socket.remoteDevice?.address } catch (_: SecurityException) { null }
-
-    companion object {
-        private const val SERVICE_NAME = "Scheduler sync"
-        /** Fixed for this app; both phones must use the same one. */
-        val SERVICE_UUID: UUID = UUID.fromString("6f3c2a1e-9b84-4c55-8a0e-5e1b2d7e0e5d")
-    }
+    fun addressOf(socket: BluetoothSocket): String? = try { socket.remoteDevice?.address } catch (_: SecurityException) { null }
 }

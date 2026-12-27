@@ -48,6 +48,13 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("task-storage", "clock-match.write"),   // which device this is and how two clocks compared (7.74.0)
         Address("settings-storage", "values.read"),       // the settings here, and putting synced ones in use (7.77.1)
         Address("settings-storage", "values.apply"),
+        // Bluetooth itself belongs to the `bluetooth` capability (7.80.0).
+        Address("bluetooth", "radio.read"),
+        Address("bluetooth", "devices.read"),
+        Address("bluetooth", "listening.start"),
+        Address("bluetooth", "listening.stop"),
+        Address("bluetooth", "connection.start"),
+        Address("bluetooth", "connection.stop"),
     )
     // What each folder may send, through its own switch file. The files in the top folder (the coordinator and the three `-line.kt`) have
     // no switch: they leave straight by this router, and their questions to `folder/`, `engine/` and `link/` never leave the capability.
@@ -64,6 +71,12 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         ),
         // `link/link-switch.kt` (7.79.5): how the clocks of two devices compared, and its report after a round.
         "link" to setOf(
+            Address("bluetooth", "radio.read"),
+            Address("bluetooth", "devices.read"),
+            Address("bluetooth", "listening.start"),
+            Address("bluetooth", "listening.stop"),
+            Address("bluetooth", "connection.start"),
+            Address("bluetooth", "connection.stop"),
             Address("task-storage", "clock-match.write"),
             Address("multi-device-sync", "exchange.changed"),
         ),
@@ -92,8 +105,10 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "link", "link.stop"),
         Address("multi-device-sync", "link", "exchange.start"),        // a round with the linked devices
         Address("multi-device-sync", "exchange.changed"),     // hears what a round did
+        Address("multi-device-sync", "link", "radio.changed"),         // hears that Bluetooth went on or off (7.80.0)
+        Address("multi-device-sync", "link", "connection.changed"),    // hears that another device connected (7.80.0)
     )
-    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED)
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.SETTINGS_CHANGED, Multicasts.WAKE_CHANGED, Multicasts.TASK_CHANGED, Multicasts.RADIO_CHANGED, Multicasts.CONNECTION_CHANGED)
     // Bulk (7.44.0): under load its packets are shed first. The alarm asks "should this ring?" with a fail-open default, so a Busy
     // answer there still rings.
     override val profile = ResourceProfile(priority = Priority.BULK, maxConcurrent = 4, queue = 8)

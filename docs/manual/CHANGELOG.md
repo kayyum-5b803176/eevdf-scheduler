@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.80.0 — a `bluetooth` capability
+
+`versionName` 7.79.6 → 7.80.0, `versionCode` untouched. **A new Gradle module: sync Gradle once.** Not compiled for Android here. Run in the JVM: the 91 sync tests, the kernel tests, the architecture guard, and one simulation with the real code of both capabilities on stand-ins for Android's Bluetooth: two and three phones, Bluetooth off and on, a phone that was not chosen, no permission, 15 quick closes and opens. The way two phones talk, the screens and the database do not change. Run `scripts/apply-7.80.0-deletions.sh`.
+
+- `capabilities/bluetooth` is the only one that touches Android's Bluetooth. It answers `bluetooth.radio.read`, `bluetooth.devices.read`, `bluetooth.listening.start` / `.stop` and `bluetooth.connection.start` / `.stop`, and knows nothing about tasks or sync. The "Nearby devices" permission is declared there.
+- It reports two things to whoever listens: `radio/changed` (Bluetooth went on or off) and `connection/changed` (a device connected). The sync hears them as `sync.radio.changed` and `sync.connection.changed`.
+- The bytes of a connection are a stream and cannot go in a message: the sync opens them by number through its own interface (`DeviceChannels`), which `composition` answers with `BluetoothConnections`, as it does for `foreground-service` and `notification`.
+- `multi-device-sync` keeps the decisions: which phone, when, and what to exchange. `bluetooth-link.kt` is gone from it.
+- The Bluetooth status on the sync page changes at once when Bluetooth is switched on or off; before, at the next sync.
+
 ## 7.79.6 — sync: the name `logic` is gone from the bus
 
 `versionName` 7.79.5 → 7.79.6, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 91 sync tests; `manifest-truth-test`, which failed since 7.79.1; the simulation of one card and two phones; "may this ring?" with the real manifests of `alarm-ringer`, `task-wake` and the sync, also while the sync is quarantined; the architecture guard. The titles in the bus log and the database do not change. Run `scripts/apply-7.79.6-deletions.sh`.

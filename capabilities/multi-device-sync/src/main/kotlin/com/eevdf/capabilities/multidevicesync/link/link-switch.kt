@@ -22,6 +22,7 @@ internal class LinkSwitch(
     /** The coordinator's one lock: a round never overlaps a local sync, a restore or another round. */
     lock: Mutex,
     folder: FolderLine,
+    channels: DeviceChannels,
     openExchange: (steady: () -> DeviceExchange.Steady, onProgress: (Long) -> Unit) -> DeviceExchange?,
     private val syncEnabled: () -> Boolean,
     onScreen: () -> Boolean,
@@ -29,12 +30,14 @@ internal class LinkSwitch(
     confirm: (DeviceExchange.Result) -> Unit,
     onStatus: (String) -> Unit,
     onFailure: suspend (String) -> Unit,
+    /** Bluetooth went on or off. */
+    onRadio: () -> Unit,
 ) {
-    private val radio = BluetoothLink(context)
+    private val radio = RadioLine(net)
     private val clocks = ClockReport(context, net)
-    private val desk: LinkEndpoints = LinkEndpoints(net) { links }
+    private val desk: LinkEndpoints = LinkEndpoints(net, { links }, radio, onRadio)
     private val links: PhoneLinks = PhoneLinks(
-        link = radio, clock = clock, scope = scope, lock = lock, folder = folder,
+        radio = radio, channels = channels, clock = clock, scope = scope, lock = lock, folder = folder,
         openExchange = { progress -> openExchange(clocks::steady, progress) },
         ready = { ready(it) }, mayDial = { onScreen() || it.keepAlive },
         onRound = { round ->
@@ -49,16 +52,19 @@ internal class LinkSwitch(
 
     init { desk.serve() }
 
-    val isAvailable: Boolean get() = radio.isAvailable
-    fun hasPermission(): Boolean = radio.hasPermission()
-    fun isOn(): Boolean = radio.isOn()
+    /** Asks `bluetooth` how the radio is: when the app opens, and after the permission may have changed. */
+    suspend fun look() = radio.look()
+
+    val isAvailable: Boolean get() = radio.state.available
+    fun hasPermission(): Boolean = radio.state.permitted
+    fun isOn(): Boolean = radio.state.on
 
     /** Paired devices as (name, address), for the settings screen. */
-    fun pairedDevices(): List<Pair<String, String>> = radio.pairedDevices()
+    suspend fun pairedDevices(): List<Pair<String, String>> = radio.paired()
 
     /** Could the chosen devices be linked now: sync and Bluetooth sync on, a device chosen, the radio on and allowed. */
     fun ready(s: SyncDevices?): Boolean =
-        syncEnabled() && s != null && s.bluetooth && s.peers.isNotEmpty() && radio.isAvailable && radio.hasPermission() && radio.isOn()
+        syncEnabled() && s != null && s.bluetooth && s.peers.isNotEmpty() && isAvailable && hasPermission() && isOn()
 
     fun anyOpen(): Boolean = links.anyOpen()
     fun linkedTo(device: String): Boolean = links.linkedTo(device)

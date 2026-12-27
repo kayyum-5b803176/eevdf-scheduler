@@ -511,6 +511,12 @@ object Multicasts {
      * (empty otherwise). One change that saves many tasks is one message. A hint: the truth is the task table.
      */
     val TASK_CHANGED = Multicast("task", "changed")
+
+    /** Bluetooth went on or off, or stopped listening by itself (7.80.0). Fields: `available`, `permitted`, `on`, `listening`, as `bluetooth/radio.read` answers. */
+    val RADIO_CHANGED = Multicast("radio", "changed")
+
+    /** A paired device connected to this one (7.80.0). Fields: `id`, the number to open it by, `address`, and `service`, the id both devices use. */
+    val CONNECTION_CHANGED = Multicast("connection", "changed")
 }
 
 /** What one member did with its copy of a multicast: [reply] is `Ok` when it handled it, otherwise how and where it did not (see its trace). */

@@ -85,6 +85,8 @@ class SyncCoordinator(
     private val bus: EventBus,
     private val net: CoreRouter,
     private val clock: Clock,
+    /** The bytes of a connection to another device; the one thing of `bluetooth` that is not a message. */
+    channels: DeviceChannels,
 ) {
     /** What a user wants done, at join time, with rows only this user has. */
     enum class JoinMode { KEEP_MINE, GROUP_ONLY }
@@ -154,10 +156,11 @@ class SyncCoordinator(
 
     /** The Bluetooth links to the chosen devices: orders by message ([links]), the quick looks through the switch ([link]). */
     private val link = LinkSwitch(
-        appContext, net, clock, scope, lock, folder,
+        appContext, net, clock, scope, lock, folder, channels,
         openExchange = { steady, progress -> place.exchange(memberName(), steady, progress) },
         syncEnabled = { isEnabled() }, onScreen = { bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true },
         confirm = { place.confirm(it) }, onStatus = { setBtStatus(it) }, onFailure = { report(Topics.SYNC_FAILED, it) },
+        onRadio = { scope.launch { refreshDevices() } },
     )
     private val links = LinkLine(net)
 
@@ -196,6 +199,7 @@ class SyncCoordinator(
         bus.subscribe(Topics.APP_FOREGROUND_CHANGED, CAPABILITY_ID) { foreground ->
             if (foreground) {
                 requestSync(quiet = false)
+                link.look()
                 links.start()
                 updateLinkService()
             } else {
@@ -324,6 +328,7 @@ class SyncCoordinator(
             report(Topics.SYNC_FAILED, "Sync could not start: ${short(e)}")
         }
         alarms.refresh()
+        link.look()
         refreshUi()
         if (isEnabled()) {
             publishStatus(SyncPhase.IDLE, null)
@@ -553,11 +558,14 @@ class SyncCoordinator(
     // the "Nearby devices" permission, however, is granted per Android user.
 
     /** Paired devices as (name, address), for the settings screen. */
-    fun pairedPhones(): List<Pair<String, String>> = link.pairedDevices()
+    suspend fun pairedPhones(): List<Pair<String, String>> = link.pairedDevices()
 
     fun bluetoothPermissionGranted() {
-        refreshUiSoon()
-        if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true) scope.launch { links.start() }
+        scope.launch {
+            link.look()
+            refreshUi()
+            if (bus.getLast(Topics.APP_FOREGROUND_CHANGED) == true) links.start()
+        }
     }
 
     /**
