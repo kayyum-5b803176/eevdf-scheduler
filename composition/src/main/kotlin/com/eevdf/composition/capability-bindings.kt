@@ -16,7 +16,7 @@ import com.eevdf.capabilities.sound.SoundCueHandler
 import com.eevdf.capabilities.vibration.VibrationCueHandler
 import com.eevdf.capabilities.featuretoggles.FeatureFlags
 import com.eevdf.capabilities.featuretoggles.SharedPrefsFeatureFlags
-import com.eevdf.capabilities.multidevicesync.logic.SyncCoordinator
+import com.eevdf.capabilities.multidevicesync.SyncCoordinator
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
 import com.eevdf.capabilities.bootreceiver.BootRestorer
 import com.eevdf.capabilities.foregroundservice.ForegroundNotificationFactory

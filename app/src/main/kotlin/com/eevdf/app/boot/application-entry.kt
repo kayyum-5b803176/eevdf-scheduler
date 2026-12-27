@@ -12,7 +12,7 @@ import com.eevdf.capabilities.taskstorage.PressResponder
 import com.eevdf.capabilities.featuretoggles.LogcatCrashReporter
 import com.eevdf.capabilities.sound.SoundCueHandler
 import com.eevdf.capabilities.vibration.VibrationCueHandler
-import com.eevdf.capabilities.multidevicesync.logic.SyncCoordinator
+import com.eevdf.capabilities.multidevicesync.SyncCoordinator
 import com.eevdf.capabilities.foregroundservice.ForegroundServiceController
 import com.eevdf.capabilities.tasklistscreen.TimerOwnerHost
 import com.eevdf.capabilities.notification.NotificationCancelHandler

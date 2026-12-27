@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.79.1 — sync: one folder per job
+
+`versionName` 7.79.0 → 7.79.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the 84 sync tests, in the old and the new layout; the architecture guard; the same compile errors as 7.79.0. Behaviour and the database do not change. Run `scripts/apply-7.79.1-deletions.sh`: it deletes the old `logic/` folder.
+
+- `multi-device-sync/logic/` is gone. Its 24 files and 10 test files moved to `engine/`, `folder/`, `link/`, `settings/` and `alarm/`; `sync-coordinator` and `logic-switch` sit at the top. The code in them is the same.
+- They share one package, `com.eevdf.capabilities.multidevicesync`, as `alarm-ringer` does.
+- Bus addresses keep the name `logic` for now (`multi-device-sync/logic/ring.check`).
+
 ## 7.79.0 — statistics: open a group inside a card
 
 `versionName` 7.78.6 → 7.79.0, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 7 new tests (`stats-tree-test.kt`); the old and the new Overview on a real backup with stand-in views, equal texts for five windows with "Group" off; the architecture guard; no unexpected new compile errors against 7.78.6. Nothing is deleted. The database does not change.

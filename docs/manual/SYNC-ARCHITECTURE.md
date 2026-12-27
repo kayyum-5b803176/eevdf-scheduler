@@ -20,15 +20,15 @@ is closed, replaced or restarted.
 
 ## 2. The pieces
 
-| File (`multidevicesync/logic/`) | Job | Android? |
+| File (`multidevicesync/`) | Job | Android? |
 |---|---|---|
-| `sync-engine.kt` | The merge. Local changes → stamped lines; remote lines → rows. Restore. | no |
-| `sync-schema.kt` | Bookkeeping tables + change-capture triggers; table discovery | no |
-| `sync-ops.kt` / `mini-json.kt` | Line format, checksums, fingerprints | no |
-| `sync-folder.kt` | The only code that touches the card | no (java.io) |
-| `sync-session.kt` | One full cycle: send, read, join, send, tidy | no |
-| `task-run-invariants.kt` | "Only one task runs" repair after a merge | no |
-| `android-sync-db.kt` | `SyncDb` over live Room, and over a backup file | yes |
+| `engine/sync-engine.kt` | The merge. Local changes → stamped lines; remote lines → rows. Restore. | no |
+| `engine/sync-schema.kt` | Bookkeeping tables + change-capture triggers; table discovery | no |
+| `engine/sync-ops.kt` / `engine/mini-json.kt` | Line format, checksums, fingerprints | no |
+| `folder/sync-folder.kt` | The only code that touches the card | no (java.io) |
+| `folder/sync-session.kt` | One full cycle: send, read, join, send, tidy | no |
+| `engine/task-run-invariants.kt` | "Only one task runs" repair after a merge | no |
+| `engine/android-sync-db.kt` | `SyncDb` over live Room, and over a backup file | yes |
 | `sync-coordinator.kt` | When to sync; bus in/out; safety copies; UI state | yes |
 
 Everything marked "no" runs in JVM unit tests against a real SQLite file

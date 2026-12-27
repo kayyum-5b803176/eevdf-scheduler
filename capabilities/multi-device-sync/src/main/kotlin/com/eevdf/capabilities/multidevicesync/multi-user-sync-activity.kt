@@ -12,7 +12,6 @@ import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.designsystem.screens.StatusHandle
 import com.eevdf.capabilities.designsystem.screens.ToggleHandle
-import com.eevdf.capabilities.multidevicesync.logic.SyncCoordinator
 import com.eevdf.capabilities.navigationroutes.FileManagerRoute
 import com.eevdf.kernel.eventbus.SyncPhase
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
