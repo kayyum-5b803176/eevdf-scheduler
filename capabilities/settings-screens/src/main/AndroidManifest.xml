@@ -77,6 +77,11 @@
             android:parentActivityName="com.eevdf.capabilities.settingsscreens.ButtonActionActivity" />
 
         <activity
+            android:name="com.eevdf.capabilities.settingsscreens.EventServiceActivity"
+            android:exported="false"
+            android:parentActivityName="com.eevdf.capabilities.settingsscreens.SettingsActivity" />
+
+        <activity
             android:name="com.eevdf.capabilities.settingsscreens.AboutActivity"
             android:exported="false"
             android:parentActivityName="com.eevdf.capabilities.settingsscreens.SettingsActivity" />

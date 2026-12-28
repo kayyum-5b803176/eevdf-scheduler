@@ -4,7 +4,7 @@
 
 The scheduling policy is modeled on Linux: the normal **EEVDF** scheduler (earliest eligible virtual deadline first) for everyday tasks, and the **deadline**, **realtime** and **idle** classes for tasks that must run at a fixed time or within a time budget.
 
-- Package: `com.eevdf.scheduler`, app name "Scheduler", version 7.83.1
+- Package: `com.eevdf.scheduler`, app name "Scheduler", version 7.84.0
 - Android 12 or newer (`minSdk` 31), built against Android 14 (`targetSdk` and `compileSdk` 34)
 - Kotlin, Gradle (multi-module), Hilt, Room, coroutines
 
@@ -56,7 +56,7 @@ The APK is named `eevdf-scheduler-v<version>(<code>)-<buildType>.apk`.
 
 **Release signing.** Create `keystore.properties` in the project root (it is not committed) with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without it a release build falls back to the debug key and is not publishable.
 
-**Permissions** the app asks for, and why: exact alarms, notifications and full-screen alerts (timers and alarms); display over other apps and usage access (the hover bubble and Quick Switch); phone state (Auto Switch); battery optimisation exemption and boot (wakes after a reboot); foreground service (long timers, file jobs and sync); Bluetooth (phone-to-phone sync); storage access (backup, sync folder and file manager).
+**Permissions** the app asks for, and why: exact alarms, notifications and full-screen alerts (timers and alarms); display over other apps and usage access (the hover bubble and Quick Switch); phone state (Auto Switch); battery optimisation exemption and boot (wakes after a reboot); foreground service (long timers, file jobs and sync); Bluetooth (phone-to-phone sync); messages between the users of one phone (`INTERACT_ACROSS_USERS`, optional, given only with adb); storage access (backup, sync folder and file manager).
 
 **Device tests** need a phone or emulator: see [`docs/manual/DEVICE_TESTS.md`](docs/manual/DEVICE_TESTS.md).
 
@@ -68,7 +68,7 @@ The app is a **microkernel plus capabilities**. A change limited to one behaviou
 app/            Application shell: manifest, Hilt entry, signing
 composition/    Wiring only: binds capabilities together, never computes
 kernel/         Small dependency-free core: clock, crash isolation, supervisor, the two buses
-capabilities/   33 capabilities, one folder per job (the only folder that grows)
+capabilities/   34 capabilities, one folder per job (the only folder that grows)
 build-logic/    Gradle convention plugin
 scripts/        The architecture guard and its baselines
 docs/           manual/, handoff/, reference/, module/

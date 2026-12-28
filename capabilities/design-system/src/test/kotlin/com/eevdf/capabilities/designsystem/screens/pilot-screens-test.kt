@@ -62,7 +62,13 @@ class PilotScreensTest {
         assertEquals("files", s.tabs[3].items[2].id)
         // every row that has a target names one
         val targets = s.allNodes().mapNotNull { it.text("to") }
-        assertEquals(12, targets.size)
+        assertEquals(13, targets.size)
+    }
+
+    @Test fun `event handle service has the test card for the other users`() {
+        val s = load("event-service") ?: return
+        assertEquals(listOf("other-users"), s.body.map { it.id })
+        assertEquals(false, s.body[0].text("help").isNullOrBlank())
     }
 
     @Test fun `about has one card, explained behind its info icon`() {

@@ -4,6 +4,7 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.RequestTopic
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
 
 object SettingsScreensManifest : CapabilityManifest {
     override val capabilityId = "settings-screens"
@@ -13,6 +14,11 @@ object SettingsScreensManifest : CapabilityManifest {
     override val subscribes: Set<Topic<*>> = emptySet()
     override val asks: Set<RequestTopic<*, *>> = setOf(
         Topics.ACCESSIBILITY_STATUS_REQUESTED,
+    )
+    // The test card of "event handle service" (7.84.0).
+    override val calls: Set<Address> = setOf(
+        Address("adb", "permission.check"),
+        Address("adb", "users.check"),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

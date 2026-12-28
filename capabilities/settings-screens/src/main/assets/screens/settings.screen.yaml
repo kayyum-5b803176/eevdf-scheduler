@@ -14,7 +14,7 @@ tabs:
   - label: app
     items:
       - nav: { label: control,              subtitle: "hardware keys, quick action",         to: ButtonActionActivity }
-      - nav: { label: event handle service, subtitle: "no settings available yet" }
+      - nav: { label: event handle service, subtitle: "messages between the users of this phone", to: EventServiceActivity }
       - nav: { label: auto switch,          subtitle: "pause and resume on incoming calls",  to: auto-switch }
   - label: core
     items:

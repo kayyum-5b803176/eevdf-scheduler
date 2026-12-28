@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.84.0 — new capability `adb`: a test of messages between the users of one phone
+
+`versionName` 7.83.1 → 7.84.0, `versionCode` untouched. A new module, so Gradle must sync. Not compiled for Android here, and whether a real phone delivers the messages is what this version is for. Run in the JVM: the real capability on the real bus with six stand-in users (quick, cold start, not running, no permission, too slow); the manifest and action tests of the kernel; 37 screen file tests; the architecture guard. Nothing is deleted. The database does not change.
+
+- **`adb`** is the only capability that talks to the same app in another user of this phone. It carries messages and knows no tasks, timers or sync. It answers `adb.permission.check` and `adb.users.check` (says hello to every running user and waits 10 seconds for the answers).
+- It needs `INTERACT_ACROSS_USERS`, which Android gives only by adb, for each user: `adb shell pm grant --user <n> <package> android.permission.INTERACT_ACROSS_USERS`. Without it nothing else in the app changes.
+- Messages go to a receiver that is not exported: only this app, in any user, can reach it. Android starts the app for it when it is closed.
+- **New page: Settings → app → event handle service**, with the test card **Other users**. The row had no page before. A tap without the permission shows the command for this user.
+- Steps in `DEVICE_TESTS.md`.
+
 ## 7.83.1 — one spelling for a report: `screen.changed`
 
 `versionName` 7.83.0 → 7.83.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: 166 kernel tests (four files need a library that is not here); 62 bus log tests; the architecture guard. Nothing is deleted. Nothing changes in how the app works.

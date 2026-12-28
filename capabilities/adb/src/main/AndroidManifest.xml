@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-capability manifest fragment; AGP merges these at build time. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Lets this app talk to its own copy in another user of the phone (7.84.0). Android never asks the person for it: it is given
+         with adb, for each user (see Settings > app > event handle service). Without it nothing else in the app changes. -->
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS"
+        tools:ignore="ProtectedPermissions" />
+
+    <application>
+        <!-- Not exported: only this app itself, in any user, can send to it. Android starts the app for it when it is closed. -->
+        <receiver
+            android:name="com.eevdf.capabilities.adb.UserMessageReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

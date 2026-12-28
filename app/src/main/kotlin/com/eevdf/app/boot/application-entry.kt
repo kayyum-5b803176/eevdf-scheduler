@@ -4,6 +4,7 @@ import android.app.Application
 import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
 import com.eevdf.capabilities.accessibility.AccessibilityStatus
+import com.eevdf.capabilities.adb.AdbEndpoints
 import com.eevdf.capabilities.bluetooth.BluetoothConnections
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
 import com.eevdf.capabilities.settingsstorage.SettingKeeper
@@ -73,6 +74,7 @@ class ApplicationEntry : Application() {
     @Inject lateinit var overlayCommandHandler: OverlayCommandHandler
     @Inject lateinit var settingKeeper: SettingKeeper               // writes a changed setting to its table; before anything can change one
     @Inject lateinit var bluetoothConnections: BluetoothConnections     // serves bluetooth/…; before the sync, which asks it
+    @Inject lateinit var adbEndpoints: AdbEndpoints                 // serves adb/…: messages to the other users of the phone
     @Inject lateinit var syncCoordinator: SyncCoordinator
     @Inject lateinit var taskSavedCompactionHandler: TaskSavedCompactionHandler
     @Inject lateinit var soundCueHandler: SoundCueHandler

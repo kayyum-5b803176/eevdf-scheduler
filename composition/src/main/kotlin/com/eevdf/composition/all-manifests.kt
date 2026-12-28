@@ -1,6 +1,7 @@
 package com.eevdf.composition
 
 import com.eevdf.capabilities.accessibility.AccessibilityManifest
+import com.eevdf.capabilities.adb.AdbManifest
 import com.eevdf.capabilities.addtaskscreen.AddTaskScreenManifest
 import com.eevdf.capabilities.alarmringer.AlarmRingerManifest
 import com.eevdf.capabilities.appforeground.AppForegroundManifest
@@ -43,6 +44,7 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
 object AllManifests {
     val all: List<CapabilityManifest> = listOf(
         AccessibilityManifest,
+        AdbManifest,
         AddTaskScreenManifest,
         AlarmRingerManifest,
         AppForegroundManifest,

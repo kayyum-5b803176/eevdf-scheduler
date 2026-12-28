@@ -207,6 +207,16 @@ Settings → Platform → Alarm → "Foreground user only" is on by default. Wat
 6. In a work profile or a cloned app the timer rings as always.
 
 
+## Messages between users (by hand, a phone with two Android users; 7.84.0)
+
+Settings → app → event handle service, card "Other users". Install the app and open it once in both users. `adb shell pm list users` lists them. Logcat tag `AdbUsers`.
+
+1. Before the permission: the card says "not allowed yet"; a tap shows the command for this user. Run it for both users; the card says "allowed" when the page is opened again.
+2. App open in B, switch to A, tap the icon: within 10 seconds "user <B> in … s".
+3. The same after B's app was swiped away, and again after one hour. "no other user answered" here means the phone does not start the app: allow auto start for it in B and repeat.
+4. Restart the phone and open only A: "no other user answered" is right, B is not running.
+5. Permission in A only: B gets the hello (log in B) but may not answer, so the card says nobody did.
+
 ## Restore after reboot (by hand, realme / ColorOS and an Android 12 phone)
 
 Settings → Platform → Alarm → "Restore alarms after reboot" on (default). Watch logcat tags `BootRestorer` and the bus log (`system.restore-reported`). After every reboot **unlock the phone** first: nothing is restored before the first unlock.

@@ -64,4 +64,5 @@ include(
     ":capabilities:timer-card",
     ":capabilities:file-manager",
     ":capabilities:bluetooth",
+    ":capabilities:adb",
 )

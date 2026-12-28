@@ -16,6 +16,7 @@ import com.eevdf.capabilities.sound.SoundCueHandler
 import com.eevdf.capabilities.vibration.VibrationCueHandler
 import com.eevdf.capabilities.featuretoggles.FeatureFlags
 import com.eevdf.capabilities.featuretoggles.SharedPrefsFeatureFlags
+import com.eevdf.capabilities.adb.AdbEndpoints
 import com.eevdf.capabilities.bluetooth.BluetoothConnections
 import com.eevdf.capabilities.multidevicesync.DeviceChannel
 import com.eevdf.capabilities.multidevicesync.DeviceChannels
@@ -195,6 +196,11 @@ object CapabilityBindings {
         @ApplicationContext context: Context,
         net: CoreRouter,
     ): BluetoothConnections = BluetoothConnections(context, net)
+
+    /** adb: talks to this app in the other users of the phone; answers permission and users over the packet network. */
+    @Provides
+    @Singleton
+    fun provideAdbEndpoints(@ApplicationContext context: Context, net: CoreRouter): AdbEndpoints = AdbEndpoints(context, net)
 
     /** run-history: opportunistic tier-compaction check each time tasks are saved. */
     @Provides

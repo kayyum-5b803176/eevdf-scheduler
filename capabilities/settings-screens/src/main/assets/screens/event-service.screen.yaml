@@ -1,0 +1,13 @@
+# Settings > app > event handle service. One test card (7.84.0): do the other users of this phone answer a message? EventServiceActivity asks `adb`.
+screen: event-service
+title: Event handle service
+body:
+  - status:
+      id: other-users
+      label: Other users
+      help: |-
+        A test: can this app reach its copy in the other users of this phone? Tap the icon and wait 10 seconds. The card shows who answered, and how fast.
+
+        The permission for it is given once with adb from a computer, in every user. Until then a tap shows the command for this user.
+
+        Only users that were opened since the phone started can answer. The message holds no tasks and no settings.
