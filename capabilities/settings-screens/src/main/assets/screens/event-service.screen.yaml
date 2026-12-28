@@ -6,8 +6,8 @@ body:
       id: other-users
       label: Other users
       help: |-
-        A test: can this app reach its copy in the other users of this phone? Tap the icon and wait 10 seconds. The card shows who answered, and how fast.
+        A test: can this app reach its copy in the other users of this phone? Tap the icon and wait 10 to 20 seconds. The card shows who answered, how fast, and how long 1 MB of test data took.
 
         The permission for it is given once with adb from a computer, in every user. Until then a tap shows the command for this user.
 
-        Only users that were opened since the phone started can answer. The message holds no tasks and no settings.
+        Only users that were opened since the phone started can answer. The messages hold no tasks and no settings.

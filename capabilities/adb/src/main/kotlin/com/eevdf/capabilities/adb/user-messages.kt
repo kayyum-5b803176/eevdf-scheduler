@@ -43,6 +43,8 @@ internal object UserMessages {
 
     val me: Int = Process.myUid() / UIDS_PER_USER
 
+    fun nextNumber(): Long = numbers.incrementAndGet()
+
     private class Round(val startedAt: Long) { val answers = ConcurrentHashMap<Int, Long>(); @Volatile var own = false }
 
     private val numbers = AtomicLong(SystemClock.elapsedRealtime())
@@ -50,7 +52,7 @@ internal object UserMessages {
 
     /** Says hello to every other user and waits [WAIT_MS] for the answers. Needs the permission. */
     suspend fun hello(context: Context): HelloResult {
-        val number = numbers.incrementAndGet()
+        val number = nextNumber()
         val round = Round(SystemClock.elapsedRealtime())
         open[number] = round
         try {
@@ -66,7 +68,9 @@ internal object UserMessages {
         val from = message.getIntExtra(FROM, me)
         val number = message.getLongExtra(NUMBER, 0L)
         if (from == me) { open[number]?.own = true; return }   // "every user" includes this one
-        when (message.getStringExtra(KIND)) {
+        val kind = message.getStringExtra(KIND)
+        if (UserConnections.received(context, from, kind, number, message)) return
+        when (kind) {
             HELLO -> { Log.i(TAG, "user $me: hello from user $from"); send(context, from, ANSWER, number) }
             ANSWER -> {
                 val round = open[number]
@@ -77,8 +81,8 @@ internal object UserMessages {
         }
     }
 
-    /** False when Android refused it. */
-    private fun send(context: Context, to: Int, kind: String, number: Long): Boolean {
+    /** False when Android refused it. [more] adds to the message; [quiet] leaves it out of the log. */
+    fun send(context: Context, to: Int, kind: String, number: Long, quiet: Boolean = false, more: Intent.() -> Unit = {}): Boolean {
         val message = Intent(context, UserMessageReceiver::class.java)
             // Also the package (7.84.2): Android clears the receiver's name after the first of several users. Without a package the copy
             // for the next one counts as a message to anybody, which an app in the background does not get.
@@ -86,9 +90,10 @@ internal object UserMessages {
             .putExtra(KIND, kind).putExtra(FROM, me).putExtra(NUMBER, number)
             // At once, and also to an app that was swiped away on a phone that force-stops it.
             .addFlags(Intent.FLAG_RECEIVER_FOREGROUND or Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+            .apply(more)
         return try {
             context.sendBroadcastAsUser(message, UserHandle.getUserHandleForUid(to * UIDS_PER_USER))
-            Log.i(TAG, "user $me: $kind sent to " + if (to == EVERYONE) "every user" else "user $to")
+            if (!quiet) Log.i(TAG, "user $me: $kind sent to " + if (to == EVERYONE) "every user" else "user $to")
             true
         } catch (e: SecurityException) {
             Log.w(TAG, "user $me may not send to user $to: the permission was not given to user $me", e)

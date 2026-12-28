@@ -64,8 +64,13 @@ class EventServiceActivity : ScreenActivity() {
         if (f.boolean("refused")) return "Android refused to send"
         val users = f.long("users").toInt()
         if (users == 0) return if (f.boolean("own")) "sent, but no other user answered" else "Android delivered nothing"
-        return (1..users).joinToString(" · ") { "user ${f.long("user$it")} in ${String.format(Locale.US, "%.1f", f.long("ms$it") / 1000.0)} s" }
+        return (1..users).joinToString(" · ") {
+            val mega = f.long("mega$it")
+            "user ${f.long("user$it")} in ${seconds(f.long("ms$it"))}, " + if (mega < 0) "1 MB did not arrive" else "1 MB in ${seconds(mega)}"
+        }
     }
+
+    private fun seconds(ms: Long) = String.format(Locale.US, "%.1f s", ms / 1000.0)
 
     /** Null, and said on the card, when `adb` did not answer. */
     private suspend fun ask(what: Address, timeoutMs: Long = ASK_MS, request: Fields = Fields.EMPTY): Fields? {
@@ -90,7 +95,7 @@ class EventServiceActivity : ScreenActivity() {
         val PERMISSION = Address("adb", "permission.check")
         val USERS = Address("adb", "users.check")
         const val ASK_MS = 5_000L
-        /** The test itself waits 10 seconds for answers. */
-        const val TEST_MS = 15_000L
+        /** The test waits 10 seconds for answers and then sends 1 MB to each user that answered. */
+        const val TEST_MS = 180_000L
     }
 }

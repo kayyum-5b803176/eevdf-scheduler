@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.85.0 — `adb`: a connection between two users of one phone
+
+`versionName` 7.84.2 → 7.85.0, `versionCode` untouched. Gradle must sync (`adb` has tests now). Not compiled for Android here. Run in the JVM: 4 new tests of the connection (both ways at once, closing, a reader that stops; messages late, twice and out of order); the real capability on the real bus with three stand-in users, also with lost messages; the architecture guard. Nothing is deleted. The sync and the database do not change.
+
+- `UserConnection` makes two byte streams out of small messages, as a Bluetooth connection has them. Pieces of 64 KB are put in order, doubles are dropped, and at most four are on their way until the other side has read them. A side that stops reading for 20 seconds ends the connection.
+- `UserConnections` opens them between users. Only the speed test uses them so far; the sync comes next.
+- The test card **Other users** also sends 1 MB of test data to each user that answered, checks that it arrived whole, and shows the time.
+
 ## 7.84.2 — fix: messages reach the other users of the phone
 
 `versionName` 7.84.1 → 7.84.2, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the real capability on the real bus, with a stand-in that handles broadcasts as the log of a realme on Android 12 shows it (7.84.1 is blocked with the same line, this version is answered in both directions); the architecture guard. Nothing is deleted.
