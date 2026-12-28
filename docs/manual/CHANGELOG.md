@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.84.2 — fix: messages reach the other users of the phone
+
+`versionName` 7.84.1 → 7.84.2, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the real capability on the real bus, with a stand-in that handles broadcasts as the log of a realme on Android 12 shows it (7.84.1 is blocked with the same line, this version is answered in both directions); the architecture guard. Nothing is deleted.
+
+- **Fixed: "no other user answered" although both users had the permission.** A message to every user is one broadcast with several copies. Android clears the receiver's name after the first copy; the next one then counted as a message to anybody, and Android does not give those to an app in the background ("Background execution not allowed"). The message names the app's package too now.
+- The test goes on when the page is closed. The card shows the result, or the last one, when the page is opened again.
+- The card says why nothing came: "Android refused to send", "Android delivered nothing" or "sent, but no other user answered". Sending is written to the log (`AdbUsers`).
+- `adb.users.check` takes `start`: without it, it only gives the running or the last test.
+
 ## 7.84.1 — fix: `adb` did not build
 
 `versionName` 7.84.0 → 7.84.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the test of 7.84.0 again, without the constant; the architecture guard. Nothing is deleted.

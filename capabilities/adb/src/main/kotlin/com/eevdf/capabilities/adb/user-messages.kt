@@ -13,6 +13,9 @@ import kotlinx.coroutines.delay
 /** Another user that answered, and after how long. */
 internal data class UserAnswer(val user: Int, val ms: Long)
 
+/** How a hello ended. [refused]: Android did not let this user send. [own]: this user's own copy arrived, so Android did deliver. */
+internal class HelloResult(val answers: List<UserAnswer>, val refused: Boolean, val own: Boolean)
+
 /**
  * Messages to the same app in the other users of this phone. A message is a broadcast to [UserMessageReceiver], which only this app can
  * reach. Android delivers it to every user that is running and starts the app there when it is closed; a user that was not opened since
@@ -40,29 +43,29 @@ internal object UserMessages {
 
     val me: Int = Process.myUid() / UIDS_PER_USER
 
-    private class Round(val startedAt: Long) { val answers = ConcurrentHashMap<Int, Long>() }
+    private class Round(val startedAt: Long) { val answers = ConcurrentHashMap<Int, Long>(); @Volatile var own = false }
 
     private val numbers = AtomicLong(SystemClock.elapsedRealtime())
     private val open = ConcurrentHashMap<Long, Round>()
 
     /** Says hello to every other user and waits [WAIT_MS] for the answers. Needs the permission. */
-    suspend fun hello(context: Context): List<UserAnswer> {
+    suspend fun hello(context: Context): HelloResult {
         val number = numbers.incrementAndGet()
         val round = Round(SystemClock.elapsedRealtime())
         open[number] = round
         try {
-            send(context, EVERYONE, HELLO, number)
+            if (!send(context, EVERYONE, HELLO, number)) return HelloResult(emptyList(), refused = true, own = false)
             delay(WAIT_MS)
         } finally {
             open.remove(number)
         }
-        return round.answers.map { (user, ms) -> UserAnswer(user, ms) }.sortedBy { it.ms }
+        return HelloResult(round.answers.map { (user, ms) -> UserAnswer(user, ms) }.sortedBy { it.ms }, refused = false, own = round.own)
     }
 
     fun received(context: Context, message: Intent) {
         val from = message.getIntExtra(FROM, me)
         val number = message.getLongExtra(NUMBER, 0L)
-        if (from == me) return   // "every user" includes this one
+        if (from == me) { open[number]?.own = true; return }   // "every user" includes this one
         when (message.getStringExtra(KIND)) {
             HELLO -> { Log.i(TAG, "user $me: hello from user $from"); send(context, from, ANSWER, number) }
             ANSWER -> {
@@ -74,15 +77,22 @@ internal object UserMessages {
         }
     }
 
-    private fun send(context: Context, to: Int, kind: String, number: Long) {
+    /** False when Android refused it. */
+    private fun send(context: Context, to: Int, kind: String, number: Long): Boolean {
         val message = Intent(context, UserMessageReceiver::class.java)
+            // Also the package (7.84.2): Android clears the receiver's name after the first of several users. Without a package the copy
+            // for the next one counts as a message to anybody, which an app in the background does not get.
+            .setPackage(context.packageName)
             .putExtra(KIND, kind).putExtra(FROM, me).putExtra(NUMBER, number)
             // At once, and also to an app that was swiped away on a phone that force-stops it.
             .addFlags(Intent.FLAG_RECEIVER_FOREGROUND or Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-        try {
+        return try {
             context.sendBroadcastAsUser(message, UserHandle.getUserHandleForUid(to * UIDS_PER_USER))
+            Log.i(TAG, "user $me: $kind sent to " + if (to == EVERYONE) "every user" else "user $to")
+            true
         } catch (e: SecurityException) {
             Log.w(TAG, "user $me may not send to user $to: the permission was not given to user $me", e)
+            false
         }
     }
 }

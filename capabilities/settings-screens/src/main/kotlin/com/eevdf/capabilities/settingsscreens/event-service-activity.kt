@@ -37,7 +37,11 @@ class EventServiceActivity : ScreenActivity() {
     override fun onResume() {
         super.onResume()
         if (!card.enabled) return   // a test is running and will write the line
-        lifecycleScope.launch { ask(PERMISSION)?.let { card.state = if (it.boolean("allowed")) "allowed" else "not allowed yet" } }
+        lifecycleScope.launch {
+            val permission = ask(PERMISSION) ?: return@launch
+            card.state = if (permission.boolean("allowed")) "allowed" else "not allowed yet"
+            if (permission.boolean("allowed")) show(start = false)   // the last test, or one that is still running
+        }
     }
 
     private fun test() {
@@ -46,20 +50,26 @@ class EventServiceActivity : ScreenActivity() {
             if (!permission.boolean("allowed")) { showCommand(permission.long("user")); return@launch }
             card.enabled = false
             card.state = "asking the other users…"
-            ask(USERS, TEST_MS)?.let { card.state = line(it) }
+            show(start = true)
             card.enabled = true
         }
     }
 
+    private suspend fun show(start: Boolean) {
+        val result = ask(USERS, TEST_MS, Fields.of("start" to start)) ?: return
+        if (result.boolean("known")) card.state = line(result)
+    }
+
     private fun line(f: Fields): String {
+        if (f.boolean("refused")) return "Android refused to send"
         val users = f.long("users").toInt()
-        if (users == 0) return "no other user answered"
+        if (users == 0) return if (f.boolean("own")) "sent, but no other user answered" else "Android delivered nothing"
         return (1..users).joinToString(" · ") { "user ${f.long("user$it")} in ${String.format(Locale.US, "%.1f", f.long("ms$it") / 1000.0)} s" }
     }
 
     /** Null, and said on the card, when `adb` did not answer. */
-    private suspend fun ask(what: Address, timeoutMs: Long = ASK_MS): Fields? {
-        val reply = net.port(Node("settings-screens", "event-service-activity.kt")).call<Fields, Fields>(what, Fields.EMPTY, timeoutMs)
+    private suspend fun ask(what: Address, timeoutMs: Long = ASK_MS, request: Fields = Fields.EMPTY): Fields? {
+        val reply = net.port(Node("settings-screens", "event-service-activity.kt")).call<Fields, Fields>(what, request, timeoutMs)
         return reply.orNull() ?: run {
             Log.w("EventService", "$what did not answer: $reply")
             card.state = "the test could not run"

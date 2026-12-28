@@ -213,8 +213,8 @@ Settings → app → event handle service, card "Other users". Install the app a
 
 1. Before the permission: the card says "not allowed yet"; a tap shows the command for this user. Run it for both users; the card says "allowed" when the page is opened again.
 2. App open in B, switch to A, tap the icon: within 10 seconds "user <B> in … s".
-3. The same after B's app was swiped away, and again after one hour. "no other user answered" here means the phone does not start the app: allow auto start for it in B and repeat.
-4. Restart the phone and open only A: "no other user answered" is right, B is not running.
+3. The same after B's app was swiped away, and again after one hour. "sent, but no other user answered" here means the phone does not start the app: allow auto start for it in B and repeat.
+4. Restart the phone and open only A: "sent, but no other user answered" is right, B is not running.
 5. Permission in A only: B gets the hello (log in B) but may not answer, so the card says nobody did.
 
 ## Restore after reboot (by hand, realme / ColorOS and an Android 12 phone)
