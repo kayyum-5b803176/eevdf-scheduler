@@ -1,6 +1,5 @@
 package com.eevdf.capabilities.adb
 
-import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import com.eevdf.kernel.network.Address
@@ -22,10 +21,12 @@ class AdbEndpoints(private val appContext: Context, net: CoreRouter) {
         })
     }
 
-    private fun allowed() = appContext.checkSelfPermission(Manifest.permission.INTERACT_ACROSS_USERS) == PackageManager.PERMISSION_GRANTED
+    private fun allowed() = appContext.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
         const val FILE = "adb-endpoints.kt"
+        /** As text: the public Android SDK has no constant for it. */
+        const val PERMISSION = "android.permission.INTERACT_ACROSS_USERS"
         val PERMISSION_CHECK = Address("adb", "permission.check")
         val USERS_CHECK = Address("adb", "users.check")
     }

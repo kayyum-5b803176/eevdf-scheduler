@@ -3,6 +3,12 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.84.1 — fix: `adb` did not build
+
+`versionName` 7.84.0 → 7.84.1, `versionCode` untouched. Not compiled for Android here. Run in the JVM: the test of 7.84.0 again, without the constant; the architecture guard. Nothing is deleted.
+
+- `Manifest.permission.INTERACT_ACROSS_USERS` is not in the public Android SDK. The permission is written as text in `adb-endpoints.kt`.
+
 ## 7.84.0 — new capability `adb`: a test of messages between the users of one phone
 
 `versionName` 7.83.1 → 7.84.0, `versionCode` untouched. A new module, so Gradle must sync. Not compiled for Android here, and whether a real phone delivers the messages is what this version is for. Run in the JVM: the real capability on the real bus with six stand-in users (quick, cold start, not running, no permission, too slow); the manifest and action tests of the kernel; 37 screen file tests; the architecture guard. Nothing is deleted. The database does not change.
