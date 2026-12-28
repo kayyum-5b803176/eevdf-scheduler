@@ -179,14 +179,16 @@ object CapabilityBindings {
         net: CoreRouter,
         clock: Clock,
         bluetooth: BluetoothConnections,
+        adb: AdbEndpoints,
     ): SyncCoordinator = SyncCoordinator(
         context,
         bus,
         net,
         clock,
-        // The one place the sync and bluetooth capabilities meet: the bytes of a connection are a stream, which no message can
-        // carry, so the sync asks for them through its own interface. Everything else between the two goes over the bus.
+        // The one place the sync meets bluetooth, and adb for the other users of this phone: the bytes of a connection are a stream,
+        // which no message can carry, so the sync asks for them through its own interface. Everything else goes over the bus.
         DeviceChannels { id -> bluetooth.open(id)?.let { DeviceChannel(it.input, it.output, it::close) } },
+        DeviceChannels { id -> adb.open(id)?.let { DeviceChannel(it.input, it.output, it::close) } },
     )
 
     /** bluetooth: the one owner of the radio; answers radio, devices, listening and connection over the packet network. */

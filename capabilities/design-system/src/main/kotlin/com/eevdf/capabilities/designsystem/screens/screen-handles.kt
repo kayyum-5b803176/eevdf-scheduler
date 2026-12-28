@@ -412,9 +412,14 @@ class StatusHandle internal constructor(private val card: SkeletonCardView) {
         draw()
     }
 
+    private val icons = ArrayList<Pair<SkeletonIcon, () -> Unit>>()
+
+    /** Adds another icon button, before the one of [onClick] (7.86.0). */
+    fun onIcon(icon: SkeletonIcon, run: () -> Unit) { icons += icon to run; draw() }
+
     private fun draw() {
-        val run = action ?: return
-        card.smallInputs = listOf(SkeletonSmallInput.IconButton(icon, enabled = enabled) { run() })
+        val last = action?.let { listOf(icon to it) }.orEmpty()
+        card.smallInputs = (icons + last).map { (icon, run) -> SkeletonSmallInput.IconButton(icon, enabled = enabled) { run() } }
     }
 }
 

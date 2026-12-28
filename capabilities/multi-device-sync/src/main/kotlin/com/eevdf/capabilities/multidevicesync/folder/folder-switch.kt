@@ -16,18 +16,27 @@ internal class FolderSwitch(
     private val context: Context,
     net: CoreRouter,
     private val uri: () -> Uri?,
+    /** The sync folder is the one inside the app (7.86.0). */
+    private val own: () -> Boolean,
+    user: Int,
     me: () -> String,
     private val engine: () -> SyncEngine?,
     private val now: () -> Long,
     appVersion: () -> String,
     memberName: () -> String,
 ) {
-    private val desk = FolderEndpoints(net, { path() }, { folderProblem(uri()) }, me, engine, now, appVersion, memberName)
+    private val desk = FolderEndpoints(net, { path() }, { folderProblem(uri()) }, { card() }, { inside() }, user, me, engine, now, appVersion, memberName)
 
     init { desk.serve() }
 
-    /** The chosen folder's real path, or null when none is chosen or it is not reachable now. */
-    fun path(): File? = uri()?.let { treeUriToFile(context, it) }?.takeIf { it.isDirectory }
+    /** The sync folder's real path, or null when none is chosen or it is not reachable now. */
+    fun path(): File? = if (own()) inside() else card()
+
+    /** Not in Android's own backup: a copy on another phone would have the same device id. */
+    private fun inside(): File = File(context.noBackupFilesDir, "sync").apply { mkdirs() }
+
+    /** The chosen folder on the card, whether it is used or not. */
+    fun card(): File? = uri()?.let { treeUriToFile(context, it) }?.takeIf { it.isDirectory }
 
     /** Why the folder cannot be used, for the user; null when it can. */
     fun problem(): String? = if (path() == null) folderProblem(uri()) else null
@@ -36,7 +45,7 @@ internal class FolderSwitch(
     fun toUri(dir: File): Uri? = pathToTreeUri(context, dir)
 
     /** The chosen folder as the settings screen shows it. */
-    fun label(): String? = uri()?.let { displayPath(it) }
+    fun label(): String? = if (own()) "Inside the app (ADB)" else uri()?.let { displayPath(it) }
 
     /** Another folder was chosen: nothing remembered about the old one is used for it. */
     fun forget() = desk.forget()
@@ -51,7 +60,7 @@ internal class FolderSwitch(
     fun bytes(): Long = desk.bytes()
 
     /** Copies files with another device over a live link; null when the folder is not there. */
-    fun exchange(name: String, steady: () -> DeviceExchange.Steady, onProgress: (Long) -> Unit): DeviceExchange? =
+    fun exchange(name: String, steady: (() -> DeviceExchange.Steady)?, onProgress: (Long) -> Unit): DeviceExchange? =
         desk.folder()?.let { DeviceExchange(it, name, now, steady, onProgress) }
 
     /** After a round: notes it when the other device proved it has everything of this member. */

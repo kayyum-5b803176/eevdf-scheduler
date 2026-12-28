@@ -50,14 +50,14 @@ internal object UserMessages {
     private val numbers = AtomicLong(SystemClock.elapsedRealtime())
     private val open = ConcurrentHashMap<Long, Round>()
 
-    /** Says hello to every other user and waits [WAIT_MS] for the answers. Needs the permission. */
-    suspend fun hello(context: Context): HelloResult {
+    /** Says hello to every other user and waits [waitMs] for the answers. Needs the permission. */
+    suspend fun hello(context: Context, waitMs: Long = WAIT_MS): HelloResult {
         val number = nextNumber()
         val round = Round(SystemClock.elapsedRealtime())
         open[number] = round
         try {
             if (!send(context, EVERYONE, HELLO, number)) return HelloResult(emptyList(), refused = true, own = false)
-            delay(WAIT_MS)
+            delay(waitMs)
         } finally {
             open.remove(number)
         }

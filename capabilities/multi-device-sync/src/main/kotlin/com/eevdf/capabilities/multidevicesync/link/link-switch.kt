@@ -23,7 +23,13 @@ internal class LinkSwitch(
     lock: Mutex,
     folder: FolderLine,
     channels: DeviceChannels,
-    openExchange: (steady: () -> DeviceExchange.Steady, onProgress: (Long) -> Unit) -> DeviceExchange?,
+    /** The same for connections to the other users of this phone. */
+    userChannels: DeviceChannels,
+    user: Int,
+    /** The sync folder is the one inside the app. */
+    own: () -> Boolean,
+    known: UserLinks.Memory,
+    openExchange: (steady: (() -> DeviceExchange.Steady)?, onProgress: (Long) -> Unit) -> DeviceExchange?,
     private val syncEnabled: () -> Boolean,
     onScreen: () -> Boolean,
     /** After a round: notes what the other device proved to have. */
@@ -35,7 +41,7 @@ internal class LinkSwitch(
 ) {
     private val radio = RadioLine(net)
     private val clocks = ClockReport(context, net)
-    private val desk: LinkEndpoints = LinkEndpoints(net, { links }, radio, onRadio)
+    private val desk: LinkEndpoints = LinkEndpoints(net, { links }, { users }, radio, onRadio)
     private val links: PhoneLinks = PhoneLinks(
         radio = radio, channels = channels, clock = clock, scope = scope, lock = lock, folder = folder,
         openExchange = { progress -> openExchange(clocks::steady, progress) },
@@ -43,11 +49,20 @@ internal class LinkSwitch(
         onRound = { round ->
             scope.launch {
                 confirm(round)
-                desk.report(round)
-                clocks.met(round) { folder.devices()?.id }
+                desk.report(round, samePhone = false)
+                clocks.met(round) { folder.devices()?.phone }
             }
+            if (round.filesReceived > 0) users.changed()
         },
         onStatus = onStatus, onFailure = onFailure,
+    )
+    private val users: UserLinks = UserLinks(
+        line = UserLine(net), channels = userChannels, clock = clock, scope = scope, lock = lock, me = user, syncEnabled = syncEnabled, own = own, memory = known,
+        openExchange = { progress -> openExchange(null, progress) },   // one phone, one clock
+        onRound = { from, round ->
+            scope.launch { desk.report(round, samePhone = true) }
+            if (round.filesReceived > 0) { links.requestRound(); users.changed(except = from) }
+        },
     )
 
     init { desk.serve() }
@@ -66,7 +81,15 @@ internal class LinkSwitch(
     fun ready(s: SyncDevices?): Boolean =
         syncEnabled() && s != null && s.bluetooth && s.peers.isNotEmpty() && isAvailable && hasPermission() && isOn()
 
-    fun anyOpen(): Boolean = links.anyOpen()
+    /** Is there anyone to tell at once: a linked device, or another user of this phone? */
+    fun anyone(): Boolean = links.anyOpen() || users.isOn()
+
+    /** Was the permission for other users given? */
+    suspend fun usersAllowed(): Boolean = users.allowed()
+
+    /** The other users of this phone, and when each last exchanged with this one. */
+    fun usersSeen(): Map<Int, Long> = users.seen()
+
     fun linkedTo(device: String): Boolean = links.linkedTo(device)
 
     /** Dials the chosen devices whose time it is. */

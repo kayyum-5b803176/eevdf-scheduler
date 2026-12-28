@@ -32,6 +32,11 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("bluetooth", "listening.stop"),
         Address("bluetooth", "connection.start"),
         Address("bluetooth", "connection.stop"),
+        // The other users of this phone (7.86.0).
+        Address("adb", "permission.check"),
+        Address("adb", "users.read"),
+        Address("adb", "connection.start"),
+        Address("adb", "connection.stop"),
     )
     // What each folder may send, through its own switch file. The files in the top folder (the coordinator and the `-line.kt` files) have
     // no switch: they leave straight by this router, and their questions to the folders never leave the capability.
@@ -50,6 +55,10 @@ object MultiDeviceSyncManifest : CapabilityManifest {
             Address("bluetooth", "listening.stop"),
             Address("bluetooth", "connection.start"),
             Address("bluetooth", "connection.stop"),
+            Address("adb", "permission.check"),
+            Address("adb", "users.read"),
+            Address("adb", "connection.start"),
+            Address("adb", "connection.stop"),
             Address("task-storage", "clock-match.write"),
             Address("multi-device-sync", "exchange.changed"),
         ),
@@ -72,6 +81,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "folder", "round.start"),     // one full sync: send, read, tidy
         Address("multi-device-sync", "folder", "devices.read"),    // this device and the chosen devices
         Address("multi-device-sync", "folder", "devices.write"),
+        Address("multi-device-sync", "folder", "folder.write"),    // from the card into the app, or back (7.86.0)
         // 7.79.4: what `engine/engine-endpoints.kt` does to the database.
         Address("multi-device-sync", "engine", "copy.create"),   // a safety copy of the database
         Address("multi-device-sync", "engine", "join.start"),   // first time in a group
@@ -91,7 +101,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "backup.apply"),         // a restore, answered when it is over (7.80.3)
         Address("multi-device-sync", "safety-copies.read"),   // the copies made before a restore or before joining (7.80.3)
         Address("multi-device-sync", "link", "radio.changed"),         // hears that Bluetooth went on or off (7.80.0)
-        Address("multi-device-sync", "link", "connection.changed"),    // hears that another device connected (7.80.0)
+        Address("multi-device-sync", "link", "connection.changed"),    // hears that another device or another user of this phone connected (7.80.0)
     )
     // 7.80.2: what it tells the others; nobody has to listen to the news, they are for the bus log.
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.SYNC_STATUS_CHANGED, Multicasts.MERGED_DATA_CHANGED, Multicasts.SYNC_NEWS_CHANGED)

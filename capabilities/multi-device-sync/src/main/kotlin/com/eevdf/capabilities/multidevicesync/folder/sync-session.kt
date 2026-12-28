@@ -613,6 +613,9 @@ internal class SyncSession(
     fun folderBytes(): Long = folder.totalBytes()
 
     companion object {
+        /** This member's files are in another folder now (7.86.0): its next ack is due at once, because the ack says where it lives. */
+        fun movedHome(engine: SyncEngine) = engine.setMeta(META_ACK_SEG, "")
+
         /**
          * A journal file is continued in a new one past this size. Small on
          * purpose: it only sets how finely old data can be deleted (at most one

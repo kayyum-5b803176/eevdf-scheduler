@@ -23,7 +23,7 @@ import javax.inject.Inject
 /**
  * Multiuser sync (`assets/screens/multiuser-sync.screen.yaml`), two tabs.
  *
- * config: Sync (switch, with a sync-now icon while on), Sync Folder, When a timer ends, Details.
+ * config: Sync (switch, with a sync-now icon while on), Sync Folder (with an icon to choose the SD card or ADB), When a timer ends, Details.
  * bluetooth: Sync with another phone, Other phone, Keep syncing when the app is closed, Bluetooth status.
  *
  * The user chooses the shared folder (the same one in every user), switches sync on (if the folder already holds other users'
@@ -70,7 +70,8 @@ class MultiUserSyncActivity : ScreenActivity() {
         val path = result.takeIf { it.resultCode == RESULT_OK }?.data?.getStringExtra(FileManagerRoute.EXTRA_RESULT_PATH)
         if (path != null) {
             if (coordinator.setFolderPath(File(path))) {
-                coordinator.refreshMembers()
+                // A folder on the card was chosen, so the card it is.
+                if (coordinator.hasOwnFolder()) changePlace(own = false) else coordinator.refreshMembers()
             } else {
                 MaterialAlertDialogBuilder(this)
                     .setTitle("Folder not usable")
@@ -93,6 +94,9 @@ class MultiUserSyncActivity : ScreenActivity() {
 
         enableCard.onChange { checked -> onEnableChanged(checked) }
         folderCard.onClick { pickFolder() }
+        folderCard.onIcon(SkeletonIcon.SD_CARD) {
+            OptionSheet.show(this, listOf(PLACE_CARD, PLACE_ADB), if (coordinator.hasOwnFolder()) PLACE_ADB else PLACE_CARD, { choosePlace(it) })
+        }
         ringCard.bind({ if (coordinator.ui.value.ringHandover) RING_HANDOVER else RING_SWARM }) { picked ->
             coordinator.setRingMode(handover = picked == RING_HANDOVER)
         }
@@ -132,12 +136,12 @@ class MultiUserSyncActivity : ScreenActivity() {
             coordinator.setEnabled(false)
             return
         }
-        if (coordinator.folderUri() == null) {
+        if (!coordinator.hasFolder()) {
             // Nothing to sync with yet. Leave the switch off and send the user to the one thing that is missing.
             enableCard.checked = false
             MaterialAlertDialogBuilder(this)
                 .setTitle("Choose a folder first")
-                .setMessage("Pick the shared folder on the SD card, then switch sync on.")
+                .setMessage("Pick the shared folder on the SD card, or choose ADB with the card icon, then switch sync on.")
                 .setPositiveButton("Choose folder") { _, _ -> pickFolder() }
                 .setNegativeButton("Cancel", null)
                 .show()
@@ -299,10 +303,12 @@ class MultiUserSyncActivity : ScreenActivity() {
         if (s.phase == SyncPhase.ERROR) lines.add("Problem" to (s.message ?: "Sync problem"))
         if (s.lastSyncMs > 0L) lines.add("Last sync" to formatAgo(s.lastSyncMs))
         if (s.pendingChanges > 0L) lines.add("Waiting to be written" to "${s.pendingChanges} change(s)")
-        lines.add("Written to the card this session" to formatBytes(s.sessionWrittenBytes))
+        lines.add("Written to the ${if (s.ownFolder) "app folder" else "card"} this session" to formatBytes(s.sessionWrittenBytes))
         if (s.lastWrittenBytes > 0L) lines.add("Last write" to formatBytes(s.lastWrittenBytes))
-        if (s.folderBytes > 0L) lines.add("Sync data on the card" to formatBytes(s.folderBytes))
+        if (s.folderBytes > 0L) lines.add("Sync data ${if (s.ownFolder) "in the app" else "on the card"}" to formatBytes(s.folderBytes))
         lines.add("When a timer ends" to if (s.ringHandover) "rings on ${s.ringOwnerName ?: "the phone used last"}" else "every phone rings")
+        if (s.ownFolder && s.users.isEmpty()) lines.add("Other users (ADB)" to "none has answered yet")
+        for ((user, at) in s.users) lines.add("User $user (ADB)" to if (at > 0L) "last exchange ${formatAgo(at)}" else "no exchange since the app started")
         if (s.members.isNotEmpty()) {
             lines.add("Members (${s.members.size})" to "")
             for (m in s.members) {
@@ -356,7 +362,41 @@ class MultiUserSyncActivity : ScreenActivity() {
         )
     }
 
+    // ── SD card or ADB ────────────────────────────────────────────────────────
+
+    private fun choosePlace(picked: String) {
+        val own = picked == PLACE_ADB
+        if (own == coordinator.hasOwnFolder()) return
+        if (!own) { if (coordinator.folderUri() == null) pickFolder() else changePlace(own = false); return }
+        lifecycleScope.launch {
+            if (coordinator.usersAllowed()) { changePlace(own = true); return@launch }
+            val user = android.os.Process.myUid() / 100_000
+            say("ADB permission is missing", "Run this once on a computer, for each user:\n\nadb shell pm grant --user $user $packageName android.permission.INTERACT_ACROSS_USERS")
+        }
+    }
+
+    private fun changePlace(own: Boolean) {
+        lifecycleScope.launch {
+            folderCard.enabled = false
+            val problem = coordinator.useOwnFolder(own)
+            folderCard.enabled = true
+            coordinator.refreshMembers()
+            when {
+                problem == null -> Unit
+                own -> MaterialAlertDialogBuilder(this@MultiUserSyncActivity)
+                    .setTitle("SD card not copied")
+                    .setMessage("$problem\n\nNothing was changed. If the card is gone for good, you can go on without it: this user keeps all its tasks and sends them to the others again.")
+                    .setPositiveButton("Go on without it") { _, _ -> lifecycleScope.launch { coordinator.useOwnFolder(true, fresh = true)?.let { say("Not changed", it) } } }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+                else -> say("Not changed", problem)
+            }
+        }
+    }
+
     private companion object {
+        const val PLACE_CARD = "SD card"
+        const val PLACE_ADB = "ADB, no SD card"
         const val RING_SWARM = "Swarm"
         const val RING_HANDOVER = "Handover"
     }

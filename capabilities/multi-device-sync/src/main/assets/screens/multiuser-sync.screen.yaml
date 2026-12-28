@@ -26,7 +26,11 @@ tabs:
           id: folder
           label: Sync Folder
           help: |-
-            Every user chooses the same folder on the SD card.
+            The card icon chooses how the users of this phone share their data.
+
+            SD card: every user chooses the same folder on the SD card with the arrow.
+
+            ADB, no SD card: each user keeps its own folder inside the app and sends every change straight to the other users, within a second or two. Choose it in every user. It needs the ADB permission in every user, the same as the card "Other users" in event handle service. When you change over, the files are copied first and the ones on the SD card stay.
       - choice:
           id: ring-mode
           label: When a timer ends

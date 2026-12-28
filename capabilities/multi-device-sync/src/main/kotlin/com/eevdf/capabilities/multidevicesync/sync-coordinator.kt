@@ -81,6 +81,8 @@ class SyncCoordinator(
     private val clock: Clock,
     /** The bytes of a connection to another device; the one thing of `bluetooth` that is not a message. */
     channels: DeviceChannels,
+    /** The same for connections to the other users of this phone, by `adb`. */
+    userChannels: DeviceChannels,
 ) {
     /** What a user wants done, at join time, with rows only this user has. */
     enum class JoinMode { KEEP_MINE, GROUP_ONLY }
@@ -92,6 +94,10 @@ class SyncCoordinator(
         val enabled: Boolean = false,
         val joined: Boolean = false,
         val folderLabel: String? = null,
+        /** The folder inside the app instead of one on the card. */
+        val ownFolder: Boolean = false,
+        /** The other users of this phone and when each last exchanged with this one. */
+        val users: Map<Int, Long> = emptyMap(),
         val phase: SyncPhase = SyncPhase.DISABLED,
         val message: String? = null,
         val waiting: Boolean = false, // changes are not confirmed by another device yet
@@ -137,7 +143,7 @@ class SyncCoordinator(
     private val data = EngineLine(net)
 
     /** The shared folder: the work by message ([folder]), the quick looks through its switch ([place]). */
-    private val place = FolderSwitch(appContext, net, { folderUri() }, { peerId() }, { engine.live() }, clock::nowEpochMillis, { appVersion() }, { memberName() })
+    private val place = FolderSwitch(appContext, net, { folderUri() }, { hasOwnFolder() }, androidUser, { peerId() }, { engine.live() }, clock::nowEpochMillis, { appVersion() }, { memberName() })
     private val folder = FolderLine(net)
 
     /** When the oldest save that has not been written to the card yet happened; 0 = none waiting. */
@@ -145,7 +151,12 @@ class SyncCoordinator(
     private val options = SyncOptions(appContext)
     /** The Bluetooth links to the chosen devices: orders by message ([links]), the quick looks through the switch ([link]). */
     private val link = LinkSwitch(
-        appContext, net, clock, scope, lock, folder, channels,
+        appContext, net, clock, scope, lock, folder, channels, userChannels, androidUser, own = { hasOwnFolder() },
+        known = object : UserLinks.Memory {
+            override var users: Set<Int>
+                get() = prefs.getStringSet(KEY_USERS, null).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
+                set(v) = prefs.edit().putStringSet(KEY_USERS, v.map { "$it" }.toSet()).apply()
+        },
         openExchange = { steady, progress -> place.exchange(memberName(), steady, progress) },
         syncEnabled = { isEnabled() }, onScreen = { onScreen },
         confirm = { place.confirm(it) }, onStatus = { setBtStatus(it) }, onFailure = { news(FAILED, it) },
@@ -161,7 +172,7 @@ class SyncCoordinator(
         net = net, clock = clock, scope = scope, lock = lock,
         syncEnabled = { isEnabled() },
         database = { engine.db() },
-        phoneId = { folder.devices()?.id },
+        phoneId = { folder.devices()?.phone },
         phoneName = { Build.MODEL ?: "phone" },
         linkedTo = { link.linkedTo(it) },
         appOnScreen = { onScreen },
@@ -197,7 +208,7 @@ class SyncCoordinator(
     init {
         net.serve(TASK_CHANGED, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { _ ->
             schedulePush()
-            if (link.anyOpen()) quickPush()
+            if (link.anyone()) quickPush()
             scope.launch { refreshDot() }
             alarms.usedHere()
         })
@@ -251,6 +262,41 @@ class SyncCoordinator(
         return true
     }
 
+    fun hasOwnFolder(): Boolean = prefs.getBoolean(KEY_OWN, false)
+
+    /** Is there a folder to sync with, on the card or inside the app? */
+    fun hasFolder(): Boolean = hasOwnFolder() || folderUri() != null
+
+    /** `pm grant` was run for this user, so it can reach the other users of this phone. */
+    suspend fun usersAllowed(): Boolean = link.usersAllowed()
+
+    /**
+     * Changes between the folder inside the app and the one on the card (7.86.0). The files are brought over first, so nothing starts from
+     * zero; those on the card stay. Null when it worked, else the reason, and then nothing has changed. [fresh]: see [FolderLine.move].
+     */
+    suspend fun useOwnFolder(own: Boolean, fresh: Boolean = false): String? {
+        if (own == hasOwnFolder()) return null
+        val problem = lock.withLock {
+            try {
+                engine.start()
+                // Without a card so far there is nothing to bring over.
+                folder.move(own, fresh || (own && folderUri() == null))
+                prefs.edit().putBoolean(KEY_OWN, own).commit()
+                null
+            } catch (e: Exception) {
+                short(e)
+            }
+        }
+        if (problem == null) {
+            // Another folder is another device: open links still show the old one.
+            links.stop()
+            if (onScreen || keepAliveOn()) links.start()
+            requestSync(quiet = false)
+        }
+        refreshUi()
+        return problem
+    }
+
     fun setFolder(uri: Uri) {
         prefs.edit().putString(KEY_FOLDER, uri.toString()).apply()
         place.forget()
@@ -270,6 +316,7 @@ class SyncCoordinator(
         prefs.edit().putBoolean(KEY_ENABLED, enabled).putString(KEY_JOIN_MODE, joinMode.name).apply()
         if (enabled) {
             requestSync(quiet = false)
+            scope.launch { links.start() }   // finds the other users of this phone
         } else {
             scope.launch { publishStatus(SyncPhase.DISABLED, null) }
         }
@@ -431,7 +478,7 @@ class SyncCoordinator(
                 failure = "Changes are waiting — folder not reachable (${short(e)})"
             }
         }
-        published?.let { news(WRITTEN, it) }
+        published?.let { news(WRITTEN, it); links.exchange() }
         failure?.let { publishStatus(SyncPhase.ERROR, it); news(FAILED, it) }
         if (published != null && failure == null) publishStatus(SyncPhase.OK, null)
         refreshUi()
@@ -482,7 +529,7 @@ class SyncCoordinator(
         val applied = r.long("applied").toInt()
         val tables = r.string("tables").split(',').filter { it.isNotEmpty() }
         val writeError = r.stringOr("writeError", "").ifEmpty { null }
-        link.livesOn(r.stringOr("device", "").ifEmpty { null })
+        link.livesOn(r.stringOr("device", "").ifEmpty { null }?.let { phoneOf(it) })
         for (n in notes) news(NOTE, n)
         if (lines > 0) {
             news(WRITTEN, "$lines change(s), ${r.long("bytes")} B")
@@ -671,7 +718,15 @@ class SyncCoordinator(
         val clockOffsetMs = r.long("clockOffsetMs")
         val name = r.string("name")
         val confirmed = r.boolean("confirmed")
+        val samePhone = r.boolean("samePhone")
         val moved = bytesSent > 0 || bytesReceived > 0 || filesDeleted > 0
+        if (samePhone) {
+            _ui.value = _ui.value.copy(users = link.usersSeen())
+            if (moved) news(EXCHANGED, "with $name (this phone): sent $filesSent file(s) / $bytesSent B, received $filesReceived / $bytesReceived B")
+            // On a shared card the files may have come with another user's exchange already.
+            if (filesReceived > 0 || place.changed()) requestSync(quiet = true)
+            return
+        }
         val clockWarning = if (kotlin.math.abs(clockOffsetMs) > BT_CLOCK_WARN_MS) {
             "The phones' clocks differ by ${kotlin.math.abs(clockOffsetMs) / 1000} s. Timers started on one phone will " +
                 "look that much off on the other. Turn on automatic date & time on both."
@@ -696,14 +751,14 @@ class SyncCoordinator(
     }
 
     /** Something that others should have soon: at once over a live link, else with the next write to the card. */
-    private fun sendSoon() { if (link.anyOpen()) quickPush() else schedulePush() }
+    private fun sendSoon() { if (link.anyone()) quickPush() else schedulePush() }
 
     private var quickPushJob: Job? = null
 
     /**
      * With a live link a save goes out almost at once: saves within
      * [BT_EVENT_DEBOUNCE_MS] of each other (one tap often saves several rows)
-     * are written to the folder together, then the other phone is told.
+     * are written to the folder together, and the others are told.
      * Without a link the slower card batching ([schedulePush]) applies.
      */
     private fun quickPush() {
@@ -711,7 +766,6 @@ class SyncCoordinator(
         quickPushJob = scope.launch {
             delay(BT_EVENT_DEBOUNCE_MS)
             pushNow()
-            links.exchange()
         }
     }
 
@@ -741,9 +795,10 @@ class SyncCoordinator(
         return id
     }
 
+    private val androidUser: Int get() = android.os.Process.myUid() / 100_000
+
     /** "Pixel 7 · user 10" — how this member appears to the others. */
     private fun memberName(): String {
-        val androidUser = android.os.Process.myUid() / 100_000
         return "${Build.MODEL} · user $androidUser"
     }
 
@@ -771,6 +826,8 @@ class SyncCoordinator(
             enabled = isEnabled(),
             joined = runCatching { engine.isMember() }.getOrDefault(false),
             folderLabel = place.label(),
+            ownFolder = hasOwnFolder(),
+            users = link.usersSeen(),
             memberName = memberName(),
             pendingChanges = runCatching { engine.outboxSize() }.getOrDefault(0L),
         )
@@ -860,6 +917,8 @@ class SyncCoordinator(
         private const val PREFS = "eevdf_sync"
         private const val KEY_ENABLED = "enabled"
         private const val KEY_FOLDER = "folder_uri"
+        private const val KEY_OWN = "own_folder"
+        private const val KEY_USERS = "met_users"
         private const val KEY_PEER = "peer_id"
         private const val KEY_JOIN_MODE = "join_mode"
         private const val KEY_LEGACY_DONE = "legacy_migrated"

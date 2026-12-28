@@ -515,7 +515,10 @@ object Multicasts {
     /** Bluetooth went on or off, or stopped listening by itself (7.80.0). Fields: `available`, `permitted`, `on`, `listening`, as `bluetooth/radio.read` answers. */
     val RADIO_CHANGED = Multicast("radio", "changed")
 
-    /** A paired device connected to this one (7.80.0). Fields: `id`, the number to open it by, `address`, and `service`, the id both devices use. */
+    /**
+     * A paired device connected to this one (7.80.0), or another user of this phone (from `adb`, 7.86.0; its address is the user number).
+     * Fields: `id`, the number to open it by, `address`, and `service`, the id both sides use; it also tells who made the connection.
+     */
     val CONNECTION_CHANGED = Multicast("connection", "changed")
 
     /** How the sync is doing (7.80.2; it was `sync.status-changed`). Fields: `phase`, `message`, `waiting`. The truth is `multi-device-sync/status.read`. */

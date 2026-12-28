@@ -201,6 +201,19 @@ sync then reads them, so the merge engine does not know a second phone exists.
   device that asks while that place is taken gets it when the present link is a minute old. A round that brought files is followed by a
   round with the other linked devices.
 
+## 5c-2. The users of one phone without an SD card (7.86.0)
+
+- **Own folder.** With "ADB" chosen, a member's sync folder is `noBackupFilesDir/sync` and only this member writes there. It is a device of its
+  own: id `<phone's id>u<user>`. `phoneOf(id)` gives the phone part, which the alarm, the clocks and `LinkTable` go by, so the users of a phone
+  are still one phone there.
+- **Changing over** (`own-folder.kt`, message `folder.write`). The two folders are brought together with `DeviceExchange`, then this member's own
+  journal is copied as it is, so read positions stay valid. The next ack is due at once, because an ack says where a member lives.
+- **Exchanges** (`user-links.kt`, `user-line.kt`). No open link: a change is written after 0.4 s, then each other user is connected to through
+  `adb`, one `DeviceExchange` runs, and the connection is closed. The called side takes its sync lock first; when two users call each other,
+  the smaller number goes on; anything without progress for 8 s is cut off and tried again. What Bluetooth brings is passed on, and back.
+- **The dot** still means another device. A user of the same phone does not count.
+- A user on the SD card may exchange with one on ADB. Two users of one card have the same device id and never do.
+
 ## 5d. One alarm across phones (6.42.0)
 
 `alarm-sync.kt` + `shared-state.kt`, tested in `alarm-sync-test.kt`.

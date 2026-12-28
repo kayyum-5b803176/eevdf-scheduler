@@ -54,7 +54,7 @@ internal class PhoneLinks(
     @Volatile private var wanted = false
 
     fun anyOpen(): Boolean = table.open().isNotEmpty()
-    fun linkedTo(device: String): Boolean = table.open().any { it.peer?.deviceId == device }
+    fun linkedTo(device: String): Boolean = table.open().any { link -> link.peer?.let { phoneOf(it.deviceId) } == phoneOf(device) }
 
     /** Something was written to the folder: tell every linked device. */
     fun requestRound() = table.open().forEach { it.requestRound() }

@@ -217,6 +217,17 @@ Settings → app → event handle service, card "Other users". Install the app a
 4. Restart the phone and open only A: "sent, but no other user answered" is right, B is not running.
 5. Permission in A only: B gets the hello (log in B) but may not answer, so the card says nobody did.
 
+## Sync between users without the SD card (by hand, two Android users; 7.86.0)
+
+Settings → multiuser sync, sync on in both users, ADB permission in both. Make a backup in both first.
+
+1. In A and in B: card icon on "Sync Folder" → "ADB, no SD card". The card says "Inside the app (ADB)", the tasks are unchanged, Details lists the other user.
+2. Add a task in A, wait 5 seconds, switch to B: it is there. The other way round too.
+3. The same after B's app was swiped away, and after 10 minutes with B in the background.
+4. Start a timer in A, switch to B: it runs there. Pause it in B, switch to A: it is paused. Let one end in B: it rings once.
+5. With a second device over Bluetooth: a change there arrives in A and in B, whichever is in front.
+6. Card icon → "SD card" in both: everything is still there, and the sync over the card works as before.
+
 ## Restore after reboot (by hand, realme / ColorOS and an Android 12 phone)
 
 Settings → Platform → Alarm → "Restore alarms after reboot" on (default). Watch logcat tags `BootRestorer` and the bus log (`system.restore-reported`). After every reboot **unlock the phone** first: nothing is restored before the first unlock.

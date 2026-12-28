@@ -21,11 +21,12 @@ internal class LinkTable<T : Any>(private val turnMs: Long, private val now: () 
     /**
      * May [link] to [device] stay? When both devices dialled at the same moment ([SAME_MOMENT_MS]), both keep the one dialled by the
      * smaller id, so they always agree which one survives. A device that dials again later has lost its end (Bluetooth went off and on
-     * there), even if this side has not noticed yet: then the new link replaces the old one (7.75.2).
+     * there), even if this side has not noticed yet: then the new link replaces the old one (7.75.2). Two users of one phone count as the
+     * same device here: only the one in front has Bluetooth, so a link from the second one means the first is gone (7.86.0).
      */
     @Synchronized fun add(link: T, me: String, device: String, address: String, dialer: String): Boolean {
         entries.removeAll { !isOpen(it.link) }
-        val same = entries.firstOrNull { it.device == device && it.link !== link }
+        val same = entries.firstOrNull { phoneOf(it.device) == phoneOf(device) && it.link !== link }
         if (same != null && same.dialer < dialer && now() - same.since < SAME_MOMENT_MS) return false
         val taken = if (same == null && device < me) entries.firstOrNull { it.device < me } else null
         if (taken != null && now() - taken.since < turnMs) return false

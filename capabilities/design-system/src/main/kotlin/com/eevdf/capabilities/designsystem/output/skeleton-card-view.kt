@@ -537,6 +537,7 @@ class SkeletonCardView @JvmOverloads constructor(
                     SkeletonIcon.CHEVRON_LEFT -> R.drawable.outline_chevron_left_24
                     SkeletonIcon.CHEVRON_RIGHT -> R.drawable.outline_chevron_right_24
                     SkeletonIcon.CHECK -> R.drawable.outline_check_24
+                    SkeletonIcon.SD_CARD -> R.drawable.outline_sd_card_24
                 })
                 if (input.positive) {
                     imageTintList = android.content.res.ColorStateList.valueOf(

@@ -3,6 +3,18 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.86.0 — sync between the users of one phone without an SD card
+
+`versionName` 7.85.0 → 7.86.0, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here. Run in the JVM: 87 sync tests (1 new: into the app and back to the card, also with files that were written without a full sync, and without the card); the real sync code with three users of one phone and a second phone, also with lost messages, a user that is off, and one user on the card; the speed test of `adb`; the screen tests (94 of 96 pass; the other two, about the wake prompt and the bus log page, were out of date before this version); the architecture guard.
+
+- The card **Sync Folder** has a new icon to choose **SD card** (as before, the default) or **ADB, no SD card**. The arrow still picks the folder on the card. Changing over copies the files first; those on the card stay.
+- With ADB each user keeps its sync folder inside the app, and a change goes straight to the other users of the phone. Nothing stays open in between. What arrives over Bluetooth is passed on to the other users, and their changes go out over it.
+- `adb` answers `users.read`, `connection.start` and `connection.stop`, and reports `connection.changed`, as `bluetooth` does.
+- For the alarm, the clocks and the Bluetooth links the users of one phone are still one phone.
+- Every write to the sync folder now tells the linked devices at once; before, a write on leaving the app did not.
+- Details lists the other users and when each last exchanged.
+- `design-system`: a status card can have more than one icon; new icon `SD_CARD`.
+
 ## 7.85.0 — `adb`: a connection between two users of one phone
 
 `versionName` 7.84.2 → 7.85.0, `versionCode` untouched. Gradle must sync (`adb` has tests now). Not compiled for Android here. Run in the JVM: 4 new tests of the connection (both ways at once, closing, a reader that stops; messages late, twice and out of order); the real capability on the real bus with three stand-in users, also with lost messages; the architecture guard. Nothing is deleted. The sync and the database do not change.

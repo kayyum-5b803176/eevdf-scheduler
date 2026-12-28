@@ -11,7 +11,7 @@ import java.io.File
  * devices. Flat [Fields] both ways. Registered by [FolderSwitch].
  *
  * A folder that cannot be used is an ordinary answer, `error`, and not an exception: a missing SD card is no fault of this capability.
- * `journal.write` and `round.start` are asked by the coordinator while it holds the one sync lock; nothing here takes that lock.
+ * `journal.write`, `round.start` and `folder.write` are asked by the coordinator while it holds the one sync lock; nothing here takes that lock.
  */
 internal class FolderEndpoints(
     private val net: CoreRouter,
@@ -19,6 +19,10 @@ internal class FolderEndpoints(
     private val dir: () -> File?,
     /** Why [dir] is null, for the user. */
     private val problem: () -> String,
+    /** The two places a sync folder can be: chosen on the card (null when not there), and inside the app. */
+    private val card: () -> File?,
+    private val inside: () -> File,
+    private val user: Int,
     private val me: () -> String,
     private val engine: () -> SyncEngine?,
     private val now: () -> Long,
@@ -48,8 +52,30 @@ internal class FolderEndpoints(
             val withWaiting = f.booleanOr("withWaiting", false)
             answerOrError { devices(withWaiting) }
         })
+        // {own, fresh} → {}: this member's files to the folder inside the app, or back to the card
+        net.serve(FOLDER_WRITE, FILE, EndpointHandler<Fields, Fields> { f ->
+            val own = f.boolean("own")
+            val fresh = f.boolean("fresh")
+            answerOrError { move(own, fresh); Fields.EMPTY }
+        })
         // any of {bluetooth, keepAlive, peers with address1, name1 …, learnedAddress with learnedDevice}: only what is there is changed
         net.serve(DEVICES_WRITE, FILE, EndpointHandler<Fields, Fields> { f -> answerOrError { change(f); Fields.EMPTY } })
+    }
+
+    /** Copies only; the coordinator notes the choice when it worked. */
+    private fun move(own: Boolean, fresh: Boolean) {
+        val engine = engine() ?: throw IllegalStateException("Sync has not started yet")
+        val inside = SyncFolder(inside(), me())
+        if (own && fresh) {
+            // Nothing old may stay: this member's journal goes on in a new file, as after a wiped card.
+            File(inside(), SyncFolder.DIR).deleteRecursively()
+        } else {
+            val card = SyncFolder(card() ?: throw IllegalStateException(problem()), me())
+            if (own) { OwnFolder.prepare(inside, card, user); OwnFolder.move(card, inside, me(), now) }
+            else OwnFolder.move(inside, card, me(), now)
+        }
+        SyncSession.movedHome(engine)
+        forget()
     }
 
     // ── For the switch ────────────────────────────────────────────────────────
@@ -130,6 +156,7 @@ internal class FolderEndpoints(
         const val FILE = "folder-endpoints.kt"
         val JOURNAL_WRITE = Address("multi-device-sync", "folder", "journal.write")
         val ROUND_START = Address("multi-device-sync", "folder", "round.start")
+        val FOLDER_WRITE = Address("multi-device-sync", "folder", "folder.write")
         val DEVICES_READ = Address("multi-device-sync", "folder", "devices.read")
         val DEVICES_WRITE = Address("multi-device-sync", "folder", "devices.write")
     }

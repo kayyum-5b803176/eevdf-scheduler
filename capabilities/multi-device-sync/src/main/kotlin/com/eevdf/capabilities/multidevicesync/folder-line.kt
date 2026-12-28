@@ -5,6 +5,13 @@ import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Node
 
+/**
+ * The phone part of a device id (7.86.0). A user whose sync folder is inside the app is a device of its own, `<phone's id>u<user>`. For the
+ * alarm, the clocks and the Bluetooth links, all users of one phone are still one phone, as they are on a shared SD card.
+ */
+internal fun phoneOf(device: String): String = device.take(PHONE_ID)
+private const val PHONE_ID = 12
+
 /** This device and the devices chosen to sync with, as `devices.read` answers them. */
 internal data class SyncDevices(
     val id: String,
@@ -15,6 +22,8 @@ internal data class SyncDevices(
     /** Changes here are not known to be on another device yet; only filled in when asked for. */
     val waiting: Boolean,
 ) {
+    val phone: String get() = phoneOf(id)
+
     /** [deviceId] is learned at the first connection. */
     data class Peer(val address: String, val name: String, val deviceId: String?)
 }
@@ -31,6 +40,12 @@ internal class FolderLine(net: CoreRouter) {
 
     /** One full sync with the folder; the answer says what it did. Ask only while holding the sync lock. Throws when it did not work. */
     suspend fun round(keepMine: Boolean): Fields = ask(ROUND_START, Fields.of("keepMine" to keepMine), LOCAL_LONG_MS)
+
+    /**
+     * Brings this member over to the folder inside the app ([own]) or back to the SD card. [fresh]: without the card, which is not there;
+     * the folder starts empty. Ask only while holding the sync lock. Throws with the reason when it did not work.
+     */
+    suspend fun move(own: Boolean, fresh: Boolean) { ask(FOLDER_WRITE, Fields.of("own" to own, "fresh" to fresh), LOCAL_LONG_MS) }
 
     /** Null when no folder is chosen or it cannot be read. */
     suspend fun devices(withWaiting: Boolean = false): SyncDevices? {
@@ -59,6 +74,7 @@ internal class FolderLine(net: CoreRouter) {
     private companion object {
         val JOURNAL_WRITE = Address("multi-device-sync", "folder", "journal.write")
         val ROUND_START = Address("multi-device-sync", "folder", "round.start")
+        val FOLDER_WRITE = Address("multi-device-sync", "folder", "folder.write")
         val DEVICES_READ = Address("multi-device-sync", "folder", "devices.read")
         val DEVICES_WRITE = Address("multi-device-sync", "folder", "devices.write")
     }

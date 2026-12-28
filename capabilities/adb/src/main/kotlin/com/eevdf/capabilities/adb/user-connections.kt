@@ -6,18 +6,21 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.CRC32
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The open connections to other users of this phone (7.85.0), and the messages they are made of. One object for the process, as
- * [UserMessages] is. So far the only use is the speed test of the test card: [mega] sends 1 MB and the other side answers its checksum.
+ * The connections to other users of this phone (7.85.0), and the messages they are made of. One object for the process, as
+ * [UserMessages] is. Each use has its own service name, so two uses never meet. What another user opens for a service is held by its
+ * number and handed to [arrived]; one that nobody takes within [UNCLAIMED_MS] is closed. The speed test of the test card answers itself.
  */
 internal object UserConnections {
     private const val OPEN = "open"
@@ -29,23 +32,47 @@ internal object UserConnections {
     private const val BYTES = "bytes"
     /** The user that opened the connection. With its number this names a connection the same way on both sides. */
     private const val OPENER = "opener"
+    private const val SERVICE = "service"
+    private const val TEST = "test"
 
     private const val OPEN_MS = 10_000L
+    private const val UNCLAIMED_MS = 30_000L
     private const val TEST_MS = 30_000L
     private const val TEST_BYTES = 1024 * 1024
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val connections = ConcurrentHashMap<String, UserConnection>()
     private val opening = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+    private val waiting = ConcurrentHashMap<Long, UserConnection>()
+    private val lastId = AtomicLong(0)
+
+    /** Hears of a connection that another user opened: its number, the user, the service. */
+    @Volatile var arrived: (id: Long, user: Int, service: String) -> Unit = { id, _, _ -> drop(id) }
+
+    /** Opens a connection to [user]; its number, or null when that user does not answer. */
+    suspend fun start(context: Context, user: Int, service: String): Long? = connect(context, user, service)?.let { hold(it) }
+
+    /** Connection [id], once: the caller owns it from now on and closes it. */
+    fun open(id: Long): UserConnection? = waiting.remove(id)
+
+    /** Closes a connection that nobody took. */
+    fun drop(id: Long) { waiting.remove(id)?.close() }
+
+    private fun hold(connection: UserConnection): Long {
+        val id = lastId.incrementAndGet()
+        waiting[id] = connection
+        scope.launch { delay(UNCLAIMED_MS); drop(id) }
+        return id
+    }
 
     /** Null when the other user does not answer. */
-    private suspend fun connect(context: Context, user: Int): UserConnection? {
+    private suspend fun connect(context: Context, user: Int, service: String): UserConnection? {
         val number = UserMessages.nextNumber()
         val key = key(UserMessages.me, number)
         val answered = CompletableDeferred<Unit>()
         opening[key] = answered
         val connection = make(context, user, UserMessages.me, number)
-        val open = UserMessages.send(context, user, OPEN, number) && withTimeoutOrNull(OPEN_MS) { answered.await() } != null
+        val open = UserMessages.send(context, user, OPEN, number) { putExtra(SERVICE, service) } && withTimeoutOrNull(OPEN_MS) { answered.await() } != null
         opening.remove(key)
         return if (open) connection else { connection.close(); null }
     }
@@ -56,7 +83,8 @@ internal object UserConnections {
             OPEN -> {
                 val connection = make(context, from, from, number)
                 UserMessages.send(context, from, OPENED, number)
-                scope.launch { answerTest(connection) }
+                val service = message.getStringExtra(SERVICE).orEmpty()
+                if (service == TEST) scope.launch { answerTest(connection) } else arrived(hold(connection), from, service)
             }
             OPENED -> opening[key(UserMessages.me, number)]?.complete(Unit)
             PIECE -> {
@@ -90,7 +118,7 @@ internal object UserConnections {
 
     /** How long 1 MB takes to [user] and its checksum back; null when it did not get there whole. */
     suspend fun mega(context: Context, user: Int): Long? {
-        val connection = connect(context, user) ?: return null
+        val connection = connect(context, user, TEST) ?: return null
         val test = scope.async {
             try {
                 val bytes = ByteArray(TEST_BYTES).also { java.util.Random(TEST_BYTES.toLong()).nextBytes(it) }

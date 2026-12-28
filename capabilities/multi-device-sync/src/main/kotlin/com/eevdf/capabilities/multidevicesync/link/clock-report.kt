@@ -26,7 +26,7 @@ internal class ClockReport(private val appContext: Context, net: CoreRouter) {
 
     /** Once per app start is enough: the device of a profile does not change. */
     suspend fun livesOn(device: String?) {
-        if (device == null) return
+        if (device == null) return   // the phone; its users have one clock
         if (device != toldDevice && send(Fields.of("device" to device))) toldDevice = device
     }
 
@@ -36,7 +36,7 @@ internal class ClockReport(private val appContext: Context, net: CoreRouter) {
         if (c in toldClocks) return
         val device = thisDevice() ?: return
         val sent = send(Fields.of(
-            "device" to device, "aElapsed" to c.myElapsed, "aAt" to c.myAt, "b" to result.remoteDevice,
+            "device" to device, "aElapsed" to c.myElapsed, "aAt" to c.myAt, "b" to phoneOf(result.remoteDevice),
             "bBoot" to c.theirBoot, "bElapsed" to c.theirElapsed, "bAt" to c.theirAt, "errorMs" to c.errorMs,
         ))
         if (sent) toldClocks += c

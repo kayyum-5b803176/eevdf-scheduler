@@ -22,11 +22,12 @@ class FolderEndpointsTest {
 
     private inner class Profile(val name: String) {
         var there = true
+        var own = false
         val db = JdbcSyncDb(File(root, "$name.db").absolutePath).apply { exec("CREATE TABLE tasks(id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)") }
         val engine = SyncEngine(db, name) { time }.apply { init(); bootstrap() }
         val log = BusLog()
         val net = CoreRouter(Supervisor(), log, AccessRules.fromManifests(listOf(MultiDeviceSyncManifest)))
-        val desk = FolderEndpoints(net, { card.takeIf { there } }, { "no card" }, { name }, { engine }, { time }, { "test" }, { name }).apply { serve() }
+        val desk = FolderEndpoints(net, { if (own) File(root, "in-$name") else card.takeIf { there } }, { "no card" }, { card.takeIf { there } }, { File(root, "in-$name").apply { mkdirs() } }, name.length, { name }, { engine }, { time }, { "test" }, { name }).apply { serve() }
         val line = FolderLine(net)
         fun names() = db.queryRows("SELECT name FROM tasks ORDER BY name").map { it["name"] }
         fun add(id: String) = db.exec("INSERT INTO tasks(id, name) VALUES('$id', 'task $id')")
@@ -89,5 +90,29 @@ class FolderEndpointsTest {
         assertFalse(a.line.devices(withWaiting = true)!!.waiting)
         a.add("2")
         assertTrue(a.line.devices(withWaiting = true)!!.waiting)
+    }
+
+    @Test fun `over into the app and back to the card, and nothing is read twice or lost`() = runBlocking {
+        val a = Profile("aaaa"); val b = Profile("bbbbb")
+        suspend fun Profile.sync() { time += 1000; val r = line.round(keepMine = true); assertEquals(0L, r.long("gaps")); assertEquals(0L, r.long("damagedLines")) }
+        suspend fun Profile.over(to: Boolean) { line.move(own = to, fresh = false); own = to }
+        a.add("1"); a.sync(); b.sync(); b.add("2"); b.sync(); a.sync()
+        val phone = a.line.devices()!!.id
+        a.over(true)
+        assertEquals(phone + "u4", a.line.devices()!!.id); assertEquals(phone, a.line.devices()!!.phone)
+        a.add("3"); a.sync(); a.add("4"); a.line.write(); b.add("5"); b.sync()
+        assertEquals(listOf("task 1", "task 2", "task 5"), b.names())   // not on the card any more
+        a.over(false); a.sync(); b.sync()
+        val all = listOf("1", "2", "3", "4", "5").map { "task $it" }
+        assertEquals(all, a.names()); assertEquals(all, b.names())
+        // Written on the card without a full sync, so its note still says that it lives in the app: over again, and on without a gap.
+        a.over(true); a.sync(); a.over(false); a.add("6"); a.line.write(); a.over(true); a.add("7"); a.sync(); a.over(false); a.sync(); b.sync()
+        assertEquals(all + listOf("task 6", "task 7"), b.names())
+        // Without the card: refused, or started afresh; then the others get everything again.
+        a.there = false
+        assertEquals("no card", runCatching { a.over(true) }.exceptionOrNull()?.message)
+        a.line.move(own = true, fresh = true); a.own = true; a.add("8"); a.sync()
+        a.there = true; a.over(false); a.sync(); b.sync()
+        assertEquals(b.names(), a.names()); assertTrue("task 8" in b.names())
     }
 }
