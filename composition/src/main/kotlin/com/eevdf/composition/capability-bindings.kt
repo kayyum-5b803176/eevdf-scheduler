@@ -202,7 +202,7 @@ object CapabilityBindings {
     /** adb: talks to this app in the other users of the phone; answers permission and users over the packet network. */
     @Provides
     @Singleton
-    fun provideAdbEndpoints(@ApplicationContext context: Context, net: CoreRouter): AdbEndpoints = AdbEndpoints(context, net)
+    fun provideAdb(@ApplicationContext context: Context, net: CoreRouter): AdbEndpoints = AdbEndpoints(context, net)
 
     /** run-history: opportunistic tier-compaction check each time tasks are saved. */
     @Provides

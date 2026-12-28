@@ -3,6 +3,13 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.86.1 — the crash at app start after 7.86.0
+
+`versionName` 7.86.0 → 7.86.1, `versionCode` untouched. Not compiled for Android here; the architecture guard passes. Nothing is deleted.
+
+- 7.86.0 could crash at start with `NoSuchMethodError … fgetprovideAdbEndpointsProvider`. Most likely cause: the generated Hilt class that holds all parts of the app was the same in 7.85.0 and 7.86.0, only the class inside it changed, so the build took the first one from before, and the Gradle build cache gave it back after a clean.
+- `provideAdbEndpoints` is now `provideAdb`. That changes the generated class itself, so it is built new. Nothing else changes.
+
 ## 7.86.0 — sync between the users of one phone without an SD card
 
 `versionName` 7.85.0 → 7.86.0, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here. Run in the JVM: 87 sync tests (1 new: into the app and back to the card, also with files that were written without a full sync, and without the card); the real sync code with three users of one phone and a second phone, also with lost messages, a user that is off, and one user on the card; the speed test of `adb`; the screen tests (94 of 96 pass; the other two, about the wake prompt and the bus log page, were out of date before this version); the architecture guard.
