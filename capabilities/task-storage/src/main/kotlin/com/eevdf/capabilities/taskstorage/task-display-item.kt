@@ -77,7 +77,7 @@ data class TaskDisplayItem(
 
     /**
      * True when this GROUP sits at the top of its level because something INSIDE it is DL-active — its own
-     * class is not (that is [isDlGroupHoisted]). Only set at hoist level "root"; the adapter shows a dimmed
+     * class is not (that is [isDlGroupHoisted]). Depends on the hoist level (`Hoist`); the adapter shows a dimmed
      * "DL ↑" pill so a fair group that moved up is not mistaken for one with a deadline of its own.
      */
     val isDlHoistedByDescendant: Boolean = false,

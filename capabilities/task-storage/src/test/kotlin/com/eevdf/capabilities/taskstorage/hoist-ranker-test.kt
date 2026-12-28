@@ -9,8 +9,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Hoist level "root": the rank of a group is the best DL/RT state in it or beneath it, so the hoist climbs
- * through every ancestor. Level-by-level ordering is `sortedBy { rank }`, which is what these tests assert.
+ * The rank of a group is the best DL/RT state in it or beneath it, as far as the hoist level reaches; without a
+ * limit the hoist climbs through every ancestor. Level-by-level ordering is `sortedBy { rank }`, which is what these tests assert.
  */
 class HoistRankerTest {
 
@@ -33,10 +33,10 @@ class HoistRankerTest {
             schedulerClass = "rt_sched_class", rtPriority = prio, rtActiveDays = 0x7F,
             rtActivationHour = 0, rtActivationMinute = 0, rtActivationSecond = 0, rtSliceTimeoutSeconds = 604_800)
 
-    private fun ranker(tasks: List<Task>, memberships: List<TaskMembership> = emptyList()) = HoistRanker(
-        EEVDFScheduler.withMemberships(tasks, memberships), memberships, DoorAcl(memberships, emptyList()), now)
+    private fun ranker(tasks: List<Task>, memberships: List<TaskMembership> = emptyList(), reachAt: (Int) -> Int = { Int.MAX_VALUE }) = HoistRanker(
+        EEVDFScheduler.withMemberships(tasks, memberships), memberships, DoorAcl(memberships, emptyList()), now, reachAt)
 
-    private fun order(r: HoistRanker, level: List<Task>) = level.sortedBy { r.rank(it, null) }.map { it.id }
+    private fun order(r: HoistRanker, level: List<Task>) = level.sortedBy { r.rank(it, null, 0) }.map { it.id }
 
     @Test fun `a deep DL task hoists every ancestor at its own level`() {
         // root: fitness(vdl 1), chores(vdl 2), work(vdl 3) > notes(vdl 1), projects(vdl 2) > draft(vdl 1), report(DL)
@@ -53,14 +53,14 @@ class HoistRankerTest {
         assertEquals(listOf("work", "fitness", "chores"), order(r, kids(null)))
         assertEquals(listOf("projects", "notes"), order(r, kids("work")))
         assertEquals(listOf("report", "draft"), order(r, kids("projects")))
-        assertEquals(TIER_DL, r.rank(byId.getValue("work"), null).tier)
+        assertEquals(TIER_DL, r.rank(byId.getValue("work"), null, 0).tier)
     }
 
     @Test fun `a fair group with nothing urgent inside keeps its own virtual deadline`() {
         val g = fair("g", vdl = 9.0, group = true)
         val r = ranker(listOf(g, fair("a", "g")))
-        assertEquals(TIER_FAIR, r.rank(g, null).tier)
-        assertEquals(9.0, r.rank(g, null).urgency, 0.0)
+        assertEquals(TIER_FAIR, r.rank(g, null, 0).tier)
+        assertEquals(9.0, r.rank(g, null, 0).urgency, 0.0)
     }
 
     @Test fun `DL beats RT beats fair across hoisted groups`() {
@@ -93,14 +93,14 @@ class HoistRankerTest {
         val g = fair("g", vdl = 5.0, group = true)
         val tasks = listOf(g, dl("d", "g", remaining = 100, active = false), fair("other", vdl = 1.0))
         val r = ranker(tasks)
-        assertEquals(TIER_FAIR, r.rank(g, null).tier)
+        assertEquals(TIER_FAIR, r.rank(g, null, 0).tier)
         assertEquals(listOf("other", "g"), order(r, listOf(g, tasks.last())))
     }
 
     @Test fun `a group with its own DL class and a more urgent descendant takes the descendant's urgency`() {
         val g = dl("g", null, remaining = 800).copy(isGroup = true)
         val r = ranker(listOf(g, dl("kid", "g", remaining = 50)))
-        assertEquals(50.0, r.rank(g, null).urgency, 0.0)
+        assertEquals(50.0, r.rank(g, null, 0).urgency, 0.0)
     }
 
     @Test fun `a hardlink placement hoists through its own path only`() {
@@ -113,17 +113,52 @@ class HoistRankerTest {
         val m = TaskMembership(id = "m1", taskId = "shared", groupId = "host")
         val r = ranker(tasks, listOf(m))
         val host = tasks.first { it.id == "host" }
-        assertEquals(TIER_DL, r.rank(host, null).tier)
-        assertEquals(TIER_FAIR, r.rank(tasks.first { it.id == "plain" }, null).tier)
+        assertEquals(TIER_DL, r.rank(host, null, 0).tier)
+        assertEquals(TIER_FAIR, r.rank(tasks.first { it.id == "plain" }, null, 0).tier)
     }
 
     @Test fun `RT tier is reported for a group holding only an RT task`() {
         val g = fair("g", group = true)
-        assertEquals(TIER_RT, ranker(listOf(g, rt("r", "g"))).rank(g, null).tier)
+        assertEquals(TIER_RT, ranker(listOf(g, rt("r", "g"))).rank(g, null, 0).tier)
     }
 
     @Test fun `a parent cycle in the data terminates`() {
         val a = fair("a", parent = "b", group = true); val b = fair("b", parent = "a", group = true)
-        assertEquals(TIER_FAIR, ranker(listOf(a, b)).rank(a, null).tier)
+        assertEquals(TIER_FAIR, ranker(listOf(a, b)).rank(a, null, 0).tier)
+    }
+
+    // The example of 7.87.0: Work > Call (DL), Project > Report > Send file (DL); a plain row with an earlier deadline in each list.
+    private val example = listOf(
+        fair("work", vdl = 9.0, group = true), fair("home", vdl = 1.0),
+        fair("project", "work", 9.0, group = true), fair("mail", "work", 1.0), dl("call", "work", remaining = 900),
+        fair("report", "project", 9.0, group = true), fair("notes", "project", 1.0),
+        dl("send", "report", remaining = 500, vdl = 9.0), fair("draft", "report", 1.0),
+    )
+
+    /** Which of the four rows stand above the plain row of their list. */
+    private fun hoisted(reachAt: (Int) -> Int): String {
+        val r = ranker(example, reachAt = reachAt)
+        val rows = listOf("work" to "home", "project" to "mail", "report" to "notes", "send" to "draft")
+        return rows.mapIndexed { depth, (row, plain) ->
+            fun rank(id: String) = r.rank(example.first { it.id == id }, null, depth)
+            if (rank(row) < rank(plain)) "y" else "-"
+        }.joinToString("")
+    }
+
+    @Test fun `down cuts the hoist off in the first lists`() {
+        val down = { level: Int -> { depth: Int -> if (depth < level) 0 else Int.MAX_VALUE } }
+        assertEquals(listOf("yyyy", "-yyy", "--yy", "---y", "---y"), listOf(0, 1, 2, 3, 7).map { hoisted(down(it)) })
+    }
+
+    @Test fun `up hoists only the nearest groups`() {
+        val up = { level: Int -> { _: Int -> level } }
+        assertEquals(listOf("---y", "y-yy", "yyyy", "yyyy", "yyyy"), listOf(0, 1, 2, 3, 7).map { hoisted(up(it)) })
+    }
+
+    @Test fun `the depth of an opened group's list counts from the real top, through a hardlink from where it is placed`() {
+        val m = TaskMembership(id = "m1", taskId = "report", groupId = "work")
+        val r = ranker(example, listOf(m))
+        assertEquals(listOf(0, 1, 2, 3), listOf(null, "work", "project", "report").map { r.listDepth(it, null) })
+        assertEquals(2, r.listDepth("report", "m1"))
     }
 }

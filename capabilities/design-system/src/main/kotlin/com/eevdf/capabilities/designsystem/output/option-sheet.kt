@@ -26,7 +26,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
  * The bottom-sheet form of [OptionDialog]: the same rows (a radio mark and the option's name, nothing else, no lines
  * between them), shown in a sheet that slides up from the bottom, the way [InfoSheet] does.
  *
- *     OptionSheet.show(context, listOf("sibling", "root"), selected = "sibling") { picked -> … }
+ *     OptionSheet.show(context, listOf("down", "up"), selected = "down") { picked -> … }
  *
  * It has a drag handle, the options from the top and a Close button at the bottom — no title: the card behind says what
  * is being chosen. Tapping a row picks it and closes the sheet. The Close button, swiping down, tapping the dimmed area

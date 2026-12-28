@@ -5,13 +5,12 @@ import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskMembership
 
 /**
- * Ranks an entry on the Schedule tab by the most urgent DL/RT thing in it OR beneath it — the "root" hoist
- * level. Pure: no Android, no preferences; the caller decides whether to use it (see `HoistLevel`).
+ * Ranks an entry on the Schedule tab by the most urgent DL/RT thing in it OR beneath it, as deep as the hoist
+ * level lets it look ([reachAt]). Pure: no Android, no preferences.
  *
- * An entry's [Rank] is the best of its own state and every descendant's, so one active deadline task makes
- * its parent group tier [TIER_DL], which makes the grandparent tier [TIER_DL], and so on to the root. Each
- * level then sorts its children by [Rank] and every ancestor of the active task lands at position 1 of its
- * own sibling list.
+ * An entry's [Rank] is the best of its own state and that of every descendant within reach. With no limit one
+ * active deadline task makes its parent group tier [TIER_DL], which makes the grandparent tier [TIER_DL], and so
+ * on; with a reach of 0 only the entry's own state counts. Each list then sorts its rows by [Rank].
  *
  *   tier 0  [TIER_DL]   a DL budget is active (own, or inside) — urgency = soonest remaining period, in seconds
  *   tier 1  [TIER_RT]   an RT window is open (own, or inside) — urgency = −priority (higher priority first)
@@ -24,6 +23,8 @@ import com.eevdf.capabilities.taskstorage.TaskMembership
  *
  * @param effectiveTasks every real task plus one synthetic entry per hardlink placement
  *   (`EEVDFScheduler.withMemberships`)
+ * @param reachAt how many lists beneath a row may hoist it, by the depth of the list the row is in (0 = the top
+ *   list); `Int.MAX_VALUE` for no limit. See `Hoist.reachAt`
  * @param nowMs sampled once by the caller (kernel rule 1)
  */
 class HoistRanker(
@@ -31,6 +32,7 @@ class HoistRanker(
     memberships: List<TaskMembership>,
     private val acl: DoorAcl,
     private val nowMs: Long,
+    private val reachAt: (listDepth: Int) -> Int,
     private val maxDepth: Int = 64,
 ) {
     data class Rank(val tier: Int, val urgency: Double) : Comparable<Rank> {
@@ -40,23 +42,37 @@ class HoistRanker(
 
     private val byParent: Map<String?, List<Task>> = effectiveTasks.groupBy { it.parentId }
     private val membershipsById: Map<String, TaskMembership> = memberships.associateBy { it.id }
-    private val memo = HashMap<Pair<String, String?>, Rank>()
-    private val visiting = HashSet<Pair<String, String?>>()
+    private val byId: Map<String, Task> = effectiveTasks.associateBy { it.id }
+    private val memo = HashMap<Triple<String, String?, Int>, Rank>()
+    private val visiting = HashSet<Triple<String, String?, Int>>()
 
-    /** Rank of [entry] (a real task or a hardlink placement) reached through [inheritedDoor]. */
-    fun rank(entry: Task, inheritedDoor: String?): Rank = rank(entry, inheritedDoor, 0)
+    /** Rank of [entry] (a real task or a hardlink placement) in the list at [listDepth], reached through [inheritedDoor]. */
+    fun rank(entry: Task, inheritedDoor: String?, listDepth: Int): Rank = rank(entry, inheritedDoor, reachAt(listDepth), 0)
 
-    private fun rank(entry: Task, inheritedDoor: String?, depth: Int): Rank {
-        val key = entry.id to inheritedDoor
+    /** The depth of the list that shows [groupId]'s children, 0 for the top list (null). A hardlink placement ([door]) counts from where it is. */
+    fun listDepth(groupId: String?, door: String?): Int {
+        var id = groupId
+        var placement = membershipsById[door]
+        var depth = 0
+        while (id != null && depth < maxDepth) {
+            depth++
+            val here = placement?.takeIf { it.taskId == id }
+            if (here != null) { id = here.groupId; placement = null } else id = byId[id]?.parentId
+        }
+        return depth
+    }
+
+    private fun rank(entry: Task, inheritedDoor: String?, reach: Int, depth: Int): Rank {
+        val key = Triple(entry.id, inheritedDoor, reach)
         memo[key]?.let { return it }
         var best = own(entry)
-        if (entry.isGroup && depth < maxDepth && visiting.add(key)) {
+        if (reach > 0 && entry.isGroup && depth < maxDepth && visiting.add(key)) {
             val membership = if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX))
                 membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
             val realId = membership?.taskId ?: entry.id
             val door = membership?.id ?: inheritedDoor
             for (kid in acl.visibleChildren(byParent[realId].orEmpty(), door, realId)) {
-                val r = rank(kid, door, depth + 1)
+                val r = rank(kid, door, if (reach == Int.MAX_VALUE) reach else reach - 1, depth + 1)
                 if (r.tier < TIER_FAIR && r < best) best = r
             }
             visiting.remove(key)

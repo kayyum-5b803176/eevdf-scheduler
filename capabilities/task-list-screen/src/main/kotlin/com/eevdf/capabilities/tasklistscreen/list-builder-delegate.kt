@@ -14,7 +14,7 @@ import com.eevdf.capabilities.taskstorage.IdentityKind
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
 import com.eevdf.capabilities.taskstorage.TaskLink
 import com.eevdf.capabilities.taskstorage.TaskMembership
-import com.eevdf.capabilities.settingsstorage.contract.HoistLevel
+import com.eevdf.capabilities.settingsstorage.contract.Hoist
 import com.eevdf.capabilities.settingsstorage.contract.HoistPrefs
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskstorage.scheduling.HoistRanker
@@ -77,26 +77,25 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
 
     // ── Hoist level (Settings → core → system config) ─────────────────────────
     //
-    // SIBLING: a DL/RT task only hoists inside its own group (a group's bucket is its OWN class).
-    // ROOT   : the hoist propagates through every ancestor — see [HoistRanker]. Read once per rebuild
-    // via [hoistLevelNow]; [_hoistLevel] exists so a change in Settings rebuilds the Schedule tab at once.
+    // How far an active DL/RT task hoists the groups that hold it — see [Hoist] and [HoistRanker]. Read once per
+    // rebuild via [hoistNow]; [_hoist] exists so a change in Settings rebuilds the Schedule tab at once.
 
     private val appContext get() = vm.getApplication<android.app.Application>()
-    private val _hoistLevel = MutableLiveData<HoistLevel>()
+    private val _hoist = MutableLiveData<Hoist>()
     private val hoistPrefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        _hoistLevel.value = HoistPrefs.getLevel(appContext)
+        _hoist.value = HoistPrefs.get(appContext)
     }
 
-    private fun hoistLevelNow(): HoistLevel = _hoistLevel.value ?: HoistPrefs.getLevel(appContext)
+    private fun hoistNow(): Hoist = _hoist.value ?: HoistPrefs.get(appContext)
 
     /** Rows the Schedule tab shows at all: an exhausted DL / closed RT LEAF is not listed, groups always are. */
     private fun isScheduleEligible(c: Task, nowMs: Long): Boolean =
         c.isDlBudgetActive(nowMs) || RtScheduler.isRtWindowActive(c, nowMs) ||
             c.isGroup || c.schedulerClass == "fair_sched_class"
 
-    /** Root-level ordering of one level: eligible children, best [HoistRanker.Rank] (DL, then RT, then EEVDF) first. */
-    private fun orderByHoistRank(children: List<Task>, door: String?, ranker: HoistRanker, nowMs: Long): List<Task> =
-        children.filter { isScheduleEligible(it, nowMs) }.sortedBy { ranker.rank(it, door) }
+    /** One list in order: eligible children, best [HoistRanker.Rank] (DL, then RT, then EEVDF) first. */
+    private fun orderByHoistRank(children: List<Task>, door: String?, listDepth: Int, ranker: HoistRanker, nowMs: Long): List<Task> =
+        children.filter { isScheduleEligible(it, nowMs) }.sortedBy { ranker.rank(it, door, listDepth) }
 
     // ── DL period-expiry auto-resort ──────────────────────────────────────────
     //
@@ -212,7 +211,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
     private val once = RebuildOnce { build -> android.os.Handler(android.os.Looper.getMainLooper()).post(build) }
 
     fun setup() {
-        _hoistLevel.value = HoistPrefs.getLevel(appContext)
+        _hoist.value = HoistPrefs.get(appContext)
         HoistPrefs.registerChangeListener(appContext, hoistPrefListener)
 
         flatActiveTasks = MediatorLiveData<List<TaskDisplayItem>>().apply {
@@ -260,7 +259,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             addSource(vm.allTaskMemberships)                 { list.data() }
             addSource(vm.allMembershipAcl)                   { list.data() }
             // Hoist level changed in Settings: re-order at once.
-            addSource(_hoistLevel)                           { list.tap() }
+            addSource(_hoist)                                { list.tap() }
         }
 
         queueDisplayList = MediatorLiveData<List<TaskDisplayItem>>().apply {
@@ -328,7 +327,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             // So does it with scheduleExpandState: its own trigger (fixes issue 2: collapse not working).
             addSource(vm.groupExpand.scheduleExpandTrigger) { list.tap() }
             // The drill and class-filtered branches order by the hoist level directly.
-            addSource(_hoistLevel)                          { list.tap() }
+            addSource(_hoist)                               { list.tap() }
         }
 
         completedTabDisplayList = MediatorLiveData<List<TaskDisplayItem>>().apply {
@@ -506,10 +505,9 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             return childrenOf(realTask, doorHere).any { isRelevant(it, null, doorHere) }
         }
 
-        // Sibling ORDER on a class-filtered tab. At hoist level SIBLING this is
-        // same-level sorting only — it never touches which parent shows or where
-        // it ranks against ITS OWN siblings. At hoist level ROOT [ordered] puts
-        // entries holding something active ahead at every level. At any group, its direct children are ordered by the most
+        // Sibling ORDER on a class-filtered tab. Where the hoist level gives a
+        // list no reach, this is all; where it does, [ordered] puts entries holding
+        // something active within reach ahead of the others. At any group, its direct children are ordered by the most
         // urgent `filter`-matching thing reachable anywhere beneath each
         // child — recomputed live, recursively, at every depth
         // independently. Lower = more urgent = sorts first: DL uses
@@ -548,11 +546,10 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             return candidates.minOrNull() ?: Double.MAX_VALUE
         }
 
-        // Hoist level ROOT: at every level, entries holding something ACTIVE of this class (a DL budget
-        // running / an RT window open, own or anywhere beneath — symlinks never count) sort ahead of those
-        // that only hold an inactive one, then by [urgencyRank] as before. SIBLING keeps urgencyRank alone.
-        // This is what carries the hoist up through every ancestor on a class tab.
-        val hoistRoot = hoistLevelNow() == HoistLevel.ROOT
+        // In a list with reach, entries holding something ACTIVE of this class (a DL budget running / an RT
+        // window open, own or beneath as far as the reach goes — symlinks never count) sort ahead of those that
+        // only hold an inactive one, then by [urgencyRank]. A list without reach goes by urgencyRank alone.
+        val hoist = hoistNow()
 
         fun ownActive(t: Task): Boolean = t.ownScheduleClass() == filter && when (filter) {
             ScheduleClassFilter.DEADLINE -> t.isDlBudgetActive(nowMs)
@@ -560,19 +557,21 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             else                         -> true
         }
 
-        fun hasActive(entry: Task, inheritedDoor: String?, depth: Int = 0): Boolean {
+        fun hasActive(entry: Task, inheritedDoor: String?, reach: Int, depth: Int = 0): Boolean {
             val realTask = tasksById[realIdOf(entry)] ?: return false
             if (ownActive(realTask)) return true
-            if (!realTask.isGroup || depth > MAX_TREE_DEPTH) return false
+            if (!realTask.isGroup || reach <= 0 || depth > MAX_TREE_DEPTH) return false
             val doorHere = doorOf(entry, inheritedDoor)
-            return childrenOf(realTask, doorHere).any { hasActive(it, doorHere, depth + 1) }
+            return childrenOf(realTask, doorHere).any { hasActive(it, doorHere, reach - 1, depth + 1) }
         }
 
         // One level's children in display order; keys computed once per child, not per comparison.
-        fun ordered(entries: List<Task>, door: String?): List<Task> =
-            entries.map { Triple(it, if (hoistRoot && !hasActive(it, door)) 1 else 0, urgencyRank(it, door)) }
+        fun ordered(entries: List<Task>, door: String?, listDepth: Int): List<Task> {
+            val reach = hoist.reachAt(listDepth)
+            return entries.map { Triple(it, if (reach > 0 && !hasActive(it, door, reach)) 1 else 0, urgencyRank(it, door)) }
                 .sortedWith(compareBy({ it.second }, { it.third }))
                 .map { it.first }
+        }
 
         // Relative-lag numbers per (level, door) — rows here are built one at a time, so cache the level.
         val rlCache = HashMap<Pair<String?, String?>, Map<String, Int>>()
@@ -645,7 +644,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             // door already in effect (if any) just passes straight through —
             // an ordinary real group never starts or ends a door on its own.
             val doorHere = doorOf(entry, inheritedDoor)
-            ordered(childrenOf(realTask, doorHere), doorHere).forEach { renderOwnedSubtree(it, depth + 1, doorHere) }
+            ordered(childrenOf(realTask, doorHere), doorHere, depth + 1).forEach { renderOwnedSubtree(it, depth + 1, doorHere) }
             renderLinksAt(realTask.id, depth + 1, doorHere)
         }
 
@@ -672,16 +671,16 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             val doorHere = doorOf(entry, inheritedDoor)
 
             if (isOwner) {
-                ordered(childrenOf(realTask, doorHere), doorHere).forEach { renderOwnedSubtree(it, depth + 1, doorHere) }
+                ordered(childrenOf(realTask, doorHere), doorHere, depth + 1).forEach { renderOwnedSubtree(it, depth + 1, doorHere) }
                 renderLinksAt(realTask.id, depth + 1, doorHere)
             } else {
-                ordered(childrenOf(realTask, doorHere).filter { isRelevant(it, null, doorHere) }, doorHere)
+                ordered(childrenOf(realTask, doorHere).filter { isRelevant(it, null, doorHere) }, doorHere, depth + 1)
                     .forEach { render(it, depth + 1, null, doorHere) }
                 renderLinksAt(realTask.id, depth + 1, doorHere)
             }
         }
 
-        ordered(byParentEff[null].orEmpty().filter { isRelevant(it, null, null) }, null)
+        ordered(byParentEff[null].orEmpty().filter { isRelevant(it, null, null) }, null, 0)
             .forEach { render(it, 0, null, null) }
         return result
     }
@@ -944,10 +943,10 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
      * still sort among themselves by their own classes via recursion. No
      * entity ever leaves its group for display.
      *
-     * That is hoist level SIBLING. At hoist level ROOT (the default, Settings →
-     * core → system config) a child's class DOES cascade up: a group is ranked
-     * by the most urgent DL/RT state in it or beneath it ([HoistRanker]), so
-     * every ancestor of an active DL/RT task is hoisted at its own level too.
+     * That is hoist level "up 0". With any other (Settings → core → system
+     * config; the default is "down 0") a child's class DOES cascade up: a group
+     * is ranked by the most urgent DL/RT state in it or beneath it, as far as
+     * the level reaches ([HoistRanker]).
      * Rows hoisted only because of something inside them carry
      * [TaskDisplayItem.isDlHoistedByDescendant] / [TaskDisplayItem.isRtHoistedByDescendant].
      */
@@ -1002,47 +1001,9 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // Hardlink ACL: one view per rebuild (also caches the per-door shares).
         val acl              = DoorAcl(memberships, aclRows)
 
-        // DL urgency for sorting within the DL bucket. Only ever called on a
-        // node that's already in the DL bucket (own budget currently active),
-        // so this is always the node's own remaining budget — never a
-        // descendant's, since a group's own class decides its own bucket,
-        // full stop (fundamental #2: a fair parent never needs to know
-        // whether its child is DL/RT/fair to rank itself among siblings).
-        fun dlUrgency(task: Task): Long = task.dlPeriodRemainingSeconds(nowMs)
-
-        // Hoist level ROOT: one ranker per rebuild (memoised bottom-up), null at SIBLING.
-        val ranker = if (hoistLevelNow() == HoistLevel.ROOT)
-            HoistRanker(effectiveTasks, memberships, acl, nowMs) else null
-
-        // Shared with buildScheduleDrillLevel below — one level's worth of
-        // children, DL → RT → EEVDF tier-sorted. Factored out so drill-down
-        // mode shows exactly the same per-level ordering the flat outline does,
-        // rather than a second, drift-prone copy of this partitioning.
-        //
-        // Bucket membership is decided ENTIRELY by each child's OWN class —
-        // never by what's nested inside it. A plain (fair-class) group
-        // containing a DL/RT descendant does NOT get hoisted into the DL/RT
-        // bucket here; it competes against its actual siblings purely on its
-        // own class, same as any leaf would. Only a group whose OWN class is
-        // DL/RT (and whose own budget/window is currently active) belongs to
-        // that bucket.
-        fun orderChildren(children: List<Task>, door: String?): List<Task> {
-            if (ranker != null) return orderByHoistRank(children, door, ranker, nowMs)
-            val dlActive = children.filter { it.isDlBudgetActive(nowMs) }
-                .sortedBy { dlUrgency(it) }
-            val dlIds = dlActive.mapTo(HashSet()) { it.id }
-
-            val rtActive = children.filter { it.id !in dlIds && RtScheduler.isRtWindowActive(it, nowMs) }
-                .sortedByDescending { it.rtPriority }
-            val rtIds = rtActive.mapTo(HashSet()) { it.id }
-
-            val fairActive = children.filter { child ->
-                child.id !in dlIds && child.id !in rtIds &&
-                    (child.isGroup || child.schedulerClass == "fair_sched_class")
-            }.sortedBy { it.virtualDeadline }
-
-            return dlActive + rtActive + fairActive
-        }
+        // One ranker per rebuild (memoised bottom-up). It decides the order of every list; the drill level below uses the same one,
+        // so both views show the same order.
+        val ranker = HoistRanker(effectiveTasks, memberships, acl, nowMs, hoistNow()::reachAt)
 
         fun addLevel(
             parentId: String?,
@@ -1061,7 +1022,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             val levelShares = acl.sharesFor(inheritedDoor, parentId, effectiveTasks, effectiveShares)
             // Relative-lag numbers for the GROUPS of this level (visible siblings only), once per level.
             val rlRanks = EEVDFScheduler.relativeLagRanks(children)
-            val ordered = orderChildren(children, inheritedDoor)
+            val ordered = orderByHoistRank(children, inheritedDoor, depth, ranker, nowMs)
 
             ordered.forEach { entry ->
                 val isMembership = entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)
@@ -1113,11 +1074,11 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     isDlGroupHoisted       = task.isGroup && isTaskDlActive,
                     isRtActive             = isTaskRtActive,
                     isRtGroupHoisted       = task.isGroup && isTaskRtActive,
-                    // Hoist level ROOT only: hoisted because of something INSIDE, not its own class.
-                    isDlHoistedByDescendant = ranker != null && task.isGroup && !isTaskDlActive &&
-                        ranker.rank(entry, inheritedDoor).tier == HoistRanker.TIER_DL,
-                    isRtHoistedByDescendant = ranker != null && task.isGroup && !isTaskRtActive &&
-                        ranker.rank(entry, inheritedDoor).tier == HoistRanker.TIER_RT,
+                    // Hoisted because of something INSIDE, not its own class.
+                    isDlHoistedByDescendant = task.isGroup && !isTaskDlActive &&
+                        ranker.rank(entry, inheritedDoor, depth).tier == HoistRanker.TIER_DL,
+                    isRtHoistedByDescendant = task.isGroup && !isTaskRtActive &&
+                        ranker.rank(entry, inheritedDoor, depth).tier == HoistRanker.TIER_RT,
                     isExpanded             = if (task.isGroup) (vm.groupExpand.scheduleExpandState[task.id] ?: true) else true,
                     relativeLag            = rlRanks[entry.id]))
                 // Recurse into children with the same per-level rules applied
@@ -1235,30 +1196,13 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         val result = mutableListOf<TaskDisplayItem>()
         var counter = 0
 
-        fun dlUrgency(task: Task): Long = task.dlPeriodRemainingSeconds(nowMs)
-
         // Hidden children are dropped BEFORE bucketing, like buildScheduleList.
         val children = acl.visibleChildren(effectiveTasks.filter { it.parentId == frameId }, inheritedDoor, frameId)
         val rlRanks = EEVDFScheduler.relativeLagRanks(children)   // relative-lag numbers for this level's groups
-        // Hoist level ROOT: same ranker and ordering as buildScheduleList's flat outline.
-        val ranker = if (hoistLevelNow() == HoistLevel.ROOT)
-            HoistRanker(effectiveTasks, memberships, acl, nowMs) else null
-        // Bucket membership decided ENTIRELY by each child's OWN class — see
-        // buildScheduleList's identical rule and its doc comment.
-        val dlActive = children.filter { it.isDlBudgetActive(nowMs) }
-            .sortedBy { dlUrgency(it) }
-        val dlIds = dlActive.mapTo(HashSet()) { it.id }
-        val rtActive = children.filter { it.id !in dlIds && RtScheduler.isRtWindowActive(it, nowMs) }
-            .sortedByDescending { it.rtPriority }
-        val rtIds = rtActive.mapTo(HashSet()) { it.id }
-        val fairActive = children.filter { child ->
-            child.id !in dlIds && child.id !in rtIds &&
-                (child.isGroup || child.schedulerClass == "fair_sched_class")
-        }.sortedBy { it.virtualDeadline }
-
-        val orderedChildren = if (ranker != null) orderByHoistRank(children, inheritedDoor, ranker, nowMs)
-                              else dlActive + rtActive + fairActive
-        orderedChildren.forEach { entry ->
+        // Same ranker and ordering as buildScheduleList's flat outline; the list's depth is counted from the real top list.
+        val ranker    = HoistRanker(effectiveTasks, memberships, acl, nowMs, hoistNow()::reachAt)
+        val listDepth = ranker.listDepth(frameId, inheritedDoor)
+        orderByHoistRank(children, inheritedDoor, listDepth, ranker, nowMs).forEach { entry ->
             val isMembership = entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)
             val membership   = if (isMembership) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
             val task         = if (membership != null) tasksById[membership.taskId] ?: entry else entry
@@ -1292,10 +1236,10 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 isDlGroupHoisted = task.isGroup && task.isDlBudgetActive(nowMs),
                 isRtActive       = RtScheduler.isRtWindowActive(task, nowMs),
                 isRtGroupHoisted = task.isGroup && RtScheduler.isRtWindowActive(task, nowMs),
-                isDlHoistedByDescendant = ranker != null && task.isGroup && !task.isDlBudgetActive(nowMs) &&
-                    ranker.rank(entry, inheritedDoor).tier == HoistRanker.TIER_DL,
-                isRtHoistedByDescendant = ranker != null && task.isGroup && !RtScheduler.isRtWindowActive(task, nowMs) &&
-                    ranker.rank(entry, inheritedDoor).tier == HoistRanker.TIER_RT,
+                isDlHoistedByDescendant = task.isGroup && !task.isDlBudgetActive(nowMs) &&
+                    ranker.rank(entry, inheritedDoor, listDepth).tier == HoistRanker.TIER_DL,
+                isRtHoistedByDescendant = task.isGroup && !RtScheduler.isRtWindowActive(task, nowMs) &&
+                    ranker.rank(entry, inheritedDoor, listDepth).tier == HoistRanker.TIER_RT,
                 isJumpHighlighted = task.id == highlightTaskId,
                 relativeLag      = rlRanks[entry.id]))
         }

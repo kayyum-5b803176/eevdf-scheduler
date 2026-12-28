@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.87.0 — hoist level: down or up, with a level from 0 to 7
+
+`versionName` 7.86.1 → 7.87.0, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; no new compile errors except names that need Android. Run in the JVM: 13 ranking tests (3 new); 21431 random lists ordered by the old "sibling" code and by "up 0" and "down 7", all the same, and "up 7" the same as "down 0"; the screen tests (94 of 96, the other two were out of date before); the architecture guard.
+
+- Settings > core > system config > **hoist level**: `root` is now **down**, `sibling` is now **up**. The new level icon chooses 0 to 7; one level for both. The default is down, level 0, which is what root was.
+- **down** counts from the top list: level 1 leaves the groups in the top list in their place, level 2 also those one list deeper. **up** counts from the active task: level 1 hoists the group that holds it, level 2 also the group around that.
+- An opened group (drill-down) counts from the real top list. The Deadline and Realtime tabs follow the same rule. Which task runs next does not change.
+- Rewritten, not added on top: the second copy of the ordering rules that "sibling" used is gone from both list builders, one ranker orders every list. The old saved value is not read; the new ones are `hoist_direction` and `hoist_steps`.
+
 ## 7.86.1 — the crash at app start after 7.86.0
 
 `versionName` 7.86.0 → 7.86.1, `versionCode` untouched. Not compiled for Android here; the architecture guard passes. Nothing is deleted.

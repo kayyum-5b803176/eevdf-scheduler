@@ -91,8 +91,8 @@ class PilotScreensTest {
         val c = s.body.single()
         assertEquals("choice", c.type)
         assertEquals("hoist-level", c.id)
-        assertEquals(listOf("sibling", "root"), c.list("options"))   // HoistLevel.SIBLING / ROOT labels
-        assertEquals(true, c.text("help")!!.contains("sibling:") && c.text("help")!!.contains("root:"))
+        assertEquals(listOf("down", "up"), c.list("options"))   // HoistDirection labels
+        assertEquals(true, c.text("help")!!.contains("down:") && c.text("help")!!.contains("up:"))
     }
 
     @Test fun `alarm has two toggles and a status row, every explanation behind the info icon`() {

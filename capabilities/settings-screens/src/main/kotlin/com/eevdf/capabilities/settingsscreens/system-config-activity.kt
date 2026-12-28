@@ -1,18 +1,20 @@
 package com.eevdf.capabilities.settingsscreens
 
+import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
+import com.eevdf.capabilities.designsystem.output.OptionSheet
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
-import com.eevdf.capabilities.settingsstorage.contract.HoistLevel
+import com.eevdf.capabilities.settingsstorage.contract.Hoist
+import com.eevdf.capabilities.settingsstorage.contract.HoistDirection
 import com.eevdf.capabilities.settingsstorage.contract.HoistPrefs
 
 /**
  * Settings → core → system config.
  *
- *   • hoist level — how far a deadline / realtime hoist climbs on the Schedule tab.
- *       sibling: the task only moves to the top of its own group (a group keeps the place its OWN class earns).
- *       root   : every ancestor of an active DL/RT task is hoisted at its own level too, up to the top (default).
+ *   • hoist level — how far an active deadline / realtime task hoists its parent groups on the Schedule tab: down or up, and the
+ *     level icon for 0 to 7. What they mean: [Hoist].
  *
- * The screen is `assets/screens/system-config.screen.yaml`; its options there must be the [HoistLevel] labels. Only the
+ * The screen is `assets/screens/system-config.screen.yaml`; its options there must be the [HoistDirection] labels. Only the
  * preference lives here ([HoistPrefs]); `task-list-screen` reads it and re-orders the Schedule tab when it changes.
  */
 class SystemConfigActivity : ScreenActivity() {
@@ -20,9 +22,18 @@ class SystemConfigActivity : ScreenActivity() {
     override val screenName = "system-config"
 
     override fun onScreen(screen: ScreenHandle) {
-        screen.choice("hoist-level").bind(
-            get = { HoistPrefs.getLevel(this).label },
-            set = { label -> HoistPrefs.setLevel(this, HoistLevel.fromLabel(label)) },
+        val card = screen.choice("hoist-level")
+        card.bind(
+            get = { HoistPrefs.get(this).direction.label },
+            set = { label -> HoistPrefs.set(this, HoistPrefs.get(this).copy(direction = HoistDirection.fromLabel(label))) },
         )
+        fun showLevel() { card.note = "level ${HoistPrefs.get(this).level}" }
+        showLevel()
+        card.onExtra(SkeletonIcon.LAYERS) {
+            OptionSheet.show(this, Hoist.LEVELS.map { "$it" }, "${HoistPrefs.get(this).level}", { picked ->
+                HoistPrefs.set(this, HoistPrefs.get(this).copy(level = picked.toInt()))
+                showLevel()
+            })
+        }
     }
 }

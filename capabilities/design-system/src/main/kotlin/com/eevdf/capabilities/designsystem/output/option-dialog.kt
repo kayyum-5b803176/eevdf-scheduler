@@ -22,7 +22,7 @@ import com.eevdf.capabilities.designsystem.R
  * A full-screen page, shown as a dialog, for choosing ONE of a few options. It is what a `choice` card's hamburger
  * opens, and the one place that decides how such a choice looks — every screen that has a `choice` shares it:
  *
- *     OptionDialog.show(context, "hoist level", listOf("sibling", "root"), selected = "sibling") { picked -> … }
+ *     OptionDialog.show(context, "hoist level", listOf("down", "up"), selected = "down") { picked -> … }
  *
  * It covers the whole screen. A header row has the close button (X) and the title; the options start right under it,
  * one full-width row each: a radio mark and the option's name, nothing else. Tapping a row picks it and closes the page.

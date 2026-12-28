@@ -5,10 +5,12 @@ body:
   - choice:
       id: hoist-level
       label: hoist level
-      options: [sibling, root]
+      options: [down, up]
       help: |-
-        how far a deadline or realtime task climbs on the Schedule tab.
+        how far an active deadline or realtime task also moves its parent groups to the top on the Schedule tab. the task itself is always at the top of its own group. the level icon sets the level, 0 to 7.
 
-        sibling: the task only moves to the top of its own group (a group keeps the place its own class earns).
+        down: counted from the top list. level 0: every parent group moves up (default). level 1: the groups in the top list stay in their place. level 2: also those one list deeper, and so on.
 
-        root: every parent group of an active deadline or realtime task is hoisted too, up to the top (default).
+        up: counted from the task. level 0: no parent group moves. level 1: the group that holds the task moves up. level 2: also the group around that one, and so on.
+
+        this changes the order you see, not which task the app picks next.

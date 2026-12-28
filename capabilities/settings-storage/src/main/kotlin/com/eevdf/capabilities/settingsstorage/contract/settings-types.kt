@@ -5,24 +5,38 @@ package com.eevdf.capabilities.settingsstorage.contract
  * name them without reaching into `settingsstorage.state`.
  */
 
-/**
- * How far a deadline / realtime class "hoist" climbs on the Schedule tab.
- *
- *   • [SIBLING] — a DL/RT task only moves to the top of ITS OWN group. The group that holds it keeps the
- *     position its own class earns it among its own siblings (a plain fair group stays where EEVDF put it).
- *   • [ROOT]    — the hoist propagates up through every ancestor: a group that holds an active DL/RT
- *     descendant is hoisted at its own level too, and so is that group's parent, all the way to the top.
- *     Mirrors `TaskRepository.selectNextCgroup`, which already picks this way.
- */
-enum class HoistLevel(val label: String) {
-    SIBLING("sibling"),
-    ROOT("root");
+/** From where the [Hoist.level] is counted. */
+enum class HoistDirection(val label: String) {
+    /** From the top list down. */
+    DOWN("down"),
+    /** From the active task up. */
+    UP("up");
 
     companion object {
-        /** Unknown / stale stored values fall back to [DEFAULT] rather than failing. */
-        fun fromLabel(label: String?): HoistLevel = values().firstOrNull { it.label == label } ?: DEFAULT
-        val DEFAULT = ROOT
+        /** Unknown stored values fall back to the default rather than failing. */
+        fun fromLabel(label: String?): HoistDirection = values().firstOrNull { it.label == label } ?: DOWN
     }
+}
+
+/**
+ * How far an active deadline / realtime task hoists the groups that hold it, in the order of the Schedule tab. The task itself is always
+ * at the top of its own list.
+ *
+ *   • [HoistDirection.DOWN] — every group on the way up is hoisted in its own list, except in the first [level] lists, counted from the
+ *     top one. 0 hoists all the way (the default).
+ *   • [HoistDirection.UP]   — only the nearest [level] groups are hoisted. 0 hoists none.
+ *
+ * Only what is shown: the scheduler always picks the next task as with "down 0" (`TaskRepository.selectNextCgroup`).
+ */
+data class Hoist(val direction: HoistDirection, val level: Int) {
+
+    /** How many lists beneath a row may hoist it. [listDepth]: the list the row is in, 0 for the top one. */
+    fun reachAt(listDepth: Int): Int = when (direction) {
+        HoistDirection.DOWN -> if (listDepth < level) 0 else Int.MAX_VALUE
+        HoistDirection.UP   -> level
+    }
+
+    companion object { val LEVELS = 0..7 }
 }
 
 /**
