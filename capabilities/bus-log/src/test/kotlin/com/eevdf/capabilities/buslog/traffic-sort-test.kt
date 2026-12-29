@@ -12,10 +12,10 @@ import org.junit.Test
 
 class TrafficSortTest {
     private fun packet(id: Long, ms: Long, bytes: Int, request: String = "{a=1}") = BusRecord(
-        id, "net:b/x.read", "a", "", id, PacketInfo(id, "b/x.read", "x.read", "a", "b", "a/f.kt", false, PacketResult.OK, ms, request, "", emptyList(), null, encodedBytes = bytes),
+        id, "net:b.x.read", "a", "", id, PacketInfo(id, "b.x.read", "x.read", "a", "b", "a/f.kt", false, PacketResult.OK, ms, request, "", emptyList(), null, encodedBytes = bytes),
     )
     private val event = BusRecord(5, "sync.failed", "a", "x", 5)
-    private val multicast = BusRecord(6, "net:multicast/t.changed", "a", "", 6, multicast = MulticastInfo(6, "multicast/t.changed", "changed", "a", "a/f.kt", "{}", 7, null, emptyList(), encodedBytes = 50))
+    private val multicast = BusRecord(6, "net:t.changed", "a", "", 6, multicast = MulticastInfo(6, "t.changed", "changed", "a", "a/f.kt", "{}", 7, null, emptyList(), encodedBytes = 50))
 
     /** Newest first, as the log gives them: a multicast, a v1 event, a typed packet, an empty one and two with fields. */
     private val log = listOf(multicast, event, packet(4, 9, 0, "Thing(a)"), packet(3, 2, 0, "Unit"), packet(2, 30, 40), packet(1, 2, 90))

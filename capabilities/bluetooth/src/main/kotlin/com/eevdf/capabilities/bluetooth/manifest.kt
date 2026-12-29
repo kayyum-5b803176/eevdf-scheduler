@@ -27,7 +27,7 @@ object BluetoothManifest : CapabilityManifest {
         Address("bluetooth", "radio.read"),         // is there Bluetooth, is it allowed, on, and does it listen?
         Address("bluetooth", "devices.read"),       // the devices paired in Android's settings
         Address("bluetooth", "listening.start"),    // wait for a paired device to connect
-        Address("bluetooth", "listening.stop"),
+        Address("bluetooth", "listening.stop"),   // stop waiting
         Address("bluetooth", "connection.start"),   // connect to one device
         Address("bluetooth", "connection.stop"),    // close a connection nobody wants
     )

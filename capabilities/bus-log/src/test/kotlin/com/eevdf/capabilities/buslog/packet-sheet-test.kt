@@ -16,8 +16,8 @@ class PacketSheetTest {
         result: PacketResult = PacketResult.OK, local: Boolean = false, reply: String = "true", request: String = "{task=Tea}",
         hops: List<PacketHop> = emptyList(), problemHop: String? = null, to: String = "multi-device-sync",
     ) = BusRecord(
-        1, "net:$to/logic/ring.check", "alarm-ringer", "full", 0,
-        PacketInfo(9, "$to/logic/ring.check", "ring.check", "alarm-ringer", to, "alarm-ringer/ring/alarm-expiry.kt", local, result, 1000, request, reply, hops, problemHop),
+        1, "net:$to.ring.check", "alarm-ringer", "full", 0,
+        PacketInfo(9, "$to.ring.check", "ring.check", "alarm-ringer", to, "alarm-ringer/ring/alarm-expiry.kt", local, result, 1000, request, reply, hops, problemHop, toFolder = "logic"),
     )
 
     private fun lines(parts: List<Part>) = parts.filterIsInstance<Part.Line>().map { it.label to it.value }
@@ -67,7 +67,7 @@ class PacketSheetTest {
         val hops = listOf(hop("storage/call-switch/call-switch-switch.kt", "PASSED", 40), hop("storage/manifest.kt", "PASSED", 90), hop("core", "STOPPED", 150))
         val parts = PacketSheet.parts(
             record(PacketResult.DENIED, reply = "(denied by core: storage may not call it)", hops = hops, problemHop = "core", to = "alarm-ringer")
-                .let { r -> BusRecord(r.id, r.topicName.replace("alarm-ringer/logic/ring.check", "alarm-ringer/schedule/saved-timer.plan"), r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "alarm-ringer/schedule/saved-timer.plan", endpoint = "saved-timer.plan", fromService = "storage", fromNode = "storage/call-switch/call-it.kt", local = false)) },
+                .let { r -> BusRecord(r.id, r.topicName.replace("alarm-ringer.ring.check", "alarm-ringer.saved-timer.plan"), r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "alarm-ringer.saved-timer.plan", endpoint = "saved-timer.plan", toFolder = "schedule", fromService = "storage", fromNode = "storage/call-switch/call-it.kt", local = false)) },
             null, "t",
         )
         assertEquals(
@@ -85,7 +85,7 @@ class PacketSheetTest {
         val hops = listOf(hop("storage/call-switch/call-switch-switch.kt", "PASSED", 40), hop("storage/manifest.kt", "PASSED", 90), hop("core", "PASSED", 150), hop("calc/manifest.kt", "PASSED", 210), hop("calc/ops/ops-switch.kt", "STOPPED", 1_200))
         val parts = PacketSheet.parts(
             record(PacketResult.UNRECOGNIZED, reply = "(unrecognized: 'calc' does not know 'x'; it answers: add)", hops = hops, problemHop = "calc/ops/ops-switch.kt")
-                .let { r -> BusRecord(r.id, r.topicName, r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "calc/ops/x", endpoint = "x", fromService = "storage", toService = "calc", fromNode = "storage/call-switch/call-it.kt")) },
+                .let { r -> BusRecord(r.id, r.topicName, r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "calc.x", endpoint = "x", toFolder = "ops", fromService = "storage", toService = "calc", fromNode = "storage/call-switch/call-it.kt")) },
             null, "t",
         )
         assertTrue(route(parts).contains("7  node  x" to "not reached"))
@@ -99,7 +99,7 @@ class PacketSheetTest {
     fun `a packet inside one capability is four short lines and says it never left`() {
         val hops = listOf(hop("alarm-ringer/ring/ring-switch.kt", "PASSED", 30), hop("alarm-ringer/screen/screen-switch.kt", "PASSED", 60), PacketHop("alarm-ringer/screen/show-timer.kt", "PASSED", "NODE", 100, 15_000))
         val parts = PacketSheet.parts(
-            record(local = true, to = "alarm-ringer", hops = hops).let { r -> BusRecord(r.id, r.topicName, r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "alarm-ringer/screen/timer.show", endpoint = "show-timer")) },
+            record(local = true, to = "alarm-ringer", hops = hops).let { r -> BusRecord(r.id, r.topicName, r.publisherId, r.payload, r.timestampMs, r.packet!!.copy(address = "alarm-ringer.timer.show", endpoint = "show-timer", toFolder = "screen")) },
             null, "t",
         )
         assertEquals(listOf("1  node  alarm-expiry.kt", "2  switch  ring", "3  switch  screen", "4  node  show-timer.kt"), route(parts).map { it.first })
@@ -136,14 +136,14 @@ class PacketSheetTest {
 
     @Test
     fun `a group send with a stopped member names it above the payload`() {
-        val event = BusRecord(4, "net:group/g", "a", "← handled by 0 of 1\n  ✗ a/x  STOPPED", 0)
+        val event = BusRecord(4, "net:group.g", "a", "← handled by 0 of 1\n  ✗ a/x  STOPPED", 0)
         assertTrue(notes(PacketSheet.parts(event, null, "t")).contains("Stopped at a/x"))
     }
     @Test
     fun `the sheet shows the header the packet carried, and an Incompatible packet says who speaks what`() {
         val info = record(result = PacketResult.INCOMPATIBLE, reply = "(incompatible bus: the packet is v2; core speaks v3, v4)", hops = listOf(hop("core", "STOPPED", 150))).packet!!
             .copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000, peerSpeaks = listOf(3, 4))
-        val parts = PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, info), null, "t")
+        val parts = PacketSheet.parts(BusRecord(1, "net:x.y", "a", "full", 0, info), null, "t")
         assertTrue(lines(parts).containsAll(listOf("Bus version" to "v2", "Schema" to "1", "Packet" to "#9", "Hops allowed" to "16", "Time allowed" to "5000 ms")))
         assertEquals("● Incompatible", TrafficRowText.status(PacketResult.INCOMPATIBLE))
         assertTrue(notes(parts).contains("Peer speaks v3, v4; this packet is v2. Nothing was delivered."))
@@ -157,11 +157,11 @@ class PacketSheetTest {
     @Test
     fun `the sheet shows the schema and how many bytes the packet would weigh`() {
         val info = record().packet!!.copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000, schema = 3, encodedBytes = 38)
-        val parts = PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, info), null, "t")
+        val parts = PacketSheet.parts(BusRecord(1, "net:x.y", "a", "full", 0, info), null, "t")
         assertTrue(lines(parts).contains("Schema" to "3"))
         assertTrue(lines(parts).contains("Size" to "38 bytes encoded"))
         val typed = record().packet!!.copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000)
-        assertTrue("a typed payload says so", lines(PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, typed), null, "t")).contains("Size" to "typed object, can't leave this app yet"))
+        assertTrue("a typed payload says so", lines(PacketSheet.parts(BusRecord(1, "net:x.y", "a", "full", 0, typed), null, "t")).contains("Size" to "typed object, can't leave this app yet"))
         assertEquals("no payload", PacketSheet.size(typed.copy(request = "Unit")))
         assertEquals("no payload", PacketSheet.size(typed.copy(request = "kotlin.Unit")))
         assertEquals("38 bytes encoded", PacketSheet.size(typed.copy(encodedBytes = 38, request = "{task=Tea}")))
@@ -171,19 +171,19 @@ class PacketSheetTest {
     @Test
     fun `a repeated call shows its key and which packet it was answered from`() {
         val info = record().packet!!.copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000, key = "wake-1", repeatOf = 41)
-        val parts = PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, info), null, "t")
+        val parts = PacketSheet.parts(BusRecord(1, "net:x.y", "a", "full", 0, info), null, "t")
         assertTrue(lines(parts).contains("Key" to "wake-1"))
         assertTrue(lines(parts).contains("Repeat" to "answered from memory (packet #41)"))
-        assertTrue(TrafficRowText.of(BusRecord(1, "net:x/y", "a", "full", 0, info), null).metric.startsWith("Ok · repeat · "))
+        assertTrue(TrafficRowText.of(BusRecord(1, "net:x.y", "a", "full", 0, info), null).metric.startsWith("Ok · repeat · "))
         assertFalse(lines(PacketSheet.parts(record(), null, "t")).any { it.first == "Key" || it.first == "Repeat" })
     }
 
     @Test
     fun `a retried call shows which attempt it was, and a call that never retries shows none`() {
         val info = record().packet!!.copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000, attempt = 2, attempts = 3)
-        val parts = PacketSheet.parts(BusRecord(1, "net:x/y", "a", "full", 0, info), null, "t")
+        val parts = PacketSheet.parts(BusRecord(1, "net:x.y", "a", "full", 0, info), null, "t")
         assertTrue(lines(parts).contains("Attempt" to "2 of 3"))
-        assertTrue(TrafficRowText.of(BusRecord(1, "net:x/y", "a", "full", 0, info), null).metric.startsWith("Ok · retry 2 · "))
+        assertTrue(TrafficRowText.of(BusRecord(1, "net:x.y", "a", "full", 0, info), null).metric.startsWith("Ok · retry 2 · "))
         assertFalse(lines(PacketSheet.parts(record(), null, "t")).any { it.first == "Attempt" })
         assertFalse(TrafficRowText.of(record(), null).metric.contains("retry"))
     }

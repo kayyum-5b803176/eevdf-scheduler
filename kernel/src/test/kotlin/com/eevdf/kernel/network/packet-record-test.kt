@@ -27,7 +27,8 @@ class PacketRecordTest {
         net.port(sender).call<Fields, Boolean>(mode, Fields.of("task" to "Tea", "secs" to 5))
         val p = packet()
         assertEquals(PacketResult.OK, p.result)
-        assertEquals("storage/call-switch/mode", p.address)
+        assertEquals("storage.mode", p.address)
+        assertEquals("call-switch", p.toFolder)
         assertEquals("mode", p.endpoint)
         assertEquals("autoswitch", p.fromService)
         assertEquals("storage", p.toService)
@@ -109,6 +110,6 @@ class PacketRecordTest {
         log.record("some.topic", "someone", "hello")
         assertEquals(2, log.events.value.size)
         assertNull(log.events.value.first().packet)
-        assertEquals("net:storage/call-switch/mode", log.events.value.last().topicName)
+        assertEquals("net:storage.mode", log.events.value.last().topicName)
     }
 }

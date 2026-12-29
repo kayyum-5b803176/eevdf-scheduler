@@ -1,8 +1,8 @@
 package com.eevdf.kernel.network
 
 /**
- * The one list of what a bus v2 message can do (7.77.2). A message is named `owner.thing.action` (`owner.folder.thing.action` when it goes
- * to one folder), so its endpoint is written `thing.action`, and [word] is always its last part. `scripts/check_architecture.sh` and
+ * The one list of what a bus v2 message can do (7.77.2). A message is named `owner.thing.action`, or `owner.action` when the thing would repeat
+ * the owner (`sync.start`), so its endpoint is written `thing.action` or `action`, and [word] is always its last part. All rules: `docs/manual/NAMES.md`. `scripts/check_architecture.sh` and
  * ActionTest fail for any other word. **A new action is added only when the owner of the app has approved it**; first look for the
  * one below that already means it.
  */
@@ -50,10 +50,13 @@ enum class Action {
     val word: String get() = name.lowercase()
 
     companion object {
-        private val NAME = Regex("[a-z]+(-[a-z]+)*\\.([a-z]+)")
+        private val NAME = Regex("(?:([a-z]+(?:-[a-z]+)*)\\.)?([a-z]+)")
 
-        /** Is [endpoint] a `thing.action` with an action of this list? */
-        fun names(endpoint: String): Boolean = NAME.matchEntire(endpoint)?.groupValues?.get(2)?.let { w -> values().any { it.word == w } } ?: false
+        /** Is [endpoint] a `thing.action`, or only an action when the thing would repeat the owner (7.93.0), with an action of this list? A report always has its thing. */
+        fun names(endpoint: String): Boolean {
+            val (thing, word) = NAME.matchEntire(endpoint)?.destructured ?: return false
+            return values().any { it.word == word } && (thing.isNotEmpty() || word != CHANGED.word)
+        }
     }
 }
 
@@ -66,7 +69,8 @@ enum class Action {
 data class Address(val service: String, val switch: String, val endpoint: String) {
     constructor(service: String, endpoint: String) : this(service, "", endpoint)
 
-    override fun toString() = if (switch.isEmpty()) "$service/$endpoint" else "$service/$switch/$endpoint"
+    /** A name, so dots only and no folder (7.93.0); a `/` is for files. */
+    override fun toString() = "$service.$endpoint"
 }
 
 /**
@@ -496,12 +500,12 @@ data class Retry(val times: Int = 2, val delayMillis: Long = 200) {
  * unicast call to it, or a multicast to an endpoint, does not compile. The sender never learns who the members are.
  */
 data class Multicast(val domain: String, val name: String) {
-    override fun toString() = "multicast/$domain.$name"
+    override fun toString() = "$domain.$name"
 }
 
 /** The multicast addresses the app uses (7.68.0), in one place so a publisher and its subscribers, which never see each other, agree on the name. */
 object Multicasts {
-    /** The timer started, paused or moved to another task. Fields: `running` (yes/no) and `task` (the current task's id, empty when none). A hint: the truth is `task-list-screen/timer.read`. */
+    /** The timer started, paused or moved to another task. Fields: `running` (yes/no) and `task` (the current task's id, empty when none). A hint: the truth is `timer.read`. */
     val TIMER_RUNNING_CHANGED = Multicast("timer", "changed")
 
     /** A setting that is synced changed on this device (7.77.1). No fields: a hint, the truth is the `setting` table, which has the change already (7.81.0). */
@@ -529,7 +533,7 @@ object Multicasts {
      */
     val CONNECTION_CHANGED = Multicast("connection", "changed")
 
-    /** How the sync is doing (7.80.2; it was `sync.status-changed`). Fields: `phase`, `message`, `waiting`. The truth is `multi-device-sync/status.read`. */
+    /** How the sync is doing (7.80.2; it was `sync.status-changed`). Fields: `phase`, `message`, `waiting`. The truth is `sync.status.read`. */
     val SYNC_STATUS_CHANGED = Multicast("sync-status", "changed")
 
     /** Rows from another device or a restored backup were merged into the live database (7.80.2; it was `sync.remote-applied`). Fields: `source`, `changes`, `tables`. */

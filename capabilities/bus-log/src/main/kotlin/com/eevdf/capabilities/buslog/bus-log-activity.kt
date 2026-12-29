@@ -221,7 +221,7 @@ class BusLogActivity : ScreenActivity() {
 
     private fun refresh() {
         // The old bus's routes plus the packet network's: an endpoint is "received" by the service that serves it.
-        val routes = bus.routes() + net.addresses().map { BusRoute("net:$it", listOf(it.substringBefore('/')), isRequest = true) }
+        val routes = bus.routes() + net.addresses().map { BusRoute("net:$it", listOf(it.substringBefore('.')), isRequest = true) }
         showTraffic(routes)
         showMap()
         showRules(routes)

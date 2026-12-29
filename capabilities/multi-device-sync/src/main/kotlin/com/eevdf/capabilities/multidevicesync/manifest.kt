@@ -61,7 +61,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
     )
     // 7.37.0: "should this phone ring?" is a packet-network endpoint, and critical: it decides whether an alarm rings.
     override val serves: Set<Address> = setOf(
-        Address("multi-device-sync", "alarm", "ring.check"),
+        Address("multi-device-sync", "alarm", "ring.check"),   // should this phone ring for that timer?
         Address("multi-device-sync", "alarm", "wake.check"),       // should a wake ring here? (7.78.0)
         Address("multi-device-sync", "alarm", "wake.changed"),     // hears that a wake was set or answered here (7.78.0)
         Address("multi-device-sync", "task.changed"),     // hears that tasks were saved here (7.78.6)
@@ -76,7 +76,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "folder", "journal.write"),   // write my changes
         Address("multi-device-sync", "folder", "round.start"),     // one full sync: send, read, tidy
         Address("multi-device-sync", "folder", "devices.read"),    // this device and the chosen devices
-        Address("multi-device-sync", "folder", "devices.write"),
+        Address("multi-device-sync", "folder", "devices.write"),   // changes the chosen devices, or the switches for them
         Address("multi-device-sync", "folder", "folder.write"),    // from the card into the app, or back (7.86.0)
         // 7.79.4: what `engine/engine-endpoints.kt` does to the database.
         Address("multi-device-sync", "engine", "copy.create"),   // a safety copy of the database
@@ -84,16 +84,16 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "engine", "runs.apply"),   // one running task after a merge
         Address("multi-device-sync", "engine", "backup-rows.apply"),   // merge a backup
         Address("multi-device-sync", "engine", "tasks.start"),   // tasks take part in the sync, or not
-        Address("multi-device-sync", "engine", "tasks.pause"),
+        Address("multi-device-sync", "engine", "tasks.pause"),   // tasks stop taking part in the sync
         // 7.79.5: what `link/link-endpoints.kt` answers, and what it reports to the coordinator.
-        Address("multi-device-sync", "link", "link.start"),
-        Address("multi-device-sync", "link", "link.stop"),
+        Address("multi-device-sync", "link", "link.start"),   // opens the links to the chosen devices and the other users
+        Address("multi-device-sync", "link", "link.stop"),   // closes the links
         Address("multi-device-sync", "link", "exchange.start"),        // a round with the linked devices
         Address("multi-device-sync", "exchange.changed"),     // hears what a round did
         Address("multi-device-sync", "screen.changed"),       // the app came on the screen or left it (7.80.4)
         Address("multi-device-sync", "service-claim.changed"),   // Android refused the background link (7.80.4)
-        Address("multi-device-sync", "full-sync.stop"),       // the app shuts down (7.88.0)
-        Address("multi-device-sync", "full-sync.start"),      // the toolbar's sync icon (7.80.2)
+        Address("multi-device-sync", "stop"),       // the app shuts down (7.88.0)
+        Address("multi-device-sync", "start"),      // the toolbar's sync icon (7.80.2)
         Address("multi-device-sync", "status.read"),          // how the sync is doing (7.80.2)
         Address("multi-device-sync", "backup.apply"),         // a restore, answered when it is over (7.80.3)
         Address("multi-device-sync", "safety-copies.read"),   // the copies made before a restore or before joining (7.80.3)
@@ -127,7 +127,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
 }
 
 /**
- * ALSO ANSWERS the `multi-device-sync/alarm/ring.check` endpoint (v6.42.0): asked by
+ * ALSO ANSWERS the `sync.ring.check` endpoint (v6.42.0): asked by
  * alarm-ringer at expiry; answered from memory by AlarmSync (Swarm / Handover).
  * If this capability is unavailable the asker gets no answer and rings —
  * the safe default.
@@ -158,5 +158,5 @@ object MultiDeviceSyncManifest : CapabilityManifest {
  *    database's own schema, so a new Task field needs no registration here.
  *  - The direct `task-list-screen → multi-device-sync` import (flagged debt
  *    since v6.10.8). The toolbar dot now reads `sync-status.changed`, the
- *    icon tap asks `full-sync.start`.
+ *    icon tap asks `sync.start`.
  */

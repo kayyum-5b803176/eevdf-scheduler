@@ -57,7 +57,7 @@ object ${CLASS}Manifest : CapabilityManifest {
 
     /** What I offer. */
     override val serves: Set<Address> = setOf(
-        Address("$NAME", "state.read"),   // is it on?
+        Address("$NAME", "state.read"),   // is it on?   (every name needs its explanation; the rules: docs/manual/NAMES.md)
     )
 
     /** What I use of others; every command is in docs/manual/CAPABILITIES.md. */

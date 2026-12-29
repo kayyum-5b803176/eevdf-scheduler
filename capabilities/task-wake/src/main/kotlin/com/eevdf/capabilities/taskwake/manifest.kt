@@ -20,9 +20,9 @@ import com.eevdf.kernel.eventbus.Topics
  * (`wake.alert-requested`). It also handles CLASS wakes — a deadline or realtime task that became runnable by
  * itself (`scheduler.class-task-woke`) — deciding by Linux's wakeup-preemption rules and raising the same card
  * and alert; with the app closed the alert holds the process and lights the screen like an expired timer. It also
- * ASKS the `alarm-ringer/excluded-app.check` endpoint (v6.79.0, answered by alarm-ringer, not in the sets above): an
+ * ASKS the `alarm.excluded-app.check` endpoint (v6.79.0, answered by alarm-ringer, not in the sets above): an
  * excluded app in front means the alert's banner is posted silently, as for the timer. And, with the "Foreground user"
- * setting on, it ASKS the `app-foreground/user.check` endpoint (v6.81.0, answered by app-foreground): a user that is not in
+ * setting on, it ASKS the `app.user.check` endpoint (v6.81.0, answered by app-foreground): a user that is not in
  * front stays silent, as in Handover. No answer means in front: the alert rings.
  * It also raises the class END card — a deadline budget spent / a realtime window closed while that task or one inside it
  * is running — announced on `scheduler.class-task-closed` (the mirror of `class-task-woke`), with Dismiss and Pause; Pause publishes `timer.pause-requested`, and what is running (and since when) is
@@ -76,33 +76,33 @@ object TaskWakeManifest : CapabilityManifest {
         Address("foreground-service", "claim.start"),
         Address("foreground-service", "claim.stop"),
         // 7.68.0: the timer owner's answer, asked over the packet network.
-        Address("task-list-screen", "timer.read"),
+        Address("task-list-screen", "read"),
         // 7.69.0: pause (class-end card) and select (wake, return), sent without waiting as before.
-        Address("task-list-screen", "timer.pause"),
-        Address("task-list-screen", "timer.select"),
+        Address("task-list-screen", "pause"),
+        Address("task-list-screen", "task.select"),
     )
     // 7.51.0: what `alert/` answers when the other folders (and the coordinator) send it a local packet with flat fields. They are served by
     // `alert/alert-endpoints.kt`; the senders are `scheduled/scheduled-wakes.kt`, `class-wake/class-wakes.kt` and `wake-coordinator.kt`.
     override val serves: Set<Address> = setOf(
-        Address("task-wake", "alert", "missed.show"),
-        Address("task-wake", "alert", "notice.show"),
-        Address("task-wake", "alert", "notice.hide"),
-        Address("task-wake", "alert", "prompt.show"),
-        Address("task-wake", "alert", "state.show"),
+        Address("task-wake", "alert", "missed.show"),   // the silent "Missed wake" notice
+        Address("task-wake", "alert", "notice.show"),   // a plain notice about a wake
+        Address("task-wake", "alert", "notice.hide"),   // takes a wake's notice away
+        Address("task-wake", "alert", "prompt.show"),   // opens the page that sets a wake
+        Address("task-wake", "alert", "state.show"),   // opens the page that shows a wake's state
         // 7.54.0: the card slot and the ring, asked for by the other folders.
-        Address("task-wake", "alert", "card.show"),
-        Address("task-wake", "alert", "card.hide"),
-        Address("task-wake", "alert", "ring.start"),
-        Address("task-wake", "alert", "ring.stop"),
+        Address("task-wake", "alert", "card.show"),   // puts a card up when the place is free; the answer says whether
+        Address("task-wake", "alert", "card.hide"),   // takes that card down
+        Address("task-wake", "alert", "ring.start"),   // alerts for a wake, once
+        Address("task-wake", "alert", "ring.stop"),   // ends the alert
         // 7.52.0: served by `class-wake/class-wake-endpoints.kt`; the sender is `class-end/class-ends.kt`.
-        Address("task-wake", "class-wake", "class-card.hide"),
+        Address("task-wake", "class-wake", "class-card.hide"),   // takes the class card down
         // 7.55.0: the last calls between the folders.
-        Address("task-wake", "class-wake", "class-alarm.plan"),
-        Address("task-wake", "class-end", "class-end.check"),
-        Address("task-wake", "class-end", "class-end.plan"),
-        Address("task-wake", "class-end", "class-end.show"),
+        Address("task-wake", "class-wake", "class-alarm.plan"),   // works out the next class alarm again
+        Address("task-wake", "class-end", "class-end.check"),   // is any class-end alert switched on?
+        Address("task-wake", "class-end", "class-end.plan"),   // when the next class end comes; 0 for none
+        Address("task-wake", "class-end", "class-end.show"),   // announces the class ends that have come
         Address("task-wake", "class-end", "class-timer.changed"),
-        Address("task-wake", "scheduled", "task.select"),
+        Address("task-wake", "scheduled", "task.select"),   // asks for that task to be chosen; starts nothing
         // 7.68.0: where the timer's multicast `timer.changed` arrives.
         Address("task-wake", "timer.changed"),
         Address("task-wake", "screen.changed"),   // the app came on the screen: show what waits (7.80.4)
@@ -114,7 +114,7 @@ object TaskWakeManifest : CapabilityManifest {
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         // A folder's packet leaves by its own switch file first, so each folder lists what it sends (the coordinator is in the top folder: no switch).
         "scheduled" to setOf(
-            Address("task-list-screen", "timer.select"),
+            Address("task-list-screen", "task.select"),
             Address("task-wake", "class-end", "class-timer.changed"),
             Address("task-wake", "alert", "missed.show"),
             Address("task-wake", "alert", "notice.show"),
@@ -143,8 +143,8 @@ object TaskWakeManifest : CapabilityManifest {
             Address("task-wake", "alert", "card.hide"),
             Address("task-wake", "alert", "ring.start"),
             Address("task-wake", "alert", "ring.stop"),
-            Address("task-list-screen", "timer.read"),
-            Address("task-list-screen", "timer.pause"),
+            Address("task-list-screen", "read"),
+            Address("task-list-screen", "pause"),
         ),
         "alert" to setOf(
             Address("multi-device-sync", "alarm", "wake.check"),

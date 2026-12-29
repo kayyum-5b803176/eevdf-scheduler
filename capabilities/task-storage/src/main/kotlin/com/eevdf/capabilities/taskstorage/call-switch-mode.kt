@@ -40,7 +40,7 @@ interface CallSwitchModeDao {
 
 /**
  * Serves the saved call-switch mode on the packet network, so call-autoswitch never touches the database: it calls
- * `task-storage/call-mode.read` (read) and `task-storage/call-mode.write` (write). Built when the process starts.
+ * `task.call-mode.read` (read) and `task.call-mode.write` (write). Built when the process starts.
  *
  * A mode that cannot be read counts as GREEN — the behaviour before this existed — so a database problem can never leave call
  * switching silently off.

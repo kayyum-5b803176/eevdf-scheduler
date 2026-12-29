@@ -888,7 +888,7 @@ class TaskViewModel @Inject constructor(
      */
     private var backupWrites: List<Job> = emptyList()
 
-    /** Returns once everything the backup's pause started is saved (`task-list-screen/backup.wait`). */
+    /** Returns once everything the backup's pause started is saved (`timer.backup.wait`). */
     internal suspend fun awaitBackupWrites() = backupWrites.forEach { it.join() }
 
     private fun subscribeToBackupRequests() {
@@ -963,7 +963,7 @@ class TaskViewModel @Inject constructor(
     //
     //   sync-status.changed, status.read → the toolbar dot
     //   merged-data.changed              → re-read the timer in place
-    //   full-sync.start                  ← the toolbar icon tap
+    //   sync.start                       ← the toolbar icon tap
     //
     // There is no "restartNeeded" any more. A received sync used to replace
     // the database file, so the app killed and relaunched itself; now rows
@@ -993,6 +993,6 @@ class TaskViewModel @Inject constructor(
 
     /** The toolbar sync icon: ask for a full sync now. */
     fun requestSyncNow() {
-        viewModelScope.launch { syncPort.call<Unit, Unit>(Address("multi-device-sync", "full-sync.start"), Unit) }
+        viewModelScope.launch { syncPort.call<Unit, Unit>(Address("multi-device-sync", "start"), Unit) }
     }
 }

@@ -10,7 +10,7 @@ import com.eevdf.kernel.network.Multicasts
 
 object TaskListScreenManifest : CapabilityManifest {
     override val capabilityId = "task-list-screen"
-    override val shortName = "list"
+    override val shortName = "timer"
     override val publishes: Set<Topic<*>> = setOf(
         Topics.TIMER_RUNNING_CHANGED,
         // Real publisher of REALTIME_WINDOW_EXPIRED (ListBuilderDelegate),
@@ -55,7 +55,7 @@ object TaskListScreenManifest : CapabilityManifest {
         Address("alarm-ringer", "delay.start"),
         Address("alarm-ringer", "ring.start"),
         Address("alarm-ringer", "ring.stop"),
-        Address("multi-device-sync", "full-sync.start"),   // the toolbar's sync icon (7.80.2)
+        Address("multi-device-sync", "start"),   // the toolbar's sync icon (7.80.2)
         Address("multi-device-sync", "status.read"),       // the toolbar dot, when the list is made
     )
     override val answers: Set<RequestTopic<*, *>> = setOf(
@@ -63,13 +63,13 @@ object TaskListScreenManifest : CapabilityManifest {
     )
     // 7.68.0: the timer's answer over the packet network, and its announcement as a multicast (the truth is the answer).
     override val serves: Set<Address> = setOf(
-        Address("task-list-screen", "timer.read"),
+        Address("task-list-screen", "read"),   // which task is chosen, does it run, and since when?
         // 7.69.0: the three requests, as unicasts (task-wake sends them; call-autoswitch still uses bus v1).
-        Address("task-list-screen", "timer.select"),
-        Address("task-list-screen", "timer.start"),
-        Address("task-list-screen", "timer.pause"),
+        Address("task-list-screen", "task.select"),   // chooses a task; starts nothing
+        Address("task-list-screen", "start"),   // starts the timer of the chosen task
+        Address("task-list-screen", "pause"),   // pauses the timer
         // 7.70.2: answers once the run a backup paused is saved.
-        Address("task-list-screen", "backup.wait"),
+        Address("task-list-screen", "backup.wait"),   // answers once the run that a backup paused is saved
         Address("task-list-screen", "task.changed"),   // tasks were saved: the order and INT-A / INT-B are read again (7.78.6)
         Address("task-list-screen", "sync-status.changed"),   // the toolbar dot (7.80.2)
         Address("task-list-screen", "alarm.changed"),         // the alarm was stopped: the card too (7.80.6)

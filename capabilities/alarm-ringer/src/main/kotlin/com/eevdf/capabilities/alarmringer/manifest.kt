@@ -28,30 +28,29 @@ object AlarmRingerManifest : CapabilityManifest {
     // The alarm commands are packet-network endpoints since 7.36.0, and critical: they are tried even while the supervisor has
     // quarantined this capability, because a timer that cannot be scheduled is a missed alarm.
     override val serves: Set<Address> = setOf(
-        Address("alarm-ringer", "schedule.start"),
-        Address("alarm-ringer", "schedule.pause"),
-        Address("alarm-ringer", "schedule.cancel"),
-        Address("alarm-ringer", "delay.start"),
-        Address("alarm-ringer", "ring.start"),
-        Address("alarm-ringer", "ring.stop"),
-        // 7.37.0: answers task-wake's "is an Exclude App list app in front?".
-        Address("alarm-ringer", "excluded-app.check"),
+        Address("alarm-ringer", "schedule.start"),   // plans the alarm for a running timer
+        Address("alarm-ringer", "schedule.pause"),   // the timer was paused: takes its alarm away
+        Address("alarm-ringer", "schedule.cancel"),   // the timer is over or gone: forgets its alarm
+        Address("alarm-ringer", "delay.start"),   // counts down before a timer starts
+        Address("alarm-ringer", "ring.start"),   // the time is up: rings, if this phone should
+        Address("alarm-ringer", "ring.stop"),   // stops the ringing
+        Address("alarm-ringer", "excluded-app.check"),   // is an app of the Exclude App list in front?
         // 7.80.4: Android refused a claim on the foreground service: the "already ringing" guard must not stay set.
         Address("alarm-ringer", "service-claim.changed"),
         // 7.46.0: what the folders answer when the command handler sends them a local packet (flat fields). Each is served by that
         // folder's own endpoint file: schedule/schedule-endpoints.kt, ring/ring-endpoints.kt, screen/screen-endpoints.kt.
-        Address("alarm-ringer", "schedule", "saved-timer.plan"),
-        Address("alarm-ringer", "schedule", "saved-timer.cancel"),
-        Address("alarm-ringer", "ring", "sound.start"),
-        Address("alarm-ringer", "ring", "countdown.pause"),
-        Address("alarm-ringer", "ring", "sound.stop"),
-        Address("alarm-ringer", "ring", "sound.cancel"),
-        Address("alarm-ringer", "ring", "guard.delete"),
-        Address("alarm-ringer", "screen", "timer.show"),
-        Address("alarm-ringer", "screen", "delay.show"),
-        Address("alarm-ringer", "screen", "timer.hide"),
-        Address("alarm-ringer", "screen", "expired.hide"),
-        Address("alarm-ringer", "screen", "missed.hide"),
+        Address("alarm-ringer", "schedule", "saved-timer.plan"),   // saves the timer and sets the alarm in Android
+        Address("alarm-ringer", "schedule", "saved-timer.cancel"),   // forgets the saved timer and its alarm
+        Address("alarm-ringer", "ring", "sound.start"),   // rings now; only the first time counts
+        Address("alarm-ringer", "ring", "countdown.pause"),   // the countdown was paused: no alarm, and the running service is told
+        Address("alarm-ringer", "ring", "sound.stop"),   // stops ringing
+        Address("alarm-ringer", "ring", "sound.cancel"),   // takes the planned alarm away; a ringing one goes on
+        Address("alarm-ringer", "ring", "guard.delete"),   // Android refused the ring: forgets "already ringing", so a later one still rings
+        Address("alarm-ringer", "screen", "timer.show"),   // shows the countdown notification
+        Address("alarm-ringer", "screen", "delay.show"),   // shows the notification of a delayed start
+        Address("alarm-ringer", "screen", "timer.hide"),   // takes the countdown notification away
+        Address("alarm-ringer", "screen", "expired.hide"),   // takes the notification of the ended timer away
+        Address("alarm-ringer", "screen", "missed.hide"),   // takes the "Missed timer" notice away
         Address("alarm-ringer", "screen", "screen.changed"),   // hears that the app came on the screen or left it (7.80.5)
     )
     // The two reports it hears follow the ordinary rules of the bus (7.80.5).
@@ -100,14 +99,14 @@ object AlarmRingerManifest : CapabilityManifest {
  * dead) now have real, deliberately diagnostic-only subscribers; see
  * [TimerExpiryHandler]'s KDoc for why neither re-triggers or stops the
  * alarm — `TIMER_EXPIRED` would double-fire against the already-real
- * the `alarm-ringer/ring.start` endpoint, and `REALTIME_WINDOW_EXPIRED`'s
+ * the `alarm.ring.start` endpoint, and `REALTIME_WINDOW_EXPIRED`'s
  * task-id payload can't be safely matched against this capability's
  * name-only `AlarmState` without a task-storage dependency this capability
  * deliberately doesn't have.
  */
 
 /**
- * ALSO ANSWERS the `alarm-ringer/excluded-app.check` endpoint (v6.79.0), asked by task-wake before it posts a wake alert with the
+ * ALSO ANSWERS the `alarm.excluded-app.check` endpoint (v6.79.0), asked by task-wake before it posts a wake alert with the
  * app closed: is an app on the Exclude App list in front? (`bus.respondTo`, so it is not in the sets above.) It is the same
  * foreground-app read and list the expired timer uses; any failure answers no.
  *
@@ -115,11 +114,11 @@ object AlarmRingerManifest : CapabilityManifest {
  * AlarmManager with its original trigger time ([TimerRestorePlan]); a timer more than 2 minutes late gets a silent "Missed
  * timer" notice and finishes, with one ring, when the app is opened; 2 minutes late or less rings as a normal expiry.
  *
- * ALSO ASKS the `app-foreground/user.check` endpoint (v6.81.0, answered by app-foreground) when a timer expires and the
+ * ALSO ASKS the `app.user.check` endpoint (v6.81.0, answered by app-foreground) when a timer expires and the
  * "Foreground user" setting is on: a user that is not in front takes the same silent path as below. No answer within 1 s
  * means in front: the alarm rings.
  *
- * ALSO ASKS the `multi-device-sync/alarm/ring.check` endpoint (v6.42.0) when a timer
+ * ALSO ASKS the `sync.ring.check` endpoint (v6.42.0) when a timer
  * expires: multi-device-sync answers whether THIS phone should make a sound
  * (Handover mode keeps the other phones silent). No answer within 1 s means
  * ring. A silent alarm still posts its notification (no banner, no

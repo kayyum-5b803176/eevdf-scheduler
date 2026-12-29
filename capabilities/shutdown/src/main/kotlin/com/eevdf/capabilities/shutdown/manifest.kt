@@ -10,7 +10,7 @@ import com.eevdf.kernel.network.Plug
  * Turns the whole app off and on again (7.88.0), as `docker stop` and `start` do: the data stays, nothing runs. Made for a test phone that
  * holds a copy of real data and must not ring, notify or sync.
  *
- * `shutdown.app.stop` notes it in a file, lets everyone finish who joined the group `app/app.stop`, closes the pages and ends the process ([ShutdownEndpoints]). From then on
+ * `shutdown.app.stop` notes it in a file, lets everyone finish who joined the group `app.stop`, closes the pages and ends the process ([ShutdownEndpoints]). From then on
  * [ShutdownGate] hands Android empty parts, and the page is [ShutdownActivity], with [ShutdownCommandsActivity] behind its menu. Holding its power icon removes the file and starts the
  * app again, which is the same as a start after a reboot.
  */

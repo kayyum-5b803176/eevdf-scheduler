@@ -188,7 +188,7 @@ interface PressDao {
 }
 
 /**
- * Serves `task-storage/press.create` (7.71.0): saves one press, numbered in the order it arrives, and brings history and totals in line with it
+ * Serves `task.press.create` (7.71.0): saves one press, numbered in the order it arrives, and brings history and totals in line with it
  * ([TimelineLedger], 7.73.0). The reply comes after the press is saved; the figures follow in the same breath and can never fail it.
  *
  * The figures are also worked out when the app starts, when a slice runs out, and when sync or a restored backup brought presses.

@@ -7,7 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 
 /**
  * The switch of the `alarm/` folder (7.79.6): the ONLY file of this folder that the coordinator may use (7.80.1). `alarm-ringer` asks here
- * whether a timer may ring (`alarm/ring.check`) and `task-wake` whether a wake may (`alarm/wake.check`); both are critical. The
+ * whether a timer may ring (`sync.ring.check`) and `task-wake` whether a wake may (`sync.wake.check`); both are critical. The
  * coordinator's messages are answered by [AlarmEndpoints]; quick looks for the settings screen stay plain functions. What the folder may
  * send is `switchCalls["alarm"]` in the manifest. A trace that stops here names this file.
  */

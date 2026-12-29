@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.93.0 — how a bus v2 name is made
+
+`versionName` 7.92.0 → 7.93.0, `versionCode` untouched. The build check changed, so Gradle must sync. No database change, nothing is deleted, no logic changed. Not compiled for Android here; the messages of a compile without Android are exactly those of 7.92.0. Run in the JVM: 171 tests of the kernel, 64 of the bus log, 91 of the sync, 32 of the call switch, the simulated phones with the real sync (shutdown; a second way to other devices), and the build check in a small Gradle project.
+
+- **Rules** in `docs/manual/NAMES.md`: `owner.thing.action`, only dots, no repeated owner, listed actions, one explanation for each name, permanent. The build stops with the right spelling when one is broken; the guard also finds a `/` in comments.
+- **Renamed** (all in `docs/manual/RETIRED-NAMES.md`): `timer.start`, `timer.pause`, `timer.read`, `timer.task.select`, `timer.backup.wait` (were `list. …`), `foreground.claim.start` / `.stop` (were `service. …`), `sync.start` / `.stop` (were `sync.full-sync. …`), `adb.speed-test.start` (was `adb.users.check`).
+- **Bus log**: a report shows where it comes from and who hears it, `alarm.changed → vibration`.
+- **Manual**: one name for each command, what to write in the code, and what each capability hears. 54 commands got the explanation they did not have.
+- An address as text has dots and no folder (`Address.toString`); the route of a packet still shows files.
+
 ## 7.92.0 — five more capabilities hand themselves to the app
 
 `versionName` 7.91.0 → 7.92.0, `versionCode` untouched. Three capabilities have new build plugins, so Gradle must sync. No database change, nothing is deleted, nothing changes on the screen. Not compiled for Android here, and Hilt could not run here; the remaining compile messages are all names that need Android. Run in the JVM: the kernel's tests (171), the build's own check of all manifests, and the card's worker made through its new bindings.

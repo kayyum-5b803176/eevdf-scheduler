@@ -61,10 +61,10 @@ class ApplicationEntry : Application() {
      * is in neither: it comes in through [selfStarting].
      */
     @Inject lateinit var backupCheckpointHandler: BackupCheckpointHandler
-    @Inject lateinit var backupCopyResponder: BackupCopyResponder   // serves task-storage/backup-copy.create
-    @Inject lateinit var pressResponder: PressResponder             // serves task-storage/press.create
+    @Inject lateinit var backupCopyResponder: BackupCopyResponder   // serves task.backup-copy.create
+    @Inject lateinit var pressResponder: PressResponder             // serves task.press.create
     @Inject lateinit var alarmCommandHandler: AlarmCommandHandler
-    @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task-storage/call-mode.read and .write on the packet network
+    @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task.call-mode.read and .write on the packet network
     @Inject lateinit var overlayCommandHandler: OverlayCommandHandler
     @Inject lateinit var settingKeeper: SettingKeeper               // writes a changed setting to its table; before anything can change one
     /** Every capability that hands itself over (7.90.0), whatever its name: made here, before the sync, which asks some of them, so each answers from the first moment of the process. */

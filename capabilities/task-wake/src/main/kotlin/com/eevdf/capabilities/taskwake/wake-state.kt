@@ -158,7 +158,7 @@ internal class WakeState(
     internal suspend fun refreshCurrentIfUnknown() {
         if (currentKnown) return
         val snap = try {
-            withTimeoutOrNull(WakeIds.CURRENT_WAIT_MS) { net.port(Node("task-wake", "wake-state.kt")).call<Unit, TimerStateSnapshot>(Address("task-list-screen", "timer.read"), Unit, WakeIds.CURRENT_WAIT_MS).orNull() }
+            withTimeoutOrNull(WakeIds.CURRENT_WAIT_MS) { net.port(Node("task-wake", "wake-state.kt")).call<Unit, TimerStateSnapshot>(Address("task-list-screen", "read"), Unit, WakeIds.CURRENT_WAIT_MS).orNull() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -44,7 +44,7 @@ class AdbEndpoints(private val appContext: Context, net: CoreRouter) : Capabilit
         // {start} → {known, refused, own, users, user1, ms1, mega1 …}, quickest first; mega is the time for 1 MB. Joins a test that runs,
         // which takes 10 seconds and up to 40 more for each user;
         // without one, `start` starts it, else the last result comes at once (`known` = false: there was none).
-        net.serve(USERS_CHECK, FILE, EndpointHandler<Fields, Fields> { f ->
+        net.serve(SPEED_TEST_START, FILE, EndpointHandler<Fields, Fields> { f ->
             val tested = test(f.boolean("start"))?.await() ?: return@EndpointHandler Fields.of("known" to false)
             val result = tested.hello
             val list = result.answers.flatMapIndexed { i, a -> listOf("user${i + 1}" to a.user, "ms${i + 1}" to a.ms, "mega${i + 1}" to tested.megaMs[i]) }
@@ -79,7 +79,7 @@ class AdbEndpoints(private val appContext: Context, net: CoreRouter) : Capabilit
         /** As text: the public Android SDK has no constant for it. */
         const val PERMISSION = "android.permission.INTERACT_ACROSS_USERS"
         val PERMISSION_CHECK = Address("adb", "permission.check")
-        val USERS_CHECK = Address("adb", "users.check")
+        val SPEED_TEST_START = Address("adb", "speed-test.start")
         const val READ_MS = 3_000L
         val USERS_READ = Address("adb", "users.read")
         val CONNECTION_START = Address("adb", "connection.start")

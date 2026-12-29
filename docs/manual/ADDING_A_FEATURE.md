@@ -24,7 +24,7 @@ The rule: **new hardware goes into a slot; nobody changes the hardware that is a
 - The `...Endpoints` class is made at every process start, before any page. It only registers: no work, no database, no message to others there.
 - A `Plug` does exactly one thing: `call` sends a command without content, `opens` starts a page.
 - Permissions, receivers and activities go into the capability's own `src/main/AndroidManifest.xml`; Android's build merges it.
-- A command is `thing.action`; the action is one of the words in `enum class Action`.
+- A name is `owner.thing.action`, with an explanation behind it. The rules are in [`NAMES.md`](NAMES.md); the build names every mistake.
 
 ## A new way to reach other devices
 

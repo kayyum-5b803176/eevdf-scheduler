@@ -39,7 +39,7 @@ android {
         minSdk = 31
         targetSdk = 34
         versionCode = 1
-        versionName = "7.92.0"
+        versionName = "7.93.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -129,7 +129,7 @@ dependencies {
     // dependency declared here directly, and first: its version of a resource wins.
     implementation(project(":capabilities:design-system"))
 
-    // 7.92.0: every capability there is; settings.gradle.kts finds them.
+    // 7.93.0: every capability there is; settings.gradle.kts finds them.
     capabilities.forEach { implementation(project(":capabilities:$it")) }
 
     implementation(libs.androidx.core.ktx)

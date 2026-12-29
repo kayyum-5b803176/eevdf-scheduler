@@ -15,17 +15,12 @@ object TaskStorageManifest : CapabilityManifest {
         Topics.BACKUP_EXPORT_REQUESTED,
     )
     override val serves: Set<Address> = setOf(
-        // The saved call-switch mode, asked by call-autoswitch (packet network, 7.32.0).
-        Address("task-storage", "call-mode.read"),
-        Address("task-storage", "call-mode.write"),
-        // Saves one Start / Stop press (7.71.0).
-        Address("task-storage", "press.create"),
-        // Which device this is, and how two devices' clocks compared (7.74.0).
-        Address("task-storage", "clock-match.write"),
-        // The timeline calculated from the presses, between two times (7.72.0).
-        Address("task-storage", "timeline.read"),
-        // One checked copy of the database for backup-restore (7.70.2).
-        Address("task-storage", "backup-copy.create"),
+        Address("task-storage", "call-mode.read"),   // the saved mode of the call switch
+        Address("task-storage", "call-mode.write"),   // saves the mode of the call switch
+        Address("task-storage", "press.create"),   // saves one press on Start or Stop
+        Address("task-storage", "clock-match.write"),   // which device this is, and how two devices' clocks compared
+        Address("task-storage", "timeline.read"),   // the timeline between two times, worked out from the presses
+        Address("task-storage", "backup-copy.create"),   // one checked copy of the database, for a backup
         // Presses came from another device or a backup: history and totals follow (7.73.0; bus v2 since 7.80.2).
         Address("task-storage", "merged-data.changed"),
     )

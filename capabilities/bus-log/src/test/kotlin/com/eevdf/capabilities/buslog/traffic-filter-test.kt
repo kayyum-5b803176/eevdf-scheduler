@@ -10,7 +10,7 @@ import org.junit.Test
 
 class TrafficFilterTest {
 
-    private fun packet(id: Long, result: PacketResult = PacketResult.OK, local: Boolean = false, at: Long = 1_000_000, topic: String = "net:a/x") =
+    private fun packet(id: Long, result: PacketResult = PacketResult.OK, local: Boolean = false, at: Long = 1_000_000, topic: String = "net:a.x") =
         BusRecord(
             id, topic, "s", "text", at,
             PacketInfo(id, "a/x", "x", "s", "a", "s/n.kt", local, result, 1, "{}", "true", emptyList(), null),
@@ -24,7 +24,7 @@ class TrafficFilterTest {
         packet(3, PacketResult.NO_ANSWER),
         packet(4, PacketResult.FAILED, local = true),
         bus(5),
-        bus(6, "← handled by 0 of 1\n  ✗ a/x  STOPPED", "net:group/g"),
+        bus(6, "← handled by 0 of 1\n  ✗ a/x  STOPPED", "net:group.g"),
     )
 
     private fun ids(records: List<BusRecord>) = records.map { it.id }
@@ -46,9 +46,9 @@ class TrafficFilterTest {
 
     @Test
     fun `topics narrow the list and combine with the other choices`() {
-        val rows = listOf(packet(1, topic = "net:a/x"), packet(2, PacketResult.BUSY, topic = "net:b/y"), bus(3, topic = "t"))
-        assertEquals(listOf(2L), ids(TrafficFilter.visible(rows, TrafficFilter.Choice(topics = setOf("net:b/y")))))
-        assertEquals(listOf(2L), ids(TrafficFilter.visible(rows, TrafficFilter.Choice(topics = setOf("net:b/y", "t"), problemsOnly = true))))
+        val rows = listOf(packet(1, topic = "net:a.x"), packet(2, PacketResult.BUSY, topic = "net:b.y"), bus(3, topic = "t"))
+        assertEquals(listOf(2L), ids(TrafficFilter.visible(rows, TrafficFilter.Choice(topics = setOf("net:b.y")))))
+        assertEquals(listOf(2L), ids(TrafficFilter.visible(rows, TrafficFilter.Choice(topics = setOf("net:b.y", "t"), problemsOnly = true))))
     }
 
     @Test

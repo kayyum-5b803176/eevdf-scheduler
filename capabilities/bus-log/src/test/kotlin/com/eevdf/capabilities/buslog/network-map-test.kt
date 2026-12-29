@@ -21,8 +21,8 @@ class NetworkMapTest {
         LevelStats("storage/manifest.kt", 9, 0),
     )
     private val nodes = listOf(
-        RouteStats("alarm-ringer/ring/sound.start", 30, 0), RouteStats("alarm-ringer/schedule/saved-timer.plan", 41, 0),
-        RouteStats("multi-device-sync/logic/ring.check", 88, 1, 2, 1), RouteStats("storage/mode", 9, 0),
+        RouteStats("alarm-ringer.sound.start", 30, 0, folder = "ring"), RouteStats("alarm-ringer.saved-timer.plan", 41, 0, folder = "schedule"),
+        RouteStats("multi-device-sync.ring.check", 88, 1, 2, 1, "logic"), RouteStats("storage.mode", 9, 0),
     )
     private val profiles = mapOf(
         "alarm-ringer" to ResourceProfile(Priority.CRITICAL), "multi-device-sync" to ResourceProfile(Priority.BULK, 4, 8),

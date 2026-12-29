@@ -145,13 +145,13 @@ class TimerOwnerHost @Inject constructor(
             onOwner { vm -> snapshot(vm) }
         }
         // Bus v2 (7.68.0, requests 7.69.0): the same answers as unicasts. The bus v1 ones above stay for callers not moved yet.
-        net.serve(Address("task-list-screen", "timer.select"), "timer-owner-host.kt", EndpointHandler<TaskSelectRequest, Unit> { request ->
+        net.serve(Address("task-list-screen", "task.select"), "timer-owner-host.kt", EndpointHandler<TaskSelectRequest, Unit> { request ->
             onOwner { vm -> select(vm, request) }
         })
-        net.serve(Address("task-list-screen", "timer.start"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
+        net.serve(Address("task-list-screen", "start"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
             onOwner { vm -> vm.startTimer(); Unit }
         })
-        net.serve(Address("task-list-screen", "timer.pause"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
+        net.serve(Address("task-list-screen", "pause"), "timer-owner-host.kt", EndpointHandler<Unit, Unit> { _ ->
             onOwner { vm -> vm.pauseTimer(); Unit }
         })
         // 7.70.2: a backup asks this after its pause. With no owner yet nothing was paused, so there is nothing to wait for.
@@ -159,7 +159,7 @@ class TimerOwnerHost @Inject constructor(
             withContext(Dispatchers.Main) { owner?.awaitBackupWrites() }
             Unit
         })
-        net.serve(Address("task-list-screen", "timer.read"), "timer-owner-host.kt", EndpointHandler<Unit, TimerStateSnapshot> { _ ->
+        net.serve(Address("task-list-screen", "read"), "timer-owner-host.kt", EndpointHandler<Unit, TimerStateSnapshot> { _ ->
             onOwner { vm -> snapshot(vm) }
         })
         // Tasks were saved (7.78.6). With no owner yet there is nothing to refresh: it reads everything when it is made.

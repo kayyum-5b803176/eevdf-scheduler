@@ -77,6 +77,44 @@ class CapabilityCatalog(private val root: File) {
             .dropWhile { it.isEmpty() }.takeWhile { it.isNotEmpty() }.joinToString(" ")
     }
 
+    // ── Names (docs/manual/NAMES.md) ──────────────────────────────────────────
+
+    private val shorts: Map<String, String> by lazy { capabilities.associate { it.id to it.short.ifEmpty { it.id } } }
+
+    /** The one name of a message, as everywhere: owner, thing, action, with dots. A folder in the address is a place and no part of it. */
+    private fun name(address: String): String = address.substringBefore('/').let { owner -> (if (owner == "group") "" else (shorts[owner] ?: owner) + ".") + address.substringAfterLast('/') }
+
+    private val actions: List<String> by lazy {
+        val text = File(root, "kernel/src/main/kotlin/com/eevdf/kernel/network/endpoint.kt").readText()
+        Regex("""\n    ([A-Z]+)[,;]""").findAll(text.substringAfter("enum class Action {").substringBefore("val word")).map { it.groupValues[1].lowercase() }.toList()
+    }
+
+    /** What is wrong with the name of the served [address]; null when it follows the rules. */
+    private fun misnamed(owner: String, address: String): String? {
+        val endpoint = address.substringAfterLast('/')
+        val parts = endpoint.split('.')
+        val whole = "$owner.$endpoint"
+        return when {
+            !Regex("[a-z.-]+").matches(endpoint) || parts.size > 2 || parts.any { it.isEmpty() || it.length > 24 } ->
+                "\"$whole\" is not a name. Write owner.thing.action with a-z and -, at most 24 letters in a part"
+            parts.last() !in actions -> "\"$whole\" ends with \"${parts.last()}\", which is not in the list. Use one of: ${actions.joinToString()}"
+            parts.size == 2 && parts[0] == owner && parts[1] != "changed" -> "\"$whole\" repeats the owner. Write \"$owner.${parts[1]}\""
+            else -> null
+        }
+    }
+
+    /** The commands between capabilities, which others rely on. One with a folder is a message inside the capability, unless another one calls it. */
+    private fun commands(c: Capability) = c.serves.filter { e -> !e.name.endsWith(".changed") && (e.name.count { it == '/' } == 1 || capabilities.any { o -> o != c && o.calls.any { it.name == e.name } }) }
+
+    private val manualFile = File(root, "docs/manual/CAPABILITIES.md")
+
+    /** The names of the manual that was written by the last good build. */
+    private fun namesBefore(): Set<String> = if (!manualFile.exists()) emptySet()
+        else manualFile.readText().substringAfter("## Capabilities", "").lines().mapNotNull { Regex("""^\| `([a-z.-]+)` \|""").find(it)?.groupValues?.get(1) }.toSet()
+
+    private fun retired(): Set<String> = File(root, "docs/manual/RETIRED-NAMES.md").takeIf { it.exists() }?.readLines().orEmpty()
+        .mapNotNull { Regex("""^\| `([a-z.-]+)` \|""").find(it)?.groupValues?.get(1) }.toSet()
+
     // ── What does not fit ─────────────────────────────────────────────────────
 
     /** Everything wrong, each with its file; empty when all fits. */
@@ -87,7 +125,12 @@ class CapabilityCatalog(private val root: File) {
 
         val served = capabilities.flatMap { c -> c.serves.map { it.name to c } }
         val slots = capabilities.flatMap { c -> c.slots.map { it.name to c } }
-        for ((name, all) in served.groupBy({ it.first }, { it.second })) if (all.size > 1) out += "${all[1].manifestPath}: \"$name\" is already offered by ${all[0].id}"
+        for ((address, all) in served.groupBy({ it.first }, { it.second })) if (all.size > 1) out += "${all[1].manifestPath}: \"${name(address)}\" is already offered by ${all[0].id}"
+        for ((short, all) in capabilities.filter { it.short.isNotEmpty() }.groupBy { it.short }) if (all.size > 1) out += "${all[1].manifestPath}: the owner \"$short\" is already ${all[0].id}"
+        val now = capabilities.flatMap { commands(it) }.map { name(it.name) }.toSet()
+        val retired = retired()
+        for (gone in namesBefore() - now - retired) out += "\"$gone\" is gone. A name is permanent: bring it back, or, if the owner of the app agrees, put it into docs/manual/RETIRED-NAMES.md"
+        for (again in now intersect retired) out += "\"$again\" is in docs/manual/RETIRED-NAMES.md and may not be used again"
         for ((name, all) in slots.groupBy({ it.first }, { it.second })) if (all.size > 1) out += "${all[1].manifestPath}: the slot \"$name\" already belongs to ${all[0].id}"
 
         val servedNames = served.map { it.first }.toSet()
@@ -96,17 +139,19 @@ class CapabilityCatalog(private val root: File) {
         for (c in capabilities) {
             if (c.id != c.folder) out += "${c.manifestPath}: capabilityId is \"${c.id}\", but the folder is \"${c.folder}\""
             for (e in c.serves) {
-                if (!e.name.startsWith("${c.id}/")) out += "${c.manifestPath}: \"${e.name}\" is offered, but its first part must be \"${c.id}\""
-                else if ("\"${e.name.substringAfterLast('/')}\"" !in c.code) out += "${c.manifestPath}: \"${e.name}\" is offered, but no code of this capability answers it"
+                misnamed(c.short.ifEmpty { c.id }, e.name)?.let { out += "${c.manifestPath}: $it" }
+                if (e.note.isEmpty() && !e.name.endsWith(".changed")) out += "${c.manifestPath}: \"${name(e.name)}\" has no explanation. Write it behind the address:  // what it does"
+                if (!e.name.startsWith("${c.id}/")) out += "${c.manifestPath}: \"${name(e.name)}\" is offered here, but it belongs to \"${e.name.substringBefore('/')}\""
+                else if ("\"${e.name.substringAfterLast('/')}\"" !in c.code) out += "${c.manifestPath}: \"${name(e.name)}\" is offered, but no code of this capability answers it"
             }
-            for (e in c.calls) if (!e.name.startsWith("group/") && e.name !in servedNames) out += "${c.manifestPath}: it calls \"${e.name}\", which nobody offers." + similar(e.name, servedNames)
+            for (e in c.calls) if (!e.name.startsWith("group/") && e.name !in servedNames) out += "${c.manifestPath}: it calls \"${name(e.name)}\", which nobody offers." + similar(name(e.name), servedNames.map { name(it) }.toSet())
             for (p in c.plugs) {
                 val asked = slotCalls[p.slot].orEmpty()
                 if (asked.isNotEmpty() && p.answers != c.id) out += "${c.manifestPath}: the slot \"${p.slot}\" asks for commands, so its plug needs answers = \"${c.id}\""
-                for (command in asked) if (c.serves.none { it.name == "${c.id}/$command" }) out += "${c.manifestPath}: who plugs into \"${p.slot}\" must offer \"${c.id}/$command\" too"
+                for (command in asked) if (c.serves.none { it.name == "${c.id}/$command" }) out += "${c.manifestPath}: who plugs into \"${p.slot}\" must offer \"${name("${c.id}/$command")}\" too"
             }
             // A connection's bytes are a stream, which no message can carry.
-            if (c.serves.any { it.name == "${c.id}/connection.start" } && !Regex("""\):\s*ConnectionSource\b""").containsMatchIn(c.code)) out += "${c.manifestPath}: it offers \"${c.id}/connection.start\", so its bindings must hand over a ConnectionSource; copy capabilities/bluetooth/…/bluetooth-bindings.kt"
+            if (c.serves.any { it.name == "${c.id}/connection.start" } && !Regex("""\):\s*ConnectionSource\b""").containsMatchIn(c.code)) out += "${c.manifestPath}: it offers \"${name("${c.id}/connection.start")}\", so its bindings must hand over a ConnectionSource; copy capabilities/bluetooth/…/bluetooth-bindings.kt"
             for (p in c.plugs) if (p.slot !in slotNames) out += "${c.manifestPath}: the slot \"${p.slot}\" does not exist." + similar(p.slot, slotNames)
             val listed = Regex("""\b${c.objectName},""").containsMatchIn(byHand)
             val handedOver = "@IntoSet" in c.code && Regex("""\b${c.objectName}\b""").containsMatchIn(c.code)
@@ -137,7 +182,7 @@ class CapabilityCatalog(private val root: File) {
     fun manual(): String = buildString {
         appendLine("# All capabilities: slots, commands and reports")
         appendLine()
-        appendLine("Written by the build from every `manifest.kt`; do not edit it. How to add a capability: `ADDING_A_FEATURE.md`.")
+        appendLine("Written by the build from every `manifest.kt`; do not edit it. How to add a capability: `ADDING_A_FEATURE.md`. How names are made: `NAMES.md`.")
         appendLine()
         appendLine("## Slots: where you can plug in")
         appendLine()
@@ -156,17 +201,18 @@ class CapabilityCatalog(private val root: File) {
             appendLine()
             appendLine("### ${c.id}")
             if (c.about.isNotEmpty()) { appendLine(); appendLine(c.about.replace(Regex("""\[([^\]]+)]"""), "`$1`")) }
-            // An address with a folder in the middle is a message inside the capability.
-            val commands = c.serves.filter { e -> e.name.count { it == '/' } == 1 }
+            val commands = commands(c)
             if (commands.isNotEmpty()) {
                 appendLine()
-                appendLine("| Command | In the bus log | What it does | Called by |")
+                appendLine("| Name | In the code | What it does | Called by |")
                 appendLine("|---|---|---|---|")
                 for (e in commands) {
                     val callers = capabilities.filter { o -> o != c && (o.calls.any { it.name == e.name } || c.plugs.any { p -> p.answers == c.id && e.name.substringAfterLast('/') in o.slotCalls[p.slot].orEmpty() }) }.joinToString { it.id }
-                    appendLine("| `${e.name}` | `${c.short}.${e.name.substringAfterLast('/')}` | ${cell(e.note)} | ${callers.ifEmpty { "-" }} |")
+                    appendLine("| `${name(e.name)}` | `Address(${e.name.split('/').joinToString { "\"$it\"" }})` | ${cell(e.note)} | ${callers.ifEmpty { "-" }} |")
                 }
             }
+            val hears = c.serves.map { it.name.substringAfterLast('/') }.filter { it.endsWith(".changed") }.distinct()
+            if (hears.isNotEmpty()) { appendLine(); appendLine("Hears: " + hears.joinToString { "`$it`" }) }
             if (c.reports.isNotEmpty()) { appendLine(); appendLine("Reports: " + c.reports.joinToString { "`$it`" }) }
             if (c.plugs.isNotEmpty()) { appendLine(); appendLine("Plugs in: " + c.plugs.joinToString { "\"${it.label}\" into `${it.slot}`" }) }
         }

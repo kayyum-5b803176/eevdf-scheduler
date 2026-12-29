@@ -24,7 +24,7 @@ object AdbManifest : CapabilityManifest {
 
     override val serves: Set<Address> = setOf(
         Address("adb", "permission.check"),   // was the permission given to this user?
-        Address("adb", "users.check"),        // says hello to the other users and waits for their answers
+        Address("adb", "speed-test.start"),   // says hello to the other users, sends each 1 MB, and waits for the answers
         Address("adb", "users.read"),         // the other users that can be reached now
         Address("adb", "connection.start"),   // connects to another user; the answer is a number
         Address("adb", "connection.stop"),    // closes a connection that nobody took

@@ -42,7 +42,7 @@ data class ResourceProfile(
  * What one endpoint has seen: packets that reached it, how many it threw on ([failed]), how many it never answered ([lost]) and how
  * many did not fit its fields ([malformed], the sender's mistake).
  */
-data class RouteStats(val address: String, val received: Long, val failed: Long, val lost: Long = 0, val malformed: Long = 0)
+data class RouteStats(val address: String, val received: Long, val failed: Long, val lost: Long = 0, val malformed: Long = 0, val folder: String = "")
 
 /**
  * What one hop has seen: packets that arrived at it and how many it stopped (refused or could not route). A router also reports how
@@ -148,7 +148,7 @@ internal class Router(val service: String, val profile: ResourceProfile = Resour
     fun switch(name: String): Switch = switches.getOrPut(name) { Switch(service, name) }
 
     fun stats(): List<RouteStats> = switches.values.flatMap { sw ->
-        sw.endpoints.map { (name, served) -> RouteStats(Address(service, sw.name, name).toString(), served.received.get(), served.failed.get(), served.lost.get(), served.malformed.get()) }
+        sw.endpoints.map { (name, served) -> RouteStats(Address(service, sw.name, name).toString(), served.received.get(), served.failed.get(), served.lost.get(), served.malformed.get(), sw.name) }
     }
 
     fun levels(): List<LevelStats> = listOf(counters.stats().copy(queued = gate.queuedNow, busy = gate.refused.get())) + switches.values.filter { it.name.isNotEmpty() }.map { it.counters.stats() }

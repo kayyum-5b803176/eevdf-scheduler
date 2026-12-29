@@ -56,7 +56,7 @@ class EventServiceActivity : ScreenActivity() {
     }
 
     private suspend fun show(start: Boolean) {
-        val result = ask(USERS, TEST_MS, Fields.of("start" to start)) ?: return
+        val result = ask(SPEED_TEST, TEST_MS, Fields.of("start" to start)) ?: return
         if (result.boolean("known")) card.state = line(result)
     }
 
@@ -93,7 +93,7 @@ class EventServiceActivity : ScreenActivity() {
 
     private companion object {
         val PERMISSION = Address("adb", "permission.check")
-        val USERS = Address("adb", "users.check")
+        val SPEED_TEST = Address("adb", "speed-test.start")
         const val ASK_MS = 5_000L
         /** The test waits 10 seconds for answers and then sends 1 MB to each user that answered. */
         const val TEST_MS = 180_000L

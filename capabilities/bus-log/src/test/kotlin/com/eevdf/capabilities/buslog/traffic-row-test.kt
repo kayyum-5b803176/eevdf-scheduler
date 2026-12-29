@@ -16,9 +16,9 @@ class TrafficRowTest {
         result: PacketResult, reply: String = "true", problemHop: String? = null, local: Boolean = false,
         request: String = "{task=Tea, secs=300}", from: String = "alarm-ringer", to: String = "foreground-service", ms: Long = 12,
     ) = BusRecord(
-        id = 1, topicName = "net:$to/claim.start", publisherId = from, payload = "full text", timestampMs = 0,
+        id = 1, topicName = "net:$to.claim.start", publisherId = from, payload = "full text", timestampMs = 0,
         packet = PacketInfo(
-            packetId = 7, address = "$to/claim.start", endpoint = "claim.start", fromService = from, toService = to,
+            packetId = 7, address = "$to.claim.start", endpoint = "claim.start", fromService = from, toService = to,
             fromNode = "$from/x.kt", local = local, result = result, elapsedMillis = ms, request = request, reply = reply,
             hops = listOf(PacketHop("core", "PASSED")), problemHop = problemHop,
         ),
@@ -48,7 +48,7 @@ class TrafficRowTest {
 
     @Test
     fun `no answer names the capability and folder where the packet was last seen, never a file`() {
-        val row = TrafficRowText.of(packet(PacketResult.NO_ANSWER, "(timed out after 1000 ms)", "multi-device-sync/logic/ring.check", to = "multi-device-sync", ms = 1000), null)
+        val row = TrafficRowText.of(packet(PacketResult.NO_ANSWER, "(timed out after 1000 ms)", "multi-device-sync/logic/alarm-sync.kt", to = "multi-device-sync", ms = 1000), null)
         assertEquals("● v2 multi-device-sync.claim.start", row.title)
         assertEquals("No answer · 1000 ms · alarm-ringer → multi-device-sync", row.metric)
         assertEquals("Lost at multi-device-sync › logic: entered, never answered", row.note)
@@ -70,7 +70,7 @@ class TrafficRowTest {
 
     @Test
     fun `failed, not allowed and unavailable are problems`() {
-        val failed = TrafficRowText.of(packet(PacketResult.FAILED, "(failed: boom)", "foreground-service/claims/claim.start"), null)
+        val failed = TrafficRowText.of(packet(PacketResult.FAILED, "(failed: boom)", "foreground-service/claims/claims.kt"), null)
         assertEquals("● v2 foreground-service.claim.start", failed.title)
         assertEquals("Failed at foreground-service › claims: boom", failed.note)
         val denied = TrafficRowText.of(packet(PacketResult.DENIED, "(denied by alarm-ringer/manifest.kt: x)", "alarm-ringer/manifest.kt"), null)

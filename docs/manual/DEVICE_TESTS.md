@@ -227,6 +227,13 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Names of the bus (by hand; 7.93.0)
+
+1. Start and pause a timer from a wake's card, from the hover bubble and from the call switch: it works as before.
+2. The sync icon in the toolbar starts a sync. Settings → app → event handle service, "Other users": the test runs.
+3. Hold the power icon in Settings: the app shuts down. Start it again.
+4. Bus log: no name has a `/`; `timer.start` when a timer is started from a wake, `alarm.changed → vibration` never as `vibration.alarm.changed`. A row's sheet still shows the route with the files. The filter finds each name.
+
 ## Capabilities that hand themselves over (by hand; 7.92.0)
 
 1. Let a timer end, app open and app closed: sound and vibration; stopping ends both.

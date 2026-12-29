@@ -24,7 +24,7 @@ object SettingsScreensManifest : CapabilityManifest {
 
     override val calls: Set<Address> = setOf(
         Address("adb", "permission.check"),
-        Address("adb", "users.check"),
+        Address("adb", "speed-test.start"),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

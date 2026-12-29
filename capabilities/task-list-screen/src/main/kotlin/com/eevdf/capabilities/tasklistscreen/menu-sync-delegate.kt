@@ -52,7 +52,7 @@ internal class MenuSyncDelegate(private val activity: MainActivity) {
             activity.syncDotView  = syncView.dot
             activity.syncIconView = syncView.icon
             syncView.setOnClickListener {
-                // Tap sync icon → ask for a full sync now (full-sync.start)
+                // Tap sync icon → ask for a full sync now (sync.start)
                 activity.viewModel.requestSyncNow()
                 Toast.makeText(activity, "Syncing…", Toast.LENGTH_SHORT).show()
             }

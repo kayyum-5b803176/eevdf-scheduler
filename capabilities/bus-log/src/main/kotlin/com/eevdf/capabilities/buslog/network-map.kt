@@ -55,15 +55,13 @@ object NetworkMap {
     ): CoreStat {
         val core = levels.firstOrNull { it.name == "core" }
         val services = (levels.mapNotNull { it.name.substringBefore("/", "").takeIf { s -> s.isNotEmpty() && it.name != "core" } } +
-            nodes.map { it.address.substringBefore("/") }).toSortedSet()
+            nodes.map { it.address.substringBefore('.') }).toSortedSet()
         val routers = services.map { service ->
             val router = levels.firstOrNull { it.name == "$service/manifest.kt" }
             val switchLevels = levels.filter { it.name.startsWith("$service/") && it.name.endsWith("-switch.kt") }
                 .associateBy { it.name.split("/").getOrElse(1) { "" } }
-            val mine = nodes.filter { it.address.substringBefore("/") == service }.map { stat ->
-                val parts = stat.address.split("/")
-                val switch = if (parts.size >= 3) parts[1] else ""
-                switch to NodeStat(parts.last(), stat.received, stat.failed, stat.lost, stat.malformed)
+            val mine = nodes.filter { it.address.substringBefore('.') == service }.map { stat ->
+                stat.folder to NodeStat(stat.address.substringAfter('.'), stat.received, stat.failed, stat.lost, stat.malformed)
             }
             val switchNames = (switchLevels.keys + mine.map { it.first }).toSortedSet()
             val status = health[service]

@@ -49,8 +49,8 @@ import java.io.File
  *                                   false: write my changes out NOW, before the
  *                                   user switches Android user and this process
  *                                   may be frozen or killed
- *        full-sync.start (v2)     → full sync now (toolbar icon, settings button)
- *        full-sync.stop (v2)      → finish, then nothing more until the app starts again (shutdown)
+ *        sync.start (v2)          → full sync now (toolbar icon, settings button)
+ *        sync.stop (v2)           → finish, then nothing more until the app starts again (shutdown)
  *        backup.apply (v2)        → restore through the merge engine
  *        safety-copies.read (v2)  → list of safety copies
  *
@@ -918,8 +918,8 @@ class SyncCoordinator(
         private val SERVICE_CLAIM = Address("multi-device-sync", "service-claim.changed")
         /** Everyone who has to finish something before the app ends is in this group (7.90.0). */
         private val APP_STOP = Address("group", "app", "app.stop")
-        private val FULL_SYNC_STOP = Address("multi-device-sync", "full-sync.stop")
-        private val FULL_SYNC_START = Address("multi-device-sync", "full-sync.start")
+        private val FULL_SYNC_STOP = Address("multi-device-sync", "stop")
+        private val FULL_SYNC_START = Address("multi-device-sync", "start")
         private val BACKUP_APPLY = Address("multi-device-sync", "backup.apply")
         private val SAFETY_COPIES = Address("multi-device-sync", "safety-copies.read")
         private val STATUS_READ = Address("multi-device-sync", "status.read")

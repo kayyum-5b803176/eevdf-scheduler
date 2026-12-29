@@ -29,6 +29,7 @@ class CheckCapabilitiesPlugin : Plugin<Project> {
                 target.fileTree(rootDir.resolve("capabilities")) { include("*/src/main/**/*.kt", "*/build.gradle.kts") },
                 rootDir.resolve("composition/src/main/kotlin/com/eevdf/composition/all-manifests.kt"),
                 rootDir.resolve("kernel/src/main/kotlin/com/eevdf/kernel/network/endpoint.kt"),
+                rootDir.resolve("docs/manual/RETIRED-NAMES.md"),
             )
             manual.set(rootDir.resolve("docs/manual/CAPABILITIES.md"))
         }

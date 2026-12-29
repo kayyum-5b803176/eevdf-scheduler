@@ -28,9 +28,9 @@ import com.eevdf.kernel.network.toFields
  *                   1-hour limit), it writes "stopped" to the shared alarm
  *                   record and sends it at once. When a merge brings in
  *                   "stopped" for the alarm ringing here, it stops it here
- *                   exactly as the Stop button would (the `alarm-ringer/ring.stop` endpoint).
+ *                   exactly as the Stop button would (the `alarm.ring.stop` endpoint).
  *
- *  RING MODES       Answers the `multi-device-sync/alarm/ring.check` endpoint from memory
+ *  RING MODES       Answers the `sync.ring.check` endpoint from memory
  *                   (see [RingPolicy]). Handover keeps track of the phone that
  *                   last started, paused or changed a timer.
  *

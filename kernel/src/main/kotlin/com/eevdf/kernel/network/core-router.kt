@@ -100,7 +100,7 @@ class CoreRouter(
 
     /** The endpoint's real file: `service/file.kt` in the top folder, `service/folder/file.kt` in a sub-folder; the address when no file is named. */
     private fun endpointHop(to: Address, served: Served): String = when {
-        served.file.isEmpty() -> "$to"
+        served.file.isEmpty() -> "${Node(to.service, to.switch, to.endpoint)}"   // a hop is a place
         to.switch.isEmpty() -> "${to.service}/${served.file}"
         else -> "${to.service}/${to.switch}/${served.file}"
     }
@@ -313,6 +313,7 @@ class CoreRouter(
                 packetId = trace.packetId,
                 address = "$to",
                 endpoint = to.endpoint,
+                toFolder = to.switch,
                 fromService = from.service,
                 toService = to.service,
                 fromNode = "$from",

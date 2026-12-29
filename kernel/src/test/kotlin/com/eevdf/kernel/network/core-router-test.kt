@@ -221,9 +221,9 @@ class CoreRouterTest {
         val net = router()
         net.serve(mode, EndpointHandler<Unit, Boolean> { true })
         net.ask(); net.ask()
-        assertEquals(listOf(RouteStats("storage/call-switch/mode", 2, 0)), net.stats())
-        assertEquals(listOf("storage/call-switch/mode"), net.addresses())
-        assertEquals(setOf("net:storage/call-switch/mode"), log.events.value.map { it.topicName }.toSet())
+        assertEquals(listOf(RouteStats("storage.mode", 2, 0, folder = "call-switch")), net.stats())
+        assertEquals(listOf("storage.mode"), net.addresses())
+        assertEquals(setOf("net:storage.mode"), log.events.value.map { it.topicName }.toSet())
         assertEquals(2, log.events.value.size)
         assertTrue(log.events.value.all { it.payload.startsWith("→ ") && it.payload.contains("\n← ") })
     }
@@ -232,7 +232,7 @@ class CoreRouterTest {
     fun `the bus lists the manifests' addresses so the Rules tab can show them`() {
         val bus = com.eevdf.kernel.eventbus.EventBus(supervisor, log)
         bus.declare(listOf(manifest("storage", serves = setOf(mode)), manifest("autoswitch", calls = setOf(mode))))
-        val route = bus.declared().single { it.topicName == "net:storage/call-switch/mode" }
+        val route = bus.declared().single { it.topicName == "net:storage.mode" }
         assertEquals(listOf("autoswitch"), route.senders)
         assertEquals(listOf("storage"), route.receivers)
         assertTrue(route.isRequest)
@@ -343,7 +343,7 @@ class CoreRouterTest {
             listOf("task-list-screen/manifest.kt", "core", "alarm-ringer/manifest.kt", "alarm-ringer/alarm-command-handler.kt"),
             reply.trace.hops.map { it.name },
         )
-        assertEquals("alarm-ringer/schedule-start", flat.toString())
+        assertEquals("alarm-ringer.schedule-start", flat.toString())
         assertTrue(log.events.value.any { it.payload.contains("[from task-list-screen/alarm-line.kt,") })
     }
 

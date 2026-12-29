@@ -14,7 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Sends every Start / Stop press to `task-storage/press.create` (7.71.0). The time is taken at the press, not when it is saved, and presses are
+ * Sends every Start / Stop press to `task.press.create` (7.71.0). The time is taken at the press, not when it is saved, and presses are
  * saved in the order they were made. A slice that runs out, or a run another device stopped, is not a press and is never sent.
  */
 internal class PressLine(private val vm: TaskViewModel) {

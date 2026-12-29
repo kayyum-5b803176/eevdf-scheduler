@@ -40,10 +40,10 @@ object CallAutoswitchManifest : CapabilityManifest {
         Address("task-storage", "call-mode.read"),
         Address("task-storage", "call-mode.write"),
         // 7.70.0: the timer owner's answer and its three requests, as unicasts (they were bus v1 requests).
-        Address("task-list-screen", "timer.read"),
-        Address("task-list-screen", "timer.select"),
-        Address("task-list-screen", "timer.start"),
-        Address("task-list-screen", "timer.pause"),
+        Address("task-list-screen", "read"),
+        Address("task-list-screen", "task.select"),
+        Address("task-list-screen", "start"),
+        Address("task-list-screen", "pause"),
     )
     // The folder (switch) that sends them: a packet leaves the `call-switch` switch only if it is listed here (7.33.0).
 

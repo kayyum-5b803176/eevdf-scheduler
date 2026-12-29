@@ -130,7 +130,6 @@ object PacketSheet {
     /** The whole way the packet should go: sender node, its folder switch, its router and the core, then the destination's. */
     private fun expected(packet: PacketInfo): List<Pair<String, String>> {
         val from = packet.fromNode.split("/")
-        val to = packet.address.split("/")
         val path = mutableListOf("node" to from.last())
         if (from.size == 3) path += "switch" to from[1]
         if (!packet.local) {
@@ -138,8 +137,8 @@ object PacketSheet {
             path += "core" to "core"
             path += "router" to packet.toService
         }
-        if (to.size == 3 && !(packet.local && from.size == 3 && from[1] == to[1])) path += "switch" to to[1]
-        path += "node" to to.last()
+        if (packet.toFolder.isNotEmpty() && !(packet.local && from.size == 3 && from[1] == packet.toFolder)) path += "switch" to packet.toFolder
+        path += "node" to packet.endpoint
         return path
     }
 

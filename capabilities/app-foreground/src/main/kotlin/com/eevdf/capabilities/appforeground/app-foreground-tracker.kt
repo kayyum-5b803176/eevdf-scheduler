@@ -35,7 +35,7 @@ import com.eevdf.kernel.network.Node
  * not wanting its own full-screen alarm overlay counted) handles that
  * locally instead of this class growing an exception per caller.
  *
- * It also answers the `app-foreground/user.check` endpoint — "is this Android user the one in front?" — through
+ * It also answers the `app.user.check` endpoint — "is this Android user the one in front?" — through
  * [ForegroundUserProbe]. That is the same generic question one level up (no caller gets a special case).
  *
  * [install] must be called once, from `Application.onCreate`.

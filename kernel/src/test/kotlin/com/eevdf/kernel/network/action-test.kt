@@ -10,9 +10,9 @@ import org.junit.Test
 class ActionTest {
 
     @Test
-    fun `a name is a thing and one of the listed actions`() {
-        for (good in listOf("settings.apply", "call-switch-mode.read", "timer.changed")) assertTrue(good, Action.names(good))
-        for (bad in listOf("shared-use", "press", "settings.use", "settings-read", ".read", "a.b.read", "Settings.read")) assertFalse(bad, Action.names(bad))
+    fun `a name is a thing and one of the listed actions, or only the action`() {
+        for (good in listOf("settings.apply", "call-switch-mode.read", "timer.changed", "start")) assertTrue(good, Action.names(good))
+        for (bad in listOf("shared-use", "press", "settings.use", "settings-read", ".read", "a.b.read", "Settings.read", "changed", "a/b.read")) assertFalse(bad, Action.names(bad))
     }
 
     @Test

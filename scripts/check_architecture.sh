@@ -252,12 +252,12 @@ fi
 
 echo
 echo "== 14. a bus v2 message ends with a listed action (v7.77.2) =="
-# owner.thing.action: the endpoint is written "thing.action" and the action is a word of `enum class Action` in the kernel's endpoint.kt.
+# owner.thing.action, or owner.action when the thing would repeat the owner (7.93.0): the endpoint is written "thing.action" or "action", and the action is a word of `enum class Action` in the kernel's endpoint.kt.
 # That list is the only place an action is defined; a new one needs the approval of the owner of the app.
 ACTIONS=$(sed -n '/^enum class Action {/,/;$/p' kernel/src/main/kotlin/com/eevdf/kernel/network/endpoint.kt \
   | grep -oE '^    [A-Z]+[,;]' | tr -d ' ,;' | tr 'A-Z' 'a-z' | paste -sd'|')
 ACTION_BAD=$(grep -rnoE 'Address\("[a-z-]+"(, ("[^"]+"|[A-Za-z.]+))*, "[^"]+"\)' --include=*.kt capabilities app composition 2>/dev/null \
-  | grep "/src/main/" | grep -vE "\"[a-z]+(-[a-z]+)*\\.($ACTIONS)\"\\)$")
+  | grep "/src/main/" | grep -vE "\"([a-z]+(-[a-z]+)*\\.)?($ACTIONS)\"\\)$")
 if [ -z "$ACTIONS" ] || [ -n "$ACTION_BAD" ]; then
   echo "$ACTION_BAD" | head -20
   fail "a bus v2 name does not end with a listed action. Use thing.action with one of: $ACTIONS"
@@ -285,6 +285,19 @@ if [ "$TITLE_BAD" -ne 0 ]; then
   fail "a bus v2 title is missing or not unique. Give the capability a shortName of its own, or the message another thing."
 else
   pass "$(printf '%s' "$TITLES" | grep -c .) titles, each used once"
+fi
+
+echo
+echo "== 16. a bus v2 name has dots, a / is only for files (v7.93.0) =="
+# Also in comments and in the manual, so nobody learns a wrong spelling. The changelog keeps what was written then.
+SLASHED=$(grep -rnE "(^|[^A-Za-z0-9_./\$-])([a-z-]+/){1,2}[a-z-]+\.($ACTIONS)([^A-Za-z0-9_-]|$)" --include=*.kt --include=*.md \
+  capabilities kernel composition app docs/manual/CAPABILITIES.md docs/manual/NAMES.md docs/manual/ADDING_A_FEATURE.md docs/manual/SYNC-ARCHITECTURE.md 2>/dev/null \
+  | grep -vE "docs/manual/NAMES.md:.*looks like a file|a/b\.read")
+if [ -n "$SLASHED" ]; then
+  echo "$SLASHED" | head -10
+  fail "a bus name with a /. Write owner.thing.action"
+else
+  pass "every bus name is written with dots"
 fi
 
 echo
