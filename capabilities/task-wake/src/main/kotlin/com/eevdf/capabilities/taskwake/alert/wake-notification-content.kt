@@ -84,6 +84,7 @@ internal object WakeNotificationContent {
             stringExtras = mapOf(WakeAlertActivity.EXTRA_TASK_ID to taskId),
             requestCode = FULL_SCREEN_REQUEST_CODE,
         ) else null,
+        atOnce = true,
     )
 
     private fun of(taskId: String, title: String, text: String) = NotificationContent(

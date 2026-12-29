@@ -1,8 +1,6 @@
 package com.eevdf.capabilities.alarmringer
 
-import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
-import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.alarmStoppedFields
@@ -28,15 +26,8 @@ import javax.inject.Inject
  * signal instead, and `AlarmActions` is retired entirely — `ACTION_STOP_ALARM`
  * becomes a private, capability-local constant again.
  *
- * RESOLVED (twice): this used to call `NotificationHelper.cancelExpired(context)`
- * directly — a real cross-capability import — because that method existed
- * specifically to know "cancel notification id 3001." After notification's
- * redecomposition (see its manifest.kt), it has no alarm-specific knowledge
- * left at all, so cancelling now goes through the fully generic
- * `notification.cancel` (any capability, any notification id) instead — this
- * capability supplies the id, notification just cancels whatever id it's
- * given. Waited for, as `Multicasts.ALARM_CHANGED` below is: the answer comes
- * when it is cancelled (5 s at most), without a direct import.
+ * The notification itself is a claim on `foreground-service`: letting go of the claim takes it down, whoever shows it (7.94.1; before, this
+ * also cancelled the id, which did nothing).
  */
 @AndroidEntryPoint
 class AlarmStopReceiver : BroadcastReceiver() {
@@ -58,9 +49,7 @@ class AlarmStopReceiver : BroadcastReceiver() {
 
         runBlocking {
             // Waited for, as in AlarmForegroundService: sound and vibration have stopped when this returns.
-            val port = net.port(Node("alarm-ringer", "ring", "alarm-stop-receiver.kt"))
-            port.multicast(Multicasts.ALARM_CHANGED, alarmStoppedFields(ringingTaskName)).await()
-            port.call<Fields, Unit>(NOTIFICATION_CANCEL, Fields.of("id" to AlarmForegroundService.NOTIF_ID_EXPIRE))
+            net.port(Node("alarm-ringer", "ring", "alarm-stop-receiver.kt")).multicast(Multicasts.ALARM_CHANGED, alarmStoppedFields(ringingTaskName)).await()
             // The expired notification is a claim on foreground-service: let go of it too, in case the
             // worker service is not running to do it. Safe if it is not held.
             ClaimLine(net, "ring", "alarm-stop-receiver.kt").stop(ScreenSwitch.EXPIRE_OWNER)
@@ -68,7 +57,6 @@ class AlarmStopReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private val NOTIFICATION_CANCEL = Address("notification", "cancel")
         const val ACTION_STOP_ALARM    = "com.eevdf.scheduler.ACTION_STOP_ALARM"
         const val ACTION_TIMER_EXPIRED = "com.eevdf.scheduler.ACTION_TIMER_EXPIRED"
     }

@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.94.1 — the timer's notification at once, and no cancel without a post
+
+`versionName` 7.94.0 → 7.94.1, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; the remaining compile messages are all names that need Android. Run in the JVM: 173 tests of the kernel, 13 of the foreground claims (1 new), and the real claim controller with stand-ins for Android: one claim, two claims, one taking over from the other, and 300 quick starts and stops, after which nothing was left standing.
+
+- **Late notification.** Since Android 12 the system may hold the notification of a foreground service back for up to 10 seconds, unless it is asked not to. `NotificationContent.atOnce` asks for it; the countdown, the delayed start, the ended timer and the wake alert do. File jobs and the background sync leave it to Android, as before.
+- **Cancel without a post.** Who posts, cancels, and nobody else. `foreground-service` cancels only what `notification` shows; the notification of the service itself, usually the timer's, goes with the service. `alarm-ringer` cancels the "Missed timer" notice only when there was one, not at every start, and no longer cancels the ended timer's id. `task-wake` cancels the notice that it posted itself when Android refused the service; that one could stay before.
+- A post and the cancel of the same claim can no longer overtake each other.
+
 ## 7.94.0 — notifications on bus v2
 
 `versionName` 7.93.0 → 7.94.0, `versionCode` untouched. `notification` has new build plugins, so Gradle must sync. No database change. Two files are no longer used: `scripts/apply-7.94.0-deletions.sh`. Not compiled for Android here, and Hilt could not run here; the remaining compile messages are all names that need Android. Run in the JVM: 173 tests of the kernel (2 new), 91 of the sync, the shutdown between two users, and the real endpoint with the real manifests and a stand-in for Android's notifications: every sender gets through from its own folder, any other is refused, the same id replaces, and after eight failures the next one is still shown.

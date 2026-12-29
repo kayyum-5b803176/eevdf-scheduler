@@ -122,6 +122,22 @@ class ForegroundServiceRegistryTest {
         assertTrue(r.drainLaunches("a").isEmpty())
     }
 
+    @Test fun `a released claim says whether its notification was posted, or was the service's own`() {
+        val r = ForegroundServiceRegistry()
+        val own = claim("a", 1, ForegroundServiceType.DATA_SYNC)
+        val second = claim("b", 2, ForegroundServiceType.DATA_SYNC)
+        r.put(own); r.put(second)
+        r.markPosted("b", second.content)
+        assertEquals(false, r.remove("a")?.posted)
+        assertEquals(true, r.remove("b")?.posted)
+        // Posted first, then the service's own because the older claim left: the service takes it down.
+        r.put(own); r.put(second)
+        r.markPosted("b", second.content)
+        r.remove("a")
+        r.forgetPosted("b")
+        assertEquals(false, r.remove("b")?.posted)
+    }
+
     @Test fun `unchanged content is not posted twice`() {
         val r = ForegroundServiceRegistry()
         val c = claim("a", 1, ForegroundServiceType.DATA_SYNC)

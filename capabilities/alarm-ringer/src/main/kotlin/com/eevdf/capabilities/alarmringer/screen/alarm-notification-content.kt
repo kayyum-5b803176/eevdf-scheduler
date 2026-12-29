@@ -50,6 +50,7 @@ internal object AlarmNotificationContent {
         showBadge = true,
         chronometerEpochMs = nowMs + remainingSecs.coerceAtLeast(1L) * 1000L,
         chronometerCountDown = true,
+        atOnce = true,
     )
 
     /**
@@ -89,6 +90,7 @@ internal object AlarmNotificationContent {
         showBadge = true,
         chronometerEpochMs = nowMs + delaySecs.coerceAtLeast(1L) * 1000L,
         chronometerCountDown = true,
+        atOnce = true,
     )
 
     fun expired(
@@ -125,5 +127,6 @@ internal object AlarmNotificationContent {
                 requestCode = FULL_SCREEN_REQUEST_CODE,
             )
         } else null,
+        atOnce = true,
     )
 }

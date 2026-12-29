@@ -704,6 +704,11 @@ data class NotificationContent(
     val action: NotificationAction? = null,
     /** Screen to take over the display with (needs the full-screen-intent permission to be honoured). */
     val fullScreen: NotificationActivityTarget? = null,
+    /**
+     * Shows it at once also when a foreground service holds it (7.94.1). Without this Android 12 and newer may hold such a notification back for
+     * up to 10 seconds, which is right for a job that is often over by then and wrong for what a person has just started.
+     */
+    val atOnce: Boolean = false,
 )
 
 /** A notification button that sends a broadcast to [receiverClassName] (a class of this app) with [intentAction]. */

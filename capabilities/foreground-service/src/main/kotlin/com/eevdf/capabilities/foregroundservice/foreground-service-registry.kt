@@ -43,14 +43,17 @@ internal class ForegroundServiceRegistry {
         isNew
     }
 
+    /** What a claim left behind. [posted]: `notification` shows it, so it has to be cancelled there; the service takes its own notification down itself. */
+    data class Released(val request: ForegroundServiceRequest, val posted: Boolean)
+
     /** Releases a claim; returns what it held, or null if the owner held none. */
-    fun remove(ownerId: String): ForegroundServiceRequest? = synchronized(lock) {
+    fun remove(ownerId: String): Released? = synchronized(lock) {
         val removed = owners.remove(ownerId) ?: return@synchronized null
         announced.remove(ownerId)
-        posted.remove(ownerId)
+        val wasPosted = posted.remove(ownerId) != null
         launches.remove(ownerId)
         lastReleased = removed
-        removed
+        Released(removed, wasPosted)
     }
 
     /** Drops every claim; returns the owner ids that were held. */

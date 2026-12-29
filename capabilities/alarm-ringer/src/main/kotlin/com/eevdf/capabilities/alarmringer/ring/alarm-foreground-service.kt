@@ -83,11 +83,6 @@ class AlarmForegroundService : Service() {
         const val ACTION_ALARM_ALERT = "com.eevdf.scheduler.ALARM_ALERT"
         const val ACTION_ALARM_DONE  = "com.eevdf.scheduler.ALARM_DONE"
 
-        // The channels and notification ids now live with the notification content
-        // ([AlarmNotificationContent]); the ids are kept here only as the public names
-        // other classes already use.
-        const val NOTIF_ID_EXPIRE = ScreenSwitch.ID_EXPIRE   // AlarmStopReceiver publishes a cancel for it
-
         /** True from onCreate to onDestroy. A plain command must never create an instance (it would owe Android a startForeground()). */
         @Volatile var running: Boolean = false
             private set

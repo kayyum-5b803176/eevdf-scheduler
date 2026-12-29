@@ -55,7 +55,7 @@ private fun NotificationContent.parts(at: String): List<Pair<String, Any>> {
         "importance" to importance.name, "title" to title, "text" to text, "icon" to icon.name,
         "ongoing" to ongoing, "autoCancel" to autoCancel, "opensApp" to opensApp, "silent" to silent,
         "showBadge" to showBadge, "chronometerCountDown" to chronometerCountDown, "alarmCategory" to alarmCategory,
-        "publicOnLockScreen" to publicOnLockScreen, "channelAudible" to channelAudible,
+        "publicOnLockScreen" to publicOnLockScreen, "channelAudible" to channelAudible, "atOnce" to atOnce,
     )
     chronometerEpochMs?.let { p += "chronometerEpochMs" to it }
     channelDescription?.let { p += "channelDescription" to it }
@@ -102,6 +102,7 @@ private fun Fields.contentAt(at: String): NotificationContent {
         channelAudible = booleanOr("${at}channelAudible", false),
         action = action,
         fullScreen = fullScreen,
+        atOnce = booleanOr("${at}atOnce", false),
     )
 }
 

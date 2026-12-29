@@ -15,7 +15,6 @@ internal object ScreenSwitch {
     // The claim owners and notification ids of the timer and the expired alarm.
     const val TIMER_OWNER = AlarmNotificationContent.TIMER_OWNER
     const val EXPIRE_OWNER = AlarmNotificationContent.EXPIRE_OWNER
-    const val ID_EXPIRE = AlarmNotificationContent.ID_EXPIRE
     const val ID_MISSED = AlarmNotificationContent.ID_MISSED
 
     /** The countdown notification's content. */

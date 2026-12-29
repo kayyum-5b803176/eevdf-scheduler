@@ -35,6 +35,7 @@ class PayloadFieldsTest {
             channelDescription = "Wake alerts", channelAudible = true,
             action = NotificationAction("Yield", "com.eevdf.Receiver", "ACT_YIELD", 7),
             fullScreen = NotificationActivityTarget("com.eevdf.Wake", mapOf("task" to "Tea", "mode" to "alert"), 9),
+            atOnce = true,
         ),
         launch = ServiceLaunch("com.eevdf.Worker", "START"),
     )

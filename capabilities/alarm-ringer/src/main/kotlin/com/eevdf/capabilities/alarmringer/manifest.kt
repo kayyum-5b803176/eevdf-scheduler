@@ -77,7 +77,6 @@ object AlarmRingerManifest : CapabilityManifest {
             Address("multi-device-sync", "alarm", "ring.check"),
             Address("foreground-service", "claim.start"),
             Address("foreground-service", "claim.stop"),
-            Address("notification", "cancel"),
         ),
         // 7.46.0: the countdown and expired claims are made from `screen/screen-endpoints.kt`.
         "screen" to setOf(

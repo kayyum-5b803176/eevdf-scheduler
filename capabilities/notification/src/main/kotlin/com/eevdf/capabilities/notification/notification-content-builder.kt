@@ -45,6 +45,7 @@ object NotificationContentBuilder {
             .setAutoCancel(content.autoCancel)
 
         if (content.silent) builder.setSilent(true)
+        if (content.atOnce) builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
 
         content.chronometerEpochMs?.let { whenMs ->
             builder.setWhen(whenMs).setShowWhen(true).setUsesChronometer(true)

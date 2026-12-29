@@ -71,7 +71,7 @@ class AlarmCommandHandler(
         })
         net.serve(SCHEDULE_START, "alarm-command-handler.kt", EndpointHandler<Fields, Unit> { fields ->
             val req = fields.toAlarmTimerStartRequest()
-            tell(SCREEN_CANCEL_MISSED)
+            hideMissed()
             check(tell(SCHEDULE_ARM, Fields.of("task" to req.taskName, "secs" to req.alarmSecs, "type" to req.taskType))) {
                 "the timer alarm for ${req.taskName} could not be armed"
             }
@@ -92,12 +92,12 @@ class AlarmCommandHandler(
             // The in-app expiry — also the recovery that finishes a run which ran out while the app was closed — ends this
             // timer. A saved "Scheduled" left behind would be restored or announced as missed again at the next restore.
             tell(SCHEDULE_CANCEL_FOR, Fields.of("task" to req.taskName))
-            tell(SCREEN_CANCEL_MISSED)
+            hideMissed()
             tell(RING_NOW, Fields.of("task" to req.taskName, "type" to req.taskType))
             Unit
         })
         net.serve(RING_STOP, "alarm-command-handler.kt", EndpointHandler<Unit, Unit> { _ ->
-            tell(SCREEN_CANCEL_MISSED)
+            hideMissed()
             tell(RING_STOP_NOW)
             // Also when the worker service is not running (stopped before it started): the
             // notification is a claim, so let go of it here too. Safe if it is not held.
@@ -190,12 +190,23 @@ class AlarmCommandHandler(
             }
             RestoreAction.MISSED -> {
                 val state = plan.timer!!
-                if (!appOnScreen) tell(NOTIFICATION_POST, ScreenSwitch.missed(state.taskName, state.triggerEpoch).toFields())
+                if (!appOnScreen) {
+                    notes().edit().putBoolean(KEY_MISSED, true).apply()
+                    tell(NOTIFICATION_POST, ScreenSwitch.missed(state.taskName, state.triggerEpoch).toFields())
+                }
                 "timer missed (was due ${ScreenSwitch.formatDue(state.triggerEpoch)}): silent notice, waits for the app"
             }
         }
         bus.publish(Topics.SYSTEM_RESTORE_REPORTED, "alarm-ringer (${req.reason}): $line", CAPABILITY_ID)
     }
+
+    /** Takes the "Missed timer" notice away, if one was posted (7.94.1): it may stand since before the process started, so that is kept in a file. */
+    private suspend fun hideMissed() {
+        if (!notes().getBoolean(KEY_MISSED, true)) return
+        if (tell(SCREEN_CANCEL_MISSED)) notes().edit().putBoolean(KEY_MISSED, false).apply()
+    }
+
+    private fun notes() = context.getSharedPreferences(NOTES, Context.MODE_PRIVATE)
 
     /**
      * Sends [fields] to [to], a folder of this capability or another one, and waits for the answer. A reply that is not Ok is logged here (the bus log
@@ -210,6 +221,8 @@ class AlarmCommandHandler(
     private companion object {
         const val CAPABILITY_ID = "alarm-ringer"
         const val TAG = "SchedulerAlarm"
+        const val NOTES = "eevdf_alarm_state_v2"   // the same file as the alarm state, under a key of its own
+        const val KEY_MISSED = "missed_posted"
 
         // The alarm commands, served on the packet network (7.36.0). Senders: task-list-screen (the timer owner) and multi-device-sync.
         val SCHEDULE_START = Address("alarm-ringer", "schedule.start")

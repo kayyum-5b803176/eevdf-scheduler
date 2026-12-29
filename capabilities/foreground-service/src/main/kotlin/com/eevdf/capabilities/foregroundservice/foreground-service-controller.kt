@@ -15,6 +15,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
@@ -44,6 +46,8 @@ class ForegroundServiceController(
     // Callbacks from the service are not suspend; publish is.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val port = net.port(Node(CAPABILITY_ID, "foreground-service-controller.kt"))
+    /** A post and the cancel of the same claim never overtake each other. */
+    private val notices = Mutex()
 
     private fun start(request: ForegroundServiceRequest): ForegroundClaimResult {
         val isNew = registry.put(request)
@@ -65,9 +69,9 @@ class ForegroundServiceController(
 
     private fun stop(ownerId: String) {
         val released = registry.remove(ownerId) ?: return
-        // Not the service's notification (or the service is leaving anyway): take the plain one down.
         scope.launch {
-            port.call<Fields, Unit>(NOTIFICATION_CANCEL, Fields.of("id" to released.content.id))
+            // Only what was posted is cancelled (7.94.1); the notification of the service itself goes with the service.
+            if (released.posted) notices.withLock { port.call<Fields, Unit>(NOTIFICATION_CANCEL, Fields.of("id" to released.request.content.id)) }
             bus.publish(Topics.FOREGROUND_SERVICE_STOPPED, ownerId, CAPABILITY_ID)
         }
         if (ForegroundServiceHub.serviceRunning) {
@@ -118,8 +122,8 @@ class ForegroundServiceController(
                     }
                 }
                 for (request in snapshot.others) {
-                    if (registry.markPosted(request.ownerId, request.content)) {
-                        port.call<Fields, Unit>(NOTIFICATION_POST, request.content.toFields())
+                    notices.withLock {
+                        if (registry.markPosted(request.ownerId, request.content)) port.call<Fields, Unit>(NOTIFICATION_POST, request.content.toFields())
                     }
                 }
             }

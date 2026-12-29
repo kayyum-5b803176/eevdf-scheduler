@@ -59,7 +59,9 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
     // What only this folder knows (7.52.0): which wake is ringing, whether an alert started with the app closed still holds the process,
     // and the card that is up. Nobody else writes them; the alert screen reads the card through [current].
     private var alerting: String? = null
-    private var bgAlert = false
+    @Volatile private var bgAlert = false
+    /** The id of a notice posted here because the claim did not show one; who posts, cancels (7.94.1). */
+    @Volatile private var postedId: Int? = null
     @Volatile private var shownSpec: CardSpec? = null
 
     /** The one card slot (7.53.0): who holds the wake card now. Written only under the [WakeState] lock, read by anyone. */
@@ -121,7 +123,7 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
                 verifyShown(content)
             } else {
                 Log.w("TaskWakeAlert", "ring $taskId: app closed, claim did not hold ($claim); the notice is posted instead")
-                port.postNotice(content)
+                postAlert(content)
             }
         } else {
             Log.i("TaskWakeAlert", "ring $taskId: app shown, no notice needed")
@@ -149,13 +151,18 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
                     "notice ${content.id} is NOT showing: app notifications enabled=${nm.areNotificationsEnabled()}, " +
                         "channel importance=${channel?.importance}, claim held but no notification; posting it instead",
                 )
-                port.postNotice(content)
+                if (bgAlert) postAlert(content)   // answered in the meantime: nothing to show any more
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("TaskWakeAlert", "could not check the notice: $e")
             }
         }
+    }
+
+    private suspend fun postAlert(content: NotificationContent) {
+        postedId = content.id
+        port.postNotice(content)
     }
 
     private companion object { const val VERIFY_DELAY_MS = 1_500L }
@@ -201,6 +208,7 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
         if (bgAlert) {
             bgAlert = false
             port.call<String, Unit>(WakeIds.CLAIM_STOP, WakeIds.ALERT_OWNER)
+            postedId?.let { id -> postedId = null; port.tellAlert(WakeIds.NOTIFICATION_CANCEL, "id" to id) }
             WakeAlertWakeLock.release()
             appContext.sendBroadcast(Intent(WakeAlertActivity.ACTION_ALERT_ENDED).setPackage(appContext.packageName))
         }
