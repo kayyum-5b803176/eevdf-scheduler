@@ -4,6 +4,7 @@ import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.eventbus.ForegroundClaimResult
+import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -20,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.Reply
 import com.eevdf.kernel.network.toFields
 import com.eevdf.kernel.network.toForegroundServiceRequest
 
@@ -31,15 +33,13 @@ import com.eevdf.kernel.network.toForegroundServiceRequest
  *   foreground.claim.stop  (owner)                    → reply Unit; the event stopped (owner)
  *
  * A claim for an owner that is already held replaces its content — that is how
- * a feature updates what its notification says. Notifications of claims that
- * are not the service's primary one are shown by `notification` over the bus.
+ * a feature updates what its notification says. `notification` makes the notification
+ * of every claim and shows all but the service's primary one, over the bus.
  */
 class ForegroundServiceController(
     private val appContext: Context,
     private val bus: EventBus,
     private val net: CoreRouter,
-    /** Builds the finished notification the service hands to startForeground(); see [ForegroundNotificationFactory]. */
-    private val notificationFactory: ForegroundNotificationFactory,
 ) {
 
     private val registry get() = ForegroundServiceHub.registry
@@ -48,8 +48,18 @@ class ForegroundServiceController(
     private val port = net.port(Node(CAPABILITY_ID, "foreground-service-controller.kt"))
     /** A post and the cancel of the same claim never overtake each other. */
     private val notices = Mutex()
+    /** Claims are taken and released one after another: making the notification takes a moment, and a release must not slip in before its claim. */
+    private val claims = Mutex()
 
-    private fun start(request: ForegroundServiceRequest): ForegroundClaimResult {
+    private suspend fun start(request: ForegroundServiceRequest): ForegroundClaimResult = claims.withLock {
+        // First of all: from the moment Android starts the service, it has only a few seconds to show it.
+        val made = port.call<Fields, Notification>(NOTIFICATION_CREATE, request.content.toFields())
+        if (made !is Reply.Ok<Notification>) {
+            Log.w(TAG, "No notification for ${request.ownerId}, so no claim: $made")
+            reportRefused(request.ownerId)
+            return@withLock ForegroundClaimResult.REFUSED
+        }
+        ForegroundServiceHub.notifications[request.ownerId] = made.value
         val isNew = registry.put(request)
         try {
             ForegroundHostService.startForeground(appContext)
@@ -57,9 +67,9 @@ class ForegroundServiceController(
             // Android refused to start it (e.g. the app is not on screen and may not start one).
             if (isNew) registry.remove(request.ownerId)
             reportRefused(request.ownerId)
-            return ForegroundClaimResult.REFUSED
+            return@withLock ForegroundClaimResult.REFUSED
         }
-        return ForegroundClaimResult.HELD
+        ForegroundClaimResult.HELD
     }
 
     /** Heard by every owner; each looks whether the name is its own. */
@@ -67,16 +77,20 @@ class ForegroundServiceController(
         port.multicast(Multicasts.SERVICE_CLAIM_CHANGED, Fields.of("owner" to ownerId, "state" to "refused"))
     }
 
-    private fun stop(ownerId: String) {
-        val released = registry.remove(ownerId) ?: return
+    private suspend fun stop(ownerId: String) = claims.withLock {
+        val released = registry.remove(ownerId) ?: return@withLock
         scope.launch {
-            // Only what was posted is cancelled (7.94.1); the notification of the service itself goes with the service.
-            if (released.posted) notices.withLock { port.call<Fields, Unit>(NOTIFICATION_CANCEL, Fields.of("id" to released.request.content.id)) }
+            cancelIfPosted(released)
             bus.publish(Topics.FOREGROUND_SERVICE_STOPPED, ownerId, CAPABILITY_ID)
         }
         if (ForegroundServiceHub.serviceRunning) {
             try { ForegroundHostService.reconcile(appContext) } catch (_: Exception) { }
         }
+    }
+
+    /** Only what was posted is cancelled (7.94.1); the notification of the service itself goes with the service. */
+    private suspend fun cancelIfPosted(released: ForegroundServiceRegistry.Released) {
+        if (released.posted) notices.withLock { port.call<Fields, Unit>(NOTIFICATION_CANCEL, Fields.of("id" to released.request.content.id)) }
     }
 
     // ── From the service ─────────────────────────────────────────────────────
@@ -129,15 +143,15 @@ class ForegroundServiceController(
             }
         }
 
-        override fun onRefused(ownerIds: List<String>) {
-            for (owner in ownerIds) reportRefused(owner)
+        override fun onRefused(dropped: List<ForegroundServiceRegistry.Released>) {
+            for (claim in dropped) reportRefused(claim.request.ownerId)
+            scope.launch { dropped.forEach { cancelIfPosted(it) } }
         }
     }
 
     // Last member before the companion: property initializers above (scope, serviceListener)
     // must have run before this registers anything.
     init {
-        ForegroundServiceHub.notificationFactory = notificationFactory
         ForegroundServiceHub.listener = serviceListener
         net.serve(CLAIM_START, "foreground-service-controller.kt", EndpointHandler<Fields, ForegroundClaimResult> { start(it.toForegroundServiceRequest()) })
         net.serve(CLAIM_STOP, "foreground-service-controller.kt", EndpointHandler<String, Unit> { stop(it) })
@@ -146,6 +160,7 @@ class ForegroundServiceController(
     private companion object {
         const val CAPABILITY_ID = "foreground-service"
         const val TAG = "ForegroundService"
+        val NOTIFICATION_CREATE = Address("notification", "create")
         val NOTIFICATION_POST = Address("notification", "post")
         val NOTIFICATION_CANCEL = Address("notification", "cancel")
         val CLAIM_START = Address("foreground-service", "claim.start")

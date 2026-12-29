@@ -16,7 +16,7 @@ Agreed:
 - Local functions stay local; cross-file calls are packets. Sync and async modes; per-request timeout.
 - Nothing bypasses the network; a failed part must not collapse the system.
 - Each capability does only one job. foreground-service asks notification to build notifications.
-- Packets carry data (built Android Notification returned in memory: my proposed exception).
+- Packets carry data. One exception (7.94.2): `notification.create` answers with a built Android Notification, in memory, because only the foreground service may show its own.
 - Shared files stay where they are; kernel holds only critical parts.
 - ACL/routing per router and switch, set at development; read-only in app. Traffic viewable at any selected router/switch.
 

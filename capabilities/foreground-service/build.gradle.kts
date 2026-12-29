@@ -10,8 +10,7 @@ android {
 }
 dependencies {
     implementation(project(":kernel"))
-    // No other capability: the finished Notification comes through ForegroundNotificationFactory,
-    // which the composition layer implements.
+    // No other capability: `notification` is asked over the bus.
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
 

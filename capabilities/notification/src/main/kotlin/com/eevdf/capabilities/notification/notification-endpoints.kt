@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.notification
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import com.eevdf.kernel.eventbus.CapabilityStart
@@ -15,6 +16,9 @@ class NotificationEndpoints(private val appContext: Context, net: CoreRouter) : 
     private val shown: NotificationManager get() = appContext.getSystemService(NotificationManager::class.java)
 
     init {
+        // a NotificationContent as fields → the finished notification, shown to nobody. For the foreground service: Android takes that one only
+        // from the service itself. An Android object, so this answer stays inside the app.
+        net.serve(CREATE, FILE, EndpointHandler<Fields, Notification> { f -> NotificationContentBuilder.build(appContext, f.toNotificationContent()) })
         // a NotificationContent as fields → {}. The same id again replaces what it shows. Without the permission Android shows nothing, and does not complain.
         net.serve(POST, FILE, EndpointHandler<Fields, Unit> { f ->
             val content = f.toNotificationContent()
@@ -26,6 +30,7 @@ class NotificationEndpoints(private val appContext: Context, net: CoreRouter) : 
 
     private companion object {
         const val FILE = "notification-endpoints.kt"
+        val CREATE = Address("notification", "create")
         val POST = Address("notification", "post")
         val CANCEL = Address("notification", "cancel")
     }

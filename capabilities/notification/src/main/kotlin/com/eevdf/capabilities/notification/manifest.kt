@@ -16,13 +16,8 @@ import com.eevdf.kernel.network.ResourceProfile
  * It turns [NotificationContent] into a platform notification (channel, icon,
  * PendingIntent) in [NotificationContentBuilder] and posts it.
  *
- * One seam cannot be a bus message: a foreground service must hand
- * `startForeground()` a real `Notification` object, in-process. The
- * `foreground-service` capability declares an interface for it
- * (`ForegroundNotificationFactory`) and the composition layer answers it with
- * [NotificationContentBuilder.build] — build only, never post; the platform
- * call stays in the one service that Android requires to make it. Neither
- * capability imports the other.
+ * One notification it never shows: the one a foreground service holds. Android takes that only from the service itself, so `foreground-service`
+ * asks for the finished one with `notification.create` (7.94.2) and shows it. Whoever shows a notification takes it away.
  *
  * Still unused, left in place until a separate clean-up:
  * [BannerNotificationBuilder] and [FullScreenNotificationBuilder] (the old
@@ -35,6 +30,7 @@ object NotificationManifest : CapabilityManifest {
     override val subscribes: Set<Topic<*>> = emptySet()
 
     override val serves: Set<Address> = setOf(
+        Address("notification", "create"),   // makes a finished notification and gives it back, for the foreground service to show
         Address("notification", "post"),     // shows a notification, or replaces the one with the same id
         Address("notification", "cancel"),   // takes the notification with this id away
     )
@@ -46,7 +42,6 @@ object NotificationManifest : CapabilityManifest {
         // If unavailable: a requested post never appears (the requester's own
         // work is unaffected) and a requested cancel never happens, so a stale
         // notification could linger until the user dismisses it manually.
-        // A notification that a foreground service holds is built through the
-        // composition layer's factory, not over the bus, so it does not depend on this.
+        // A claim on the foreground service is refused, because there is no notification for it.
     }
 }

@@ -56,12 +56,12 @@ internal class ForegroundServiceRegistry {
         Released(removed, wasPosted)
     }
 
-    /** Drops every claim; returns the owner ids that were held. */
-    fun clear(): List<String> = synchronized(lock) {
-        val ids = owners.keys.toList()
+    /** Drops every claim; returns what was held. */
+    fun clear(): List<Released> = synchronized(lock) {
+        val dropped = owners.values.map { Released(it, it.ownerId in posted) }
         owners.values.lastOrNull()?.let { lastReleased = it }
         owners.clear(); announced.clear(); posted.clear(); launches.clear()
-        ids
+        dropped
     }
 
     fun isEmpty(): Boolean = synchronized(lock) { owners.isEmpty() }

@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.94.2 — the foreground service gets its notification over the bus
+
+`versionName` 7.94.1 → 7.94.2, `versionCode` untouched. No database change. One file is no longer used: `scripts/apply-7.94.2-deletions.sh`. Not compiled for Android here; the remaining compile messages are all names that need Android. Run in the JVM, on a stand-in for Android with its main thread and its rules: the real service, the real controller, the real `notification` endpoint and the real access rules. One claim, two claims, one taking over, the time being up, a notification that cannot be made, Android refusing at once and later, and 400 quick starts and stops: nothing left standing, no broken promise to Android. Also 13 tests of the claims.
+
+- **`notification.create`** makes a finished notification and gives it back. `foreground-service` asks for it before it starts the service, and the service shows it. The call past the bus through `composition` (`ForegroundNotificationFactory`) is gone, so every step is in the bus log.
+- The service never waits for the bus: its notification is ready before it starts. When none can be made the claim is refused and the service is not started.
+- Claims are taken and released one after another, so a release cannot slip in before its claim.
+- When Android refuses the service while a second notification stands, that one is taken away too; it stayed before.
+- The answer of `notification.create` is an Android object and stays inside the app; it is the one message that could never leave it.
+
 ## 7.94.1 — the timer's notification at once, and no cancel without a post
 
 `versionName` 7.94.0 → 7.94.1, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; the remaining compile messages are all names that need Android. Run in the JVM: 173 tests of the kernel, 13 of the foreground claims (1 new), and the real claim controller with stand-ins for Android: one claim, two claims, one taking over from the other, and 300 quick starts and stops, after which nothing was left standing.

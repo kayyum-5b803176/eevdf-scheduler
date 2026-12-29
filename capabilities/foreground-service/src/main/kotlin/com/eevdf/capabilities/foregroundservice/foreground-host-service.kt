@@ -13,6 +13,7 @@ import com.eevdf.kernel.eventbus.ForegroundServiceType
  * command it reads the claims in [ForegroundServiceHub.registry] and makes
  * Android's view match them.
  *
+ *  - Each notification was made before the service was started (`notification.create`, 7.94.2), so nothing here waits for the bus.
  *  - There is NO placeholder notification. Every startForeground() carries the
  *    real content of the primary claim, so a "Starting…" notification cannot
  *    exist. Every change goes through this same startForeground() call, so
@@ -89,9 +90,8 @@ class ForegroundHostService : Service() {
         request: com.eevdf.kernel.eventbus.ForegroundServiceRequest,
         types: Set<ForegroundServiceType>,
     ) {
-        val factory = ForegroundServiceHub.notificationFactory
-            ?: throw IllegalStateException("No notification factory: ForegroundServiceController was never created")
-        val notification = factory.build(this, request.content)
+        val notification = ForegroundServiceHub.notifications[request.ownerId]
+            ?: throw IllegalStateException("No notification for ${request.ownerId}")
         ServiceCompat.startForeground(this, id, notification, typeMask(types))
         isForeground = true
     }

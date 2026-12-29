@@ -16,9 +16,7 @@ import com.eevdf.capabilities.featuretoggles.SharedPrefsFeatureFlags
 import com.eevdf.capabilities.multidevicesync.SyncCoordinator
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
 import com.eevdf.capabilities.bootreceiver.BootRestorer
-import com.eevdf.capabilities.foregroundservice.ForegroundNotificationFactory
 import com.eevdf.capabilities.foregroundservice.ForegroundServiceController
-import com.eevdf.capabilities.notification.NotificationContentBuilder
 import com.eevdf.capabilities.runhistory.RunLogDao
 import com.eevdf.capabilities.settingsstorage.contract.AppPreferences
 import com.eevdf.capabilities.taskstorage.InterruptReturnDao
@@ -186,15 +184,7 @@ object CapabilityBindings {
         @ApplicationContext context: Context,
         bus: EventBus,
         net: CoreRouter,
-    ): ForegroundServiceController = ForegroundServiceController(
-        context,
-        bus,
-        net,
-        // The one place the foreground-service and notification capabilities meet: the service asks for
-        // a finished Notification through its own interface, and this is the notification capability's
-        // answer. Neither capability imports the other.
-        ForegroundNotificationFactory { ctx, content -> NotificationContentBuilder.build(ctx, content) },
-    )
+    ): ForegroundServiceController = ForegroundServiceController(context, bus, net)
 
     /** app-foreground: publishes app.foreground-changed on every 0<->1 Activity-count transition. */
     @Provides

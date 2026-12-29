@@ -85,7 +85,9 @@ class ForegroundServiceRegistryTest {
         val r = ForegroundServiceRegistry()
         r.put(claim("a", 1, ForegroundServiceType.DATA_SYNC))
         r.put(claim("b", 2, ForegroundServiceType.DATA_SYNC))
-        assertEquals(listOf("a", "b"), r.clear())
+        r.markPosted("b", claim("b", 2, ForegroundServiceType.DATA_SYNC).content)
+        // The posted one has to be cancelled when Android refuses the service.
+        assertEquals(listOf("a" to false, "b" to true), r.clear().map { it.request.ownerId to it.posted })
         assertTrue(r.isEmpty())
     }
 

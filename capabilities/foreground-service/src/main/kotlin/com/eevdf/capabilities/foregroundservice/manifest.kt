@@ -19,12 +19,8 @@ import com.eevdf.kernel.eventbus.Topics
  *
  * Knows nothing about what any feature does while it is kept alive: no wake
  * locks, no alarms, no calls, no sync. It imports no other capability.
- * Notifications of claims that are not the service's own slot, and every
- * cancel, are asked of `notification` over the bus. The finished
- * `Notification` for the service's own slot cannot cross the bus (Android
- * object, handed to startForeground() in-process), so it comes through
- * [ForegroundNotificationFactory], an interface this capability declares and
- * the composition layer implements with `notification`'s builder.
+ * How a notification looks is the job of `notification`: it makes the finished one of each claim (`notification.create`, asked before the service
+ * starts, so the service never waits), and it shows and cancels those of all claims but one. That one Android takes only from the service itself.
  */
 object ForegroundServiceManifest : CapabilityManifest {
     override val capabilityId = "foreground-service"
@@ -42,6 +38,7 @@ object ForegroundServiceManifest : CapabilityManifest {
         Address("foreground-service", "claim.stop"),   // no longer needed
     )
     override val calls: Set<Address> = setOf(
+        Address("notification", "create"),   // the finished notification of a claim
         Address("notification", "post"),     // the notifications of all claims but the one Android shows for the service itself
         Address("notification", "cancel"),
     )

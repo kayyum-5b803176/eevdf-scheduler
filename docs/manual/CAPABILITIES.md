@@ -140,6 +140,7 @@ The ONLY capability that touches the platform notification API. Everything else 
 
 | Name | In the code | What it does | Called by |
 |---|---|---|---|
+| `notification.create` | `Address("notification", "create")` | makes a finished notification and gives it back, for the foreground service to show | foreground-service |
 | `notification.post` | `Address("notification", "post")` | shows a notification, or replaces the one with the same id | alarm-ringer, foreground-service, task-wake |
 | `notification.cancel` | `Address("notification", "cancel")` | takes the notification with this id away | alarm-ringer, foreground-service, task-wake |
 
