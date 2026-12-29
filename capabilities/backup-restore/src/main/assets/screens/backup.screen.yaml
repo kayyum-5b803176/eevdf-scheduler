@@ -18,6 +18,8 @@ tabs:
             Bring back data from a backup made by any version of the app.
 
             You choose: add what is missing (changes nothing you have), or replace everything. No restart. A safety copy is kept first.
+
+            For a test phone, tick "shut down after restore": the app goes down as soon as the data is in, so it does not ring or sync.
   - label: auto
     items:
       - status:

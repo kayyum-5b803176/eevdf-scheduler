@@ -25,6 +25,7 @@ import com.eevdf.capabilities.permissions.PermissionsManifest
 import com.eevdf.capabilities.runhistory.RunHistoryManifest
 import com.eevdf.capabilities.settingsscreens.SettingsScreensManifest
 import com.eevdf.capabilities.settingsstorage.SettingsStorageManifest
+import com.eevdf.capabilities.shutdown.ShutdownManifest
 import com.eevdf.capabilities.sound.SoundManifest
 import com.eevdf.capabilities.statsscreens.StatsScreensManifest
 import com.eevdf.capabilities.tasklistscreen.TaskListScreenManifest
@@ -68,6 +69,7 @@ object AllManifests {
         RunHistoryManifest,
         SettingsScreensManifest,
         SettingsStorageManifest,
+        ShutdownManifest,
         SoundManifest,
         StatsScreensManifest,
         TaskListScreenManifest,

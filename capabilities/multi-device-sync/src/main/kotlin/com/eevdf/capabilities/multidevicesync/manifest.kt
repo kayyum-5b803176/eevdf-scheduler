@@ -96,6 +96,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "exchange.changed"),     // hears what a round did
         Address("multi-device-sync", "screen.changed"),       // the app came on the screen or left it (7.80.4)
         Address("multi-device-sync", "service-claim.changed"),   // Android refused the background link (7.80.4)
+        Address("multi-device-sync", "full-sync.stop"),       // the app shuts down (7.88.0)
         Address("multi-device-sync", "full-sync.start"),      // the toolbar's sync icon (7.80.2)
         Address("multi-device-sync", "status.read"),          // how the sync is doing (7.80.2)
         Address("multi-device-sync", "backup.apply"),         // a restore, answered when it is over (7.80.3)

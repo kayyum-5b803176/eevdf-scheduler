@@ -2,6 +2,8 @@ package com.eevdf.capabilities.backuprestore
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.CheckBox
+import android.widget.FrameLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
@@ -172,12 +174,15 @@ class DataBackupActivity : ScreenActivity() {
         )
     }
 
-    private fun confirmImport(uri: Uri) = chooseRestoreMode { replace ->
-        startRestore(IMPORT, replace) { unpackBackup(uri) }
+    private fun confirmImport(uri: Uri) = chooseRestoreMode { replace, shutDown ->
+        startRestore(IMPORT, replace, shutDown) { unpackBackup(uri) }
     }
 
-    /** Asks how to restore; "replace" needs a second, explicit confirmation. */
-    private fun chooseRestoreMode(onChosen: (replace: Boolean) -> Unit) {
+    /** Asks how to restore, and whether to shut the app down afterwards; "replace" needs a second, explicit confirmation. */
+    private fun chooseRestoreMode(onChosen: (replace: Boolean, shutDown: Boolean) -> Unit) {
+        val shutDown = CheckBox(this).apply { text = "Shut down after restore (for a test phone: nothing rings or syncs)" }
+        val side = resources.getDimensionPixelSize(com.eevdf.capabilities.designsystem.R.dimen.app_spacing_xl)
+        val row = FrameLayout(this).apply { setPadding(side, 0, side, 0); addView(shutDown) }
         AlertDialog.Builder(this)
             .setTitle("Restore Backup")
             .setMessage(
@@ -188,12 +193,13 @@ class DataBackupActivity : ScreenActivity() {
                     "reaches every other user too.\n\n" +
                     "A safety copy of the current data is kept first either way."
             )
-            .setPositiveButton("Add missing") { _, _ -> onChosen(false) }
+            .setView(row)
+            .setPositiveButton("Add missing") { _, _ -> onChosen(false, shutDown.isChecked) }
             .setNeutralButton("Replace") { _, _ ->
                 AlertDialog.Builder(this)
                     .setTitle("Replace everything?")
                     .setMessage("Tasks and history that are not in the backup will be removed, for every synced user.")
-                    .setPositiveButton("Replace") { _, _ -> onChosen(true) }
+                    .setPositiveButton("Replace") { _, _ -> onChosen(true, shutDown.isChecked) }
                     .setNegativeButton("Cancel", null)
                     .show()
             }
@@ -201,13 +207,14 @@ class DataBackupActivity : ScreenActivity() {
             .show()
     }
 
-    private fun startRestore(card: String, replace: Boolean, prepare: () -> Unpacked) = RestoreRun.start(this, net, card, replace, prepare)
+    private fun startRestore(card: String, replace: Boolean, shutDown: Boolean, prepare: () -> Unpacked) = RestoreRun.start(this, net, card, replace, shutDown, prepare)
 
     private fun showRestore(state: RestoreRun.State) {
         val card = if (state.card == SAFETY) safetyCard else importCard
         when (state) {
             is RestoreRun.State.Reading -> begin(card, "reading backup…")
             is RestoreRun.State.Restoring -> begin(card, "restoring…")
+            is RestoreRun.State.ShuttingDown -> begin(card, "restored, shutting down…")
             is RestoreRun.State.Ended -> {
                 RestoreRun.shown(state)
                 end(card, if (state.ok) "restored" else "restore failed", if (state.ok) "Restore complete" else "Restore failed", state.message)
@@ -275,8 +282,8 @@ class DataBackupActivity : ScreenActivity() {
                 .setTitle("Safety copies (newest first)")
                 .setItems(labels) { _, which ->
                     val chosen = File(paths[which])
-                    chooseRestoreMode { replace ->
-                        startRestore(SAFETY, replace) {
+                    chooseRestoreMode { replace, shutDown ->
+                        startRestore(SAFETY, replace, shutDown) {
                             // Restore from a copy of the copy: the temporary
                             // file handed over is deleted when the restore ends.
                             val temp = File(cacheDir, "restore-${System.currentTimeMillis()}.db")

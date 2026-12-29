@@ -192,7 +192,7 @@ class PilotScreensTest {
         val all = s.tabs.flatMap { it.items }
         assertEquals(true, all.all { it.type == "status" && !it.text("help").isNullOrBlank() })
         assertEquals(true, all.all { it.text("subtitle") == null && it.text("description") == null })
-        assertEquals(2, s.tabs[0].items[1].text("help")!!.split("\n\n").size)
+        assertEquals(3, s.tabs[0].items[1].text("help")!!.split("\n\n").size)
     }
 
     @Test fun `multiuser sync has a config tab and a bluetooth tab, every explanation behind the info icon`() {

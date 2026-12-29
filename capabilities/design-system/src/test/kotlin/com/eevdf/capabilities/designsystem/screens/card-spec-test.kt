@@ -243,6 +243,7 @@ class CardSpecTest {
         fun problems(body: String) = Screens.problems("screen: demo\ntitle: Demo\n$body")
         assertTrue(problems("toolbar:\n  - action: { id: filter, kind: filter, label: Filter }\n  - item: { id: clear, label: Clear }\nbody:\n  - list: { id: rows }").isEmpty())
         assertTrue("a layers icon on an action is accepted", problems("toolbar:\n  - action: { id: v, kind: filter, icon: layers, label: V }\nbody:\n  - list: { id: rows }").isEmpty())
+        assertTrue("a power icon to hold is accepted", problems("toolbar:\n  - action: { id: p, kind: hold, icon: power, label: Hold }\nbody:\n  - note: x").isEmpty())
         assertTrue("an unknown icon passes", problems("toolbar:\n  - action: { id: v, kind: filter, icon: star, label: V }\nbody:\n  - note: x").any { "icon" in it })
         assertTrue("an item with an icon passes", problems("toolbar:\n  - item: { id: v, icon: layers, label: V }\nbody:\n  - note: x").isNotEmpty())
         assertTrue("an action with an unknown kind passes", problems("toolbar:\n  - action: { id: a, kind: star, label: A }\nbody:\n  - note: x").any { "kind" in it })

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-capability manifest fragment; AGP merges these at build time. ShutdownGate itself is named in the app's own manifest. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="com.eevdf.capabilities.shutdown.ShutdownActivity"
+            android:exported="false" />
+    </application>
+</manifest>

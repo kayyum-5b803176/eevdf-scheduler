@@ -51,11 +51,13 @@
     <application
         android:name="com.eevdf.app.boot.ApplicationEntry"
         android:allowBackup="true"
+        android:appComponentFactory="com.eevdf.capabilities.shutdown.ShutdownGate"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/AppTheme"
+        tools:replace="android:appComponentFactory">
 
         <!-- No components declared here. Every Activity/Service/Receiver lives in
              feature/src/main/AndroidManifest.xml and merges into this <application>

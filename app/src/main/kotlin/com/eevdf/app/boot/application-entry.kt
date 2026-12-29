@@ -8,6 +8,7 @@ import com.eevdf.capabilities.adb.AdbEndpoints
 import com.eevdf.capabilities.bluetooth.BluetoothConnections
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
 import com.eevdf.capabilities.settingsstorage.SettingKeeper
+import com.eevdf.capabilities.shutdown.ShutdownEndpoints
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
 import com.eevdf.capabilities.taskstorage.PressResponder
@@ -76,6 +77,7 @@ class ApplicationEntry : Application() {
     @Inject lateinit var bluetoothConnections: BluetoothConnections     // serves bluetooth/…; before the sync, which asks it
     @Inject lateinit var adbEndpoints: AdbEndpoints                 // serves adb/…: messages to the other users of the phone
     @Inject lateinit var syncCoordinator: SyncCoordinator
+    @Inject lateinit var shutdownEndpoints: ShutdownEndpoints       // serves shutdown/app.stop; while the app is down this class is not made
     @Inject lateinit var taskSavedCompactionHandler: TaskSavedCompactionHandler
     @Inject lateinit var soundCueHandler: SoundCueHandler
     @Inject lateinit var vibrationCueHandler: VibrationCueHandler

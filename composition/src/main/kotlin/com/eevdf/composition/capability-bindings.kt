@@ -17,6 +17,7 @@ import com.eevdf.capabilities.vibration.VibrationCueHandler
 import com.eevdf.capabilities.featuretoggles.FeatureFlags
 import com.eevdf.capabilities.featuretoggles.SharedPrefsFeatureFlags
 import com.eevdf.capabilities.adb.AdbEndpoints
+import com.eevdf.capabilities.shutdown.ShutdownEndpoints
 import com.eevdf.capabilities.bluetooth.BluetoothConnections
 import com.eevdf.capabilities.multidevicesync.DeviceChannel
 import com.eevdf.capabilities.multidevicesync.DeviceChannels
@@ -203,6 +204,11 @@ object CapabilityBindings {
     @Provides
     @Singleton
     fun provideAdb(@ApplicationContext context: Context, net: CoreRouter): AdbEndpoints = AdbEndpoints(context, net)
+
+    /** shutdown: turns the whole app off when asked. */
+    @Provides
+    @Singleton
+    fun provideShutdown(@ApplicationContext context: Context, net: CoreRouter, clock: Clock): ShutdownEndpoints = ShutdownEndpoints(context, net, clock)
 
     /** run-history: opportunistic tier-compaction check each time tasks are saved. */
     @Provides

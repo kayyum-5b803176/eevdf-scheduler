@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.88.0 — shutdown: the whole app off and on again
+
+`versionName` 7.87.0 → 7.88.0, `versionCode` untouched. New module, so Gradle must sync. No database change, nothing is deleted. Not compiled for Android here; the remaining compile messages are all names that need Android. Run in the JVM: 3 new tests of the switch; the gate, with stand-ins for Android's parts (while down none of the app's own is built); the shutdown message on the real bus, also with a sync that hangs; the real sync, which sends and takes nothing after its stop; 87 sync tests; the screen tests (94 of 96, the other two were out of date before); the architecture guard.
+
+- New capability `shutdown`. Settings has a power icon in its toolbar: a tap says "Hold to shut down", holding it shuts the app down. Then the app's only page says since when, and holding its red icon starts the app again.
+- `ShutdownGate` is the app's `AppComponentFactory`: Android asks it for every part before making it, and while the app is down it hands out empty ones. So no alarm, sound, notification, service, bubble, sync or database, also after a reboot or an update, and features added later are covered.
+- The switch is a file outside the settings and the database: only for this app in this Android user, never in sync or a backup.
+- Before the app ends, the sync finishes what it is writing (`sync.full-sync.stop`, at most 5 seconds) and the pages save.
+- Restoring a backup or a safety copy offers **Shut down after restore**.
+- `design-system`: toolbar actions of the kind `hold`, a power icon, and a red icon (`alert`). `accessibility`: an empty service that Android holds on to while the app is down.
+
 ## 7.87.0 — hoist level: down or up, with a level from 0 to 7
 
 `versionName` 7.86.1 → 7.87.0, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; no new compile errors except names that need Android. Run in the JVM: 13 ranking tests (3 new); 21431 random lists ordered by the old "sibling" code and by "up 0" and "down 7", all the same, and "up 7" the same as "down 0"; the screen tests (94 of 96, the other two were out of date before); the architecture guard.

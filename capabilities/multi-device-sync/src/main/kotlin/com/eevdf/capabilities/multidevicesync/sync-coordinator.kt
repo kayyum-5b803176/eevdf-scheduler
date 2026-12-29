@@ -48,6 +48,7 @@ import java.io.File
  *                                   user switches Android user and this process
  *                                   may be frozen or killed
  *        full-sync.start (v2)     → full sync now (toolbar icon, settings button)
+ *        full-sync.stop (v2)      → finish, then nothing more until the app starts again (shutdown)
  *        backup.apply (v2)        → restore through the merge engine
  *        safety-copies.read (v2)  → list of safety copies
  *
@@ -221,6 +222,13 @@ class SyncCoordinator(
         net.subscribe(Multicasts.SCREEN_CHANGED, SCREEN_CHANGED)
         // The toolbar's sync icon; returns at once.
         net.serve(FULL_SYNC_START, "sync-coordinator.kt", EndpointHandler<Unit, Unit> { _ -> syncNow() })
+        // The app shuts down (7.88.0): what is being written is finished, then the lock is kept, so nothing is written or sent until the
+        // process ends. Not the caller's to cancel, therefore on this object's own scope.
+        net.serve(FULL_SYNC_STOP, "sync-coordinator.kt", EndpointHandler<Unit, Fields> { _ ->
+            links.stop()
+            scope.launch { lock.lock() }.join()
+            Fields.EMPTY
+        })
         // For a screen that opens after the last report.
         net.serve(STATUS_READ, "sync-coordinator.kt", EndpointHandler<Unit, Fields> { _ -> status().toFields() })
         net.serve(SERVICE_CLAIM, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { f ->
@@ -894,6 +902,7 @@ class SyncCoordinator(
         const val CAPABILITY_ID = "multi-device-sync"
         private val SCREEN_CHANGED = Address("multi-device-sync", "screen.changed")
         private val SERVICE_CLAIM = Address("multi-device-sync", "service-claim.changed")
+        private val FULL_SYNC_STOP = Address("multi-device-sync", "full-sync.stop")
         private val FULL_SYNC_START = Address("multi-device-sync", "full-sync.start")
         private val BACKUP_APPLY = Address("multi-device-sync", "backup.apply")
         private val SAFETY_COPIES = Address("multi-device-sync", "safety-copies.read")

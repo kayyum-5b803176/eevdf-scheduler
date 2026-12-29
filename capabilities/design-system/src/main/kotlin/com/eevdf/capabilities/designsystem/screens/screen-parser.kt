@@ -10,8 +10,8 @@ class Node(val type: String, val props: Map<String, String>, val lists: Map<Stri
 class TabDef(val label: String, val items: List<Node>)
 
 /**
- * One entry of a screen's `toolbar`: an [action] (a button shown in the bar; [kind] says which, today only `filter`, drawn with a
- * count badge) or an `item` of the overflow menu. [label] is its text (the action's accessibility text).
+ * One entry of a screen's `toolbar`: an [action] (a button shown in the bar; [kind] says which: `filter` runs on a tap and
+ * has a count badge, `hold` runs when it is held and a tap only shows its label) or an `item` of the overflow menu. [label] is its text (the action's accessibility text).
  */
 class ToolbarEntry(val type: String, val id: String, val label: String, val kind: String? = null, val icon: String? = null)
 
@@ -186,7 +186,7 @@ object Screens {
             return out
         }
 
-        // The toolbar: `- action: { id, kind, label, icon? }` (a button in the bar; `icon` is filter, the default, or layers) and `- item: { id, label }` (the overflow menu).
+        // The toolbar: `- action: { id, kind, label, icon? }` (a button in the bar, tapped for the kind filter and held for the kind hold; `icon` is filter, the default, layers, sort or power) and `- item: { id, label }` (the overflow menu).
         fun toolbarEntries(raw: Any?): List<ToolbarEntry> {
             val list = raw as? List<*>
             if (list == null) { problems += "toolbar: must be a list"; return emptyList() }
@@ -207,9 +207,9 @@ object Screens {
                 if (entryId == null || !ID.matches(entryId)) problems += "$at.$type.id: required (lower-case letters, digits and '-')"
                 else if (!ids.add(entryId)) problems += "$at.$type.id: the id '$entryId' is used twice in this screen"
                 if (label == null) problems += "$at.$type.label: required"
-                if (type == "action" && kind !in setOf("filter")) problems += "$at.action.kind: required, one of filter"
+                if (type == "action" && kind !in setOf("filter", "hold")) problems += "$at.action.kind: required, one of filter, hold"
                 val icon = fields["icon"]?.toString()
-                if (icon != null && (type != "action" || icon !in setOf("filter", "layers", "sort"))) problems += "$at.$type.icon: only an action takes one, and it is one of filter, layers, sort"
+                if (icon != null && (type != "action" || icon !in setOf("filter", "layers", "sort", "power"))) problems += "$at.$type.icon: only an action takes one, and it is one of filter, layers, sort, power"
                 if (entryId != null && label != null) out += ToolbarEntry(type, entryId, label, kind, icon)
             }
             return out

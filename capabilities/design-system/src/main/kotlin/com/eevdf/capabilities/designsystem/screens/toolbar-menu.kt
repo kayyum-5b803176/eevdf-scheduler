@@ -2,6 +2,7 @@ package com.eevdf.capabilities.designsystem.screens
 
 import android.view.Menu
 import android.view.MenuItem
+import android.widget.Toast
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.R
@@ -9,7 +10,7 @@ import com.eevdf.capabilities.designsystem.output.BadgeActionView
 import com.eevdf.capabilities.designsystem.output.Look
 import com.eevdf.capabilities.designsystem.output.ThemeColors
 
-/** A toolbar `action`: what a tap does, and the count shown on its badge (zero hides the badge). */
+/** A toolbar `action`: what a tap does (or a hold, for the kind `hold`), and the count shown on its badge (zero hides the badge). */
 class ToolbarActionHandle internal constructor() {
     private var run: (() -> Unit)? = null
     private var view: BadgeActionView? = null
@@ -18,13 +19,25 @@ class ToolbarActionHandle internal constructor() {
     var count: Int = 0
         set(value) { field = value; view?.setCount(value) }
 
+    /** True draws the icon red: something is off that should not be forgotten. */
+    var alert: Boolean = false
+        set(value) { field = value; view?.let(::color) }
+
     fun onClick(action: () -> Unit) { run = action }
 
-    internal fun attach(v: BadgeActionView) {
+    /** [holdHint]: the action runs when the button is held, and a tap only says this. Null: a tap runs it. */
+    internal fun attach(v: BadgeActionView, holdHint: String?) {
         view = v
         v.setCount(count)
-        v.setOnClickListener { run?.invoke() }
+        color(v)
+        if (holdHint == null) v.setOnClickListener { run?.invoke() }
+        else {
+            v.setOnClickListener { Toast.makeText(v.context, holdHint, Toast.LENGTH_SHORT).show() }
+            v.setOnLongClickListener { run?.invoke(); true }
+        }
     }
+
+    private fun color(v: BadgeActionView) { if (alert) v.setIconColor(ContextCompat.getColor(v.context, R.color.app_color_error)) }
 }
 
 /** A toolbar overflow `item`: what choosing it does. */
@@ -55,7 +68,7 @@ internal class ToolbarMenu(private val entries: List<ToolbarEntry>) {
                 item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 val view = BadgeActionView(context, ink, bar, iconOf(entry.icon), entry.label)
                 item.actionView = view
-                actions[entry.id]?.attach(view)
+                actions[entry.id]?.attach(view, holdHint = entry.label.takeIf { entry.kind == "hold" })
             } else {
                 item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
             }
@@ -75,6 +88,7 @@ internal class ToolbarMenu(private val entries: List<ToolbarEntry>) {
     private fun iconOf(icon: String?): Int = when (icon) {
         "layers" -> R.drawable.outline_layers_24
         "sort" -> R.drawable.ic_sort_24
+        "power" -> R.drawable.outline_power_24
         else -> R.drawable.ic_filter_24
     }
 

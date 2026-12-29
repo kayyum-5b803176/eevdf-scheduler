@@ -3,6 +3,8 @@
 # target needs more than a screen name, so SettingsActivity binds its click.
 screen: settings
 title: Settings
+toolbar:
+  - action: { id: power, kind: hold, icon: power, label: Hold to shut down }
 tabs:
   - label: platform
     items:

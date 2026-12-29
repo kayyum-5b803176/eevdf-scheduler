@@ -63,5 +63,8 @@ class BadgeActionView(
         contentDescription = if (count > 0) "$label, $count chosen" else label
     }
 
+    /** Draws the icon in [color] instead of the bar's text color. */
+    fun setIconColor(color: Int) { icon.imageTintList = ColorStateList.valueOf(color) }
+
     private companion object { const val MAX = 99 }
 }

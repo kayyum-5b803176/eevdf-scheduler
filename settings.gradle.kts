@@ -65,4 +65,5 @@ include(
     ":capabilities:file-manager",
     ":capabilities:bluetooth",
     ":capabilities:adb",
+    ":capabilities:shutdown",
 )

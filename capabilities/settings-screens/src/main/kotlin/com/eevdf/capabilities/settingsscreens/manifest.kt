@@ -19,6 +19,7 @@ object SettingsScreensManifest : CapabilityManifest {
     override val calls: Set<Address> = setOf(
         Address("adb", "permission.check"),
         Address("adb", "users.check"),
+        Address("shutdown", "app.stop"),   // the power icon (7.88.0)
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

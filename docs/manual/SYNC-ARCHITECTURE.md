@@ -259,6 +259,7 @@ sync then reads them, so the merge engine does not know a second phone exists.
 | `task.changed` (bus v2) | task-storage | multi-device-sync (debounced push) |
 | `screen.changed` (v2) | app-foreground | multi-device-sync (true: full sync; false: push now) |
 | `full-sync.start` (v2) | task-list-screen | multi-device-sync |
+| `full-sync.stop` (v2): finish, then nothing more until the app starts again | shutdown | multi-device-sync |
 | `sync-status.changed` (v2; the truth is `status.read`) | multi-device-sync | task-list-screen (toolbar dot) |
 | `merged-data.changed` (v2) | multi-device-sync | task-list-screen (`SyncReconcileDelegate`), task-wake, task-storage |
 | `sync-news.changed` (v2): written, exchanged, failed, note | multi-device-sync | bus log |

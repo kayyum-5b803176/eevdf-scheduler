@@ -16,6 +16,7 @@ object BackupRestoreManifest : CapabilityManifest {
         // 7.80.3: bring in an unpacked backup, answered when it is over; and the safety copies kept.
         Address("multi-device-sync", "backup.apply"),
         Address("multi-device-sync", "safety-copies.read"),
+        Address("shutdown", "app.stop"),   // "shut down after restore" (7.88.0)
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

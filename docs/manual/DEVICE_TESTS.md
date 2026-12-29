@@ -207,6 +207,19 @@ Settings → Platform → Alarm → "Foreground user only" is on by default. Wat
 6. In a work profile or a cloned app the timer rings as always.
 
 
+## Shutdown (by hand; 7.88.0)
+
+First on a phone whose data does not matter. Settings, the power icon in the toolbar. If the app cannot be started again from its page (debug build):
+`adb shell run-as com.eevdf.scheduler.debug rm no_backup/shutdown` (add `--user <n>` after `run-as <package>` for another user), then close and open the app.
+
+1. Tap the icon: only "Hold to shut down". Hold it: the app closes and its notifications go.
+2. Open the app: only "App is shut down", since when, a red power icon.
+3. Before step 1 start a 2-minute timer and set a wake: nothing rings, no banner. Before Android 14 the alarm clock icon in the status bar may stay until that time has passed.
+4. Reboot, wait 2 minutes, install the app over itself: still quiet, still down.
+5. Sync: change a task on another device. Nothing arrives here, and the other device goes on normally.
+6. Hold the red icon: the app opens on the main page with all data; a timer that was running goes on by the clock; the sync catches up; the bubble works without allowing accessibility again.
+7. Import a backup with "Shut down after restore" ticked: the app closes when the data is in. Start it: the restored data is there.
+
 ## Messages between users (by hand, a phone with two Android users; 7.84.0)
 
 Settings → app → event handle service, card "Other users". Install the app and open it once in both users. `adb shell pm list users` lists them. Logcat tag `AdbUsers`.
