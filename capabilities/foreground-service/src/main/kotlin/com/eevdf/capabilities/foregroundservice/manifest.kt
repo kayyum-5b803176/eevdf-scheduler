@@ -33,8 +33,6 @@ object ForegroundServiceManifest : CapabilityManifest {
     override val publishes: Set<Topic<*>> = setOf(
         Topics.FOREGROUND_SERVICE_STARTED,
         Topics.FOREGROUND_SERVICE_STOPPED,
-        Topics.NOTIFICATION_POST_REQUESTED,
-        Topics.NOTIFICATION_CANCEL_REQUESTED,
     )
 
     override val subscribes: Set<Topic<*>> = emptySet()
@@ -42,6 +40,10 @@ object ForegroundServiceManifest : CapabilityManifest {
     override val serves: Set<Address> = setOf(
         Address("foreground-service", "claim.start"),   // keeps the app alive with this notification; the answer says whether Android allowed it
         Address("foreground-service", "claim.stop"),   // no longer needed
+    )
+    override val calls: Set<Address> = setOf(
+        Address("notification", "post"),     // the notifications of all claims but the one Android shows for the service itself
+        Address("notification", "cancel"),
     )
     override val critical: Set<Address> = serves
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.SERVICE_CLAIM_CHANGED)   // Android refused one (7.80.4)

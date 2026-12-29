@@ -27,24 +27,7 @@ const val FOREGROUND_CLAIM_SCHEMA = 1
 
 fun ForegroundServiceRequest.toFields(): Fields {
     val p = mutableListOf<Pair<String, Any>>("ownerId" to ownerId, "type" to type.name)
-    val c = content
-    p += listOf(
-        "content.id" to c.id, "content.channelId" to c.channelId, "content.channelName" to c.channelName,
-        "content.importance" to c.importance.name, "content.title" to c.title, "content.text" to c.text, "content.icon" to c.icon.name,
-        "content.ongoing" to c.ongoing, "content.autoCancel" to c.autoCancel, "content.opensApp" to c.opensApp, "content.silent" to c.silent,
-        "content.showBadge" to c.showBadge, "content.chronometerCountDown" to c.chronometerCountDown, "content.alarmCategory" to c.alarmCategory,
-        "content.publicOnLockScreen" to c.publicOnLockScreen, "content.channelAudible" to c.channelAudible,
-    )
-    c.chronometerEpochMs?.let { p += "content.chronometerEpochMs" to it }
-    c.channelDescription?.let { p += "content.channelDescription" to it }
-    c.action?.let {
-        p += listOf("content.action.label" to it.label, "content.action.receiverClassName" to it.receiverClassName,
-            "content.action.intentAction" to it.intentAction, "content.action.requestCode" to it.requestCode)
-    }
-    c.fullScreen?.let { target ->
-        p += listOf("content.fullScreen.className" to target.className, "content.fullScreen.requestCode" to target.requestCode)
-        target.stringExtras.forEach { (key, value) -> p += "content.fullScreen.extra.$key" to value }
-    }
+    p += content.parts(CONTENT)
     launch?.let { p += listOf("launch.className" to it.className, "launch.action" to it.action) }
     return Fields.of(*p.toTypedArray()).withSchema(FOREGROUND_CLAIM_SCHEMA)
 }
@@ -53,40 +36,73 @@ fun ForegroundServiceRequest.toFields(): Fields {
 fun Fields.toForegroundServiceRequest(): ForegroundServiceRequest {
     val ownerId = string("ownerId")
     val type = enumOf<ForegroundServiceType>("type")
-    fun has(name: String) = name in names
-    val action = if (has("content.action.label")) NotificationAction(
-        label = string("content.action.label"), receiverClassName = string("content.action.receiverClassName"),
-        intentAction = string("content.action.intentAction"), requestCode = long("content.action.requestCode").toInt(),
+    val content = contentAt(CONTENT)
+    val launch = if ("launch.className" in names) ServiceLaunch(string("launch.className"), string("launch.action")) else null
+    return ForegroundServiceRequest(ownerId = ownerId, type = type, content = content, launch = launch)
+}
+
+/** The layout of [NotificationContent] as fields, for `notification.post` (7.94.0); bump when a field is renamed or changes meaning. */
+const val NOTIFICATION_SCHEMA = 1
+
+fun NotificationContent.toFields(): Fields = Fields.of(*parts("").toTypedArray()).withSchema(NOTIFICATION_SCHEMA)
+
+fun Fields.toNotificationContent(): NotificationContent = contentAt("")
+
+/** A notification as fields whose names start with [at]: the same layout on its own and inside a claim. */
+private fun NotificationContent.parts(at: String): List<Pair<String, Any>> {
+    val p = mutableListOf<Pair<String, Any>>(
+        "id" to id, "channelId" to channelId, "channelName" to channelName,
+        "importance" to importance.name, "title" to title, "text" to text, "icon" to icon.name,
+        "ongoing" to ongoing, "autoCancel" to autoCancel, "opensApp" to opensApp, "silent" to silent,
+        "showBadge" to showBadge, "chronometerCountDown" to chronometerCountDown, "alarmCategory" to alarmCategory,
+        "publicOnLockScreen" to publicOnLockScreen, "channelAudible" to channelAudible,
+    )
+    chronometerEpochMs?.let { p += "chronometerEpochMs" to it }
+    channelDescription?.let { p += "channelDescription" to it }
+    action?.let {
+        p += listOf("action.label" to it.label, "action.receiverClassName" to it.receiverClassName,
+            "action.intentAction" to it.intentAction, "action.requestCode" to it.requestCode)
+    }
+    fullScreen?.let { target ->
+        p += listOf("fullScreen.className" to target.className, "fullScreen.requestCode" to target.requestCode)
+        target.stringExtras.forEach { (key, value) -> p += "$EXTRA$key" to value }
+    }
+    return p.map { (name, value) -> "$at$name" to value }
+}
+
+private fun Fields.contentAt(at: String): NotificationContent {
+    fun has(name: String) = "$at$name" in names
+    val action = if (has("action.label")) NotificationAction(
+        label = string("${at}action.label"), receiverClassName = string("${at}action.receiverClassName"),
+        intentAction = string("${at}action.intentAction"), requestCode = long("${at}action.requestCode").toInt(),
     ) else null
-    val fullScreen = if (has("content.fullScreen.className")) NotificationActivityTarget(
-        className = string("content.fullScreen.className"),
-        stringExtras = names.filter { it.startsWith(EXTRA) }.associate { it.removePrefix(EXTRA) to string(it) },
-        requestCode = long("content.fullScreen.requestCode").toInt(),
+    val fullScreen = if (has("fullScreen.className")) NotificationActivityTarget(
+        className = string("${at}fullScreen.className"),
+        stringExtras = names.filter { it.startsWith("$at$EXTRA") }.associate { it.removePrefix("$at$EXTRA") to string(it) },
+        requestCode = long("${at}fullScreen.requestCode").toInt(),
     ) else null
-    val content = NotificationContent(
-        id = long("content.id").toInt(),
-        channelId = string("content.channelId"),
-        channelName = string("content.channelName"),
-        importance = enumOf<NotificationImportance>("content.importance"),
-        title = string("content.title"),
-        text = stringOr("content.text", ""),
-        icon = enumOf<NotificationIconKind>("content.icon"),
-        ongoing = booleanOr("content.ongoing", true),
-        autoCancel = booleanOr("content.autoCancel", false),
-        opensApp = booleanOr("content.opensApp", false),
-        silent = booleanOr("content.silent", false),
-        showBadge = booleanOr("content.showBadge", false),
-        chronometerEpochMs = if (has("content.chronometerEpochMs")) long("content.chronometerEpochMs") else null,
-        chronometerCountDown = booleanOr("content.chronometerCountDown", false),
-        alarmCategory = booleanOr("content.alarmCategory", false),
-        publicOnLockScreen = booleanOr("content.publicOnLockScreen", false),
-        channelDescription = if (has("content.channelDescription")) string("content.channelDescription") else null,
-        channelAudible = booleanOr("content.channelAudible", false),
+    return NotificationContent(
+        id = long("${at}id").toInt(),
+        channelId = string("${at}channelId"),
+        channelName = string("${at}channelName"),
+        importance = enumOf<NotificationImportance>("${at}importance"),
+        title = string("${at}title"),
+        text = stringOr("${at}text", ""),
+        icon = enumOf<NotificationIconKind>("${at}icon"),
+        ongoing = booleanOr("${at}ongoing", true),
+        autoCancel = booleanOr("${at}autoCancel", false),
+        opensApp = booleanOr("${at}opensApp", false),
+        silent = booleanOr("${at}silent", false),
+        showBadge = booleanOr("${at}showBadge", false),
+        chronometerEpochMs = if (has("chronometerEpochMs")) long("${at}chronometerEpochMs") else null,
+        chronometerCountDown = booleanOr("${at}chronometerCountDown", false),
+        alarmCategory = booleanOr("${at}alarmCategory", false),
+        publicOnLockScreen = booleanOr("${at}publicOnLockScreen", false),
+        channelDescription = if (has("channelDescription")) string("${at}channelDescription") else null,
+        channelAudible = booleanOr("${at}channelAudible", false),
         action = action,
         fullScreen = fullScreen,
     )
-    val launch = if (has("launch.className")) ServiceLaunch(string("launch.className"), string("launch.action")) else null
-    return ForegroundServiceRequest(ownerId = ownerId, type = type, content = content, launch = launch)
 }
 
 /** The layout of the alarm requests as fields; bump when a field is renamed or changes meaning. */
@@ -134,7 +150,9 @@ fun SyncRemoteApplied.toFields(): Fields = Fields.of("source" to source, "change
 fun Fields.toSyncRemoteApplied(): SyncRemoteApplied =
     SyncRemoteApplied(string("source"), long("changes").toInt(), string("tables").split(',').filter { it.isNotEmpty() })
 
-private const val EXTRA = "content.fullScreen.extra."
+/** Where the notification sits inside a claim. */
+private const val CONTENT = "content."
+private const val EXTRA = "fullScreen.extra."
 
 private inline fun <reified E : Enum<E>> Fields.enumOf(name: String): E {
     val text = string(name)

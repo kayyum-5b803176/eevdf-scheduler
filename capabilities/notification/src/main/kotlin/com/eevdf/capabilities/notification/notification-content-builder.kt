@@ -17,7 +17,7 @@ import com.eevdf.kernel.eventbus.NotificationImportance
  * place in the app that decides what a notification looks like; requesters
  * never name an icon resource, a channel setting or a PendingIntent.
  *
- * BUILD ONLY — it never posts. Posting is [NotificationPostHandler] (bus), or
+ * BUILD ONLY — it never posts. Posting is [NotificationEndpoints] (bus), or
  * `startForeground()` in a foreground service, which Android requires to be
  * called by the service itself; that service reaches this builder only through
  * the composition layer, never by import.

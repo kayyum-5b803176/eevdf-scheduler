@@ -3,7 +3,6 @@ package com.eevdf.capabilities.alarmringer
 import android.content.Context
 import android.content.Intent
 import com.eevdf.kernel.clock.Clock
-import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.NotificationContent
 import com.eevdf.kernel.network.CoreRouter
 
@@ -24,7 +23,7 @@ internal object ScreenSwitch {
         AlarmNotificationContent.timer(taskName, remainingSecs, nowMs)
 
     /** Registers what this folder answers on the packet network (7.46.0): `timer.show`, `timer.hide`, `delay.show`, `expired.hide`, `missed.hide`, and hears `screen.changed`. */
-    fun serve(bus: EventBus, net: CoreRouter, clock: Clock) = ScreenEndpoints(bus, net, clock).serve()
+    fun serve(net: CoreRouter, clock: Clock) = ScreenEndpoints(net, clock).serve()
 
     /** The silent "Missed timer" notice. */
     fun missed(taskName: String, dueEpochMs: Long): NotificationContent = AlarmNotificationContent.missed(taskName, dueEpochMs)

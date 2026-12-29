@@ -12,8 +12,6 @@ import com.eevdf.capabilities.featuretoggles.LogcatCrashReporter
 import com.eevdf.capabilities.multidevicesync.SyncCoordinator
 import com.eevdf.capabilities.foregroundservice.ForegroundServiceController
 import com.eevdf.capabilities.tasklistscreen.TimerOwnerHost
-import com.eevdf.capabilities.notification.NotificationCancelHandler
-import com.eevdf.capabilities.notification.NotificationPostHandler
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
 import com.eevdf.capabilities.bootreceiver.BootRestorer
 import com.eevdf.capabilities.settingsstorage.contract.DisplayPrefs
@@ -49,10 +47,10 @@ class ApplicationEntry : Application() {
      * which is what registers its subscriptions. They must exist before any
      * publisher can fire — see BackupCheckpointHandler's KDoc for why ordering
      * matters in the backup case specifically. The same ordering requirement
-     * applies to [soundCueHandler]/[vibrationCueHandler]/[notificationCancelHandler]:
+     * applies to `sound`, `vibration` and `notification` (in [selfStarting]):
      * `Application.onCreate()` always runs before any `Service` (including
      * `AlarmForegroundService`, `alarm.ringing`'s publisher AND
-     * `notification.cancel-requested`'s eventual publisher) is created in
+     * a sender of `notification.cancel`) is created in
      * this process, so listing them here guarantees they exist before the
      * first alarm can ever ring.
      *
@@ -70,8 +68,6 @@ class ApplicationEntry : Application() {
     /** Every capability that hands itself over (7.90.0), whatever its name: made here, before the sync, which asks some of them, so each answers from the first moment of the process. */
     @Inject lateinit var selfStarting: Set<@JvmSuppressWildcards CapabilityStart>
     @Inject lateinit var syncCoordinator: SyncCoordinator
-    @Inject lateinit var notificationCancelHandler: NotificationCancelHandler
-    @Inject lateinit var notificationPostHandler: NotificationPostHandler
     @Inject lateinit var foregroundServiceController: ForegroundServiceController
     @Inject lateinit var timerExpiryHandler: TimerExpiryHandler
     @Inject lateinit var appForegroundTracker: AppForegroundTracker

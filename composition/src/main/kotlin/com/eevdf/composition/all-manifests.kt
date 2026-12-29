@@ -17,7 +17,6 @@ import com.eevdf.capabilities.grouppicker.GroupPickerManifest
 import com.eevdf.capabilities.linksscreen.LinksScreenManifest
 import com.eevdf.capabilities.multidevicesync.MultiDeviceSyncManifest
 import com.eevdf.capabilities.navigationroutes.NavigationRoutesManifest
-import com.eevdf.capabilities.notification.NotificationManifest
 import com.eevdf.capabilities.permissions.PermissionsManifest
 import com.eevdf.capabilities.settingsscreens.SettingsScreensManifest
 import com.eevdf.capabilities.settingsstorage.SettingsStorageManifest
@@ -56,7 +55,6 @@ object AllManifests {
         LinksScreenManifest,
         MultiDeviceSyncManifest,
         NavigationRoutesManifest,
-        NotificationManifest,
         PermissionsManifest,
         SettingsScreensManifest,
         SettingsStorageManifest,

@@ -47,10 +47,6 @@ object TaskWakeManifest : CapabilityManifest {
         Topics.CLASS_TASK_CLOSED,
         // A class END card's Pause asks the timer's owner (task-list-screen) to pause the running timer.
         Topics.TIMER_PAUSE_REQUESTED,
-        // With the app closed the alert claims the foreground service (keeps the process alive, shows the alert notification).
-        // Scheduled-wake notices (wake due / missed / skipped) are shown by `notification`.
-        Topics.NOTIFICATION_POST_REQUESTED,
-        Topics.NOTIFICATION_CANCEL_REQUESTED,
     )
     override val subscribes: Set<Topic<*>> = setOf(
         Topics.CURRENT_TASK_CHANGED,
@@ -73,8 +69,11 @@ object TaskWakeManifest : CapabilityManifest {
         Address("multi-device-sync", "alarm", "wake.check"),
         Address("alarm-ringer", "excluded-app.check"),
         Address("app-foreground", "user.check"),
+        // With the app closed the alert claims the foreground service (keeps the process alive, shows the alert notification).
         Address("foreground-service", "claim.start"),
         Address("foreground-service", "claim.stop"),
+        Address("notification", "post"),     // the notices (wake due / missed / skipped), and the alert when the claim did not hold
+        Address("notification", "cancel"),
         // 7.68.0: the timer owner's answer, asked over the packet network.
         Address("task-list-screen", "read"),
         // 7.69.0: pause (class-end card) and select (wake, return), sent without waiting as before.
@@ -152,6 +151,8 @@ object TaskWakeManifest : CapabilityManifest {
             Address("app-foreground", "user.check"),
             Address("foreground-service", "claim.start"),
             Address("foreground-service", "claim.stop"),
+            Address("notification", "post"),
+            Address("notification", "cancel"),
         ),
     )
     override val answers: Set<RequestTopic<*, *>> = setOf(

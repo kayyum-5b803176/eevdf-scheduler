@@ -18,9 +18,7 @@ import com.eevdf.capabilities.appforeground.AppForegroundTracker
 import com.eevdf.capabilities.bootreceiver.BootRestorer
 import com.eevdf.capabilities.foregroundservice.ForegroundNotificationFactory
 import com.eevdf.capabilities.foregroundservice.ForegroundServiceController
-import com.eevdf.capabilities.notification.NotificationCancelHandler
 import com.eevdf.capabilities.notification.NotificationContentBuilder
-import com.eevdf.capabilities.notification.NotificationPostHandler
 import com.eevdf.capabilities.runhistory.RunLogDao
 import com.eevdf.capabilities.settingsstorage.contract.AppPreferences
 import com.eevdf.capabilities.taskstorage.InterruptReturnDao
@@ -180,22 +178,6 @@ object CapabilityBindings {
         slots,
         connections,
     )
-
-    /** notification: cancels a notification on notification.cancel-requested. */
-    @Provides
-    @Singleton
-    fun provideNotificationCancelHandler(
-        @ApplicationContext context: Context,
-        bus: EventBus,
-    ): NotificationCancelHandler = NotificationCancelHandler(context, bus)
-
-    /** notification: posts / updates a notification on notification.post-requested. */
-    @Provides
-    @Singleton
-    fun provideNotificationPostHandler(
-        @ApplicationContext context: Context,
-        bus: EventBus,
-    ): NotificationPostHandler = NotificationPostHandler(context, bus)
 
     /** foreground-service: owns the one foreground service; handles foreground-service.start/stop-requested. */
     @Provides

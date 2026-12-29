@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.toFields
 import com.eevdf.kernel.network.toForegroundServiceRequest
 
 /**
@@ -66,7 +67,7 @@ class ForegroundServiceController(
         val released = registry.remove(ownerId) ?: return
         // Not the service's notification (or the service is leaving anyway): take the plain one down.
         scope.launch {
-            bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, released.content.id, CAPABILITY_ID)
+            port.call<Fields, Unit>(NOTIFICATION_CANCEL, Fields.of("id" to released.content.id))
             bus.publish(Topics.FOREGROUND_SERVICE_STOPPED, ownerId, CAPABILITY_ID)
         }
         if (ForegroundServiceHub.serviceRunning) {
@@ -118,7 +119,7 @@ class ForegroundServiceController(
                 }
                 for (request in snapshot.others) {
                     if (registry.markPosted(request.ownerId, request.content)) {
-                        bus.publish(Topics.NOTIFICATION_POST_REQUESTED, request.content, CAPABILITY_ID)
+                        port.call<Fields, Unit>(NOTIFICATION_POST, request.content.toFields())
                     }
                 }
             }
@@ -141,6 +142,8 @@ class ForegroundServiceController(
     private companion object {
         const val CAPABILITY_ID = "foreground-service"
         const val TAG = "ForegroundService"
+        val NOTIFICATION_POST = Address("notification", "post")
+        val NOTIFICATION_CANCEL = Address("notification", "cancel")
         val CLAIM_START = Address("foreground-service", "claim.start")
         val CLAIM_STOP = Address("foreground-service", "claim.stop")
     }

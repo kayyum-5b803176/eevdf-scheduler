@@ -121,7 +121,7 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
                 verifyShown(content)
             } else {
                 Log.w("TaskWakeAlert", "ring $taskId: app closed, claim did not hold ($claim); the notice is posted instead")
-                bus.publish(Topics.NOTIFICATION_POST_REQUESTED, content, WakeIds.CAPABILITY_ID)
+                port.postNotice(content)
             }
         } else {
             Log.i("TaskWakeAlert", "ring $taskId: app shown, no notice needed")
@@ -149,7 +149,7 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
                     "notice ${content.id} is NOT showing: app notifications enabled=${nm.areNotificationsEnabled()}, " +
                         "channel importance=${channel?.importance}, claim held but no notification; posting it instead",
                 )
-                bus.publish(Topics.NOTIFICATION_POST_REQUESTED, content, WakeIds.CAPABILITY_ID)
+                port.postNotice(content)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

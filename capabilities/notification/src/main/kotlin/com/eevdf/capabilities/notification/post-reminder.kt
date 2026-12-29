@@ -6,8 +6,8 @@ package com.eevdf.capabilities.notification
  * exactly the kind of alarm-specific knowledge this capability isn't
  * supposed to have any more — see this capability's manifest.kt. Cancelling
  * any notification, by any capability, now goes through the generic
- * `Topics.NOTIFICATION_CANCEL_REQUESTED` bus topic (see
- * [NotificationCancelHandler]) instead of a capability-specific method here.
+ * `notification.cancel` (see
+ * [NotificationEndpoints]) instead of a capability-specific method here.
  *
  * [formatElapsed] stays: a pure, side-effect-free "seconds as m:ss" string
  * formatter, shared by alarm-ringer (`AlarmActivity`) and task-list-screen

@@ -14,9 +14,6 @@ object AlarmRingerManifest : CapabilityManifest {
     override val capabilityId = "alarm-ringer"
     override val shortName = "alarm"
     override val publishes: Set<Topic<*>> = setOf(
-        // The countdown / delay / expired notifications are claims on `foreground-service`.
-        Topics.NOTIFICATION_CANCEL_REQUESTED,
-        Topics.NOTIFICATION_POST_REQUESTED,   // the silent "Missed timer" notice after a boot (v6.82.0)
         Topics.SYSTEM_RESTORE_REPORTED,       // what it restored, for the bus-log screen
     )
     override val subscribes: Set<Topic<*>> = setOf(
@@ -68,8 +65,11 @@ object AlarmRingerManifest : CapabilityManifest {
     override val calls: Set<Address> = setOf(
         Address("app-foreground", "user.check"),
         Address("multi-device-sync", "alarm", "ring.check"),
+        // The countdown / delay / expired notifications are claims on `foreground-service`.
         Address("foreground-service", "claim.start"),
         Address("foreground-service", "claim.stop"),
+        Address("notification", "post"),     // the silent "Missed timer" notice after a boot (v6.82.0)
+        Address("notification", "cancel"),
     )
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         "ring" to setOf(
@@ -77,11 +77,13 @@ object AlarmRingerManifest : CapabilityManifest {
             Address("multi-device-sync", "alarm", "ring.check"),
             Address("foreground-service", "claim.start"),
             Address("foreground-service", "claim.stop"),
+            Address("notification", "cancel"),
         ),
         // 7.46.0: the countdown and expired claims are made from `screen/screen-endpoints.kt`.
         "screen" to setOf(
             Address("foreground-service", "claim.start"),
             Address("foreground-service", "claim.stop"),
+            Address("notification", "cancel"),
         ),
     )
 

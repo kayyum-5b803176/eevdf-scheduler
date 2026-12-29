@@ -2,14 +2,13 @@ package com.eevdf.capabilities.notification
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.Topic
-import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Priority
+import com.eevdf.kernel.network.ResourceProfile
 
 /**
- * The ONLY capability that touches the platform notification API. Everything
- * else asks over the bus, with plain data, and hears the result back:
- *
- *   notification.post-requested   (NotificationContent)  → notification.posted (id)
- *   notification.cancel-requested (id)                   → notification.cancelled (id)
+ * The ONLY capability that touches the platform notification API. Everything else asks over the bus with plain data: `notification.post`
+ * shows one or replaces it, `notification.cancel` takes it away. The answer says that it was done (bus v2 since 7.94.0).
  *
  * Purely mechanical: knows nothing about alarms, tasks, sound/vibration, or
  * any suppress/exclude-app decision — that logic lives with whichever
@@ -31,14 +30,17 @@ import com.eevdf.kernel.eventbus.Topics
  */
 object NotificationManifest : CapabilityManifest {
     override val capabilityId = "notification"
-    override val publishes: Set<Topic<*>> = setOf(
-        Topics.NOTIFICATION_CANCELLED,
-        Topics.NOTIFICATION_POSTED,
+    override val shortName = "notification"
+    override val publishes: Set<Topic<*>> = emptySet()
+    override val subscribes: Set<Topic<*>> = emptySet()
+
+    override val serves: Set<Address> = setOf(
+        Address("notification", "post"),     // shows a notification, or replaces the one with the same id
+        Address("notification", "cancel"),   // takes the notification with this id away
     )
-    override val subscribes: Set<Topic<*>> = setOf(
-        Topics.NOTIFICATION_CANCEL_REQUESTED,
-        Topics.NOTIFICATION_POST_REQUESTED,
-    )
+    // A wake rings with its notice or not at all, and this is the way when Android refuses the service: never queued, tried even after failures.
+    override val critical: Set<Address> = serves
+    override val profile = ResourceProfile(priority = Priority.CRITICAL)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // If unavailable: a requested post never appears (the requester's own

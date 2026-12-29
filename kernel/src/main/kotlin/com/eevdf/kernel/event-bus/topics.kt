@@ -215,34 +215,10 @@ object Topics {
     /** Vibration's equivalent of [SOUND_STOPPED] — same payload shape and reasoning. */
     val VIBRATION_STOPPED = Topic<Unit>("vibration.stopped")
 
-    // ── Notification (published+subscribed by capabilities/notification) ─────
+    // ── Notification ──────────────────────────────────────────────────────────
     //
-    // A built Notification needs Android types (Notification, PendingIntent)
-    // that can never appear in a kernel-declared Topic's payload (rule 1 —
-    // kernel stays pure Kotlin/JVM, no Android import is ever valid here,
-    // permanently). So requesters send PLAIN DATA ([NotificationContent]) and
-    // `notification` does the platform work; cancel has a plain (Int id)
-    // payload. Post/update and cancel are the one route into the platform.
-
-    /** Published by whoever wants a notification gone. Payload: the notification id. */
-    val NOTIFICATION_CANCEL_REQUESTED = Topic<Int>("notification.cancel-requested")
-
-    /** Published by `notification`, right after it actually cancels. Payload: the notification id. */
-    val NOTIFICATION_CANCELLED = Topic<Int>("notification.cancelled")
-
-    // ── Notification: post / update ───────────────────────────────────────────
-    //
-    // The "build" half the note above says cannot be on the bus is solved by
-    // sending PLAIN DATA instead of a built `Notification`: [NotificationContent]
-    // holds only Strings, Ints and enums. The notification capability turns it
-    // into the real platform notification (channel, icon, PendingIntent) — it is
-    // the only code that does. Posting the same `id` again updates in place.
-
-    /** Published by whoever wants a notification shown or updated. Handled by `notification`. */
-    val NOTIFICATION_POST_REQUESTED = Topic<NotificationContent>("notification.post-requested")
-
-    /** Published by `notification`, right after it posted. Payload: the notification id. */
-    val NOTIFICATION_POSTED = Topic<Int>("notification.posted")
+    // Bus v2 since 7.94.0: `notification.post` with a [NotificationContent] as flat fields, and `notification.cancel` with the id. A built
+    // Notification needs Android types, which the kernel never has, so the sender gives plain data and `notification` does the rest.
 
     // ── Foreground service (published+subscribed by capabilities/foreground-service) ──
     //
@@ -284,7 +260,7 @@ object Topics {
     //
     // Payload is deliberately NOT the full `Task` entity: `Task` is a Room
     // `@Entity` (androidx import), and kernel Topics must never carry an
-    // Android type (see NOTIFICATION_CANCEL_REQUESTED's note on the same
+    // Android type (see the note on notifications above for the same
     // rule). Only the fields a cross-capability subscriber could plausibly
     // need are carried, same pattern as [AlarmRingingEvent].
     //
@@ -686,7 +662,7 @@ enum class NotificationIconKind { TIMER, CALL, SYNC, ALARM }
 
 /**
  * Everything needed to show one notification, as plain data (see
- * [Topics.NOTIFICATION_POST_REQUESTED]). [channelId] is created on first use
+ * `notification.post`). [channelId] is created on first use
  * by `notification`; keep an id stable once shipped, because users' per-channel
  * settings are stored against it.
  */

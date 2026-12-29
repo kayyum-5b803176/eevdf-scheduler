@@ -9,8 +9,7 @@ import com.eevdf.kernel.eventbus.NotificationImportance
 /**
  * What the scheduled-wake notices say, as plain data. It replaces `WakeNotifier`, which built and
  * posted them itself: the coordinator now sends [NotificationContent] to the `notification`
- * capability over the bus (`notification.post-requested`) and takes one down with
- * `notification.cancel-requested`.
+ * capability over the bus (`notification.post`) and takes one down with `notification.cancel`.
  *
  * These notices stand in for the preempt card while the app is not on screen: a wake was missed while the
  * phone was off, or could not be honoured. Tapping one opens the app; the wake coordinator hears the app come

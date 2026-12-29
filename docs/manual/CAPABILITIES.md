@@ -136,7 +136,12 @@ Reports: `sync-status.changed`, `merged-data.changed`, `sync-news.changed`
 
 ### notification
 
-The ONLY capability that touches the platform notification API. Everything else asks over the bus, with plain data, and hears the result back:
+The ONLY capability that touches the platform notification API. Everything else asks over the bus with plain data: `notification.post` shows one or replaces it, `notification.cancel` takes it away. The answer says that it was done (bus v2 since 7.94.0).
+
+| Name | In the code | What it does | Called by |
+|---|---|---|---|
+| `notification.post` | `Address("notification", "post")` | shows a notification, or replaces the one with the same id | alarm-ringer, foreground-service, task-wake |
+| `notification.cancel` | `Address("notification", "cancel")` | takes the notification with this id away | alarm-ringer, foreground-service, task-wake |
 
 ### permissions
 

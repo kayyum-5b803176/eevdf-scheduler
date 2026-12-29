@@ -46,6 +46,23 @@ class PayloadFieldsTest {
     }
 
     @Test
+    fun `a notification on its own survives the round trip, also as bytes`() {
+        for (content in listOf(plain.content, full.content)) {
+            assertEquals(content, content.toFields().toNotificationContent())
+            val header = PacketHeader(version = BUS_VERSION, packetId = 5, deadlineMillis = 5000, schema = NOTIFICATION_SCHEMA)
+            assertEquals(content, (PayloadCodec.decode(PayloadCodec.encode(header, content.toFields())) as Decoded.Packet).fields.toNotificationContent())
+        }
+        assertEquals("the claim's layout has not moved", "Tea", full.toFields().string("content.fullScreen.extra.task"))
+    }
+
+    @Test
+    fun `reading a notification leaves no field unread`() {
+        val fields = full.content.toFields()
+        fields.toNotificationContent()
+        assertEquals(emptySet<String>(), fields.unread())
+    }
+
+    @Test
     fun `it survives being written as bytes and read back`() {
         for (request in listOf(plain, full)) {
             val header = PacketHeader(version = BUS_VERSION, packetId = 5, deadlineMillis = 5000, schema = FOREGROUND_CLAIM_SCHEMA)

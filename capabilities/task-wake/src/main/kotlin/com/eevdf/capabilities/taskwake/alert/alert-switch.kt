@@ -34,6 +34,7 @@ import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.Port
 import com.eevdf.kernel.network.Reply
+import com.eevdf.kernel.network.toFields
 import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import com.eevdf.kernel.eventbus.ForegroundServiceType
 import com.eevdf.kernel.eventbus.NotificationContent
@@ -108,6 +109,12 @@ internal suspend fun Port.tellAlert(to: Address, vararg fields: Pair<String, Any
 internal suspend fun Port.tellAlertWithin(to: Address, millis: Long, vararg fields: Pair<String, Any>) {
     val reply = call<Fields, Unit>(to, Fields.of(*fields), millis)
     if (reply !is Reply.Ok<*>) Log.w("TaskWakeAlert", "$to did not get through: $reply")
+}
+
+/** Shows [content]; a failure is written to the log. The bus log shows the packet. */
+internal suspend fun Port.postNotice(content: NotificationContent) {
+    val reply = call<Fields, Unit>(WakeIds.NOTIFICATION_POST, content.toFields())
+    if (reply !is Reply.Ok<*>) Log.w("TaskWakeAlert", "notice ${content.id} did not get through: $reply")
 }
 
 /** Puts the card up; true when it is shown (or refreshed), false when another card holds the place or the packet did not get through. */

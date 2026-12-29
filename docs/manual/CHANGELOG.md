@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.94.0 — notifications on bus v2
+
+`versionName` 7.93.0 → 7.94.0, `versionCode` untouched. `notification` has new build plugins, so Gradle must sync. No database change. Two files are no longer used: `scripts/apply-7.94.0-deletions.sh`. Not compiled for Android here, and Hilt could not run here; the remaining compile messages are all names that need Android. Run in the JVM: 173 tests of the kernel (2 new), 91 of the sync, the shutdown between two users, and the real endpoint with the real manifests and a stand-in for Android's notifications: every sender gets through from its own folder, any other is refused, the same id replaces, and after eight failures the next one is still shown.
+
+- `notification.post` (a `NotificationContent` as flat fields) and `notification.cancel` (the id) take the place of the v1 topics `notification.post-requested` and `notification.cancel-requested`. The sender hears whether it worked. `notification.posted` and `notification.cancelled` are gone: nobody listened, the answer says it.
+- Senders: `alarm-ringer` (missed timer; stop), `task-wake` (its notices, and the alert when Android refused the service), `foreground-service` (every claim but the one Android shows for the service). What they show has not changed.
+- Both are critical: never queued, and tried even after failures, because a wake never rings without its notice.
+- New action `post`, approved: the word Android itself uses.
+- `notification` hands itself to the app; nine capabilities do now. Its builder for the foreground service is still joined in `composition`, because a finished notification is an Android object.
+
 ## 7.93.0 — how a bus v2 name is made
 
 `versionName` 7.92.0 → 7.93.0, `versionCode` untouched. The build check changed, so Gradle must sync. No database change, nothing is deleted, no logic changed. Not compiled for Android here; the messages of a compile without Android are exactly those of 7.92.0. Run in the JVM: 171 tests of the kernel, 64 of the bus log, 91 of the sync, 32 of the call switch, the simulated phones with the real sync (shutdown; a second way to other devices), and the build check in a small Gradle project.

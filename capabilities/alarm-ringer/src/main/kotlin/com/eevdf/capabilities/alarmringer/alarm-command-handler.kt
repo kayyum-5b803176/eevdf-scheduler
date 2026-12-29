@@ -18,6 +18,7 @@ import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.Reply
+import com.eevdf.kernel.network.toFields
 import kotlinx.coroutines.withTimeoutOrNull
 import com.eevdf.kernel.network.toAlarmTimerStartRequest
 import com.eevdf.kernel.network.toAlarmDelayStartRequest
@@ -56,7 +57,7 @@ class AlarmCommandHandler(
         // Each folder answers its own commands (7.46.0); the handler only sends.
         ScheduleSwitch.serve(context, net)
         RingSwitch.serve(context, bus, net, clock)
-        ScreenSwitch.serve(bus, net, clock)
+        ScreenSwitch.serve(net, clock)
         // Answers task-wake's "is an excluded app in front?": the same detector and Exclude App list an expired timer uses.
         // Any failure (no usage access, a failed read) is "no" — the banner then shows, as it does for the timer.
         net.serve(EXCLUDED_APP_IN_FRONT, "alarm-command-handler.kt", EndpointHandler<Unit, Boolean> { _ ->
@@ -189,13 +190,7 @@ class AlarmCommandHandler(
             }
             RestoreAction.MISSED -> {
                 val state = plan.timer!!
-                if (!appOnScreen) {
-                    bus.publish(
-                        Topics.NOTIFICATION_POST_REQUESTED,
-                        ScreenSwitch.missed(state.taskName, state.triggerEpoch),
-                        CAPABILITY_ID,
-                    )
-                }
+                if (!appOnScreen) tell(NOTIFICATION_POST, ScreenSwitch.missed(state.taskName, state.triggerEpoch).toFields())
                 "timer missed (was due ${ScreenSwitch.formatDue(state.triggerEpoch)}): silent notice, waits for the app"
             }
         }
@@ -203,7 +198,7 @@ class AlarmCommandHandler(
     }
 
     /**
-     * Sends [fields] to [to], a folder of this capability, and waits for the answer. A reply that is not Ok is logged here (the bus log
+     * Sends [fields] to [to], a folder of this capability or another one, and waits for the answer. A reply that is not Ok is logged here (the bus log
      * shows the packet and where it stopped); true means it was handled.
      */
     private suspend fun tell(to: Address, fields: Fields = Fields.EMPTY): Boolean {
@@ -223,6 +218,7 @@ class AlarmCommandHandler(
         val SCHEDULE_DELAY_START = Address("alarm-ringer", "delay.start")
         val RING_EXPIRE = Address("alarm-ringer", "ring.start")
         val RING_STOP = Address("alarm-ringer", "ring.stop")
+        val NOTIFICATION_POST = Address("notification", "post")
         /** Hears that Android refused a claim on the foreground service (7.80.4). */
         val SERVICE_CLAIM = Address("alarm-ringer", "service-claim.changed")
         val EXCLUDED_APP_IN_FRONT = Address("alarm-ringer", "excluded-app.check")

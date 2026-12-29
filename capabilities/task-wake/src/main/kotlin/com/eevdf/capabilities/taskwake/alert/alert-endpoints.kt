@@ -1,9 +1,9 @@
 package com.eevdf.capabilities.taskwake
 
 import android.content.Intent
-import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Node
 
 /**
  * What the `alert/` folder answers on the packet network (7.51.0): the notices of a wake and the two dialogs. The other folders say what
@@ -12,6 +12,8 @@ import com.eevdf.kernel.network.Fields
  * here too: the other folders ask for them with a packet instead of calling `alert-wakes.kt`. Registered by [createAlertWakes].
  */
 internal class AlertEndpoints(private val s: WakeState, private val alert: AlertWakes) {
+
+    private val port = s.net.port(Node("task-wake", "alert", "alert-endpoints.kt"))
 
     fun serve() {
         // ShowCard: puts the card up when the slot is free, or refreshes it for its own holder; answers false when another card holds it.
@@ -32,15 +34,15 @@ internal class AlertEndpoints(private val s: WakeState, private val alert: Alert
         })
         // {task, name, at}: the silent "Missed wake" notice.
         s.net.serve(AlertCalls.POST_MISSED, "alert-endpoints.kt", EndpointHandler<Fields, Unit> { f ->
-            post(WakeNotificationContent.missed(f.string("task"), f.string("name"), f.long("at")))
+            port.postNotice(WakeNotificationContent.missed(f.string("task"), f.string("name"), f.long("at")))
         })
         // {task, title, text}: a plain notice about a wake.
         s.net.serve(AlertCalls.POST_NOTICE, "alert-endpoints.kt", EndpointHandler<Fields, Unit> { f ->
-            post(WakeNotificationContent.notice(f.string("task"), f.string("title"), f.string("text")))
+            port.postNotice(WakeNotificationContent.notice(f.string("task"), f.string("title"), f.string("text")))
         })
         // {task}: takes a wake's notification away. Safe if there is none.
         s.net.serve(AlertCalls.CANCEL_NOTICE, "alert-endpoints.kt", EndpointHandler<Fields, Unit> { f ->
-            s.bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, WakeNotificationContent.idOf(f.string("task")), WakeIds.CAPABILITY_ID)
+            port.tellAlert(WakeIds.NOTIFICATION_CANCEL, "id" to WakeNotificationContent.idOf(f.string("task")))
         })
         // {task}: opens the screen that sets a wake.
         s.net.serve(AlertCalls.OPEN_PROMPT, "alert-endpoints.kt", EndpointHandler<Fields, Unit> { f ->
@@ -50,10 +52,6 @@ internal class AlertEndpoints(private val s: WakeState, private val alert: Alert
         s.net.serve(AlertCalls.OPEN_STATE, "alert-endpoints.kt", EndpointHandler<Fields, Unit> { f ->
             startHost(WakeHostActivity.MODE_STATE, f.string("task"))
         })
-    }
-
-    private suspend fun post(content: com.eevdf.kernel.eventbus.NotificationContent) {
-        s.bus.publish(Topics.NOTIFICATION_POST_REQUESTED, content, WakeIds.CAPABILITY_ID)
     }
 
     private fun startHost(mode: String, taskId: String) {

@@ -1,14 +1,14 @@
 package com.eevdf.capabilities.alarmringer
 
+import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.alarmStoppedFields
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.eevdf.kernel.eventbus.EventBus
-import com.eevdf.kernel.eventbus.Topics
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
@@ -33,18 +33,14 @@ import javax.inject.Inject
  * specifically to know "cancel notification id 3001." After notification's
  * redecomposition (see its manifest.kt), it has no alarm-specific knowledge
  * left at all, so cancelling now goes through the fully generic
- * `Topics.NOTIFICATION_CANCEL_REQUESTED` (any capability, any notification
- * id) instead — this capability supplies the id, notification just cancels
- * whatever id it's given. Blocking, not fire-and-forget, for the same
- * reason `Multicasts.ALARM_CHANGED` below is: `EventBus.publish` (structured
- * concurrency, bounded by `runIsolated`'s 5s timeout) does not return until
- * every subscriber has run, so this still gives a "cancelled before this
- * method returns" guarantee without a direct import.
+ * `notification.cancel` (any capability, any notification id) instead — this
+ * capability supplies the id, notification just cancels whatever id it's
+ * given. Waited for, as `Multicasts.ALARM_CHANGED` below is: the answer comes
+ * when it is cancelled (5 s at most), without a direct import.
  */
 @AndroidEntryPoint
 class AlarmStopReceiver : BroadcastReceiver() {
 
-    @Inject lateinit var bus: EventBus
     @Inject lateinit var net: CoreRouter
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -62,8 +58,9 @@ class AlarmStopReceiver : BroadcastReceiver() {
 
         runBlocking {
             // Waited for, as in AlarmForegroundService: sound and vibration have stopped when this returns.
-            net.port(Node("alarm-ringer", "ring", "alarm-stop-receiver.kt")).multicast(Multicasts.ALARM_CHANGED, alarmStoppedFields(ringingTaskName)).await()
-            bus.publish(Topics.NOTIFICATION_CANCEL_REQUESTED, AlarmForegroundService.NOTIF_ID_EXPIRE, "alarm-ringer")
+            val port = net.port(Node("alarm-ringer", "ring", "alarm-stop-receiver.kt"))
+            port.multicast(Multicasts.ALARM_CHANGED, alarmStoppedFields(ringingTaskName)).await()
+            port.call<Fields, Unit>(NOTIFICATION_CANCEL, Fields.of("id" to AlarmForegroundService.NOTIF_ID_EXPIRE))
             // The expired notification is a claim on foreground-service: let go of it too, in case the
             // worker service is not running to do it. Safe if it is not held.
             ClaimLine(net, "ring", "alarm-stop-receiver.kt").stop(ScreenSwitch.EXPIRE_OWNER)
@@ -71,6 +68,7 @@ class AlarmStopReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private val NOTIFICATION_CANCEL = Address("notification", "cancel")
         const val ACTION_STOP_ALARM    = "com.eevdf.scheduler.ACTION_STOP_ALARM"
         const val ACTION_TIMER_EXPIRED = "com.eevdf.scheduler.ACTION_TIMER_EXPIRED"
     }

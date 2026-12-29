@@ -31,12 +31,14 @@ enum class Action {
     // Something that comes later
     /** Set it, or work out again when it comes. */
     PLAN,
-    /** Remove it before it comes. */
+    /** Remove it before it comes; a notification also while it shows. */
     CANCEL,
 
     // On the screen: a card, a notice, a page
     SHOW,
     HIDE,
+    /** Give Android a notification to show, or replace the one with the same id (7.94.0); its opposite is [CANCEL]. */
+    POST,
 
     // Other
     /** Choose a task. */
