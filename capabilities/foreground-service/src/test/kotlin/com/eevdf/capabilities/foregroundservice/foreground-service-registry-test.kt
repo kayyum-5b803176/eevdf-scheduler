@@ -85,9 +85,8 @@ class ForegroundServiceRegistryTest {
         val r = ForegroundServiceRegistry()
         r.put(claim("a", 1, ForegroundServiceType.DATA_SYNC))
         r.put(claim("b", 2, ForegroundServiceType.DATA_SYNC))
-        r.markPosted("b", claim("b", 2, ForegroundServiceType.DATA_SYNC).content)
-        // The posted one has to be cancelled when Android refuses the service.
-        assertEquals(listOf("a" to false, "b" to true), r.clear().map { it.request.ownerId to it.posted })
+        // Each has a notification that has to be closed when Android refuses the service.
+        assertEquals(listOf(1, 2), r.clear().map { it.content.id })
         assertTrue(r.isEmpty())
     }
 
@@ -122,22 +121,6 @@ class ForegroundServiceRegistryTest {
         r.put(claim("a", 1, ForegroundServiceType.DATA_SYNC, launch = ServiceLaunch("com.x.Worker", "START")))
         r.remove("a")
         assertTrue(r.drainLaunches("a").isEmpty())
-    }
-
-    @Test fun `a released claim says whether its notification was posted, or was the service's own`() {
-        val r = ForegroundServiceRegistry()
-        val own = claim("a", 1, ForegroundServiceType.DATA_SYNC)
-        val second = claim("b", 2, ForegroundServiceType.DATA_SYNC)
-        r.put(own); r.put(second)
-        r.markPosted("b", second.content)
-        assertEquals(false, r.remove("a")?.posted)
-        assertEquals(true, r.remove("b")?.posted)
-        // Posted first, then the service's own because the older claim left: the service takes it down.
-        r.put(own); r.put(second)
-        r.markPosted("b", second.content)
-        r.remove("a")
-        r.forgetPosted("b")
-        assertEquals(false, r.remove("b")?.posted)
     }
 
     @Test fun `unchanged content is not posted twice`() {

@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.foregroundservice
 
 import android.app.Notification
+import com.eevdf.kernel.eventbus.ForegroundServiceRequest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -26,6 +27,6 @@ internal object ForegroundServiceHub {
         fun onForeground(snapshot: ForegroundServiceRegistry.Snapshot)
 
         /** Android refused startForeground(); the claims [dropped] are gone. */
-        fun onRefused(dropped: List<ForegroundServiceRegistry.Released>)
+        fun onRefused(dropped: List<ForegroundServiceRequest>)
     }
 }

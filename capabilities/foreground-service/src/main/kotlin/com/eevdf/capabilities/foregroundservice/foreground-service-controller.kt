@@ -65,7 +65,7 @@ class ForegroundServiceController(
             ForegroundHostService.startForeground(appContext)
         } catch (_: Exception) {
             // Android refused to start it (e.g. the app is not on screen and may not start one).
-            if (isNew) registry.remove(request.ownerId)
+            if (isNew) registry.remove(request.ownerId)?.let { close(it) }
             reportRefused(request.ownerId)
             return@withLock ForegroundClaimResult.REFUSED
         }
@@ -79,18 +79,19 @@ class ForegroundServiceController(
 
     private suspend fun stop(ownerId: String) = claims.withLock {
         val released = registry.remove(ownerId) ?: return@withLock
-        scope.launch {
-            cancelIfPosted(released)
-            bus.publish(Topics.FOREGROUND_SERVICE_STOPPED, ownerId, CAPABILITY_ID)
-        }
+        close(released)
+        scope.launch { bus.publish(Topics.FOREGROUND_SERVICE_STOPPED, ownerId, CAPABILITY_ID) }
         if (ForegroundServiceHub.serviceRunning) {
             try { ForegroundHostService.reconcile(appContext) } catch (_: Exception) { }
         }
     }
 
-    /** Only what was posted is cancelled (7.94.1); the notification of the service itself goes with the service. */
-    private suspend fun cancelIfPosted(released: ForegroundServiceRegistry.Released) {
-        if (released.posted) notices.withLock { port.call<Fields, Unit>(NOTIFICATION_CANCEL, Fields.of("id" to released.request.content.id)) }
+    /**
+     * What `notification.create` opened is closed once, whoever showed it (7.94.3), so the bus log tells the whole story. The one the service holds
+     * goes with the service, and Android ignores this for it as long as it is held. Waited for, so it can never reach the notification of a next claim.
+     */
+    private suspend fun close(released: ForegroundServiceRequest) {
+        notices.withLock { port.call<Fields, Unit>(NOTIFICATION_CANCEL, Fields.of("id" to released.content.id)) }
     }
 
     // ── From the service ─────────────────────────────────────────────────────
@@ -143,9 +144,9 @@ class ForegroundServiceController(
             }
         }
 
-        override fun onRefused(dropped: List<ForegroundServiceRegistry.Released>) {
-            for (claim in dropped) reportRefused(claim.request.ownerId)
-            scope.launch { dropped.forEach { cancelIfPosted(it) } }
+        override fun onRefused(dropped: List<ForegroundServiceRequest>) {
+            for (claim in dropped) reportRefused(claim.ownerId)
+            scope.launch { dropped.forEach { close(it) } }
         }
     }
 

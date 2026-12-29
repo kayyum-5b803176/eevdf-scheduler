@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.94.3 — every notification that was opened is closed in the log
+
+`versionName` 7.94.2 → 7.94.3, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; there is no new compile message against 7.94.2. Run in the JVM on the same stand-in for Android as 7.94.2, with the real service, controller, `notification` endpoint and access rules: all situations again, and eight times 400 quick starts and stops: as many closed as opened (459 of 459), nothing left standing, no broken promise to Android. Also 12 tests of the claims.
+
+- `foreground-service` sends `notification.cancel` for every claim that ends, also when the service itself showed the notification. 7.94.1 had left it out there because Android does not need it; then the log showed a `notification.create` that was never closed. It is a safety net too, should one ever be left standing.
+- It is sent and waited for in the same turn as the release, so it can never reach the notification of the next claim, which was possible up to 7.94.0.
+- A claim that Android refuses closes its notification as well.
+- The bookkeeping of who had shown what, from 7.94.1, is gone again.
+
 ## 7.94.2 — the foreground service gets its notification over the bus
 
 `versionName` 7.94.1 → 7.94.2, `versionCode` untouched. No database change. One file is no longer used: `scripts/apply-7.94.2-deletions.sh`. Not compiled for Android here; the remaining compile messages are all names that need Android. Run in the JVM, on a stand-in for Android with its main thread and its rules: the real service, the real controller, the real `notification` endpoint and the real access rules. One claim, two claims, one taking over, the time being up, a notification that cannot be made, Android refusing at once and later, and 400 quick starts and stops: nothing left standing, no broken promise to Android. Also 13 tests of the claims.

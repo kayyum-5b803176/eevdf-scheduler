@@ -235,7 +235,7 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 4. Two at once: "Keep syncing when the app is closed" on and a timer running: both notifications show, and each goes by itself.
 5. Set a timer of 3 minutes, switch the phone off, start it 15 minutes later: "Missed timer", silent. Start a new timer: the notice goes.
 6. Fresh start of the app, start a timer: its notification is there within a second, not after ten (7.94.1). Repeat after ten minutes.
-7. Bus log. A timer alone: `notification.create` and `foreground.claim.start` when its notification appears, `foreground.claim.stop` when it goes, because the foreground service shows it itself; no `notification.cancel` (7.94.2). With "Keep syncing when the app is closed" on, the timer's is the second one: `notification.post` and `notification.cancel`, always as a pair.
+7. Bus log. A timer alone: `notification.create` and `foreground.claim.start` when its notification appears, `notification.cancel` and `foreground.claim.stop` when it goes (7.94.3). With "Keep syncing when the app is closed" on, the timer's is the second one, so there is a `notification.post` too. Each `create` of a claim has one `cancel` in the end; a timer that starts has no `cancel` before it.
 
 ## Names of the bus (by hand; 7.93.0)
 
