@@ -66,6 +66,7 @@ internal object WakeIds {
     val CLAIM_STOP = Address("foreground-service", "claim.stop")
     val NOTIFICATION_POST = Address("notification", "post")
     val NOTIFICATION_CANCEL = Address("notification", "cancel")
+    val NOTIFICATION_READ = Address("notification", "read")
     const val EXCLUDED_APP_TIMEOUT_MS = 1_000L
     const val USER_FOREGROUND_TIMEOUT_MS = 1_000L
     const val REPLAN_DEBOUNCE_MS = 1_500L

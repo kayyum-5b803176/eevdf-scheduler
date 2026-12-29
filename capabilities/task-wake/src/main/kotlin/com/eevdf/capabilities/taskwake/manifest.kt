@@ -74,6 +74,7 @@ object TaskWakeManifest : CapabilityManifest {
         Address("foreground-service", "claim.stop"),
         Address("notification", "post"),     // the notices (wake due / missed / skipped), and the alert when the claim did not hold
         Address("notification", "cancel"),
+        Address("notification", "read"),     // is the alert's notice really showing? asked a moment after the ring (7.94.4)
         // 7.68.0: the timer owner's answer, asked over the packet network.
         Address("task-list-screen", "read"),
         // 7.69.0: pause (class-end card) and select (wake, return), sent without waiting as before.
@@ -153,6 +154,7 @@ object TaskWakeManifest : CapabilityManifest {
             Address("foreground-service", "claim.stop"),
             Address("notification", "post"),
             Address("notification", "cancel"),
+            Address("notification", "read"),
         ),
     )
     override val answers: Set<RequestTopic<*, *>> = setOf(

@@ -24,8 +24,17 @@ class NotificationEndpoints(private val appContext: Context, net: CoreRouter) : 
             val content = f.toNotificationContent()
             shown.notify(content.id, NotificationContentBuilder.build(appContext, content))
         })
-        // {id} → {}: fine when there is none
-        net.serve(CANCEL, FILE, EndpointHandler<Fields, Unit> { f -> shown.cancel(f.long("id").toInt()) })
+        // {id} → {}: fine when there is none. {all: true} → {}: every one, for the shutdown.
+        net.serve(CANCEL, FILE, EndpointHandler<Fields, Unit> { f -> if (f.booleanOr("all", false)) shown.cancelAll() else shown.cancel(f.long("id").toInt()) })
+        // {id, channel} → {showing, enabled, importance}: is it on the phone now, are notifications allowed, how loud is its channel (-1 = no such channel)
+        net.serve(READ, FILE, EndpointHandler<Fields, Fields> { f ->
+            val id = f.long("id").toInt()
+            Fields.of(
+                "showing" to shown.activeNotifications.any { it.id == id },
+                "enabled" to shown.areNotificationsEnabled(),
+                "importance" to (shown.getNotificationChannel(f.string("channel"))?.importance ?: -1),
+            )
+        })
     }
 
     private companion object {
@@ -33,5 +42,6 @@ class NotificationEndpoints(private val appContext: Context, net: CoreRouter) : 
         val CREATE = Address("notification", "create")
         val POST = Address("notification", "post")
         val CANCEL = Address("notification", "cancel")
+        val READ = Address("notification", "read")
     }
 }

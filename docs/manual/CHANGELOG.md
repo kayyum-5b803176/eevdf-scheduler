@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.94.4 — the last two direct notification calls go over the bus
+
+`versionName` 7.94.3 → 7.94.4, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; compared with 7.94.3 the only new compile messages are Android names that the check here does not know. Run in the JVM with the real endpoints, manifests and access rules of `notification` and `shutdown` on a stand-in for Android. The check after a wake alert was not run as a whole, only its question and the answers.
+
+- New name: `notification.read`, `{id, channel}` → `{showing, enabled, importance}`. `task-wake` asks it 1.5 seconds after a wake alert, and no longer asks Android itself. As before, a notice that is not showing is posted.
+- `notification.cancel` also takes `{all: true}`. `shutdown` sends it just before the process ends. Without `id` and without `all` it is refused, so a mistake cannot remove everything.
+- One direct call stays, on the page "App is shut down": the app is off there, so there is no bus.
+- `docs/handoff/00-start-here-working-rules.md`: three notes on when a rule began had been carried along with every version; they say 7.93.0, 7.90.0 and 7.91.0 again.
+
 ## 7.94.3 — every notification that was opened is closed in the log
 
 `versionName` 7.94.2 → 7.94.3, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; there is no new compile message against 7.94.2. Run in the JVM on the same stand-in for Android as 7.94.2, with the real service, controller, `notification` endpoint and access rules: all situations again, and eight times 400 quick starts and stops: as many closed as opened (459 of 459), nothing left standing, no broken promise to Android. Also 12 tests of the claims.

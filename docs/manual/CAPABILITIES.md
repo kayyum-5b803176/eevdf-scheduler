@@ -136,13 +136,14 @@ Reports: `sync-status.changed`, `merged-data.changed`, `sync-news.changed`
 
 ### notification
 
-The ONLY capability that touches the platform notification API. Everything else asks over the bus with plain data: `notification.post` shows one or replaces it, `notification.cancel` takes it away. The answer says that it was done (bus v2 since 7.94.0).
+The ONLY capability that touches the platform notification API. Everything else asks over the bus with plain data: `notification.post` shows one or replaces it, `notification.cancel` takes it away, `notification.read` tells whether it is there. The answer says that it was done (bus v2 since 7.94.0).
 
 | Name | In the code | What it does | Called by |
 |---|---|---|---|
 | `notification.create` | `Address("notification", "create")` | makes a finished notification and gives it back, for the foreground service to show | foreground-service |
 | `notification.post` | `Address("notification", "post")` | shows a notification, or replaces the one with the same id | alarm-ringer, foreground-service, task-wake |
-| `notification.cancel` | `Address("notification", "cancel")` | takes the notification with this id away | alarm-ringer, foreground-service, task-wake |
+| `notification.cancel` | `Address("notification", "cancel")` | takes the notification with this id away, or all of them | alarm-ringer, foreground-service, shutdown, task-wake |
+| `notification.read` | `Address("notification", "read")` | tells whether this notification is showing, and whether the phone allows it | task-wake |
 
 ### permissions
 

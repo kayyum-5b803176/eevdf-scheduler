@@ -1,7 +1,6 @@
 package com.eevdf.capabilities.taskwake
 
 import com.eevdf.kernel.eventbus.ForegroundClaimResult
-import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.util.Log
@@ -132,24 +131,28 @@ internal class AlertWakes(private val s: WakeState) : AlertSwitch {
     }
 
     /**
-     * A held claim is not proof that the notice is on screen (7.55.1): a moment later the system is asked which notifications
-     * are up. If this one is not, the line says why (notifications off, channel blocked) and the same content is posted as an
+     * A held claim is not proof that the notice is on screen (7.55.1): a moment later `notification` is asked whether it is.
+     * If not, the line says why (notifications off, channel blocked) and the same content is posted as an
      * ordinary notification, so a ring is never left without its notice. Off the alert's lock: it waits.
      */
     private fun verifyShown(content: NotificationContent) {
         s.scope.launch {
             delay(VERIFY_DELAY_MS)
             try {
-                val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                if (nm.activeNotifications.any { it.id == content.id }) {
+                val answer = port.call<Fields, Fields>(WakeIds.NOTIFICATION_READ, Fields.of("id" to content.id, "channel" to content.channelId))
+                val state = answer.orNull()
+                if (state == null) {
+                    Log.w("TaskWakeAlert", "could not check the notice: $answer")
+                    return@launch
+                }
+                if (state.boolean("showing")) {
                     Log.i("TaskWakeAlert", "notice ${content.id} is showing")
                     return@launch
                 }
-                val channel = nm.getNotificationChannel(content.channelId)
                 Log.w(
                     "TaskWakeAlert",
-                    "notice ${content.id} is NOT showing: app notifications enabled=${nm.areNotificationsEnabled()}, " +
-                        "channel importance=${channel?.importance}, claim held but no notification; posting it instead",
+                    "notice ${content.id} is NOT showing: app notifications enabled=${state.boolean("enabled")}, " +
+                        "channel importance=${state.long("importance")}, claim held but no notification; posting it instead",
                 )
                 if (bgAlert) postAlert(content)   // answered in the meantime: nothing to show any more
             } catch (e: CancellationException) {

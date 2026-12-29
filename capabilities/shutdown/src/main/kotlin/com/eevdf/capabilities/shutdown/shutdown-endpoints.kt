@@ -2,7 +2,6 @@ package com.eevdf.capabilities.shutdown
 
 import android.app.ActivityManager
 import android.app.AlarmManager
-import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import android.os.Process
@@ -45,7 +44,7 @@ class ShutdownEndpoints(private val appContext: Context, net: CoreRouter, privat
             delay(SAVE_MS)
             // Before Android 14 an app cannot remove all its alarms at once. One that is left finds nothing to start.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) appContext.getSystemService(AlarmManager::class.java).cancelAll()
-            appContext.getSystemService(NotificationManager::class.java).cancelAll()
+            port.call<Fields, Unit>(NOTIFICATION_CANCEL, Fields.of("all" to true), CANCEL_MS)
         } finally {
             Process.killProcess(Process.myPid())
         }
@@ -55,7 +54,9 @@ class ShutdownEndpoints(private val appContext: Context, net: CoreRouter, privat
         const val FILE = "shutdown-endpoints.kt"
         const val FINISH_MS = 5_000L
         const val SAVE_MS = 700L
+        const val CANCEL_MS = 1_000L
         val APP_STOP = Address("shutdown", "app.stop")
         val FINISH = Address("group", "app", "app.stop")
+        val NOTIFICATION_CANCEL = Address("notification", "cancel")
     }
 }

@@ -25,6 +25,7 @@ object ShutdownManifest : CapabilityManifest {
     )
     override val calls: Set<Address> = setOf(
         Address("group", "app", "app.stop"),   // everyone who joined it finishes what it is doing, then does nothing more
+        Address("notification", "cancel"),   // all of them, just before the process ends
     )
 
     override val plugs: List<Plug> = listOf(
