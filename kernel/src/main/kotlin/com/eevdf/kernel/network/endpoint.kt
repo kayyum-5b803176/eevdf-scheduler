@@ -234,9 +234,12 @@ class Fields private constructor(private val values: Map<String, Any>, val schem
     /** The names nobody has read yet (after the handler ran: what the receiver ignored). */
     fun unread(): Set<String> = values.keys.filter { it !in read && !it.startsWith(MULTICAST_PREFIX) }.toSet()
 
-    /** The same fields with the multicast numbers added (7.67.0): this send's [sequence] and how many copies this member [missed] before it. */
-    internal fun withMulticast(sequence: Long, missed: Long): Fields =
-        Fields(values + (SEQUENCE_FIELD to sequence) + (MISSED_FIELD to missed), schema)
+    /** The same fields with the multicast's own added (7.67.0): this send's [sequence], how many copies this member [missed] before it, and who sent it. */
+    internal fun withMulticast(sequence: Long, missed: Long, sender: String = ""): Fields =
+        Fields(values + (SEQUENCE_FIELD to sequence) + (MISSED_FIELD to missed) + (SENDER_FIELD to sender), schema)
+
+    /** The capability that sent the multicast this copy came from (7.91.0), for reports that several may send; empty when it did not come by multicast. */
+    val sender: String get() = values[SENDER_FIELD] as? String ?: ""
 
     /** The number of the multicast this copy came from, counted per publisher and group; null when it did not come by multicast. */
     val sequence: Long? get() = (values[SEQUENCE_FIELD] as? Number)?.toLong()
@@ -267,6 +270,7 @@ class Fields private constructor(private val values: Map<String, Any>, val schem
         private const val MULTICAST_PREFIX = "multicast."
         private const val SEQUENCE_FIELD = "multicast.seq"
         private const val MISSED_FIELD = "multicast.missed"
+        private const val SENDER_FIELD = "multicast.sender"
 
         /** Builds a payload; a value that is not a text, number or yes/no is refused at once, so a sender cannot smuggle an object in. */
         fun of(vararg pairs: Pair<String, Any>): Fields {
@@ -512,12 +516,16 @@ object Multicasts {
      */
     val TASK_CHANGED = Multicast("task", "changed")
 
-    /** Bluetooth went on or off, or stopped listening by itself (7.80.0). Fields: `available`, `permitted`, `on`, `listening`, as `bluetooth/radio.read` answers. */
+    /**
+     * The radio of a capability went on or off, or it stopped listening by itself (7.80.0). [Fields.sender] says whose. Fields: `available`, `permitted`,
+     * `on`, `listening`, as its `radio.read` answers.
+     */
     val RADIO_CHANGED = Multicast("radio", "changed")
 
     /**
-     * A paired device connected to this one (7.80.0), or another user of this phone (from `adb`, 7.86.0; its address is the user number).
-     * Fields: `id`, the number to open it by, `address`, and `service`, the id both sides use; it also tells who made the connection.
+     * A device connected to this one (7.80.0), or another user of this phone (from `adb`, 7.86.0; its address is the user number).
+     * [Fields.sender] says who holds the connection. Fields: `id`, the number to open it by ([ConnectionSource]), `address`, and `service`, the id both
+     * sides use, so two uses never meet.
      */
     val CONNECTION_CHANGED = Multicast("connection", "changed")
 

@@ -231,7 +231,7 @@ internal class SyncFolder(root: File, private val peerId: String) {
 
     data class DeviceSettings(
         val id: String,
-        val bluetoothEnabled: Boolean = false,
+        val withDevices: Boolean = false,
         /** The devices chosen to sync with (7.75.0; one before that). */
         val peers: List<PeerDevice> = emptyList(),
         /** Keep the Bluetooth link (and alarms in step) while the app is closed. */
@@ -265,7 +265,7 @@ internal class SyncFolder(root: File, private val peerId: String) {
         if (parsed != null && id != null && id.matches(Regex("[a-z0-9]{6,32}"))) {
             return DeviceSettings(
                 id = id,
-                bluetoothEnabled = parsed["bt"] == true,
+                withDevices = parsed["bt"] == true,
                 peers = peersOf(parsed),
                 keepAlive = parsed["bg"] == true,
             )
@@ -286,7 +286,7 @@ internal class SyncFolder(root: File, private val peerId: String) {
         val first = s.peers.firstOrNull()
         val json = MiniJson.write(
             linkedMapOf(
-                "id" to s.id, "bt" to s.bluetoothEnabled, "peerAddress" to first?.address,
+                "id" to s.id, "bt" to s.withDevices, "peerAddress" to first?.address,
                 "peerName" to first?.name, "peerDevice" to first?.deviceId, "bg" to s.keepAlive,
                 "peers" to s.peers.map { linkedMapOf("address" to it.address, "name" to it.name, "device" to it.deviceId) },
             )

@@ -9,6 +9,7 @@ Put a `Plug("<slot>", …)` into `plugs` of your manifest. The owner of the slot
 | Slot | What a plug does there | Offered by | Used by |
 |---|---|---|---|
 | `backup.after-restore` | a box to tick in the restore window; its command is sent when the restored data is in | backup-restore | shutdown |
+| `sync.connection` | a way to reach other devices, for the list Other devices; needs the commands `radio.read`, `devices.read`, `listening.start`, `listening.stop`, `connection.start`, `connection.stop` | multi-device-sync | bluetooth |
 | `settings.toolbar` | a button in the toolbar of Settings, with an icon, that has to be held for 3 seconds; a tap shows its label | settings-screens | shutdown |
 | `settings.menu` | an entry of the overflow menu of Settings | settings-screens | shutdown |
 | `settings.page` | a row in Settings, tab app, with a second line; for the settings page of a capability | settings-screens | nobody yet |
@@ -76,6 +77,8 @@ The ONLY capability that touches Android's Bluetooth (7.80.0; the radio was a fi
 | `bluetooth/connection.stop` | `bluetooth.connection.stop` | close a connection nobody wants | multi-device-sync |
 
 Reports: `radio.changed`, `connection.changed`
+
+Plugs in: "Bluetooth" into `sync.connection`
 
 ### boot-receiver
 

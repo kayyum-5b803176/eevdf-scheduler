@@ -4,26 +4,22 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.eevdf.kernel.eventbus.CapabilityStart
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Connection
+import com.eevdf.kernel.network.ConnectionSource
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
 import com.eevdf.kernel.network.Node
-import java.io.InputStream
-import java.io.OutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 
-/** The bytes of one open connection to another user. [close] may be called from any thread and ends it on both sides. */
-class AdbConnection internal constructor(val input: InputStream, val output: OutputStream, private val onClose: () -> Unit) {
-    fun close() = onClose()
-}
-
 /** What this capability answers on the packet network. Flat [Fields] both ways. Made at process start (see `ApplicationEntry`). */
-class AdbEndpoints(private val appContext: Context, net: CoreRouter) : CapabilityStart {
+class AdbEndpoints(private val appContext: Context, net: CoreRouter) : CapabilityStart, ConnectionSource {
+    override val owner = "adb"
 
     private val port = net.port(Node("adb", FILE))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -73,11 +69,8 @@ class AdbEndpoints(private val appContext: Context, net: CoreRouter) : Capabilit
         }
     }
 
-    /**
-     * The bytes of connection [id], once: the caller owns them from now on and closes them. Null when there is no such connection (any
-     * more). The one thing here that is not asked by message, see the manifest.
-     */
-    fun open(id: Long): AdbConnection? = UserConnections.open(id)?.let { AdbConnection(it.input, it.output, it::close) }
+    /** The one thing here that is not asked by message, see [ConnectionSource]. */
+    override fun open(id: Long): Connection? = UserConnections.open(id)?.let { Connection(it.input, it.output, it::close) }
 
     private fun allowed() = appContext.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
 

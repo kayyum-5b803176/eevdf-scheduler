@@ -7,7 +7,7 @@ import com.eevdf.kernel.network.Node
 
 /**
  * The phone part of a device id (7.86.0). A user whose sync folder is inside the app is a device of its own, `<phone's id>u<user>`. For the
- * alarm, the clocks and the Bluetooth links, all users of one phone are still one phone, as they are on a shared SD card.
+ * alarm, the clocks and the links to other devices, all users of one phone are still one phone, as they are on a shared SD card.
  */
 internal fun phoneOf(device: String): String = device.take(PHONE_ID)
 private const val PHONE_ID = 12
@@ -15,7 +15,8 @@ private const val PHONE_ID = 12
 /** This device and the devices chosen to sync with, as `devices.read` answers them. */
 internal data class SyncDevices(
     val id: String,
-    val bluetooth: Boolean,
+    /** Sync with other devices is on. */
+    val withDevices: Boolean,
     /** Keep the link while the app is closed. */
     val keepAlive: Boolean,
     val peers: List<Peer>,
@@ -51,17 +52,17 @@ internal class FolderLine(net: CoreRouter) {
     suspend fun devices(withWaiting: Boolean = false): SyncDevices? {
         val f = try { ask(DEVICES_READ, Fields.of("withWaiting" to withWaiting), LOCAL_SMALL_MS) } catch (_: IllegalStateException) { return null }
         return SyncDevices(
-            f.string("id"), f.boolean("bluetooth"), f.boolean("keepAlive"),
+            f.string("id"), f.boolean("withDevices"), f.boolean("keepAlive"),
             (1..f.long("peers").toInt()).map { n -> SyncDevices.Peer(f.string("address$n"), f.string("name$n"), f.stringOr("device$n", "").ifEmpty { null }) },
             f.booleanOr("waiting", false),
         )
     }
 
-    /** Switches Bluetooth sync; [chosen] (address to name) replaces the chosen devices, null leaves them. Throws when it was not saved. */
-    suspend fun setBluetooth(on: Boolean, chosen: Map<String, String>?) {
+    /** Switches the sync with other devices; [chosen] (address to name) replaces the chosen devices, null leaves them. Throws when it was not saved. */
+    suspend fun setDevices(on: Boolean, chosen: Map<String, String>?) {
         val list = chosen?.entries?.flatMapIndexed { i, (address, name) -> listOf("address${i + 1}" to address, "name${i + 1}" to name) }.orEmpty()
         val count = if (chosen == null) emptyList() else listOf("peers" to chosen.size)
-        ask(DEVICES_WRITE, Fields.of("bluetooth" to on, *count.toTypedArray(), *list.toTypedArray()), LOCAL_SMALL_MS)
+        ask(DEVICES_WRITE, Fields.of("withDevices" to on, *count.toTypedArray(), *list.toTypedArray()), LOCAL_SMALL_MS)
     }
 
     suspend fun setKeepAlive(on: Boolean) { ask(DEVICES_WRITE, Fields.of("keepAlive" to on), LOCAL_SMALL_MS) }

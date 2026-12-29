@@ -40,4 +40,38 @@ class SlotBoardTest {
     }
 
     @Test(expected = IllegalArgumentException::class) fun `a plug does one thing`() { Plug("settings.menu", "Both", call = stop, opens = "a.b.C") }
+
+    // ── A slot that asks for commands (7.91.0) ──
+
+    private val sync = object : M("sync") {
+        override val slots = mapOf("sync.connection" to "a way")
+        override val slotCalls = mapOf("sync.connection" to setOf("radio.read"))
+    }
+    private val cable = object : M("cable") {
+        override val serves = setOf(Address("cable", "radio.read"), Address("cable", "devices.write"))
+        override val plugs = listOf(Plug("sync.connection", "Cable", answers = "cable"))
+        override val multicastPublishes = setOf(Multicasts.RADIO_CHANGED)
+    }
+
+    @Test fun `the owner may ask who is plugged in for the slot's commands, from any folder, and nothing else`() = runBlocking {
+        val net = CoreRouter(Supervisor(), BusLog(), AccessRules.fromManifests(listOf(sync, cable)))
+        for (a in cable.serves) net.serve(a, "f.kt", EndpointHandler<Fields, Fields> { _ -> Fields.EMPTY })
+        for (port in listOf(net.port(Node("sync", "page.kt")), net.port(Node("sync", "link", "line.kt")))) {
+            assertTrue(port.call<Fields, Fields>(Address("cable", "radio.read"), Fields.EMPTY) is Reply.Ok)
+            assertTrue(port.call<Fields, Fields>(Address("cable", "devices.write"), Fields.EMPTY) !is Reply.Ok)
+        }
+        assertEquals(setOf(Address("cable", "radio.read")), SlotBoard(listOf(sync, cable)).opened(sync))
+    }
+
+    @Test fun `a report says who sent it`() = runBlocking {
+        val hears = Address("listener", "radio.changed")
+        val listener = object : M("listener") { override val serves = setOf(hears); override val multicastSubscribes = setOf(Multicasts.RADIO_CHANGED) }
+        val net = CoreRouter(Supervisor(), BusLog(), AccessRules.fromManifests(listOf(cable, listener)))
+        var from = ""
+        net.serve(hears, "f.kt", EndpointHandler<Fields, Unit> { f -> from = f.sender })
+        net.subscribe(Multicasts.RADIO_CHANGED, hears)
+        net.port(Node("cable", "c.kt")).multicast(Multicasts.RADIO_CHANGED, Fields.EMPTY).await()
+        assertEquals("cable", from)
+        assertEquals("", Fields.EMPTY.sender)
+    }
 }

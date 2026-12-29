@@ -227,6 +227,14 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Sync with another phone (by hand, two phones; 7.91.0)
+
+1. Install over 7.90.0 on one phone only: the chosen devices are still ticked, and it links with the phone that has the older version.
+2. On both: change a task here, it is there within two seconds, and back.
+3. Bluetooth off: "Bluetooth is switched off" on the bluetooth tab. On again: it links by itself.
+4. Take away "Nearby devices" in Android's settings, open the app, tap Other devices: Android asks for it, then the list opens.
+5. "Keep syncing when the app is closed" on, close the app: a change still arrives.
+
 ## Messages between users (by hand, a phone with two Android users; 7.84.0)
 
 Settings → app → event handle service, card "Other users". Install the app and open it once in both users. `adb shell pm list users` lists them. Logcat tag `AdbUsers`.

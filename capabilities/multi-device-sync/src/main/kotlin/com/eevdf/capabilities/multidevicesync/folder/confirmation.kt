@@ -16,7 +16,7 @@ internal object Confirmation {
     /** The dot: other devices are chosen and none is known to have the newest changes. Without other devices the shared folder alone counts. */
     fun waiting(engine: SyncEngine?, folder: SyncFolder?): Boolean {
         val s = runCatching { folder?.deviceSettings() }.getOrNull() ?: return false
-        if (!s.bluetoothEnabled || s.peers.isEmpty()) return false
+        if (!s.withDevices || s.peers.isEmpty()) return false
         return runCatching { unconfirmed(engine!!, folder!!) }.getOrDefault(true)
     }
 

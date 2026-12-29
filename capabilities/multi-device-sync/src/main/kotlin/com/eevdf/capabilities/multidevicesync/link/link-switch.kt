@@ -2,14 +2,16 @@ package com.eevdf.capabilities.multidevicesync
 
 import android.content.Context
 import com.eevdf.kernel.clock.Clock
+import com.eevdf.kernel.network.ConnectionSource
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Plug
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 
 /**
  * The switch of the `link/` folder (7.79.5): the ONLY file of this folder that the coordinator may use. Orders arrive as local packets
- * (see [LinkEndpoints]) and what a round did leaves as one. Quick looks (is a link open, is Bluetooth on) stay plain functions, and so
+ * (see [LinkEndpoints]) and what a round did leaves as one. Quick looks (is a link open, is the radio on) stay plain functions, and so
  * does [connect], which is called every few seconds and would only crowd the bus log.
  *
  * It holds the open links, so it is made once per coordinator and is not an `object`.
@@ -22,9 +24,10 @@ internal class LinkSwitch(
     /** The coordinator's one lock: a round never overlaps a local sync, a restore or another round. */
     lock: Mutex,
     folder: FolderLine,
-    channels: DeviceChannels,
-    /** The same for connections to the other users of this phone. */
-    userChannels: DeviceChannels,
+    /** What is plugged into `sync.connection`. */
+    plugs: List<Plug>,
+    /** The bytes of a connection, whoever holds it. */
+    sources: Set<ConnectionSource>,
     user: Int,
     /** The sync folder is the one inside the app. */
     own: () -> Boolean,
@@ -36,14 +39,14 @@ internal class LinkSwitch(
     confirm: (DeviceExchange.Result) -> Unit,
     onStatus: (String) -> Unit,
     onFailure: suspend (String) -> Unit,
-    /** Bluetooth went on or off. */
+    /** A radio went on or off. */
     onRadio: () -> Unit,
 ) {
-    private val radio = RadioLine(net)
+    private val radios = Radios(net, plugs, sources)
     private val clocks = ClockReport(context, net)
-    private val desk: LinkEndpoints = LinkEndpoints(net, { links }, { users }, radio, onRadio)
+    private val desk: LinkEndpoints = LinkEndpoints(net, { links }, { users }, radios, onRadio)
     private val links: PhoneLinks = PhoneLinks(
-        radio = radio, channels = channels, clock = clock, scope = scope, lock = lock, folder = folder,
+        radios = radios, clock = clock, scope = scope, lock = lock, folder = folder,
         openExchange = { progress -> openExchange(clocks::steady, progress) },
         ready = { ready(it) }, mayDial = { onScreen() || it.keepAlive },
         onRound = { round ->
@@ -57,7 +60,7 @@ internal class LinkSwitch(
         onStatus = onStatus, onFailure = onFailure,
     )
     private val users: UserLinks = UserLinks(
-        line = UserLine(net), channels = userChannels, clock = clock, scope = scope, lock = lock, me = user, syncEnabled = syncEnabled, own = own, memory = known,
+        line = UserLine(net, sources), clock = clock, scope = scope, lock = lock, me = user, syncEnabled = syncEnabled, own = own, memory = known,
         openExchange = { progress -> openExchange(null, progress) },   // one phone, one clock
         onRound = { from, round ->
             scope.launch { desk.report(round, samePhone = true) }
@@ -67,19 +70,18 @@ internal class LinkSwitch(
 
     init { desk.serve() }
 
-    /** Asks `bluetooth` how the radio is: when the app opens, and after the permission may have changed. */
-    suspend fun look() = radio.look()
+    /** Asks whoever is plugged in how its radio is: when the app opens, and after the permission may have changed. */
+    suspend fun look() = radios.look()
 
-    val isAvailable: Boolean get() = radio.state.available
-    fun hasPermission(): Boolean = radio.state.permitted
-    fun isOn(): Boolean = radio.state.on
+    /** The ways to other devices, for the settings page: names, permissions and what is in the way. */
+    val ways: Radios get() = radios
 
-    /** Paired devices as (name, address), for the settings screen. */
-    suspend fun pairedDevices(): List<Pair<String, String>> = radio.paired()
+    /** The devices that can be chosen, as (name, address), for the settings page. */
+    suspend fun pairedDevices(): List<Pair<String, String>> = radios.paired()
 
-    /** Could the chosen devices be linked now: sync and Bluetooth sync on, a device chosen, the radio on and allowed. */
+    /** Could the chosen devices be linked now: sync and sync with other devices on, a device chosen, its radio on and allowed. */
     fun ready(s: SyncDevices?): Boolean =
-        syncEnabled() && s != null && s.bluetooth && s.peers.isNotEmpty() && isAvailable && hasPermission() && isOn()
+        syncEnabled() && s != null && s.withDevices && radios.usable(s.peers)
 
     /** Is there anyone to tell at once: a linked device, or another user of this phone? */
     fun anyone(): Boolean = links.anyOpen() || users.isOn()

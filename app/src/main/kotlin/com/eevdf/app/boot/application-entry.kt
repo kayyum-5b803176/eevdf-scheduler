@@ -4,7 +4,6 @@ import android.app.Application
 import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
 import com.eevdf.capabilities.accessibility.AccessibilityStatus
-import com.eevdf.capabilities.bluetooth.BluetoothConnections
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
 import com.eevdf.capabilities.settingsstorage.SettingKeeper
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
@@ -74,8 +73,7 @@ class ApplicationEntry : Application() {
     @Inject lateinit var accessibilityStatus: AccessibilityStatus   // answers accessibility.status-requested
     @Inject lateinit var overlayCommandHandler: OverlayCommandHandler
     @Inject lateinit var settingKeeper: SettingKeeper               // writes a changed setting to its table; before anything can change one
-    @Inject lateinit var bluetoothConnections: BluetoothConnections     // serves bluetooth/…; before the sync, which asks it
-    /** Every capability that hands itself over (7.90.0), whatever its name: made here, so each answers from the first moment of the process. */
+    /** Every capability that hands itself over (7.90.0), whatever its name: made here, before the sync, which asks some of them, so each answers from the first moment of the process. */
     @Inject lateinit var selfStarting: Set<@JvmSuppressWildcards CapabilityStart>
     @Inject lateinit var syncCoordinator: SyncCoordinator
     @Inject lateinit var taskSavedCompactionHandler: TaskSavedCompactionHandler

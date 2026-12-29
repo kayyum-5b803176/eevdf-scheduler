@@ -1,5 +1,7 @@
 package com.eevdf.capabilities.bluetooth
 
+import android.Manifest
+import android.provider.Settings
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
@@ -22,7 +24,7 @@ internal class BluetoothEndpoints(
     private val port = net.port(Node("bluetooth", FILE))
 
     fun serve() {
-        // {} → {available, permitted, on, listening}
+        // {} → {available, permitted, on, listening, permission, permissionName, settings}: the last three are for whoever asks the person
         net.serve(RADIO_READ, FILE, EndpointHandler<Fields, Fields> { _ -> state() })
         // {} → {devices, address1, name1 …}
         net.serve(DEVICES_READ, FILE, EndpointHandler<Fields, Fields> { _ ->
@@ -58,6 +60,7 @@ internal class BluetoothEndpoints(
 
     private fun state() = Fields.of(
         "available" to radio.isAvailable, "permitted" to radio.hasPermission(), "on" to radio.isOn(), "listening" to connections.isListening,
+        "permission" to Manifest.permission.BLUETOOTH_CONNECT, "permissionName" to "Nearby devices", "settings" to Settings.ACTION_BLUETOOTH_SETTINGS,
     )
 
     private fun orError(work: () -> Fields): Fields = try {

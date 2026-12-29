@@ -1,6 +1,8 @@
 package com.eevdf.kernel.network
 
 import com.eevdf.kernel.eventbus.CapabilityManifest
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * Who may send what, hop by hop, and who may serve what. Built once from the manifests, which are written at development; nothing
@@ -11,13 +13,14 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
  *  - a service may register only what it lists in `serves`, and join only the groups it lists in `joins`;
  *  - a group send is an ordinary send to a group address (`Address("group", …)`), so the sender lists that address in `calls` and `switchCalls`;
  *  - an address in any manifest's `critical` is tried even while its service is quarantined;
- *  - whoever offers a slot may send what is plugged into it ([Plug.call], 7.90.0);
+ *  - whoever offers a slot may send what is plugged into it, from any of its folders ([SlotBoard.opened], 7.90.0);
  *  - a manifest's `profile` says how many packets its service handles at once and how many may wait (7.44.0).
  */
 class AccessRules private constructor(
     private val enforcing: Boolean,
     private val switchCalls: Map<String, Map<String, Set<Address>>>,
     private val calls: Map<String, Set<Address>>,
+    private val opened: Map<String, Set<Address>>,
     private val serves: Map<String, Set<Address>>,
     private val joins: Map<String, Set<Address>>,
     private val publishes: Map<String, Set<Multicast>>,
@@ -27,10 +30,10 @@ class AccessRules private constructor(
 ) {
     /** May [node]'s switch let a packet for [to] out? */
     fun mayLeaveSwitch(node: Node, to: Address): Boolean =
-        !enforcing || switchCalls[node.service]?.get(node.switch)?.contains(to) == true
+        !enforcing || switchCalls[node.service]?.get(node.switch)?.contains(to) == true || opened[node.service]?.contains(to) == true
 
     /** May the router of [service] let a packet for [to] out? */
-    fun mayLeaveRouter(service: String, to: Address): Boolean = !enforcing || calls[service]?.contains(to) == true
+    fun mayLeaveRouter(service: String, to: Address): Boolean = !enforcing || calls[service]?.contains(to) == true || opened[service]?.contains(to) == true
 
     /** May the service named in [address] register it? */
     fun mayServe(address: Address): Boolean = !enforcing || serves[address.service]?.contains(address) == true
@@ -51,13 +54,14 @@ class AccessRules private constructor(
     fun isCritical(address: Address): Boolean = address in critical
 
     companion object {
-        val OPEN = AccessRules(false, emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptySet(), emptyMap())
+        val OPEN = AccessRules(false, emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptySet(), emptyMap())
 
         fun fromManifests(manifests: List<CapabilityManifest>): AccessRules = AccessRules(
             enforcing = true,
             switchCalls = manifests.associate { it.capabilityId to it.switchCalls },
-            // A plug that sends a message brings the permission for it: the owner of the slot may send it, without naming it itself.
-            calls = SlotBoard(manifests).let { board -> manifests.associate { m -> m.capabilityId to m.calls + m.slots.keys.flatMap { board.plugs(it) }.mapNotNull { it.call } } },
+            calls = manifests.associate { it.capabilityId to it.calls },
+            // A plug brings the permission for its messages: the owner of the slot may send them, without naming them itself.
+            opened = SlotBoard(manifests).let { board -> manifests.associate { it.capabilityId to board.opened(it) } },
             serves = manifests.associate { it.capabilityId to it.serves },
             joins = manifests.associate { it.capabilityId to it.joins },
             publishes = manifests.associate { it.capabilityId to it.multicastPublishes },
@@ -69,8 +73,10 @@ class AccessRules private constructor(
 }
 
 /**
- * What one capability puts into a [CapabilityManifest.slots] of another (7.90.0): what the person sees, and what happens then. Either [call],
- * a message with no fields whose answer may hold `error` with a text for the person, or [opens], the class name of a page.
+ * What one capability puts into a [CapabilityManifest.slots] of another (7.90.0): what the person sees, and what happens then. One of
+ *  - [call], a message with no fields whose answer may hold `error` with a text for the person;
+ *  - [opens], the class name of a page;
+ *  - [answers], its own id, for a slot that asks for commands ([CapabilityManifest.slotCalls]): it answers every one of them.
  */
 class Plug(
     val slot: String,
@@ -81,12 +87,33 @@ class Plug(
     val icon: Int = 0,
     val call: Address? = null,
     val opens: String? = null,
+    val answers: String? = null,
 ) {
-    init { require((call == null) != (opens == null)) { "The plug '$label' in $slot needs either call or opens." } }
+    init { require(listOfNotNull(call, opens, answers).size == 1) { "The plug '$label' in $slot needs one of call, opens and answers." } }
 }
 
 /** Finds what is plugged in where. Built from the manifests, so it never changes while the app runs. */
 class SlotBoard(private val manifests: List<CapabilityManifest>) {
     /** Everything plugged into [slot], by the name of the capability it comes from. */
     fun plugs(slot: String): List<Plug> = manifests.sortedBy { it.capabilityId }.flatMap { m -> m.plugs.filter { it.slot == slot } }
+
+    /** The messages that [owner] may send because of what is plugged into its slots. */
+    fun opened(owner: CapabilityManifest): Set<Address> = owner.slots.keys.flatMap { slot ->
+        plugs(slot).flatMap { plug -> listOfNotNull(plug.call) + (plug.answers?.let { id -> owner.slotCalls[slot].orEmpty().map { Address(id, it) } }.orEmpty()) }
+    }.toSet()
+}
+
+/** The bytes of one open connection. [close] may be called from any thread and ends it on both sides. */
+class Connection(val input: InputStream, val output: OutputStream, private val onClose: () -> Unit) {
+    fun close() = onClose()
+}
+
+/**
+ * Handed to the app by every capability that serves `connection.start` (7.91.0), because a stream is the one thing that no message can carry.
+ * [open] gives connection number `id`, once: the caller owns it from then on and closes it. Null when it is gone.
+ */
+interface ConnectionSource {
+    /** The capability's id. */
+    val owner: String
+    fun open(id: Long): Connection?
 }

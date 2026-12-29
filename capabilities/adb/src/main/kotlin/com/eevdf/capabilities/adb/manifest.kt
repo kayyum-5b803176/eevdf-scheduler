@@ -12,7 +12,7 @@ import com.eevdf.kernel.network.Multicasts
  *
  * It makes and holds connections to other users (7.86.0) and reports one that another user opened ([Multicasts.CONNECTION_CHANGED]). As
  * with `bluetooth`, the bytes of a connection are a stream, which no message can carry: the one who asked opens connection number `id`
- * through an interface of its own, and the composition layer answers it with [AdbEndpoints.open].
+ * through the kernel's `ConnectionSource`.
  *
  * It also answers a test question, "which other users answer, and how fast is 1 MB?", for phones that do not deliver such messages.
  */

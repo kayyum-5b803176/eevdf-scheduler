@@ -1,7 +1,6 @@
 package com.eevdf.capabilities.multidevicesync
 
 import android.content.Intent
-import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
@@ -24,7 +23,8 @@ import javax.inject.Inject
  * Multiuser sync (`assets/screens/multiuser-sync.screen.yaml`), two tabs.
  *
  * config: Sync (switch, with a sync-now icon while on), Sync Folder (with an icon to choose the SD card or ADB), When a timer ends, Details.
- * bluetooth: Sync with another phone, Other phone, Keep syncing when the app is closed, Bluetooth status.
+ * bluetooth: Sync with other devices, Other devices, Keep syncing when the app is closed, Bluetooth status. What the ways to other
+ * devices are called and what they need of Android comes from whoever is plugged into `sync.connection`.
  *
  * The user chooses the shared folder (the same one in every user), switches sync on (if the folder already holds other users'
  * data and this user has tasks of their own, they are asked once what to do with them), and normally does nothing more.
@@ -43,23 +43,23 @@ class MultiUserSyncActivity : ScreenActivity() {
     private lateinit var folderCard: StatusHandle
     private lateinit var ringCard: ChoiceHandle
     private lateinit var detailsCard: StatusHandle
-    private lateinit var bluetoothCard: ToggleHandle
+    private lateinit var devicesCard: ToggleHandle
     private lateinit var peerCard: MultiChoiceHandle
     private lateinit var keepAliveCard: ToggleHandle
     private lateinit var btStatusCard: StatusHandle
 
-    /** The open Details or Bluetooth status sheet, redrawn when the state changes; null when none is open. */
+    /** The open Details or status sheet, redrawn when the state changes; null when none is open. */
     private var detailsSheet: OptionSheet.ActionSheetHandle? = null
     private var btSheet: OptionSheet.ActionSheetHandle? = null
 
     private var pendingPhonePicker = false
 
-    /** "Nearby devices" — needed once in every Android user that should take part. */
-    private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            coordinator.bluetoothPermissionGranted()
-            if (pendingPhonePicker) choosePhone()
-        }
+    /** For example "Nearby devices" — needed once in every Android user that should take part. */
+    private val devicePermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        val granted = answers.values.any { it }
+        if (granted) coordinator.devicePermissionGranted()
+        // A way that needs nothing more is enough to choose from.
+        if (pendingPhonePicker && (granted || coordinator.ui.value.btPermission)) choosePhone()
         pendingPhonePicker = false
     }
 
@@ -87,7 +87,7 @@ class MultiUserSyncActivity : ScreenActivity() {
         folderCard = screen.status("folder")
         ringCard = screen.choice("ring-mode")
         detailsCard = screen.status("details")
-        bluetoothCard = screen.toggle("bluetooth")
+        devicesCard = screen.toggle("bluetooth")
         peerCard = screen.multichoice("peer")
         keepAliveCard = screen.toggle("keep-alive")
         btStatusCard = screen.status("bt-status")
@@ -116,11 +116,11 @@ class MultiUserSyncActivity : ScreenActivity() {
             detailsSheet = OptionSheet.showActions(this, { detailLines(coordinator.ui.value) }, { emptyList() }, onDismiss = { detailsSheet = null })
         }
 
-        bluetoothCard.onChange { checked -> onBluetoothChanged(checked) }
+        devicesCard.onChange { checked -> onDevicesChanged(checked) }
         peerCard.onOpen { onChoosePhone() }
         keepAliveCard.onChange { checked -> onKeepAliveChanged(checked) }
         btStatusCard.onClick {
-            btSheet = OptionSheet.showActions(this, { bluetoothLines(coordinator.ui.value) }, { emptyList() }, onDismiss = { btSheet = null })
+            btSheet = OptionSheet.showActions(this, { deviceLines(coordinator.ui.value) }, { emptyList() }, onDismiss = { btSheet = null })
         }
 
         lifecycleScope.launch {
@@ -175,28 +175,28 @@ class MultiUserSyncActivity : ScreenActivity() {
         }
     }
 
-    // ── Bluetooth ─────────────────────────────────────────────────────────────
+    // ── Other devices ─────────────────────────────────────────────────────────────
 
-    private fun onBluetoothChanged(checked: Boolean) {
+    private fun onDevicesChanged(checked: Boolean) {
         val state = coordinator.ui.value
         if (checked && !state.btAvailable) {
-            bluetoothCard.checked = false
-            say("No Bluetooth", "This phone has no Bluetooth.")
+            devicesCard.checked = false
+            sayNone(state)
             return
         }
         if (checked && !state.enabled) {
-            bluetoothCard.checked = false
+            devicesCard.checked = false
             say("Switch Sync on first", "Phone-to-phone sync works through Sync. Switch it on on the config tab, then come back.")
             return
         }
         if (checked && !state.btPermission) {
-            bluetoothCard.checked = false
+            devicesCard.checked = false
             pendingPhonePicker = state.btPeers.isEmpty()
-            bluetoothPermission.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
-            coordinator.setBluetooth(true)
+            devicePermission.launch(state.btMissing.toTypedArray())
+            coordinator.setDevices(true)
             return
         }
-        coordinator.setBluetooth(checked)
+        coordinator.setDevices(checked)
         if (checked && state.btPeers.isEmpty()) choosePhone()
     }
 
@@ -213,32 +213,33 @@ class MultiUserSyncActivity : ScreenActivity() {
     private fun onChoosePhone() {
         val state = coordinator.ui.value
         if (!state.btAvailable) {
-            say("No Bluetooth", "This phone has no Bluetooth.")
+            sayNone(state)
             return
         }
-        if (!state.btPermission) {
+        if (state.btMissing.isNotEmpty()) {
             pendingPhonePicker = true
-            bluetoothPermission.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+            devicePermission.launch(state.btMissing.toTypedArray())
         } else {
             choosePhone()
         }
     }
 
-    /** Lists the phones already paired in Android's Bluetooth settings; nothing is scanned. */
+    private fun sayNone(state: SyncCoordinator.UiState) = say("No ${state.btNames}", "This phone has no ${state.btNames}.")
+
+    /** Lists the devices already paired in Android's settings; nothing is scanned. */
     private fun choosePhone() {
         lifecycleScope.launch { showPhones(coordinator.pairedPhones()) }
     }
 
     private fun showPhones(phones: List<Pair<String, String>>) {
         if (phones.isEmpty()) {
-            MaterialAlertDialogBuilder(this)
+            val state = coordinator.ui.value
+            val dialog = MaterialAlertDialogBuilder(this)
                 .setTitle("No paired devices")
-                .setMessage("Pair the devices in Android's Bluetooth settings first, then come back here.")
-                .setPositiveButton("Open Bluetooth settings") { _, _ ->
-                    startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-                }
+                .setMessage("Pair the devices in Android's ${state.btNames} settings first, then come back here.")
                 .setNegativeButton("Cancel", null)
-                .show()
+            if (state.btSettings.isNotEmpty()) dialog.setPositiveButton("Open ${state.btNames} settings") { _, _ -> startActivity(Intent(state.btSettings)) }
+            dialog.show()
             return
         }
         // Two devices can have the same name: then the end of the address tells them apart.
@@ -248,7 +249,7 @@ class MultiUserSyncActivity : ScreenActivity() {
         peerCard.choose(labels.keys.toList(), labels.filterValues { it.first in chosen }.keys) { now ->
             // A chosen device that is not paired any more stays chosen; it is only not listed here.
             val unlisted = coordinator.ui.value.btPeers.filterKeys { address -> labels.values.none { it.first == address } }
-            coordinator.setBluetooth(true, unlisted + now.mapNotNull { labels[it] })
+            coordinator.setDevices(true, unlisted + now.mapNotNull { labels[it] })
         }
     }
 
@@ -271,22 +272,22 @@ class MultiUserSyncActivity : ScreenActivity() {
         ringCard.selected = if (state.ringHandover) RING_HANDOVER else RING_SWARM
         detailsCard.state = "${state.members.size} members · ${state.pendingChanges} waiting"
 
-        if (bluetoothCard.checked != state.btEnabled) bluetoothCard.checked = state.btEnabled
-        bluetoothCard.detail = if (state.btEnabled) shortBluetooth(state) else null
+        if (devicesCard.checked != state.btEnabled) devicesCard.checked = state.btEnabled
+        devicesCard.detail = if (state.btEnabled) shortState(state) else null
         peerCard.summary = state.btPeers.values.joinToString().ifEmpty { "No device chosen" }
         if (keepAliveCard.checked != state.btKeepAlive) keepAliveCard.checked = state.btKeepAlive
         btStatusCard.state = when {
             state.btLastExchangeMs > 0L -> "last exchange ${formatAgo(state.btLastExchangeMs)}"
-            else -> shortBluetooth(state)
+            else -> shortState(state)
         }
 
         detailsSheet?.refresh()
         btSheet?.refresh()
     }
 
-    /** One short phrase for the state of the Bluetooth link; the full text is in the status sheet. */
-    private fun shortBluetooth(s: SyncCoordinator.UiState): String = when {
-        !s.btAvailable -> "no Bluetooth"
+    /** One short phrase for the state of the links; the full text is in the status sheet. */
+    private fun shortState(s: SyncCoordinator.UiState): String = when {
+        !s.btAvailable -> "no ${s.btNames}"
         !s.enabled -> "sync is off"
         !s.btPermission -> "needs permission"
         s.btPeers.isEmpty() -> "no device chosen"
@@ -319,7 +320,7 @@ class MultiUserSyncActivity : ScreenActivity() {
         return lines
     }
 
-    private fun bluetoothLines(s: SyncCoordinator.UiState): List<Pair<String, String>> {
+    private fun deviceLines(s: SyncCoordinator.UiState): List<Pair<String, String>> {
         val lines = ArrayList<Pair<String, String>>()
         lines.add("Status" to if (!s.enabled) "Switch Sync on first." else s.btStatus)
         if (s.btLastExchangeMs > 0L) lines.add("Last exchange" to "${formatAgo(s.btLastExchangeMs)} — ${s.btLastSummary ?: ""}")

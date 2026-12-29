@@ -65,18 +65,18 @@ class FolderEndpointsTest {
 
     @Test fun `the chosen devices are shared by the profiles and keep what was learned`() = runBlocking {
         val a = Profile("aaaa"); val b = Profile("bbbb")
-        a.line.setBluetooth(true, mapOf("AA:1" to "Pixel", "AA:2" to "Tab"))
+        a.line.setDevices(true, mapOf("AA:1" to "Pixel", "AA:2" to "Tab"))
         a.line.learned("aa:1", "device1")
         b.line.setKeepAlive(true)
-        a.line.setBluetooth(true, mapOf("AA:1" to "Pixel", "AA:3" to "Old phone"))
+        a.line.setDevices(true, mapOf("AA:1" to "Pixel", "AA:3" to "Old phone"))
         val seen = b.line.devices()!!
         assertEquals(a.line.devices(), seen)
-        assertTrue(seen.bluetooth && seen.keepAlive)
+        assertTrue(seen.withDevices && seen.keepAlive)
         assertEquals(listOf(SyncDevices.Peer("AA:1", "Pixel", "device1"), SyncDevices.Peer("AA:3", "Old phone", null)), seen.peers)
-        a.line.setBluetooth(false, null)
+        a.line.setDevices(false, null)
         assertEquals(2, b.line.devices()!!.peers.size)
-        assertFalse(b.line.devices()!!.bluetooth)
-        a.line.setBluetooth(true, emptyMap())
+        assertFalse(b.line.devices()!!.withDevices)
+        a.line.setDevices(true, emptyMap())
         assertTrue(b.line.devices()!!.peers.isEmpty())
     }
 
@@ -84,7 +84,7 @@ class FolderEndpointsTest {
         val a = Profile("aaaa")
         a.add("1"); a.line.round(true)
         assertFalse(a.line.devices(withWaiting = true)!!.waiting)      // no other device chosen: the folder is enough
-        a.line.setBluetooth(true, mapOf("AA:1" to "Pixel"))
+        a.line.setDevices(true, mapOf("AA:1" to "Pixel"))
         assertTrue(a.line.devices(withWaiting = true)!!.waiting)
         Confirmation.note(a.engine, a.desk.folder()!!.inventory())
         assertFalse(a.line.devices(withWaiting = true)!!.waiting)

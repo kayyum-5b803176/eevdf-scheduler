@@ -31,7 +31,7 @@ is closed, replaced or restarted.
 | `folder-line.kt` | Asks the folder by bus v2 message: `journal.write`, `round.start`, `devices.read`, `devices.write` | no |
 | `folder/folder-switch.kt` / `folder/folder-endpoints.kt` | The folder's only door / what it answers | switch only |
 | `folder/sync-session.kt` | One full cycle: send, read, join, send, tidy | no |
-| `link/radio-line.kt`, `link/device-channel.kt` | Asks the `bluetooth` capability for the radio and connections / the bytes of one connection | no |
+| `link/radios.kt`, `link/radio-line.kt` | All ways to other devices, whatever is plugged into the slot `sync.connection` (`bluetooth` today) / asks one of them for its radio and connections | no |
 | `link-line.kt` | Orders the Bluetooth links by bus v2 message: `link.start`, `link.stop`, `exchange.start` | no |
 | `link/link-switch.kt` / `link/link-endpoints.kt` | The links' only door / what they answer; reports `exchange.changed` after a round | switch only |
 | `engine/task-run-invariants.kt` | "Only one task runs" repair after a merge | no |
@@ -149,7 +149,7 @@ once an hour.
 
 ## 5c. Two phones (Bluetooth)
 
-`folder/device-exchange.kt` (pure, tested over a pipe) + the `bluetooth` capability (radio and connections, 7.80.0).
+`folder/device-exchange.kt` (pure, tested over a pipe) + whoever is plugged into `sync.connection` (7.91.0; `bluetooth` today).
 Bluetooth **copies the sync folder's files** between two phones; the normal
 sync then reads them, so the merge engine does not know a second phone exists.
 

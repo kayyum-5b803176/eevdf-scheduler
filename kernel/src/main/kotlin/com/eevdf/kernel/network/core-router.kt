@@ -547,7 +547,7 @@ class CoreRouter(
                 }
                 val missed = multicastGroups.missedBefore(seat, from.service, sequence)
                 @Suppress("UNCHECKED_CAST")
-                val copy = if (payload is Fields) payload.withMulticast(sequence, missed) as Req else payload
+                val copy = if (payload is Fields) payload.withMulticast(sequence, missed, from.service) as Req else payload
                 val outcome = try {
                     deliver<Req, Unit>(trace, member, copy, timeoutMillis, core)
                 } catch (e: CancellationException) {

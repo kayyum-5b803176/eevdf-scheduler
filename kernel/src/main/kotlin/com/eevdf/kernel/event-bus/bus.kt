@@ -66,6 +66,12 @@ interface CapabilityManifest {
      */
     val slots: Map<String, String> get() = emptyMap()
 
+    /**
+     * For a slot whose plugs must answer commands (7.91.0): the slot's name to those commands, for example `"sync.connection" to setOf("radio.read")`.
+     * Who plugs in serves them under its own id and says so with [com.eevdf.kernel.network.Plug.answers]; the build checks it.
+     */
+    val slotCalls: Map<String, Set<String>> get() = emptyMap()
+
     /** What this capability plugs into the slots of others (7.90.0). */
     val plugs: List<com.eevdf.kernel.network.Plug> get() = emptyList()
 
@@ -210,9 +216,10 @@ class EventBus(private val supervisor: Supervisor, private val busLog: BusLog = 
             for (t in m.asks) pair(requests, t.name).first.add(m.capabilityId)
             for (t in m.answers) pair(requests, t.name).second.add(m.capabilityId)
         }
+        val board = com.eevdf.kernel.network.SlotBoard(all.toList())
         // The packet network's addresses (7.32.0), named "net:<address>" as in the log: callers are senders, serving services receivers.
         for (m in all) {
-            for (a in m.calls) pair(requests, "net:$a").first.add(m.capabilityId)
+            for (a in m.calls + board.opened(m)) pair(requests, "net:$a").first.add(m.capabilityId)
             for (a in m.serves) pair(requests, "net:$a").second.add(m.capabilityId)
         }
         val rows = events.map { (n, p) -> DeclaredRoute(n, p.first.sorted(), p.second.sorted(), isRequest = false) } +

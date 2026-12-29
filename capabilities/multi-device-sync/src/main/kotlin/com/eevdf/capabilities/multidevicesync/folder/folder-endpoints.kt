@@ -47,7 +47,7 @@ internal class FolderEndpoints(
                 report(r)
             }
         })
-        // {withWaiting} → {id, bluetooth, keepAlive, peers, address1, name1, device1 …, waiting}
+        // {withWaiting} → {id, withDevices, keepAlive, peers, address1, name1, device1 …, waiting}
         net.serve(DEVICES_READ, FILE, EndpointHandler<Fields, Fields> { f ->
             val withWaiting = f.booleanOr("withWaiting", false)
             answerOrError { devices(withWaiting) }
@@ -58,7 +58,7 @@ internal class FolderEndpoints(
             val fresh = f.boolean("fresh")
             answerOrError { move(own, fresh); Fields.EMPTY }
         })
-        // any of {bluetooth, keepAlive, peers with address1, name1 …, learnedAddress with learnedDevice}: only what is there is changed
+        // any of {withDevices, keepAlive, peers with address1, name1 …, learnedAddress with learnedDevice}: only what is there is changed
         net.serve(DEVICES_WRITE, FILE, EndpointHandler<Fields, Fields> { f -> answerOrError { change(f); Fields.EMPTY } })
     }
 
@@ -128,7 +128,7 @@ internal class FolderEndpoints(
         }
         val waiting = if (withWaiting) listOf("waiting" to Confirmation.waiting(engine(), folder)) else emptyList()
         return Fields.of(
-            "id" to s.id, "bluetooth" to s.bluetoothEnabled, "keepAlive" to s.keepAlive, "peers" to s.peers.size,
+            "id" to s.id, "withDevices" to s.withDevices, "keepAlive" to s.keepAlive, "peers" to s.peers.size,
             *list.toTypedArray(), *waiting.toTypedArray(),
         )
     }
@@ -147,7 +147,7 @@ internal class FolderEndpoints(
             val device = f.string("learnedDevice")
             peers = peers.map { if (it.address.equals(address, ignoreCase = true)) it.copy(deviceId = device) else it }
         }
-        val next = s.copy(bluetoothEnabled = f.booleanOr("bluetooth", s.bluetoothEnabled), keepAlive = f.booleanOr("keepAlive", s.keepAlive), peers = peers)
+        val next = s.copy(withDevices = f.booleanOr("withDevices", s.withDevices), keepAlive = f.booleanOr("keepAlive", s.keepAlive), peers = peers)
         // Learning a device again changes nothing; a choice of the user is always written, as before.
         if (next != s || "learnedAddress" !in f.names) folder.saveDeviceSettings(next)
     }

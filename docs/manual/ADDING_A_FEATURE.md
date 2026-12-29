@@ -26,13 +26,23 @@ The rule: **new hardware goes into a slot; nobody changes the hardware that is a
 - Permissions, receivers and activities go into the capability's own `src/main/AndroidManifest.xml`; Android's build merges it.
 - A command is `thing.action`; the action is one of the words in `enum class Action`.
 
+## A new way to reach other devices
+
+It plugs into the sync with `Plug("sync.connection", "Cable", answers = "cable")`; the sync is not changed. `answers` means: I answer every command the slot asks for, under my own id. `capabilities/bluetooth/` is the example to copy. It has
+
+- the six commands: `radio.read`, `devices.read`, `listening.start`, `listening.stop`, `connection.start`, `connection.stop`; the build names one that is missing;
+- the two reports `Multicasts.RADIO_CHANGED` and `Multicasts.CONNECTION_CHANGED`;
+- a `ConnectionSource` in its bindings for the bytes, because a stream does not fit in a message.
+
+The sync does not encrypt and does not ask who is calling: it trusts that only devices the person paired can connect. Whoever plugs in has to make sure of that, as Bluetooth pairing does.
+
 ## When a slot is missing
 
 Then the page or service that should offer it needs one change, once: it names the slot in its `slots` and reads it with `SlotBoard.plugs("its.slot")`. Everything after that plugs in without touching it. Do not add your capability's name there.
 
 ## Old way and new way
 
-`adb` and `shutdown` hand themselves over like this. The other capabilities are still named in `composition/` (`capability-bindings.kt`, `all-manifests.kt`) and work as before; copy `adb`, not them.
+`adb`, `bluetooth` and `shutdown` hand themselves over like this. The other capabilities are still named in `composition/` (`capability-bindings.kt`, `all-manifests.kt`) and work as before; copy `adb`, not them.
 
 ---
 

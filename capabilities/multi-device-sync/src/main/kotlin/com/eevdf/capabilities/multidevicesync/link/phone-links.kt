@@ -15,7 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * The live Bluetooth links to the chosen devices (taken out of `sync-coordinator.kt` in 7.75.0, when one partner became several).
+ * The live links to the chosen devices (taken out of `sync-coordinator.kt` in 7.75.0, when one partner became several).
  *
  * A link stays open while the app is on screen on both devices ([DeviceSession]). A change here is written to the folder about 0.4 s
  * after the save and the linked devices are told at once. What one device brings is passed on to the others, so devices that never meet
@@ -26,8 +26,7 @@ import kotlinx.coroutines.sync.withLock
  * every attempt wakes the radio.
  */
 internal class PhoneLinks(
-    private val radio: RadioLine,
-    private val channels: DeviceChannels,
+    private val radios: Radios,
     private val clock: Clock,
     private val scope: CoroutineScope,
     /** The coordinator's one lock: a round never overlaps a local sync, a restore or another round. */
@@ -59,15 +58,15 @@ internal class PhoneLinks(
     /** Something was written to the folder: tell every linked device. */
     fun requestRound() = table.open().forEach { it.requestRound() }
 
-    /** Listens while the app is on screen, and dials the chosen devices once straight away. Does nothing when it already listens. */
+    /** Listens while the app is on screen, and dials the chosen devices once straight away. Does nothing where it already listens. */
     @Synchronized fun start() {
         wanted = true
-        if (startJob?.isActive == true || radio.state.listening) return
+        if (startJob?.isActive == true) return
         startJob = scope.launch {
             val chosen = folder.devices()
             if (!ready(chosen)) return@launch
-            if (!listening.withLock { radio.startListening() }) return@launch
-            // The app was opened, or Bluetooth came back: the moment the other devices are most likely waiting.
+            if (!listening.withLock { radios.startListening(chosen?.peers.orEmpty()) }) return@launch
+            // The app was opened, or a radio came back: the moment the other devices are most likely waiting.
             retries.clear()
             refused.clear()
             scope.launch {
@@ -82,14 +81,14 @@ internal class PhoneLinks(
         wanted = false
         startJob?.cancel()
         // A start that is under way ends first, so what it began is stopped too.
-        listening.withLock { radio.stopListening() }
+        listening.withLock { radios.stopListening() }
         table.open().forEach { it.close() }
     }
 
     /** Another device connected: connection [id]. Only a device chosen on this side may, and only while the links are wanted. */
     fun arrived(id: Long, address: String) {
         scope.launch {
-            if (!wanted || folder.devices()?.peers.orEmpty().none { it.address.equals(address, ignoreCase = true) }) radio.drop(id)
+            if (!wanted || folder.devices()?.peers.orEmpty().none { it.address.equals(address, ignoreCase = true) }) radios.drop(id, address)
             else run(id, address, initiator = false)
         }
     }
@@ -105,11 +104,13 @@ internal class PhoneLinks(
     suspend fun connect(known: SyncDevices? = null, force: Boolean = false) {
         val s = known ?: folder.devices() ?: return
         if (!ready(s) || !mayDial(s)) return
-        // Listening ended when Bluetooth went off. Called every few seconds, so it is picked up again soon after Bluetooth is back (7.75.2).
-        if (!radio.state.listening) { start(); return }
+        // Listening ended when the radio went off. Called every few seconds, so it is picked up again soon after the radio is back (7.75.2).
+        if (radios.idle(s.peers)) start()
+        if (s.peers.none { radios.listening(it.address) }) return
         if (!dialing.compareAndSet(false, true)) return
         try {
             for (peer in s.peers) {
+                if (!radios.listening(peer.address)) continue
                 if (table.has(peer.deviceId, peer.address) || table.wouldRefuse(s.id, peer.deviceId)) continue
                 if (peer.address in refused && anyOpen()) continue
                 val retry = retries.getOrPut(peer.address) { Retry() }
@@ -120,13 +121,13 @@ internal class PhoneLinks(
                 // Longer each time; a completed round sets it back. A device that is away, or keeps refusing, costs little.
                 if (!first) retry.waitMs = minOf(retry.waitMs * 2, RETRY_MAX_MS)
                 val id = try {
-                    radio.connect(peer.address)
+                    radios.connect(peer.address)
                 } catch (_: IOException) {
-                    // Out of range, Bluetooth off there, or the app not open there. Routine: no entry in the bus log.
+                    // Out of range, its radio off, or the app not open there. Routine: no entry in the bus log.
                     if (!anyOpen()) onStatus("Not reachable — is the app open on ${names(s.peers)}?")
                     continue
                 }
-                if (table.has(peer.deviceId, peer.address)) radio.drop(id) else run(id, peer.address, initiator = true)
+                if (table.has(peer.deviceId, peer.address)) radios.drop(id, peer.address) else run(id, peer.address, initiator = true)
             }
         } finally {
             dialing.set(false)
@@ -136,7 +137,7 @@ internal class PhoneLinks(
     /** Starts a live session on connection [id]; returns at once. */
     private fun run(id: Long, address: String, initiator: Boolean) {
         scope.launch {
-            val channel = channels.open(id) ?: return@launch
+            val channel = radios.open(id, address) ?: return@launch
             val lastProgress = AtomicLong(clock.nowEpochMillis())
             val inRound = AtomicBoolean(false)
             val devices = folder.devices()
@@ -193,7 +194,7 @@ internal class PhoneLinks(
             } catch (e: DeviceExchange.ProtocolException) {
                 failure = "The other device: ${e.message}"
             } catch (_: Exception) {
-                // the link ended: other app closed, out of range, Bluetooth off
+                // the link ended: other app closed, out of range, radio off
             } finally {
                 watchdog.cancel()
                 if (table.remove(session)) {

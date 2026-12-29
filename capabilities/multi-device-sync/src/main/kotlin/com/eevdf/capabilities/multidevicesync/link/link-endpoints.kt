@@ -15,8 +15,8 @@ internal class LinkEndpoints(
     private val net: CoreRouter,
     private val links: () -> PhoneLinks,
     private val users: () -> UserLinks,
-    private val radio: RadioLine,
-    /** Bluetooth went on or off. */
+    private val radios: Radios,
+    /** A radio went on or off. */
     private val onRadio: () -> Unit,
 ) {
     private val port = net.port(Node("multi-device-sync", LinkSwitch.FOLDER, FILE))
@@ -31,14 +31,14 @@ internal class LinkEndpoints(
             val dial = f.booleanOr("dial", false)
             answerOrError { users().changed(); if (dial) links().syncNow() else links().requestRound(); Fields.EMPTY }
         })
-        // hears the bluetooth capability: the radio went on or off, or stopped listening
-        net.serve(RADIO_CHANGED, FILE, EndpointHandler<Fields, Unit> { f -> radio.heard(f); onRadio() })
-        // hears bluetooth and adb: a device or another user of this phone connected. Any other use has another service.
+        // hears whoever is plugged in: its radio went on or off, or stopped listening
+        net.serve(RADIO_CHANGED, FILE, EndpointHandler<Fields, Unit> { f -> radios.heard(f); onRadio() })
+        // hears whoever is plugged in, and adb: a device or another user of this phone connected. Any other use has another service.
         net.serve(CONNECTION_CHANGED, FILE, EndpointHandler<Fields, Unit> { f ->
             val id = f.long("id")
             val address = f.string("address")
             when (f.string("service")) {
-                RadioLine.SERVICE -> links().arrived(id, address)
+                RadioLine.SERVICE -> links().arrived(id, Radios.key(f.sender, address))
                 UserLine.SERVICE -> address.toIntOrNull()?.let { users().arrived(id, it) }
             }
         })

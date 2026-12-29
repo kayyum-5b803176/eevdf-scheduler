@@ -125,7 +125,7 @@ class DeviceExchangeTest {
         // The dot waits only for devices that were chosen.
         val folder = SyncFolder(phoneX, "A")
         assertEquals(false, Confirmation.waiting(a.engine, folder))
-        folder.saveDeviceSettings(folder.deviceSettings().copy(bluetoothEnabled = true, peers = listOf(SyncFolder.PeerDevice("AA", "Pad"))))
+        folder.saveDeviceSettings(folder.deviceSettings().copy(withDevices = true, peers = listOf(SyncFolder.PeerDevice("AA", "Pad"))))
         assertEquals(true, Confirmation.waiting(a.engine, folder))
     }
 

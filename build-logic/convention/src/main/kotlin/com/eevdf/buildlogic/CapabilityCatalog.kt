@@ -9,11 +9,11 @@ import java.io.File
 class CapabilityCatalog(private val root: File) {
 
     private class Entry(val name: String, val note: String)
-    private class Plugged(val slot: String, val label: String)
+    private class Plugged(val slot: String, val label: String, val answers: String)
 
     private class Capability(
         val folder: String, val manifestPath: String, val id: String, val short: String, val objectName: String, val about: String,
-        val serves: List<Entry>, val calls: List<Entry>, val reports: List<String>, val slots: List<Entry>, val plugs: List<Plugged>, val code: String,
+        val serves: List<Entry>, val calls: List<Entry>, val reports: List<String>, val slots: List<Entry>, val slotCalls: Map<String, List<String>>, val plugs: List<Plugged>, val code: String,
     )
 
     private val folders: List<File> = File(root, "capabilities").listFiles().orEmpty().filter { File(it, "build.gradle.kts").exists() }.sortedBy { it.name }
@@ -42,7 +42,10 @@ class CapabilityCatalog(private val root: File) {
             calls = addresses(section(text, "calls")),
             reports = Regex("""Multicasts\.([A-Z_0-9]+)""").findAll(noComments(section(text, "multicastPublishes"))).map { multicasts[it.groupValues[1]] ?: it.groupValues[1] }.distinct().toList(),
             slots = Regex(""""([^"]+)"\s+to\s+"([^"]+)"""").findAll(noComments(section(text, "slots"))).map { Entry(it.groupValues[1], it.groupValues[2]) }.toList(),
-            plugs = Regex("""Plug\(\s*(?:slot\s*=\s*)?"([^"]+)",\s*(?:label\s*=\s*)?"([^"]+)"""").findAll(noComments(section(text, "plugs"))).map { Plugged(it.groupValues[1], it.groupValues[2]) }.toList(),
+            slotCalls = Regex(""""([^"]+)"\s+to\s+setOf\(([^)]*)\)""").findAll(noComments(section(text, "slotCalls")))
+                .associate { m -> m.groupValues[1] to Regex(""""([^"]+)"""").findAll(m.groupValues[2]).map { it.groupValues[1] }.toList() },
+            plugs = Regex("""Plug\(\s*(?:slot\s*=\s*)?"([^"]+)",\s*(?:label\s*=\s*)?"([^"]+)"([^\n]*)""").findAll(noComments(section(text, "plugs")))
+                .map { m -> Plugged(m.groupValues[1], m.groupValues[2], Regex("""answers\s*=\s*"([^"]+)"""").find(m.groupValues[3])?.groupValues?.get(1).orEmpty()) }.toList(),
             code = sources.filter { it != file }.joinToString("\n") { noComments(it.readText()) },
         )
     }
@@ -88,6 +91,7 @@ class CapabilityCatalog(private val root: File) {
         for ((name, all) in slots.groupBy({ it.first }, { it.second })) if (all.size > 1) out += "${all[1].manifestPath}: the slot \"$name\" already belongs to ${all[0].id}"
 
         val servedNames = served.map { it.first }.toSet()
+        val slotCalls = capabilities.flatMap { it.slotCalls.entries }.associate { it.key to it.value }
         val slotNames = slots.map { it.first }.toSet()
         for (c in capabilities) {
             if (c.id != c.folder) out += "${c.manifestPath}: capabilityId is \"${c.id}\", but the folder is \"${c.folder}\""
@@ -96,6 +100,13 @@ class CapabilityCatalog(private val root: File) {
                 else if ("\"${e.name.substringAfterLast('/')}\"" !in c.code) out += "${c.manifestPath}: \"${e.name}\" is offered, but no code of this capability answers it"
             }
             for (e in c.calls) if (!e.name.startsWith("group/") && e.name !in servedNames) out += "${c.manifestPath}: it calls \"${e.name}\", which nobody offers." + similar(e.name, servedNames)
+            for (p in c.plugs) {
+                val asked = slotCalls[p.slot].orEmpty()
+                if (asked.isNotEmpty() && p.answers != c.id) out += "${c.manifestPath}: the slot \"${p.slot}\" asks for commands, so its plug needs answers = \"${c.id}\""
+                for (command in asked) if (c.serves.none { it.name == "${c.id}/$command" }) out += "${c.manifestPath}: who plugs into \"${p.slot}\" must offer \"${c.id}/$command\" too"
+            }
+            // A connection's bytes are a stream, which no message can carry.
+            if (c.serves.any { it.name == "${c.id}/connection.start" } && !Regex("""\):\s*ConnectionSource\b""").containsMatchIn(c.code)) out += "${c.manifestPath}: it offers \"${c.id}/connection.start\", so its bindings must hand over a ConnectionSource; copy capabilities/bluetooth/…/bluetooth-bindings.kt"
             for (p in c.plugs) if (p.slot !in slotNames) out += "${c.manifestPath}: the slot \"${p.slot}\" does not exist." + similar(p.slot, slotNames)
             val listed = Regex("""\b${c.objectName},""").containsMatchIn(byHand)
             val handedOver = "@IntoSet" in c.code && Regex("""\b${c.objectName}\b""").containsMatchIn(c.code)
@@ -136,7 +147,8 @@ class CapabilityCatalog(private val root: File) {
         appendLine("|---|---|---|---|")
         for (c in capabilities) for (s in c.slots) {
             val users = capabilities.filter { o -> o.plugs.any { it.slot == s.name } }.joinToString { it.id }
-            appendLine("| `${s.name}` | ${cell(s.note)} | ${c.id} | ${users.ifEmpty { "nobody yet" }} |")
+            val asked = c.slotCalls[s.name].orEmpty().let { all -> if (all.isEmpty()) "" else "; needs the commands " + all.joinToString { "`$it`" } }
+            appendLine("| `${s.name}` | ${cell(s.note)}$asked | ${c.id} | ${users.ifEmpty { "nobody yet" }} |")
         }
         appendLine()
         appendLine("## Capabilities")
@@ -151,7 +163,7 @@ class CapabilityCatalog(private val root: File) {
                 appendLine("| Command | In the bus log | What it does | Called by |")
                 appendLine("|---|---|---|---|")
                 for (e in commands) {
-                    val callers = capabilities.filter { o -> o != c && o.calls.any { it.name == e.name } }.joinToString { it.id }
+                    val callers = capabilities.filter { o -> o != c && (o.calls.any { it.name == e.name } || c.plugs.any { p -> p.answers == c.id && e.name.substringAfterLast('/') in o.slotCalls[p.slot].orEmpty() }) }.joinToString { it.id }
                     appendLine("| `${e.name}` | `${c.short}.${e.name.substringAfterLast('/')}` | ${cell(e.note)} | ${callers.ifEmpty { "-" }} |")
                 }
             }

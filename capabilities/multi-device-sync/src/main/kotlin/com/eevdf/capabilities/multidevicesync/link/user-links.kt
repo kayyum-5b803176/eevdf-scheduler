@@ -25,7 +25,6 @@ import kotlinx.coroutines.sync.Mutex
  */
 internal class UserLinks(
     private val line: UserLine,
-    private val channels: DeviceChannels,
     private val clock: Clock,
     private val scope: CoroutineScope,
     /** The coordinator's one lock. */
@@ -111,7 +110,7 @@ internal class UserLinks(
 
     @Throws(IOException::class)
     private suspend fun exchange(id: Long, user: Int, calling: Boolean) {
-        val channel = channels.open(id) ?: throw IOException("the connection is gone")
+        val channel = line.open(id) ?: throw IOException("the connection is gone")
         val until = AtomicLong(clock.nowEpochMillis() + LOCK_MS)
         val watchdog = scope.launch {
             while (isActive) { delay(500L); if (clock.nowEpochMillis() > until.get()) { channel.close(); break } }

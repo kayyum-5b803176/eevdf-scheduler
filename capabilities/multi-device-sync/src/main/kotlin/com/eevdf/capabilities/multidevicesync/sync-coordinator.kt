@@ -16,10 +16,12 @@ import com.eevdf.kernel.eventbus.NotificationImportance
 import com.eevdf.kernel.eventbus.SyncPhase
 import com.eevdf.kernel.eventbus.SyncRemoteApplied
 import com.eevdf.kernel.eventbus.SyncStatus
+import com.eevdf.kernel.network.ConnectionSource
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
+import com.eevdf.kernel.network.SlotBoard
 import com.eevdf.kernel.network.toFields
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,10 +82,10 @@ class SyncCoordinator(
     @Suppress("UNUSED_PARAMETER") bus: EventBus,
     private val net: CoreRouter,
     private val clock: Clock,
-    /** The bytes of a connection to another device; the one thing of `bluetooth` that is not a message. */
-    channels: DeviceChannels,
-    /** The same for connections to the other users of this phone, by `adb`. */
-    userChannels: DeviceChannels,
+    /** Who can reach other devices is plugged into `sync.connection`. */
+    slots: SlotBoard,
+    /** The bytes of a connection, whoever holds it; the one thing that is not a message. */
+    connections: Set<ConnectionSource>,
 ) {
     /** What a user wants done, at join time, with rows only this user has. */
     enum class JoinMode { KEEP_MINE, GROUP_ONLY }
@@ -111,7 +113,12 @@ class SyncCoordinator(
         val pendingChanges: Long = 0L,
         val folderBytes: Long = 0L,
         val members: List<Member> = emptyList(),
-        // ── The other phone (Bluetooth) ──
+        // ── The other devices ──
+        /** What the ways to them are called: "Bluetooth". */
+        val btNames: String = "",
+        /** The Android permissions that are missing, and the page of Android's settings where devices are paired. */
+        val btMissing: List<String> = emptyList(),
+        val btSettings: String = "",
         val btAvailable: Boolean = false,
         val btEnabled: Boolean = false,
         val btPermission: Boolean = false,
@@ -150,9 +157,9 @@ class SyncCoordinator(
     /** When the oldest save that has not been written to the card yet happened; 0 = none waiting. */
     @Volatile private var pendingSince: Long = 0L
     private val options = SyncOptions(appContext)
-    /** The Bluetooth links to the chosen devices: orders by message ([links]), the quick looks through the switch ([link]). */
+    /** The links to the chosen devices: orders by message ([links]), the quick looks through the switch ([link]). */
     private val link = LinkSwitch(
-        appContext, net, clock, scope, lock, folder, channels, userChannels, androidUser, own = { hasOwnFolder() },
+        appContext, net, clock, scope, lock, folder, slots.plugs(CONNECTION_SLOT), connections, androidUser, own = { hasOwnFolder() },
         known = object : UserLinks.Memory {
             override var users: Set<Int>
                 get() = prefs.getStringSet(KEY_USERS, null).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
@@ -165,7 +172,7 @@ class SyncCoordinator(
     )
     private val links = LinkLine(net)
 
-    /** Its way out: its reports, and its claim on `foreground-service` for the Bluetooth link: from the top folder, so straight out through the manifest (7.38.0). */
+    /** Its way out: its reports, and its claim on `foreground-service` for the background link: from the top folder, so straight out through the manifest (7.38.0). */
     private val port = net.port(Node("multi-device-sync", "sync-coordinator.kt"))
 
     /** One alarm across the synced phones: what happened goes by message ([alarms]), the quick looks through the switch ([alarm]). */
@@ -611,19 +618,19 @@ class SyncCoordinator(
         return Fields.of("ok" to ok, "message" to message)
     }
 
-    // The other devices (Bluetooth)
+    // The other devices
     //
-    // Bluetooth copies the sync folder's files between the two phones
+    // A link copies the sync folder's files between the two phones
     // (DeviceExchange); the normal sync then reads them. It runs only while the
-    // app is on screen on BOTH phones: Android gives Bluetooth and the card to
+    // app is on screen on BOTH phones: Android gives the radio and the card to
     // the foreground user. The choice of phone is stored in the sync folder
     // (device.json), so it is made once per phone, not once per Android user;
     // the "Nearby devices" permission, however, is granted per Android user.
 
-    /** Paired devices as (name, address), for the settings screen. */
+    /** The devices that can be chosen, as (name, address), for the settings screen. */
     suspend fun pairedPhones(): List<Pair<String, String>> = link.pairedDevices()
 
-    fun bluetoothPermissionGranted() {
+    fun devicePermissionGranted() {
         scope.launch {
             link.look()
             refreshUi()
@@ -635,7 +642,7 @@ class SyncCoordinator(
      * Switches device-to-device sync on or off for this phone (all its Android users). [chosen] (address to name) replaces the chosen
      * devices; null leaves them as they are.
      */
-    fun setBluetooth(enabled: Boolean, chosen: Map<String, String>? = null) {
+    fun setDevices(enabled: Boolean, chosen: Map<String, String>? = null) {
         chooseJob?.cancel()
         chooseJob = scope.launch {
             if (chosen != null) delay(CHOOSE_QUIET_MS)   // several ticks in a row are one choice; the last one counts
@@ -644,7 +651,7 @@ class SyncCoordinator(
                 return@launch
             }
             try {
-                folder.setBluetooth(enabled, chosen)
+                folder.setDevices(enabled, chosen)
             } catch (e: Exception) {
                 _ui.value = _ui.value.copy(btStatus = "Could not save: ${short(e)}")
                 return@launch
@@ -844,19 +851,23 @@ class SyncCoordinator(
 
     private suspend fun refreshDevices() {
         val bt = folder.devices()
+        val ways = link.ways
+        val inTheWay = ways.problem(bt?.peers.orEmpty())
         _ui.value = _ui.value.copy(
             btKeepAlive = bt?.keepAlive == true,
             ringHandover = alarm.isHandover,
             ringOwnerName = alarm.ownerName,
-            btAvailable = link.isAvailable,
-            btEnabled = bt?.bluetooth == true,
-            btPermission = link.hasPermission(),
+            btNames = ways.names,
+            btMissing = ways.missing,
+            btSettings = ways.settings,
+            btAvailable = ways.isAvailable,
+            btEnabled = bt?.withDevices == true,
+            btPermission = ways.hasPermission(),
             btPeers = bt?.peers.orEmpty().associate { it.address to it.name },
             btStatus = when {
-                !link.isAvailable -> "This phone has no Bluetooth"
-                bt?.bluetooth != true -> "Off"
-                !link.hasPermission() -> "Allow \"Nearby devices\" for this app (needed once in every Android user)"
-                !link.isOn() -> "Bluetooth is switched off"
+                !ways.isAvailable -> "This phone has no ${ways.names}"
+                bt?.withDevices != true -> "Off"
+                inTheWay != null -> inTheWay
                 bt.peers.isEmpty() -> "Choose the other devices"
                 else -> btLive.ifEmpty { "Waiting for ${bt.peers.joinToString { it.name }}" }
             },
@@ -901,6 +912,8 @@ class SyncCoordinator(
 
     companion object {
         const val CAPABILITY_ID = "multi-device-sync"
+        /** Where a way to other devices plugs in. */
+        private const val CONNECTION_SLOT = "sync.connection"
         private val SCREEN_CHANGED = Address("multi-device-sync", "screen.changed")
         private val SERVICE_CLAIM = Address("multi-device-sync", "service-claim.changed")
         /** Everyone who has to finish something before the app ends is in this group (7.90.0). */

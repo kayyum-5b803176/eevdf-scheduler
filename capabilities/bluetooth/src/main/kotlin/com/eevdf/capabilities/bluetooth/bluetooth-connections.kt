@@ -3,10 +3,11 @@ package com.eevdf.capabilities.bluetooth
 import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
 import android.content.Context
+import com.eevdf.kernel.eventbus.CapabilityStart
+import com.eevdf.kernel.network.Connection
+import com.eevdf.kernel.network.ConnectionSource
 import com.eevdf.kernel.network.CoreRouter
 import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -16,18 +17,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The bytes of one open connection. [close] may be called from any thread and ends both streams at both devices. */
-class BluetoothConnection internal constructor(val input: InputStream, val output: OutputStream, private val onClose: () -> Unit) {
-    fun close() = onClose()
-}
-
 /**
  * Waits for devices, connects to them and holds what is open, by number. It never decides who may connect or when: a connection made
  * here is offered by its number, and one that nobody opens within [UNCLAIMED_MS] is closed.
  *
- * Made once by the composition layer, at app start.
+ * Made once, at process start (see `bluetooth-bindings.kt`).
  */
-class BluetoothConnections(context: Context, net: CoreRouter) {
+class BluetoothConnections(context: Context, net: CoreRouter) : CapabilityStart, ConnectionSource {
+    override val owner = "bluetooth"
     private val radio = BluetoothRadio(context.applicationContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val desk = BluetoothEndpoints(net, radio, this)
@@ -42,14 +39,11 @@ class BluetoothConnections(context: Context, net: CoreRouter) {
         radio.watch { scope.launch { desk.reportRadio() } }
     }
 
-    /**
-     * The bytes of connection [id], once: the caller owns them from now on and closes them. Null when there is no such connection (any
-     * more). The one thing here that is not asked by message, see the manifest.
-     */
-    fun open(id: Long): BluetoothConnection? {
+    /** The one thing here that is not asked by message, see [ConnectionSource]. */
+    override fun open(id: Long): Connection? {
         val socket = waiting.remove(id) ?: return null
         return try {
-            BluetoothConnection(socket.inputStream, socket.outputStream) { close(socket) }
+            Connection(socket.inputStream, socket.outputStream) { close(socket) }
         } catch (_: IOException) {
             close(socket)
             null

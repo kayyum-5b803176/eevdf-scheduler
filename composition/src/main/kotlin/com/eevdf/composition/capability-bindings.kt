@@ -16,10 +16,6 @@ import com.eevdf.capabilities.sound.SoundCueHandler
 import com.eevdf.capabilities.vibration.VibrationCueHandler
 import com.eevdf.capabilities.featuretoggles.FeatureFlags
 import com.eevdf.capabilities.featuretoggles.SharedPrefsFeatureFlags
-import com.eevdf.capabilities.adb.AdbEndpoints
-import com.eevdf.capabilities.bluetooth.BluetoothConnections
-import com.eevdf.capabilities.multidevicesync.DeviceChannel
-import com.eevdf.capabilities.multidevicesync.DeviceChannels
 import com.eevdf.capabilities.multidevicesync.SyncCoordinator
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
 import com.eevdf.capabilities.bootreceiver.BootRestorer
@@ -57,6 +53,7 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.AccessRules
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.ConnectionSource
 import com.eevdf.kernel.network.SlotBoard
 import com.eevdf.kernel.supervisor.HealthMonitor
 import com.eevdf.kernel.supervisor.Supervisor
@@ -186,26 +183,17 @@ object CapabilityBindings {
         bus: EventBus,
         net: CoreRouter,
         clock: Clock,
-        bluetooth: BluetoothConnections,
-        adb: AdbEndpoints,
+        slots: SlotBoard,
+        connections: Set<@JvmSuppressWildcards ConnectionSource>,
     ): SyncCoordinator = SyncCoordinator(
         context,
         bus,
         net,
         clock,
-        // The one place the sync meets bluetooth, and adb for the other users of this phone: the bytes of a connection are a stream,
-        // which no message can carry, so the sync asks for them through its own interface. Everything else goes over the bus.
-        DeviceChannels { id -> bluetooth.open(id)?.let { DeviceChannel(it.input, it.output, it::close) } },
-        DeviceChannels { id -> adb.open(id)?.let { DeviceChannel(it.input, it.output, it::close) } },
+        // Who can reach other devices is plugged into `sync.connection`; the bytes of a connection come from here, whoever holds it.
+        slots,
+        connections,
     )
-
-    /** bluetooth: the one owner of the radio; answers radio, devices, listening and connection over the packet network. */
-    @Provides
-    @Singleton
-    fun provideBluetoothConnections(
-        @ApplicationContext context: Context,
-        net: CoreRouter,
-    ): BluetoothConnections = BluetoothConnections(context, net)
 
     /** run-history: opportunistic tier-compaction check each time tasks are saved. */
     @Provides

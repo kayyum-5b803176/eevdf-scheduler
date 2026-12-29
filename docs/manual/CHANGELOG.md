@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.91.0 — the sync has a slot for ways to other devices
+
+`versionName` 7.90.0 → 7.91.0, `versionCode` untouched. `bluetooth` has new build plugins, so Gradle must sync. No database change. One file is no longer used: `scripts/apply-7.91.0-deletions.sh`. Not compiled for Android here, and Hilt could not run here; the remaining compile messages are all names that need Android. Run in the JVM: 171 tests of the kernel (2 new), 91 of the sync (4 new), and simulated phones with the real sync code: three users of one phone and a second phone over Bluetooth, as before. Then the proof: two phones without Bluetooth, linked by a made-up capability that is one file and in no way known to the sync; and two phones with both, which keep one link and go over to the other when Bluetooth is switched off.
+
+- **Slot `sync.connection`.** Whoever can reach other devices plugs in and answers six commands. `bluetooth` does; the sync no longer names it. Nothing changes on the screen.
+- **A slot can ask for commands** (`slotCalls` in the manifest, `Plug(answers = …)`): the owner may send exactly those to whoever is plugged in. The build stops when one is missing.
+- **The bytes of a connection** come through the kernel's `ConnectionSource`, handed over by `bluetooth` and `adb` themselves. `composition` no longer names either.
+- `bluetooth` hands itself to the app, as `adb` and `shutdown` do. It also says which Android permission it needs and where devices are paired, which the sync page knew before.
+- A report says who sent it (`Fields.sender`). The bus log's Rules show what may be sent because of a plug.
+- The chosen devices stay saved as they were. One of another way is saved as `owner/address`.
+
 ## 7.90.0 — slots: a new capability is only a new folder
 
 `versionName` 7.89.0 → 7.90.0, `versionCode` untouched. The build itself changed, so Gradle must sync. No database change, nothing is deleted. Not compiled for Android here, and Hilt and the Android plugin could not run here; the remaining compile messages are all names that need Android. Run in the JVM: the kernel's tests (169), 87 tests of the sync, the shutdown message on the real bus (sync answers, sync hangs), shutdown with the real full sync between two users. The page tests: 96 of 98; the two that fail (wake prompt, bus log page) were already out of date. In a small offline Gradle project without the Android plugin: the build finds the folders and checks them. Adding a capability there with the script changed no existing file (`CAPABILITIES.md` is rewritten by the build), and a wrong slot, a wrong command, an unanswered command and a missing binding each stopped the build with their name.

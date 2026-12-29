@@ -27,19 +27,19 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("foreground-service", "claim.start"),
         Address("foreground-service", "claim.stop"),
         Address("task-storage", "clock-match.write"),   // which device this is and how two clocks compared (7.74.0)
-        // Bluetooth itself belongs to the `bluetooth` capability (7.80.0).
-        Address("bluetooth", "radio.read"),
-        Address("bluetooth", "devices.read"),
-        Address("bluetooth", "listening.start"),
-        Address("bluetooth", "listening.stop"),
-        Address("bluetooth", "connection.start"),
-        Address("bluetooth", "connection.stop"),
         // The other users of this phone (7.86.0).
         Address("adb", "permission.check"),
         Address("adb", "users.read"),
         Address("adb", "connection.start"),
         Address("adb", "connection.stop"),
     )
+    // The other devices (7.91.0): whoever can reach them plugs in, and gets these questions under its own id. It reports by itself with
+    // `Multicasts.RADIO_CHANGED` and `CONNECTION_CHANGED`, and hands over the bytes as a `ConnectionSource`.
+    override val slots: Map<String, String> = mapOf("sync.connection" to "a way to reach other devices, for the list Other devices")
+    override val slotCalls: Map<String, Set<String>> = mapOf(
+        "sync.connection" to setOf("radio.read", "devices.read", "listening.start", "listening.stop", "connection.start", "connection.stop"),
+    )
+
     // What each folder may send, through its own switch file. The files in the top folder (the coordinator and the `-line.kt` files) have
     // no switch: they leave straight by this router, and their questions to the folders never leave the capability.
     // `folder/` and `engine/` only answer.
@@ -51,12 +51,6 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         ),
         // `link/link-switch.kt` (7.79.5): how the clocks of two devices compared, and its report after a round.
         "link" to setOf(
-            Address("bluetooth", "radio.read"),
-            Address("bluetooth", "devices.read"),
-            Address("bluetooth", "listening.start"),
-            Address("bluetooth", "listening.stop"),
-            Address("bluetooth", "connection.start"),
-            Address("bluetooth", "connection.stop"),
             Address("adb", "permission.check"),
             Address("adb", "users.read"),
             Address("adb", "connection.start"),
@@ -103,7 +97,7 @@ object MultiDeviceSyncManifest : CapabilityManifest {
         Address("multi-device-sync", "status.read"),          // how the sync is doing (7.80.2)
         Address("multi-device-sync", "backup.apply"),         // a restore, answered when it is over (7.80.3)
         Address("multi-device-sync", "safety-copies.read"),   // the copies made before a restore or before joining (7.80.3)
-        Address("multi-device-sync", "link", "radio.changed"),         // hears that Bluetooth went on or off (7.80.0)
+        Address("multi-device-sync", "link", "radio.changed"),         // hears that a radio went on or off (7.80.0)
         Address("multi-device-sync", "link", "connection.changed"),    // hears that another device or another user of this phone connected (7.80.0)
     )
     // 7.80.2: what it tells the others; nobody has to listen to the news, they are for the bus log.
