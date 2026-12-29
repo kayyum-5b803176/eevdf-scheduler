@@ -3,15 +3,12 @@ package com.eevdf.app.boot
 import android.app.Application
 import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
-import com.eevdf.capabilities.accessibility.AccessibilityStatus
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
 import com.eevdf.capabilities.settingsstorage.SettingKeeper
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
 import com.eevdf.capabilities.taskstorage.PressResponder
 import com.eevdf.capabilities.featuretoggles.LogcatCrashReporter
-import com.eevdf.capabilities.sound.SoundCueHandler
-import com.eevdf.capabilities.vibration.VibrationCueHandler
 import com.eevdf.capabilities.multidevicesync.SyncCoordinator
 import com.eevdf.capabilities.foregroundservice.ForegroundServiceController
 import com.eevdf.capabilities.tasklistscreen.TimerOwnerHost
@@ -19,11 +16,9 @@ import com.eevdf.capabilities.notification.NotificationCancelHandler
 import com.eevdf.capabilities.notification.NotificationPostHandler
 import com.eevdf.capabilities.appforeground.AppForegroundTracker
 import com.eevdf.capabilities.bootreceiver.BootRestorer
-import com.eevdf.capabilities.runhistory.TaskSavedCompactionHandler
 import com.eevdf.capabilities.settingsstorage.contract.DisplayPrefs
 import com.eevdf.capabilities.taskstorage.logic.BackupCheckpointHandler
 import com.eevdf.capabilities.taskwake.WakeCoordinator
-import com.eevdf.capabilities.timercard.TimerCardController
 import com.eevdf.kernel.crashguard.CrashIsolation
 import com.eevdf.kernel.eventbus.CapabilityStart
 import dagger.hilt.android.HiltAndroidApp
@@ -70,21 +65,16 @@ class ApplicationEntry : Application() {
     @Inject lateinit var pressResponder: PressResponder             // serves task-storage/press.create
     @Inject lateinit var alarmCommandHandler: AlarmCommandHandler
     @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task-storage/call-mode.read and .write on the packet network
-    @Inject lateinit var accessibilityStatus: AccessibilityStatus   // answers accessibility.status-requested
     @Inject lateinit var overlayCommandHandler: OverlayCommandHandler
     @Inject lateinit var settingKeeper: SettingKeeper               // writes a changed setting to its table; before anything can change one
     /** Every capability that hands itself over (7.90.0), whatever its name: made here, before the sync, which asks some of them, so each answers from the first moment of the process. */
     @Inject lateinit var selfStarting: Set<@JvmSuppressWildcards CapabilityStart>
     @Inject lateinit var syncCoordinator: SyncCoordinator
-    @Inject lateinit var taskSavedCompactionHandler: TaskSavedCompactionHandler
-    @Inject lateinit var soundCueHandler: SoundCueHandler
-    @Inject lateinit var vibrationCueHandler: VibrationCueHandler
     @Inject lateinit var notificationCancelHandler: NotificationCancelHandler
     @Inject lateinit var notificationPostHandler: NotificationPostHandler
     @Inject lateinit var foregroundServiceController: ForegroundServiceController
     @Inject lateinit var timerExpiryHandler: TimerExpiryHandler
     @Inject lateinit var appForegroundTracker: AppForegroundTracker
-    @Inject lateinit var timerCardController: TimerCardController   // hears card.show / card.hide from the first moment
     /**
      * The timer's one owner (task-list-screen). Created here so its answers to `scheduler.task-select-requested`,
      * `timer.start-requested`, `timer.pause-requested` and `timer.state-requested` are registered from the first moment of

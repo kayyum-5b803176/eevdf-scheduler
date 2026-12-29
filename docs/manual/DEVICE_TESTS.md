@@ -227,6 +227,14 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Capabilities that hand themselves over (by hand; 7.92.0)
+
+1. Let a timer end, app open and app closed: sound and vibration; stopping ends both.
+2. Settings, the sound and vibration choices: each preview plays.
+3. A wake that asks before it interrupts: its card is above the task list, also when the app is opened after it came.
+4. Settings shows whether the accessibility service is on, and the hover bubble comes when it should.
+5. Run a task for a minute and stop it: the run is in the statistics.
+
 ## Sync with another phone (by hand, two phones; 7.91.0)
 
 1. Install over 7.90.0 on one phone only: the chosen devices are still ticked, and it links with the phone that has the older version.

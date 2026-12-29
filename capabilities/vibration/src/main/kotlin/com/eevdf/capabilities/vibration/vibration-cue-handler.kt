@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.vibration
 
 import android.content.Context
+import com.eevdf.kernel.eventbus.CapabilityStart
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
@@ -22,7 +23,7 @@ class VibrationCueHandler(
     private val appContext: Context,
     private val bus: EventBus,
     net: CoreRouter,
-) {
+) : CapabilityStart {
     private val alarms = SequenceWatch()
 
     init {

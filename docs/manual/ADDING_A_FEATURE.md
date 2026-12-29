@@ -42,7 +42,7 @@ Then the page or service that should offer it needs one change, once: it names t
 
 ## Old way and new way
 
-`adb`, `bluetooth` and `shutdown` hand themselves over like this. The other capabilities are still named in `composition/` (`capability-bindings.kt`, `all-manifests.kt`) and work as before; copy `adb`, not them.
+`accessibility`, `adb`, `bluetooth`, `run-history`, `shutdown`, `sound`, `timer-card` and `vibration` hand themselves over like this. The other capabilities are still named in `composition/` (`capability-bindings.kt`, `all-manifests.kt`) and work as before; copy `adb`, not them.
 
 ---
 

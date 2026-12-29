@@ -3,6 +3,7 @@ package com.eevdf.capabilities.accessibility
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
+import com.eevdf.kernel.eventbus.CapabilityStart
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
 
@@ -16,7 +17,7 @@ import com.eevdf.kernel.eventbus.Topics
 class AccessibilityStatus(
     private val context: Context,
     bus: EventBus,
-) {
+) : CapabilityStart {
     init {
         bus.respondTo(Topics.ACCESSIBILITY_STATUS_REQUESTED, CAPABILITY_ID) { _ -> isEnabled(context) }
     }

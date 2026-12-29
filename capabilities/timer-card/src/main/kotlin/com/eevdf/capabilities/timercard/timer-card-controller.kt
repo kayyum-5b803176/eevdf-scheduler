@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.timercard
 
+import com.eevdf.kernel.eventbus.CapabilityStart
 import com.eevdf.kernel.eventbus.CardAction
 import com.eevdf.kernel.eventbus.CardSpec
 import com.eevdf.kernel.eventbus.EventBus
@@ -22,7 +23,7 @@ import kotlinx.coroutines.launch
  * A button marked `closeOnPress` takes its card off the screen HERE, before the press is announced,
  * so a card can never stay up because its owner was slow to answer or never did.
  */
-class TimerCardController(private val bus: EventBus) {
+class TimerCardController(private val bus: EventBus) : CapabilityStart {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Any()

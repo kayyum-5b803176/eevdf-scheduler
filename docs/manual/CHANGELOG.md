@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.92.0 — five more capabilities hand themselves to the app
+
+`versionName` 7.91.0 → 7.92.0, `versionCode` untouched. Three capabilities have new build plugins, so Gradle must sync. No database change, nothing is deleted, nothing changes on the screen. Not compiled for Android here, and Hilt could not run here; the remaining compile messages are all names that need Android. Run in the JVM: the kernel's tests (171), the build's own check of all manifests, and the card's worker made through its new bindings.
+
+- `accessibility`, `run-history`, `sound`, `timer-card` and `vibration` have a `<name>-bindings.kt` and are no longer named in `all-manifests.kt`, `capability-bindings.kt` and `application-entry.kt`. Their code is unchanged.
+- They are made at process start as before, now just before the sync and not after it. They only register there.
+- Eight capabilities are on this way now; the other 27 are still named in `composition/`.
+
 ## 7.91.0 — the sync has a slot for ways to other devices
 
 `versionName` 7.90.0 → 7.91.0, `versionCode` untouched. `bluetooth` has new build plugins, so Gradle must sync. No database change. One file is no longer used: `scripts/apply-7.91.0-deletions.sh`. Not compiled for Android here, and Hilt could not run here; the remaining compile messages are all names that need Android. Run in the JVM: 171 tests of the kernel (2 new), 91 of the sync (4 new), and simulated phones with the real sync code: three users of one phone and a second phone over Bluetooth, as before. Then the proof: two phones without Bluetooth, linked by a made-up capability that is one file and in no way known to the sync; and two phones with both, which keep one link and go over to the other when Bluetooth is switched off.

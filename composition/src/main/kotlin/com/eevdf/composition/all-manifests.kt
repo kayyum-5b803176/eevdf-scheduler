@@ -1,6 +1,5 @@
 package com.eevdf.composition
 
-import com.eevdf.capabilities.accessibility.AccessibilityManifest
 import com.eevdf.capabilities.addtaskscreen.AddTaskScreenManifest
 import com.eevdf.capabilities.alarmringer.AlarmRingerManifest
 import com.eevdf.capabilities.appforeground.AppForegroundManifest
@@ -20,18 +19,14 @@ import com.eevdf.capabilities.multidevicesync.MultiDeviceSyncManifest
 import com.eevdf.capabilities.navigationroutes.NavigationRoutesManifest
 import com.eevdf.capabilities.notification.NotificationManifest
 import com.eevdf.capabilities.permissions.PermissionsManifest
-import com.eevdf.capabilities.runhistory.RunHistoryManifest
 import com.eevdf.capabilities.settingsscreens.SettingsScreensManifest
 import com.eevdf.capabilities.settingsstorage.SettingsStorageManifest
-import com.eevdf.capabilities.sound.SoundManifest
 import com.eevdf.capabilities.statsscreens.StatsScreensManifest
 import com.eevdf.capabilities.tasklistscreen.TaskListScreenManifest
 import com.eevdf.capabilities.taskscheduling.TaskSchedulingManifest
 import com.eevdf.capabilities.taskstorage.TaskStorageManifest
 import com.eevdf.capabilities.taskwake.TaskWakeManifest
 import com.eevdf.capabilities.timelinescreen.TimelineScreenManifest
-import com.eevdf.capabilities.timercard.TimerCardManifest
-import com.eevdf.capabilities.vibration.VibrationManifest
 import com.eevdf.kernel.eventbus.CapabilityManifest
 
 /**
@@ -44,7 +39,6 @@ object AllManifests {
     fun with(found: Set<CapabilityManifest>): List<CapabilityManifest> = all + found.sortedBy { it.capabilityId }
 
     val all: List<CapabilityManifest> = listOf(
-        AccessibilityManifest,
         AddTaskScreenManifest,
         AlarmRingerManifest,
         AppForegroundManifest,
@@ -64,17 +58,13 @@ object AllManifests {
         NavigationRoutesManifest,
         NotificationManifest,
         PermissionsManifest,
-        RunHistoryManifest,
         SettingsScreensManifest,
         SettingsStorageManifest,
-        SoundManifest,
         StatsScreensManifest,
         TaskListScreenManifest,
         TaskSchedulingManifest,
         TaskStorageManifest,
         TaskWakeManifest,
         TimelineScreenManifest,
-        TimerCardManifest,
-        VibrationManifest,
     )
 }

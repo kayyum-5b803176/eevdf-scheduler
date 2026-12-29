@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.sound
 
 import android.content.Context
+import com.eevdf.kernel.eventbus.CapabilityStart
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.SoundCue
 import com.eevdf.kernel.eventbus.Topics
@@ -33,7 +34,7 @@ class SoundCueHandler(
     private val appContext: Context,
     private val bus: EventBus,
     net: CoreRouter,
-) {
+) : CapabilityStart {
     private val alarms = SequenceWatch()
 
     init {

@@ -7,13 +7,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Vibrator
 import androidx.core.content.getSystemService
-import com.eevdf.capabilities.accessibility.AccessibilityStatus
 import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
 import com.eevdf.capabilities.callautoswitch.CallSwitchHandler
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
-import com.eevdf.capabilities.sound.SoundCueHandler
-import com.eevdf.capabilities.vibration.VibrationCueHandler
 import com.eevdf.capabilities.featuretoggles.FeatureFlags
 import com.eevdf.capabilities.featuretoggles.SharedPrefsFeatureFlags
 import com.eevdf.capabilities.multidevicesync.SyncCoordinator
@@ -25,8 +22,6 @@ import com.eevdf.capabilities.notification.NotificationCancelHandler
 import com.eevdf.capabilities.notification.NotificationContentBuilder
 import com.eevdf.capabilities.notification.NotificationPostHandler
 import com.eevdf.capabilities.runhistory.RunLogDao
-import com.eevdf.capabilities.runhistory.RunLogRepository
-import com.eevdf.capabilities.runhistory.TaskSavedCompactionHandler
 import com.eevdf.capabilities.settingsstorage.contract.AppPreferences
 import com.eevdf.capabilities.taskstorage.InterruptReturnDao
 import com.eevdf.capabilities.taskstorage.MembershipAclDao
@@ -43,7 +38,6 @@ import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
 import com.eevdf.capabilities.taskstorage.PressResponder
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.capabilities.taskwake.WakeCoordinator
-import com.eevdf.capabilities.timercard.TimerCardController
 import com.eevdf.capabilities.taskstorage.TaskMembershipDao
 import com.eevdf.capabilities.taskstorage.logic.BackupCheckpointHandler
 import com.eevdf.kernel.clock.Clock
@@ -152,14 +146,6 @@ object CapabilityBindings {
         clock: Clock,
     ): AlarmCommandHandler = AlarmCommandHandler(context, bus, net, clock)
 
-    /** accessibility: answers `accessibility.status-requested` (is the service on). Built at process start. */
-    @Provides
-    @Singleton
-    fun provideAccessibilityStatus(
-        @ApplicationContext context: Context,
-        bus: EventBus,
-    ): AccessibilityStatus = AccessibilityStatus(context, bus)
-
     /** call-autoswitch: the hover bubble's brain (call events + timer state in, `accessibility.bubble-wanted` out). */
     @Provides
     @Singleton
@@ -194,32 +180,6 @@ object CapabilityBindings {
         slots,
         connections,
     )
-
-    /** run-history: opportunistic tier-compaction check each time tasks are saved. */
-    @Provides
-    @Singleton
-    fun provideTaskSavedCompactionHandler(
-        runLog: RunLogRepository,
-        net: CoreRouter,
-    ): TaskSavedCompactionHandler = TaskSavedCompactionHandler(runLog, net)
-
-    /** sound: plays/stops alarm sound on alarm.changed, plays cue sounds. */
-    @Provides
-    @Singleton
-    fun provideSoundCueHandler(
-        @ApplicationContext context: Context,
-        bus: EventBus,
-        net: CoreRouter,
-    ): SoundCueHandler = SoundCueHandler(context, bus, net)
-
-    /** vibration: vibrates/stops on alarm.changed, plays pattern previews. */
-    @Provides
-    @Singleton
-    fun provideVibrationCueHandler(
-        @ApplicationContext context: Context,
-        bus: EventBus,
-        net: CoreRouter,
-    ): VibrationCueHandler = VibrationCueHandler(context, bus, net)
 
     /** notification: cancels a notification on notification.cancel-requested. */
     @Provides
@@ -294,15 +254,6 @@ object CapabilityBindings {
         dao: TaskWakeDao,
         net: CoreRouter,
     ): WakeCoordinator = WakeCoordinator(context, bus, repository, dao, net)
-
-    /**
-     * timer-card: the card above the task list. Holds the stack of cards published on card.show and
-     * which one is on screen; the activity's TimerCardView only observes it. Process-wide, so a card
-     * published while no screen is open is waiting when one opens.
-     */
-    @Provides
-    @Singleton
-    fun provideTimerCardController(bus: EventBus): TimerCardController = TimerCardController(bus)
 
     // ── task-storage: database + DAOs ────────────────────────────────────────
 

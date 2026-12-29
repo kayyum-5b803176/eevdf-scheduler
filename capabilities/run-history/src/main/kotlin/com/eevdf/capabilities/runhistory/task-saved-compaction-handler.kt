@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.runhistory
 
+import com.eevdf.kernel.eventbus.CapabilityStart
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
@@ -30,7 +31,7 @@ import com.eevdf.kernel.network.Multicasts
 class TaskSavedCompactionHandler(
     private val runLog: RunLogRepository,
     net: CoreRouter,
-) {
+) : CapabilityStart {
     init {
         val changed = Address("run-history", "task.changed")
         net.serve(changed, "task-saved-compaction-handler.kt", EndpointHandler<Fields, Unit> { _ -> runLog.compactIfDue() })
