@@ -40,6 +40,7 @@ class SettingsActivity : ScreenActivity() {
             )
         }
         screen.action("power").onClick { shutDown() }
+        screen.menuItem("commands").onClick { startActivity(AppRoutes.shutdownCommands(this)) }
     }
 
     private fun shutDown() {

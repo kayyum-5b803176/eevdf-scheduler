@@ -1,8 +1,9 @@
-# All there is of the app while it is shut down. ShutdownGate shows it in place of every other page. Behaviour is in ShutdownActivity.
+# The app while it is shut down. ShutdownGate shows it in place of every other page but the commands. Behaviour is in ShutdownActivity.
 screen: shutdown
 title: Shut down
 toolbar:
-  - action: { id: power, kind: hold, icon: power, label: Hold to start }
+  - action: { id: power, kind: hold, icon: power, label: Hold 3 seconds to start }
+  - item: { id: commands, label: Commands }
 body:
   - status:
       id: down
@@ -10,7 +11,7 @@ body:
       help: |-
         Nothing of the app runs: no alarm, sound, notification, timer or sync, also after a reboot or an update. Your data is kept.
 
-        Hold the power icon to start the app again. Alarms are set again, a timer that was running goes on by the clock, and sync continues if it was on.
+        Hold the power icon for 3 seconds to start the app again. Alarms are set again, a timer that was running goes on by the clock, and sync continues if it was on.
 
         This is only for this app, in this user of this phone. Your other devices do not know about it.
-  - note: No alarm will ring. Hold the power icon to start the app again.
+  - note: No alarm will ring. Hold the power icon for 3 seconds to start the app again.

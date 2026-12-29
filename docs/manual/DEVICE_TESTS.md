@@ -212,12 +212,12 @@ Settings → Platform → Alarm → "Foreground user only" is on by default. Wat
 First on a phone whose data does not matter. Settings, the power icon in the toolbar. If the app cannot be started again from its page (debug build):
 `adb shell run-as com.eevdf.scheduler.debug rm no_backup/shutdown` (add `--user <n>` after `run-as <package>` for another user), then close and open the app.
 
-1. Tap the icon: only "Hold to shut down". Hold it: the app closes and its notifications go.
-2. Open the app: only "App is shut down", since when, a red power icon.
+1. Tap the icon, then hold it for two seconds: only "Hold 3 seconds to shut down". Hold it until the ring is full: one vibration, the app closes and its notifications go.
+2. Open the app: only "App is shut down", since when, a red power icon. The overflow menu opens Commands here and in Settings; the copied text is the command with this app's name, and `--user <n>` in another user than 0. Run "Start the app again", close and open the app: it is back.
 3. Before step 1 start a 2-minute timer and set a wake: nothing rings, no banner. Before Android 14 the alarm clock icon in the status bar may stay until that time has passed.
 4. Reboot, wait 2 minutes, install the app over itself: still quiet, still down.
 5. Sync: change a task on another device. Nothing arrives here, and the other device goes on normally.
-6. Hold the red icon: the app opens on the main page with all data; a timer that was running goes on by the clock; the sync catches up; the bubble works without allowing accessibility again.
+6. Hold the red icon for three seconds: the app opens on the main page with all data; a timer that was running goes on by the clock; the sync catches up; the bubble works without allowing accessibility again.
 7. Import a backup with "Shut down after restore" ticked: the app closes when the data is in. Start it: the restored data is there.
 
 ## Messages between users (by hand, a phone with two Android users; 7.84.0)

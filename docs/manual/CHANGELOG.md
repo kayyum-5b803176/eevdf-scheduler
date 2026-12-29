@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.89.0 — shutdown: hold for three seconds, and a Commands page
+
+`versionName` 7.88.0 → 7.89.0, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; the remaining compile messages are all names that need Android. Run in the JVM: 5 tests of the switch and the commands (2 new); the hold button with stand-ins (a tap, letting go at 2.9 seconds, sliding off, holding); the gate, which lets only the shutdown and Commands pages through; the screen tests (95 of 97, 1 new; the other two were out of date before); the architecture guard.
+
+- The power icon needs three seconds in Settings and on the shutdown page: a red ring fills round it, and one vibration says that it is done. Letting go earlier only shows the hint.
+- Both pages have an overflow menu with **Commands**: the commands for a computer that start the app when its own page does not work, or only check whether it is shut down, each with a copy icon. They name this app and this Android user. A release build says that they work only in the debug app.
+- `design-system`: the toolbar action kind `hold` is three seconds with a ring; new icon `COPY`. `navigation-routes`: `SHUTDOWN_COMMANDS`.
+
 ## 7.88.0 — shutdown: the whole app off and on again
 
 `versionName` 7.87.0 → 7.88.0, `versionCode` untouched. New module, so Gradle must sync. No database change, nothing is deleted. Not compiled for Android here; the remaining compile messages are all names that need Android. Run in the JVM: 3 new tests of the switch; the gate, with stand-ins for Android's parts (while down none of the app's own is built); the shutdown message on the real bus, also with a sync that hangs; the real sync, which sends and takes nothing after its stop; 87 sync tests; the screen tests (94 of 96, the other two were out of date before); the architecture guard.

@@ -1,0 +1,22 @@
+# Commands for a computer, for when the app cannot be started from its shutdown page. The command texts and what a tap copies are in
+# ShutdownCommandsActivity, because they name this app and this Android user. A release build shows only "release".
+screen: shutdown-commands
+title: Commands
+body:
+  - status:
+      id: start
+      label: Start the app again
+      help: |-
+        Run this on a computer when the app is shut down and the power icon on its page does not work. Then close and open the app.
+
+        It removes only the small file that keeps the app shut down. Tasks, history and settings are not touched. "No such file" means the app was not shut down.
+  - status:
+      id: check
+      label: Is it shut down?
+      help: |-
+        Changes nothing. If the list it prints holds "shutdown", the app is shut down.
+  - status:
+      id: release
+      label: Only in the debug app
+      help: |-
+        Android lets a computer into the app's own files only for a debug build. Here the power icon is the only way that keeps your data.

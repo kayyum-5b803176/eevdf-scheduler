@@ -4,7 +4,8 @@
 screen: settings
 title: Settings
 toolbar:
-  - action: { id: power, kind: hold, icon: power, label: Hold to shut down }
+  - action: { id: power, kind: hold, icon: power, label: Hold 3 seconds to shut down }
+  - item: { id: commands, label: Commands }
 tabs:
   - label: platform
     items:

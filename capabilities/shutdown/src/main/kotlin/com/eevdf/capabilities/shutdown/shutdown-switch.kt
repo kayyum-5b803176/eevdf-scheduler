@@ -10,7 +10,7 @@ import java.io.IOException
  * [dataDir] is the app's own data folder; `no_backup` in it is the one Android leaves out of its backups.
  */
 class ShutdownSwitch(dataDir: File) {
-    private val file = File(File(dataDir, "no_backup"), "shutdown")
+    private val file = File(File(dataDir, FOLDER), NAME)
 
     fun isDown(): Boolean = file.exists()
 
@@ -30,4 +30,9 @@ class ShutdownSwitch(dataDir: File) {
 
     /** False when it is still shut down. */
     fun up(): Boolean = file.delete() || !file.exists()
+
+    internal companion object {
+        const val FOLDER = "no_backup"
+        const val NAME = "shutdown"
+    }
 }

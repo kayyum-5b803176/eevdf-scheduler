@@ -37,7 +37,8 @@ class ShutdownGate : AppComponentFactory() {
         if (down) Application() else super.instantiateApplication(cl, className)
 
     override fun instantiateActivity(cl: ClassLoader, className: String, intent: Intent?): Activity =
-        if (down) ShutdownActivity() else super.instantiateActivity(cl, className, intent)
+        // The page with the commands for a computer is the one other page that may open.
+        if (down && className != ShutdownCommandsActivity::class.java.name) ShutdownActivity() else super.instantiateActivity(cl, className, intent)
 
     override fun instantiateReceiver(cl: ClassLoader, className: String, intent: Intent?): BroadcastReceiver =
         if (down) NoReceiver() else super.instantiateReceiver(cl, className, intent)

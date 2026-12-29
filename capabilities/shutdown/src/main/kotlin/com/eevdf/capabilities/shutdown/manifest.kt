@@ -9,7 +9,7 @@ import com.eevdf.kernel.network.Address
  * holds a copy of real data and must not ring, notify or sync.
  *
  * `shutdown.app.stop` notes it in a file, lets the sync finish, closes the pages and ends the process ([ShutdownEndpoints]). From then on
- * [ShutdownGate] hands Android empty parts, and the only page is [ShutdownActivity]. Holding its power icon removes the file and starts the
+ * [ShutdownGate] hands Android empty parts, and the page is [ShutdownActivity], with [ShutdownCommandsActivity] behind its menu. Holding its power icon removes the file and starts the
  * app again, which is the same as a start after a reboot.
  */
 object ShutdownManifest : CapabilityManifest {

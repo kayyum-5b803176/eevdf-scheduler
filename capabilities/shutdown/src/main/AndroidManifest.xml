@@ -5,5 +5,8 @@
         <activity
             android:name="com.eevdf.capabilities.shutdown.ShutdownActivity"
             android:exported="false" />
+        <activity
+            android:name="com.eevdf.capabilities.shutdown.ShutdownCommandsActivity"
+            android:exported="false" />
     </application>
 </manifest>

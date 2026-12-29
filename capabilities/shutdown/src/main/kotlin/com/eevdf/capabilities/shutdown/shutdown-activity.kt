@@ -11,7 +11,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The only page while the app is shut down (`assets/screens/shutdown.screen.yaml`): since when, and the power icon that starts the app
+ * The page while the app is shut down (`assets/screens/shutdown.screen.yaml`): since when, and the power icon that starts the app
  * again. It uses nothing but files, because nothing else of the app exists then.
  */
 class ShutdownActivity : ScreenActivity() {
@@ -24,6 +24,7 @@ class ShutdownActivity : ScreenActivity() {
         val power = screen.action("power")
         power.alert = true
         power.onClick { start() }
+        screen.menuItem("commands").onClick { startActivity(Intent(this, ShutdownCommandsActivity::class.java)) }
         // One that Android showed again after the app had ended.
         getSystemService(NotificationManager::class.java).cancelAll()
     }

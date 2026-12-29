@@ -2,12 +2,18 @@ package com.eevdf.capabilities.designsystem.output
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import com.eevdf.capabilities.designsystem.R
 
 /**
@@ -66,5 +72,76 @@ class BadgeActionView(
     /** Draws the icon in [color] instead of the bar's text color. */
     fun setIconColor(color: Int) { icon.imageTintList = ColorStateList.valueOf(color) }
 
-    private companion object { const val MAX = 99 }
+    // ── A button to hold ──────────────────────────────────────────────────────
+
+    private var heldAction: (() -> Unit)? = null
+    /** When the finger went down; 0 while nothing is held. */
+    private var heldSince = 0L
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = resources.getDimension(R.dimen.app_swatch_picked_stroke)
+        color = ContextCompat.getColor(context, R.color.app_color_error)
+    }
+
+    /**
+     * [run] needs the button held for three seconds (7.89.0): a ring fills round the icon, and letting go or sliding off before it is full
+     * does nothing but the button's click. Counted by the clock and not by an animation, which Android can be set to skip.
+     */
+    fun setOnHeld(run: () -> Unit) { heldAction = run }
+
+    private val step = object : Runnable {
+        override fun run() {
+            if (heldSince == 0L) return
+            invalidate()
+            if (SystemClock.uptimeMillis() - heldSince < HOLD_MS) { postOnAnimation(this); return }
+            endHold()
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            heldAction?.invoke()
+        }
+    }
+
+    private fun endHold() {
+        heldSince = 0L
+        isPressed = false
+        removeCallbacks(step)
+        invalidate()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (heldAction == null) return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                heldSince = SystemClock.uptimeMillis()
+                isPressed = true
+                parent?.requestDisallowInterceptTouchEvent(true)
+                postOnAnimation(step)
+            }
+            MotionEvent.ACTION_MOVE -> if (event.x < 0 || event.y < 0 || event.x > width || event.y > height) endHold()
+            MotionEvent.ACTION_UP -> if (heldSince != 0L) { endHold(); performClick() }
+            MotionEvent.ACTION_CANCEL -> endHold()
+        }
+        return true
+    }
+
+    override fun onDetachedFromWindow() {
+        endHold()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDrawForeground(canvas: Canvas) {
+        super.onDrawForeground(canvas)
+        if (heldSince == 0L) return
+        val part = (SystemClock.uptimeMillis() - heldSince).toFloat() / HOLD_MS
+        val inset = ring.strokeWidth
+        val size = minOf(width, height) - 2 * inset
+        val left = (width - size) / 2
+        val top = (height - size) / 2
+        canvas.drawArc(left, top, left + size, top + size, -90f, 360f * part.coerceAtMost(1f), false, ring)
+    }
+
+    private companion object {
+        const val MAX = 99
+        const val HOLD_MS = 3_000L
+    }
 }

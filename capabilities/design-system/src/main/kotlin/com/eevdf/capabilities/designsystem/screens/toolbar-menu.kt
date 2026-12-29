@@ -25,7 +25,7 @@ class ToolbarActionHandle internal constructor() {
 
     fun onClick(action: () -> Unit) { run = action }
 
-    /** [holdHint]: the action runs when the button is held, and a tap only says this. Null: a tap runs it. */
+    /** [holdHint]: the action runs when the button is held for three seconds, and a shorter press only says this. Null: a tap runs it. */
     internal fun attach(v: BadgeActionView, holdHint: String?) {
         view = v
         v.setCount(count)
@@ -33,7 +33,7 @@ class ToolbarActionHandle internal constructor() {
         if (holdHint == null) v.setOnClickListener { run?.invoke() }
         else {
             v.setOnClickListener { Toast.makeText(v.context, holdHint, Toast.LENGTH_SHORT).show() }
-            v.setOnLongClickListener { run?.invoke(); true }
+            v.setOnHeld { run?.invoke() }
         }
     }
 

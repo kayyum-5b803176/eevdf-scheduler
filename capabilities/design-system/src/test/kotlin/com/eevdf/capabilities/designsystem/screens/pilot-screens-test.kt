@@ -214,4 +214,15 @@ class PilotScreensTest {
         assertEquals("quick-switch", s.body[2].text("showIf"))
         assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
     }
+
+    @Test fun `settings and the shutdown page have the power icon to hold and the commands in the overflow menu`() {
+        for (name in listOf("settings", "shutdown")) {
+            val s = load(name) ?: return
+            assertEquals(listOf("action:power", "item:commands"), s.toolbar.map { "${it.type}:${it.id}" })
+            assertEquals("hold", s.toolbar[0].kind)
+        }
+        val commands = load("shutdown-commands") ?: return
+        assertEquals(listOf("start", "check", "release"), commands.body.map { it.id })
+        assertEquals(true, commands.body.all { it.type == "status" && !it.text("help").isNullOrBlank() })
+    }
 }

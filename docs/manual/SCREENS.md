@@ -220,7 +220,7 @@ code: `screen.slot(id).container`. A custom item is a sign that the catalog is m
 
 ## The toolbar
 
-A screen file may have a `toolbar`, the action bar's menu. Each entry is one thing, written `- action: { id, kind, label, icon? }` (a button in the bar; `kind` is `filter`, run by a tap and with a count badge, or `hold`, run by holding it while a tap only shows its label; `icon` is `filter`, the default, `layers`, `sort` or `power`) or `- item: { id, label }` (an entry under the overflow icon). Ids are unique in the screen. Code: `screen.action(id).onClick { }` and `.count = n` (the badge; zero hides it) and `.alert = true` (a red icon), `screen.menuItem(id).onClick { }`. Icons and the badge take the bar's text color from the look (or the picked bar color), so a screen cannot set one.
+A screen file may have a `toolbar`, the action bar's menu. Each entry is one thing, written `- action: { id, kind, label, icon? }` (a button in the bar; `kind` is `filter`, run by a tap and with a count badge, or `hold`, run by holding it for three seconds while a ring fills, a shorter press only shows its label; `icon` is `filter`, the default, `layers`, `sort` or `power`) or `- item: { id, label }` (an entry under the overflow icon). Ids are unique in the screen. Code: `screen.action(id).onClick { }` and `.count = n` (the badge; zero hides it) and `.alert = true` (a red icon), `screen.menuItem(id).onClick { }`. Icons and the badge take the bar's text color from the look (or the picked bar color), so a screen cannot set one.
 
 ## Cards
 
