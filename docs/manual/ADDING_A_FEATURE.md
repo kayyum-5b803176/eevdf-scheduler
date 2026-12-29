@@ -1,4 +1,46 @@
-# Adding a feature without breaking an existing one
+# Adding a capability
+
+The rule: **new hardware goes into a slot; nobody changes the hardware that is already there.** A new capability is one new folder. The only reason to open a file of another capability is that it does not offer what you need yet (see "When a slot is missing").
+
+## The four steps
+
+1. **Look it up.** [`CAPABILITIES.md`](CAPABILITIES.md) lists every command you may send and every slot you may plug into. The build writes this file, so it is never out of date.
+2. **Make the folder.** `bash scripts/new_capability.sh wifi` makes `capabilities/wifi/` with four small source files and a test. It builds as it is.
+3. **Fill in `manifest.kt`.** It is the only place where you say how you are connected:
+
+   | In the manifest | Means | Example |
+   |---|---|---|
+   | `serves` | what I offer | `Address("wifi", "state.read")` |
+   | `calls` | what I use of others | `Address("adb", "users.read")` |
+   | `plugs` | where I appear | `Plug("settings.menu", "Wifi", opens = "com.eevdf.capabilities.wifi.WifiActivity")` |
+   | `slots` | where others can appear in me | `"wifi.menu" to "entries of the wifi page's menu"` |
+   | `joins` | signals I listen to | `Address("group", "app", "app.stop")` (the app is stopping) |
+
+4. **Write the code** in `wifi-endpoints.kt`, sync Gradle, build. The build finds the folder by itself. If something does not fit, it stops and says what: a slot or command that does not exist (with the nearest name), a command that nobody answers, a capability that nothing hands to the app.
+
+## Good to know
+
+- `<name>-bindings.kt` hands the capability to the app. You normally never open it again.
+- The `...Endpoints` class is made at every process start, before any page. It only registers: no work, no database, no message to others there.
+- A `Plug` does exactly one thing: `call` sends a command without content, `opens` starts a page.
+- Permissions, receivers and activities go into the capability's own `src/main/AndroidManifest.xml`; Android's build merges it.
+- A command is `thing.action`; the action is one of the words in `enum class Action`.
+
+## When a slot is missing
+
+Then the page or service that should offer it needs one change, once: it names the slot in its `slots` and reads it with `SlotBoard.plugs("its.slot")`. Everything after that plugs in without touching it. Do not add your capability's name there.
+
+## Old way and new way
+
+`adb` and `shutdown` hand themselves over like this. The other capabilities are still named in `composition/` (`capability-bindings.kt`, `all-manifests.kt`) and work as before; copy `adb`, not them.
+
+---
+
+# Rules for a change that touches data
+
+The part below is older (it speaks of a `:feature` module that no longer exists). What it says about the database is still in force.
+
+## Adding a feature without breaking an existing one
 
 The rule this whole setup exists to enforce:
 

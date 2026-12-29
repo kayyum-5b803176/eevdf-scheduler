@@ -215,14 +215,22 @@ class PilotScreensTest {
         assertEquals(true, s.body.all { it.text("subtitle") == null && it.text("description") == null })
     }
 
-    @Test fun `settings and the shutdown page have the power icon to hold and the commands in the overflow menu`() {
-        for (name in listOf("settings", "shutdown")) {
-            val s = load(name) ?: return
-            assertEquals(listOf("action:power", "item:commands"), s.toolbar.map { "${it.type}:${it.id}" })
-            assertEquals("hold", s.toolbar[0].kind)
-        }
+    @Test fun `the shutdown page has the power icon to hold and the commands in the overflow menu`() {
+        val s = load("shutdown") ?: return
+        assertEquals(listOf("action:power", "item:commands"), s.toolbar.map { "${it.type}:${it.id}" })
+        assertEquals("hold", s.toolbar[0].kind)
         val commands = load("shutdown-commands") ?: return
         assertEquals(listOf("start", "check", "release"), commands.body.map { it.id })
         assertEquals(true, commands.body.all { it.type == "status" && !it.text("help").isNullOrBlank() })
+    }
+
+    @Test fun `what others plug in comes after a screen's own entries, and the rows only in the named tab`() {
+        val s = load("settings") ?: return
+        val row = Node("nav", mapOf("id" to "p", "label" to "wifi"), emptyMap(), emptyList())
+        val more = s.plus(listOf(ToolbarEntry("item", "m", "Commands")), "app", listOf(row))
+        assertEquals(s.toolbar.size + 1, more.toolbar.size)
+        assertEquals("p", more.tabs.first { it.label == "app" }.items.last().id)
+        assertEquals(s.tabs.filter { it.label != "app" }.map { it.items.size }, more.tabs.filter { it.label != "app" }.map { it.items.size })
+        assertEquals(s.allNodes().size + 1, more.allNodes().size)
     }
 }

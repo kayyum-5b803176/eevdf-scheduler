@@ -1,11 +1,9 @@
 # Settings: the four-tab hub. Rows that open a screen of this module name its class; rows into other
 # capabilities use a route name that SettingsActivity maps (see its `routes`). "files" has an id because its
-# target needs more than a screen name, so SettingsActivity binds its click.
+# target needs more than a screen name, so SettingsActivity binds its click. The toolbar, and rows after these in the tab "app", come from
+# the capabilities that plug in there (docs/manual/CAPABILITIES.md, slots settings.toolbar, settings.menu and settings.page).
 screen: settings
 title: Settings
-toolbar:
-  - action: { id: power, kind: hold, icon: power, label: Hold 3 seconds to shut down }
-  - item: { id: commands, label: Commands }
 tabs:
   - label: platform
     items:

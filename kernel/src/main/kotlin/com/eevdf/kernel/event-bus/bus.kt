@@ -8,6 +8,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
+ * The part of a capability that has to exist from the first moment of the process, because it answers messages (7.90.0). A capability gives
+ * its own to the app with `@Provides @IntoSet`, in its `<name>-bindings.kt`; the app makes all of them at its start and knows none by name.
+ *
+ * Making one may only register what it answers and hears. It must not send anything or start any work, so the order does not matter: work
+ * begins with the first message, for example `screen.changed`.
+ */
+interface CapabilityStart
+
+/**
  * What every capability's own `manifest.kt` implements, declaring its side of
  * the contract with the bus (rule 4).
  */
@@ -50,6 +59,15 @@ interface CapabilityManifest {
 
     /** Multicast addresses this capability's endpoints may join (7.65.0); a join for anything else fails at start-up. */
     val multicastSubscribes: Set<com.eevdf.kernel.network.Multicast> get() = emptySet()
+
+    /**
+     * Places of this capability where any other one can plug in without a change here (7.90.0): name to what a plug there does, for example
+     * `"settings.menu" to "an entry of the overflow menu in Settings"`. The capability reads them with [com.eevdf.kernel.network.SlotBoard].
+     */
+    val slots: Map<String, String> get() = emptyMap()
+
+    /** What this capability plugs into the slots of others (7.90.0). */
+    val plugs: List<com.eevdf.kernel.network.Plug> get() = emptyList()
 
     /** Served addresses that must always be tried, even while the supervisor has quarantined the service (the alarm path, 7.35.0). */
     val critical: Set<com.eevdf.kernel.network.Address> get() = emptySet()

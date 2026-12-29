@@ -16,10 +16,15 @@ object SettingsScreensManifest : CapabilityManifest {
         Topics.ACCESSIBILITY_STATUS_REQUESTED,
     )
     // The test card of "event handle service" (7.84.0).
+    override val slots: Map<String, String> = mapOf(
+        "settings.toolbar" to "a button in the toolbar of Settings, with an icon, that has to be held for 3 seconds; a tap shows its label",
+        "settings.menu" to "an entry of the overflow menu of Settings",
+        "settings.page" to "a row in Settings, tab app, with a second line; for the settings page of a capability",
+    )
+
     override val calls: Set<Address> = setOf(
         Address("adb", "permission.check"),
         Address("adb", "users.check"),
-        Address("shutdown", "app.stop"),   // the power icon (7.88.0)
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

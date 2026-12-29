@@ -18,6 +18,8 @@ object MultiDeviceSyncManifest : CapabilityManifest {
 
     // The alarm commands it sends to alarm-ringer over the packet network (7.36.0): keep this phone's alarm in step with the other one.
     // The alarm commands it sends to alarm-ringer (7.36.0) and its claim on `foreground-service` for the background link (7.38.0).
+    override val joins: Set<Address> = setOf(Address("group", "app", "app.stop"))   // finishes before the app shuts down (7.90.0)
+
     override val calls: Set<Address> = setOf(
         Address("alarm-ringer", "schedule.start"),
         Address("alarm-ringer", "schedule.pause"),

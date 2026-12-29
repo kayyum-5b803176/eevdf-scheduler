@@ -2,6 +2,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
+    id("com.eevdf.check-capabilities")   // do the names in the manifests exist? before every build
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
@@ -38,7 +39,7 @@ android {
         minSdk = 31
         targetSdk = 34
         versionCode = 1
-        versionName = "7.89.0"
+        versionName = "7.90.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -109,6 +110,9 @@ android {
         }
     }
 }
+// The names of all capabilities, as settings.gradle.kts found them.
+val capabilities = rootProject.project(":capabilities").childProjects.keys.sorted()
+
 dependencies {
     // v6.9.0: :core, :data, :feature, :platform, :shared are gone — every one
     // of their files now lives in the capability that owns it. :app depends on
@@ -122,42 +126,11 @@ dependencies {
     implementation(project(":composition"))
     // Explicit, not transitive: app/src/main/AndroidManifest.xml references
     // @style/AppTheme, which design-system owns. Resource resolution needs the
-    // dependency declared here directly.
+    // dependency declared here directly, and first: its version of a resource wins.
     implementation(project(":capabilities:design-system"))
 
-    implementation(project(":capabilities:sound"))
-    implementation(project(":capabilities:vibration"))
-    implementation(project(":capabilities:task-storage"))
-    implementation(project(":capabilities:task-scheduling"))
-    implementation(project(":capabilities:run-history"))
-    implementation(project(":capabilities:notification"))
-    implementation(project(":capabilities:foreground-service"))
-    implementation(project(":capabilities:settings-storage"))
-    implementation(project(":capabilities:group-picker"))
-    implementation(project(":capabilities:navigation-routes"))
-    implementation(project(":capabilities:feature-toggles"))
-    implementation(project(":capabilities:task-list-screen"))
-    implementation(project(":capabilities:add-task-screen"))
-    implementation(project(":capabilities:countdown-timer"))
-    implementation(project(":capabilities:links-screen"))
-    implementation(project(":capabilities:fork-screen"))
-    implementation(project(":capabilities:backup-restore"))
-    implementation(project(":capabilities:app-foreground"))
-    implementation(project(":capabilities:accessibility"))
-    implementation(project(":capabilities:boot-receiver"))
-    implementation(project(":capabilities:alarm-ringer"))
-    implementation(project(":capabilities:call-autoswitch"))
-    implementation(project(":capabilities:settings-screens"))
-    implementation(project(":capabilities:stats-screens"))
-    implementation(project(":capabilities:multi-device-sync"))
-    implementation(project(":capabilities:bluetooth"))
-    implementation(project(":capabilities:adb"))
-    implementation(project(":capabilities:shutdown"))  // its gate is named in the manifest
-    implementation(project(":capabilities:bus-log"))
-    implementation(project(":capabilities:timeline-screen"))
-    implementation(project(":capabilities:task-wake"))   // wake receivers (manifest fragment) + host activity
-    implementation(project(":capabilities:timer-card"))  // the card above the list (its controller is started here)
-    implementation(project(":capabilities:file-manager"))  // the in-app file manager (export, import, sync folder, free browsing)
+    // 7.90.0: every capability there is; settings.gradle.kts finds them.
+    capabilities.forEach { implementation(project(":capabilities:$it")) }
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

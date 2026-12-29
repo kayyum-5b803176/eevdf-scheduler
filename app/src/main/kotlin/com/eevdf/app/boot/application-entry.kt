@@ -4,11 +4,9 @@ import android.app.Application
 import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
 import com.eevdf.capabilities.accessibility.AccessibilityStatus
-import com.eevdf.capabilities.adb.AdbEndpoints
 import com.eevdf.capabilities.bluetooth.BluetoothConnections
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
 import com.eevdf.capabilities.settingsstorage.SettingKeeper
-import com.eevdf.capabilities.shutdown.ShutdownEndpoints
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
 import com.eevdf.capabilities.taskstorage.PressResponder
@@ -28,6 +26,7 @@ import com.eevdf.capabilities.taskstorage.logic.BackupCheckpointHandler
 import com.eevdf.capabilities.taskwake.WakeCoordinator
 import com.eevdf.capabilities.timercard.TimerCardController
 import com.eevdf.kernel.crashguard.CrashIsolation
+import com.eevdf.kernel.eventbus.CapabilityStart
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -64,7 +63,8 @@ class ApplicationEntry : Application() {
      * first alarm can ever ring.
      *
      * This list, and `capability-bindings.kt`, are the only two places that
-     * know which capabilities participate in the bus (rule 6).
+     * know which capabilities participate in the bus (rule 6). A new capability
+     * is in neither: it comes in through [selfStarting].
      */
     @Inject lateinit var backupCheckpointHandler: BackupCheckpointHandler
     @Inject lateinit var backupCopyResponder: BackupCopyResponder   // serves task-storage/backup-copy.create
@@ -75,9 +75,9 @@ class ApplicationEntry : Application() {
     @Inject lateinit var overlayCommandHandler: OverlayCommandHandler
     @Inject lateinit var settingKeeper: SettingKeeper               // writes a changed setting to its table; before anything can change one
     @Inject lateinit var bluetoothConnections: BluetoothConnections     // serves bluetooth/…; before the sync, which asks it
-    @Inject lateinit var adbEndpoints: AdbEndpoints                 // serves adb/…: messages to the other users of the phone
+    /** Every capability that hands itself over (7.90.0), whatever its name: made here, so each answers from the first moment of the process. */
+    @Inject lateinit var selfStarting: Set<@JvmSuppressWildcards CapabilityStart>
     @Inject lateinit var syncCoordinator: SyncCoordinator
-    @Inject lateinit var shutdownEndpoints: ShutdownEndpoints       // serves shutdown/app.stop; while the app is down this class is not made
     @Inject lateinit var taskSavedCompactionHandler: TaskSavedCompactionHandler
     @Inject lateinit var soundCueHandler: SoundCueHandler
     @Inject lateinit var vibrationCueHandler: VibrationCueHandler

@@ -196,10 +196,12 @@ class ManifestTruthTest {
 
     @Test
     fun `composition hands the bus every capability's manifest`() {
-        val listed = File(root(), "composition/src/main/kotlin/com/eevdf/composition/all-manifests.kt").readText()
+        // By the list, or by the capability itself in its `<name>-bindings.kt` (7.90.0), whose last use of the name ends a line.
+        val listed = File(root(), "composition/src/main/kotlin/com/eevdf/composition/all-manifests.kt").readText() +
+            File(root(), "capabilities").walkTopDown().filter { it.name.endsWith("-bindings.kt") && "@IntoSet" in it.readText() }.joinToString("") { it.readText().replace("Manifest\n", "Manifest,\n") }
         val missing = File(root(), "capabilities").walkTopDown().filter { it.name == "manifest.kt" }.mapNotNull { file ->
             Regex("object (\\w+) : CapabilityManifest").find(file.readText())?.groupValues?.get(1)
         }.filter { !Regex("\\b$it,").containsMatchIn(listed) }.toList()
-        assertTrue("Not in AllManifests: $missing", missing.isEmpty())
+        assertTrue("Neither in AllManifests nor handed over by itself: $missing", missing.isEmpty())
     }
 }

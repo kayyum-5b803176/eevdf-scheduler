@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.90.0 — slots: a new capability is only a new folder
+
+`versionName` 7.89.0 → 7.90.0, `versionCode` untouched. The build itself changed, so Gradle must sync. No database change, nothing is deleted. Not compiled for Android here, and Hilt and the Android plugin could not run here; the remaining compile messages are all names that need Android. Run in the JVM: the kernel's tests (169), 87 tests of the sync, the shutdown message on the real bus (sync answers, sync hangs), shutdown with the real full sync between two users. The page tests: 96 of 98; the two that fail (wake prompt, bus log page) were already out of date. In a small offline Gradle project without the Android plugin: the build finds the folders and checks them. Adding a capability there with the script changed no existing file (`CAPABILITIES.md` is rewritten by the build), and a wrong slot, a wrong command, an unanswered command and a missing binding each stopped the build with their name.
+
+- **Detection.** Gradle finds each folder in `capabilities/` that has a `build.gradle.kts`. A capability can hand itself to the app with its own `<name>-bindings.kt`; `adb` and `shutdown` now do. The others work as before.
+- **Slots.** A page names a slot in its manifest, others plug in. There are four: `settings.toolbar`, `settings.menu`, `settings.page`, `backup.after-restore`. Settings and backup no longer name `shutdown`.
+- **Signal** `app.stop` to the group `app`: shutdown tells everyone that the app is stopping, and sync finishes first. Shutdown no longer names sync.
+- **Check.** `checkCapabilities` runs before each build and stops it when a command or slot does not exist, with the nearest name.
+- **Manual** `docs/manual/CAPABILITIES.md`, written by the build: every command and slot. **Template** `scripts/new_capability.sh`. **Guide** `docs/manual/ADDING_A_FEATURE.md`, new first part.
+- On the screen only one text differs: after a restore with the box ticked the app closes without first saying that it is shutting down.
+
 ## 7.89.0 — shutdown: hold for three seconds, and a Commands page
 
 `versionName` 7.88.0 → 7.89.0, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; the remaining compile messages are all names that need Android. Run in the JVM: 5 tests of the switch and the commands (2 new); the hold button with stand-ins (a tap, letting go at 2.9 seconds, sliding off, holding); the gate, which lets only the shutdown and Commands pages through; the screen tests (95 of 97, 1 new; the other two were out of date before); the architecture guard.

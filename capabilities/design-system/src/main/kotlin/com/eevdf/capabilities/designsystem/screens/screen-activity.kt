@@ -31,6 +31,9 @@ abstract class ScreenActivity : AppCompatActivity() {
     /** Route names usable as `to:` in nav rows, mapped to activity class names. A class name needs no entry. */
     protected open val routes: Map<String, String> = emptyMap()
 
+    /** The screen of the file with what other capabilities plugged in ([ScreenDef.plus]). Called before anything is built. */
+    protected open fun plugged(def: ScreenDef): ScreenDef = def
+
     /** Bind data and actions to the items that have an `id`. Called once, after the screen is built. */
     protected open fun onScreen(screen: ScreenHandle) {}
 
@@ -40,7 +43,7 @@ abstract class ScreenActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val text = assets.open("screens/$screenName.screen.yaml").bufferedReader().use { it.readText() }
         val def = try {
-            Screens.parse(text)
+            plugged(Screens.parse(text))
         } catch (e: ScreenException) {
             throw IllegalStateException("screen file '$screenName.screen.yaml' is not valid:\n${e.message}", e)
         }

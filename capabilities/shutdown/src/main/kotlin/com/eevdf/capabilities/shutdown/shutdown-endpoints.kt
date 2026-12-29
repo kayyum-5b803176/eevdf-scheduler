@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Process
 import com.eevdf.kernel.clock.Clock
+import com.eevdf.kernel.eventbus.CapabilityStart
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
@@ -19,7 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Shuts the app down when asked (7.88.0). Made at process start, so never while the app is down: [ShutdownGate] sees to that. */
-class ShutdownEndpoints(private val appContext: Context, net: CoreRouter, private val clock: Clock) {
+class ShutdownEndpoints(private val appContext: Context, net: CoreRouter, private val clock: Clock) : CapabilityStart {
 
     private val port = net.port(Node("shutdown", FILE))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -37,8 +38,8 @@ class ShutdownEndpoints(private val appContext: Context, net: CoreRouter, privat
     /** Saved already, so whatever happens here the process ends, and the app is down from its next start on. */
     private suspend fun end() {
         try {
-            // The sync finishes what it is writing and closes its links; it writes nothing after that.
-            port.call<Unit, Fields>(SYNC_STOP, Unit, SYNC_MS)
+            // Whoever has something under way joined this group: it finishes, and starts nothing after that. The sync, for example.
+            port.broadcast(FINISH, Unit, timeoutMillis = FINISH_MS)
             appContext.getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
             // The pages save on closing, and changed settings are written a moment after the change.
             delay(SAVE_MS)
@@ -52,9 +53,9 @@ class ShutdownEndpoints(private val appContext: Context, net: CoreRouter, privat
 
     private companion object {
         const val FILE = "shutdown-endpoints.kt"
-        const val SYNC_MS = 5_000L
+        const val FINISH_MS = 5_000L
         const val SAVE_MS = 700L
         val APP_STOP = Address("shutdown", "app.stop")
-        val SYNC_STOP = Address("multi-device-sync", "full-sync.stop")
+        val FINISH = Address("group", "app", "app.stop")
     }
 }

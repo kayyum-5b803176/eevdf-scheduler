@@ -4,7 +4,7 @@
 
 The scheduling policy is modeled on Linux: the normal **EEVDF** scheduler (earliest eligible virtual deadline first) for everyday tasks, and the **deadline**, **realtime** and **idle** classes for tasks that must run at a fixed time or within a time budget.
 
-- Package: `com.eevdf.scheduler`, app name "Scheduler", version 7.89.0
+- Package: `com.eevdf.scheduler`, app name "Scheduler", version 7.90.0
 - Android 12 or newer (`minSdk` 31), built against Android 14 (`targetSdk` and `compileSdk` 34)
 - Kotlin, Gradle (multi-module), Hilt, Room, coroutines
 
@@ -70,12 +70,13 @@ composition/    Wiring only: binds capabilities together, never computes
 kernel/         Small dependency-free core: clock, crash isolation, supervisor, the two buses
 capabilities/   35 capabilities, one folder per job (the only folder that grows)
 build-logic/    Gradle convention plugin
-scripts/        The architecture guard and its baselines
+scripts/        The architecture guard and its baselines, new_capability.sh
 docs/           manual/, handoff/, reference/, module/
 ```
 
 - A **capability** (`capabilities/<name>/`) does one job and owns its code, state and screens: for example `task-storage`, `task-scheduling`, `task-list-screen`, `alarm-ringer`, `task-wake`, `call-autoswitch`, `multi-device-sync`, `backup-restore`, `bus-log`.
 - Capabilities never import each other's internals. They talk only through the kernel, and each declares what it uses and offers in a `manifest.kt` (a test fails if the code and the manifest disagree).
+- A new capability is one new folder: `bash scripts/new_capability.sh <name>`. The build finds it, and it plugs into the slots of others without changing them.
 - Screens are files (`*.screen.yaml`) drawn by one shared screen activity; sizes come from named dimens.
 - Two buses live in the kernel. **Bus v1** is publish/subscribe and request/respond on topics. **Bus v2** is a packet network: files are nodes, folders have switches, capabilities are routers, with typed replies, priority and admission control, a packet header and codec, safe repeats, and unicast and multicast. The alarm path never depends on the network.
 - `scripts/check_architecture.sh` enforces the structure (kernel size, no cross-capability imports, manifests, fixed root folders, no typed-in sizes, files under 1000 lines, and more).
@@ -86,6 +87,8 @@ docs/           manual/, handoff/, reference/, module/
 |---|---|
 | [`docs/handoff/README.md`](docs/handoff/README.md) | Continuing the packet-network work: working rules, current state, next steps |
 | [`docs/manual/CHANGELOG.md`](docs/manual/CHANGELOG.md) | Every version, newest first |
+| [`docs/manual/ADDING_A_FEATURE.md`](docs/manual/ADDING_A_FEATURE.md) | Adding a capability in four steps |
+| [`docs/manual/CAPABILITIES.md`](docs/manual/CAPABILITIES.md) | Every command and slot (written by the build) |
 | [`docs/manual/SCREENS.md`](docs/manual/SCREENS.md) | How screens are defined |
 | [`docs/manual/SYNC-ARCHITECTURE.md`](docs/manual/SYNC-ARCHITECTURE.md) | How sync and restore work |
 | [`docs/manual/DEVICE_TESTS.md`](docs/manual/DEVICE_TESTS.md) | Tests that need a device |

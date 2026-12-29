@@ -26,44 +26,8 @@ rootProject.name = "EEVDFScheduler"
 //
 // Root arity is fixed per rule 7: kernel, capabilities, composition. Only
 // ":capabilities:*" grows.
-include(
-    ":app",
-    ":kernel",
-    ":composition",
+include(":app", ":kernel", ":composition")
 
-    ":capabilities:sound",
-    ":capabilities:vibration",
-    ":capabilities:design-system",
-    ":capabilities:task-storage",
-    ":capabilities:task-scheduling",
-    ":capabilities:run-history",
-    ":capabilities:notification",
-    ":capabilities:foreground-service",
-    ":capabilities:permissions",
-    ":capabilities:settings-storage",
-    ":capabilities:group-picker",
-    ":capabilities:navigation-routes",
-    ":capabilities:feature-toggles",
-    ":capabilities:task-list-screen",
-    ":capabilities:add-task-screen",
-    ":capabilities:countdown-timer",
-    ":capabilities:links-screen",
-    ":capabilities:fork-screen",
-    ":capabilities:backup-restore",
-    ":capabilities:app-foreground",
-    ":capabilities:accessibility",
-    ":capabilities:boot-receiver",
-    ":capabilities:alarm-ringer",
-    ":capabilities:call-autoswitch",
-    ":capabilities:settings-screens",
-    ":capabilities:stats-screens",
-    ":capabilities:timeline-screen",
-    ":capabilities:multi-device-sync",
-    ":capabilities:bus-log",
-    ":capabilities:task-wake",
-    ":capabilities:timer-card",
-    ":capabilities:file-manager",
-    ":capabilities:bluetooth",
-    ":capabilities:adb",
-    ":capabilities:shutdown",
-)
+// 7.90.0: every folder in capabilities/ with a build file is a module. There is no list to keep.
+file("capabilities").listFiles().orEmpty().filter { it.resolve("build.gradle.kts").exists() }.sortedBy { it.name }
+    .forEach { include(":capabilities:${it.name}") }

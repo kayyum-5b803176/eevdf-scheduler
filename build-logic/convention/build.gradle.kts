@@ -15,5 +15,9 @@ gradlePlugin {
             id = "com.eevdf.android-library-convention"
             implementationClass = "com.eevdf.buildlogic.AndroidLibraryConventionPlugin"
         }
+        register("checkCapabilities") {
+            id = "com.eevdf.check-capabilities"
+            implementationClass = "com.eevdf.buildlogic.CheckCapabilitiesPlugin"
+        }
     }
 }

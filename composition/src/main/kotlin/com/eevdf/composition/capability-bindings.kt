@@ -17,7 +17,6 @@ import com.eevdf.capabilities.vibration.VibrationCueHandler
 import com.eevdf.capabilities.featuretoggles.FeatureFlags
 import com.eevdf.capabilities.featuretoggles.SharedPrefsFeatureFlags
 import com.eevdf.capabilities.adb.AdbEndpoints
-import com.eevdf.capabilities.shutdown.ShutdownEndpoints
 import com.eevdf.capabilities.bluetooth.BluetoothConnections
 import com.eevdf.capabilities.multidevicesync.DeviceChannel
 import com.eevdf.capabilities.multidevicesync.DeviceChannels
@@ -54,9 +53,11 @@ import com.eevdf.capabilities.taskstorage.logic.BackupCheckpointHandler
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.clock.SystemClock
 import com.eevdf.kernel.eventbus.BusLog
+import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.AccessRules
 import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.SlotBoard
 import com.eevdf.kernel.supervisor.HealthMonitor
 import com.eevdf.kernel.supervisor.Supervisor
 import dagger.Module
@@ -108,7 +109,8 @@ object CapabilityBindings {
 
     @Provides
     @Singleton
-    fun provideEventBus(supervisor: Supervisor, log: BusLog): EventBus = EventBus(supervisor, log).also { it.declare(AllManifests.all) }
+    fun provideEventBus(supervisor: Supervisor, log: BusLog, found: Set<@JvmSuppressWildcards CapabilityManifest>): EventBus =
+        EventBus(supervisor, log).also { it.declare(AllManifests.with(found)) }
 
     /** The one bus log the old bus and the packet network both write to, so the Traffic tab shows both. */
     @Provides
@@ -118,8 +120,13 @@ object CapabilityBindings {
     /** The packet network's core (7.32.0). Its access rules are the manifests' `calls` and `serves`. */
     @Provides
     @Singleton
-    fun provideCoreRouter(supervisor: Supervisor, log: BusLog): CoreRouter =
-        CoreRouter(supervisor, log, AccessRules.fromManifests(AllManifests.all))
+    fun provideCoreRouter(supervisor: Supervisor, log: BusLog, found: Set<@JvmSuppressWildcards CapabilityManifest>): CoreRouter =
+        CoreRouter(supervisor, log, AccessRules.fromManifests(AllManifests.with(found)))
+
+    /** What capabilities plugged into each other's slots (7.90.0). */
+    @Provides
+    @Singleton
+    fun provideSlotBoard(found: Set<@JvmSuppressWildcards CapabilityManifest>): SlotBoard = SlotBoard(AllManifests.with(found))
 
     @Provides
     @Singleton
@@ -199,16 +206,6 @@ object CapabilityBindings {
         @ApplicationContext context: Context,
         net: CoreRouter,
     ): BluetoothConnections = BluetoothConnections(context, net)
-
-    /** adb: talks to this app in the other users of the phone; answers permission and users over the packet network. */
-    @Provides
-    @Singleton
-    fun provideAdb(@ApplicationContext context: Context, net: CoreRouter): AdbEndpoints = AdbEndpoints(context, net)
-
-    /** shutdown: turns the whole app off when asked. */
-    @Provides
-    @Singleton
-    fun provideShutdown(@ApplicationContext context: Context, net: CoreRouter, clock: Clock): ShutdownEndpoints = ShutdownEndpoints(context, net, clock)
 
     /** run-history: opportunistic tier-compaction check each time tasks are saved. */
     @Provides

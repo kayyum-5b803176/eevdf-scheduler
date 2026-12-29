@@ -2,8 +2,6 @@ package com.eevdf.capabilities.backuprestore
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.CheckBox
-import android.widget.FrameLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.Topics
@@ -11,7 +9,9 @@ import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.Plug
 import com.eevdf.kernel.network.Reply
+import com.eevdf.kernel.network.SlotBoard
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
@@ -48,6 +48,7 @@ class DataBackupActivity : ScreenActivity() {
     @Inject lateinit var taskDao: TaskDao
 
     @Inject lateinit var net: CoreRouter
+    @Inject lateinit var slots: SlotBoard
 
     override val screenName = "backup"
 
@@ -174,47 +175,17 @@ class DataBackupActivity : ScreenActivity() {
         )
     }
 
-    private fun confirmImport(uri: Uri) = chooseRestoreMode { replace, shutDown ->
-        startRestore(IMPORT, replace, shutDown) { unpackBackup(uri) }
+    private fun confirmImport(uri: Uri) = askRestoreMode(this, slots.plugs(AFTER_RESTORE)) { replace, then ->
+        startRestore(IMPORT, replace, then) { unpackBackup(uri) }
     }
 
-    /** Asks how to restore, and whether to shut the app down afterwards; "replace" needs a second, explicit confirmation. */
-    private fun chooseRestoreMode(onChosen: (replace: Boolean, shutDown: Boolean) -> Unit) {
-        val shutDown = CheckBox(this).apply { text = "Shut down after restore (for a test phone: nothing rings or syncs)" }
-        val side = resources.getDimensionPixelSize(com.eevdf.capabilities.designsystem.R.dimen.app_spacing_xl)
-        val row = FrameLayout(this).apply { setPadding(side, 0, side, 0); addView(shutDown) }
-        AlertDialog.Builder(this)
-            .setTitle("Restore Backup")
-            .setMessage(
-                "ADD MISSING — brings back anything in the backup that is not here now. " +
-                    "Nothing you currently have is changed or removed.\n\n" +
-                    "REPLACE — makes your tasks and history exactly equal to the backup, and restores " +
-                    "its settings. Anything newer than the backup is removed. If sync is on, this " +
-                    "reaches every other user too.\n\n" +
-                    "A safety copy of the current data is kept first either way."
-            )
-            .setView(row)
-            .setPositiveButton("Add missing") { _, _ -> onChosen(false, shutDown.isChecked) }
-            .setNeutralButton("Replace") { _, _ ->
-                AlertDialog.Builder(this)
-                    .setTitle("Replace everything?")
-                    .setMessage("Tasks and history that are not in the backup will be removed, for every synced user.")
-                    .setPositiveButton("Replace") { _, _ -> onChosen(true, shutDown.isChecked) }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun startRestore(card: String, replace: Boolean, shutDown: Boolean, prepare: () -> Unpacked) = RestoreRun.start(this, net, card, replace, shutDown, prepare)
+    private fun startRestore(card: String, replace: Boolean, then: List<Plug>, prepare: () -> Unpacked) = RestoreRun.start(this, net, card, replace, then, prepare)
 
     private fun showRestore(state: RestoreRun.State) {
         val card = if (state.card == SAFETY) safetyCard else importCard
         when (state) {
             is RestoreRun.State.Reading -> begin(card, "reading backup…")
             is RestoreRun.State.Restoring -> begin(card, "restoring…")
-            is RestoreRun.State.ShuttingDown -> begin(card, "restored, shutting down…")
             is RestoreRun.State.Ended -> {
                 RestoreRun.shown(state)
                 end(card, if (state.ok) "restored" else "restore failed", if (state.ok) "Restore complete" else "Restore failed", state.message)
@@ -282,8 +253,8 @@ class DataBackupActivity : ScreenActivity() {
                 .setTitle("Safety copies (newest first)")
                 .setItems(labels) { _, which ->
                     val chosen = File(paths[which])
-                    chooseRestoreMode { replace, shutDown ->
-                        startRestore(SAFETY, replace, shutDown) {
+                    askRestoreMode(this@DataBackupActivity, slots.plugs(AFTER_RESTORE)) { replace, then ->
+                        startRestore(SAFETY, replace, then) {
                             // Restore from a copy of the copy: the temporary
                             // file handed over is deleted when the restore ends.
                             val temp = File(cacheDir, "restore-${System.currentTimeMillis()}.db")
@@ -346,6 +317,7 @@ class DataBackupActivity : ScreenActivity() {
     }
 
     private companion object {
+        const val AFTER_RESTORE = "backup.after-restore"
         const val CAPABILITY_ID = "backup-restore"
         val TIMER_SETTLED = Address("task-list-screen", "backup.wait")
         val SAFETY_COPIES = Address("multi-device-sync", "safety-copies.read")

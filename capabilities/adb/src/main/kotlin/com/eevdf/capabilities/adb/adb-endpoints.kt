@@ -2,6 +2,7 @@ package com.eevdf.capabilities.adb
 
 import android.content.Context
 import android.content.pm.PackageManager
+import com.eevdf.kernel.eventbus.CapabilityStart
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
@@ -22,7 +23,7 @@ class AdbConnection internal constructor(val input: InputStream, val output: Out
 }
 
 /** What this capability answers on the packet network. Flat [Fields] both ways. Made at process start (see `ApplicationEntry`). */
-class AdbEndpoints(private val appContext: Context, net: CoreRouter) {
+class AdbEndpoints(private val appContext: Context, net: CoreRouter) : CapabilityStart {
 
     private val port = net.port(Node("adb", FILE))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

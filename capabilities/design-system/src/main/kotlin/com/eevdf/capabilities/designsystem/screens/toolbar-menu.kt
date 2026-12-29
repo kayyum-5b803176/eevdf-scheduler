@@ -66,7 +66,7 @@ internal class ToolbarMenu(private val entries: List<ToolbarEntry>) {
             val item = menu.add(Menu.NONE, BASE_ID + i, i, entry.label)
             if (entry.type == "action") {
                 item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-                val view = BadgeActionView(context, ink, bar, iconOf(entry.icon), entry.label)
+                val view = BadgeActionView(context, ink, bar, if (entry.iconRes != 0) entry.iconRes else iconOf(entry.icon), entry.label)
                 item.actionView = view
                 actions[entry.id]?.attach(view, holdHint = entry.label.takeIf { entry.kind == "hold" })
             } else {

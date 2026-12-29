@@ -13,13 +13,25 @@ class TabDef(val label: String, val items: List<Node>)
  * One entry of a screen's `toolbar`: an [action] (a button shown in the bar; [kind] says which: `filter` runs on a tap and
  * has a count badge, `hold` runs when it is held and a tap only shows its label) or an `item` of the overflow menu. [label] is its text (the action's accessibility text).
  */
-class ToolbarEntry(val type: String, val id: String, val label: String, val kind: String? = null, val icon: String? = null)
+class ToolbarEntry(
+    val type: String, val id: String, val label: String, val kind: String? = null, val icon: String? = null,
+    /** A drawable instead of an [icon] name, for an entry that another capability plugged in (7.90.0); 0 for none. */
+    val iconRes: Int = 0,
+)
 
 /** A whole screen: a title, either tabs or a plain body, an optional toolbar menu and an optional bar of buttons. */
 class ScreenDef(
     val id: String, val title: String, val tabs: List<TabDef>, val body: List<Node>, val bar: List<Node> = emptyList(),
     val toolbar: List<ToolbarEntry> = emptyList(),
 ) {
+    /**
+     * This screen with entries that are not in its file, from the slots of its capability (7.90.0): [toolbar] after the file's own, and
+     * [rows] at the end of the tab named [tab].
+     */
+    fun plus(toolbar: List<ToolbarEntry> = emptyList(), tab: String = "", rows: List<Node> = emptyList()): ScreenDef = ScreenDef(
+        id, title, tabs.map { if (it.label == tab) TabDef(it.label, it.items + rows) else it }, body, bar, this.toolbar + toolbar,
+    )
+
     /** Every node, in order, including those inside sections. */
     fun allNodes(): List<Node> {
         val out = ArrayList<Node>()

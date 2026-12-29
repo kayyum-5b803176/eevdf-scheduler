@@ -220,6 +220,13 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 6. Hold the red icon for three seconds: the app opens on the main page with all data; a timer that was running goes on by the clock; the sync catches up; the bubble works without allowing accessibility again.
 7. Import a backup with "Shut down after restore" ticked: the app closes when the data is in. Start it: the restored data is there.
 
+## Slots (by hand; 7.90.0)
+
+1. Settings: the power icon is in the toolbar and Commands in the overflow menu, as before. Hold the icon: the app closes and stays down.
+2. Import a backup: the box "Shut down after restore" is there; ticked, the app closes when the data is in.
+3. With sync on, change a task and shut down at once: the change is on the other device.
+4. Settings → app → event handle service, card "Other users": still answers.
+
 ## Messages between users (by hand, a phone with two Android users; 7.84.0)
 
 Settings → app → event handle service, card "Other users". Install the app and open it once in both users. `adb shell pm list users` lists them. Logcat tag `AdbUsers`.

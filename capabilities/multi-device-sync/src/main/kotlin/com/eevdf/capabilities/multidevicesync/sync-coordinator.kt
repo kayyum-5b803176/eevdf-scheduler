@@ -229,6 +229,7 @@ class SyncCoordinator(
             scope.launch { lock.lock() }.join()
             Fields.EMPTY
         })
+        net.join(APP_STOP, FULL_SYNC_STOP)
         // For a screen that opens after the last report.
         net.serve(STATUS_READ, "sync-coordinator.kt", EndpointHandler<Unit, Fields> { _ -> status().toFields() })
         net.serve(SERVICE_CLAIM, "sync-coordinator.kt", EndpointHandler<Fields, Unit> { f ->
@@ -902,6 +903,8 @@ class SyncCoordinator(
         const val CAPABILITY_ID = "multi-device-sync"
         private val SCREEN_CHANGED = Address("multi-device-sync", "screen.changed")
         private val SERVICE_CLAIM = Address("multi-device-sync", "service-claim.changed")
+        /** Everyone who has to finish something before the app ends is in this group (7.90.0). */
+        private val APP_STOP = Address("group", "app", "app.stop")
         private val FULL_SYNC_STOP = Address("multi-device-sync", "full-sync.stop")
         private val FULL_SYNC_START = Address("multi-device-sync", "full-sync.start")
         private val BACKUP_APPLY = Address("multi-device-sync", "backup.apply")

@@ -5,6 +5,7 @@ import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.Plug
 import com.eevdf.kernel.network.Reply
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,6 @@ internal object RestoreRun {
     sealed class State(val card: String) {
         class Reading(card: String) : State(card)
         class Restoring(card: String) : State(card)
-        class ShuttingDown(card: String) : State(card)
         class Ended(card: String, val ok: Boolean, val message: String) : State(card)
     }
 
@@ -36,8 +36,8 @@ internal object RestoreRun {
     val state: StateFlow<State?> = _state.asStateFlow()
 
     /** Brings in what [prepare] yields. [replace]: make everything equal to the backup; otherwise only add what is missing.
-     *  [shutDown]: when that worked, the app is shut down at once, before the new data can ring. */
-    @Synchronized fun start(context: Context, net: CoreRouter, card: String, replace: Boolean, shutDown: Boolean, prepare: () -> Unpacked) {
+     *  [then]: what other capabilities plugged in and the person ticked, sent at once when that worked. */
+    @Synchronized fun start(context: Context, net: CoreRouter, card: String, replace: Boolean, then: List<Plug>, prepare: () -> Unpacked) {
         val running = _state.value
         if (running != null && running !is State.Ended) return
         _state.value = State.Reading(card)
@@ -47,7 +47,7 @@ internal object RestoreRun {
                 val unpacked = prepare()
                 _state.value = State.Restoring(card)
                 val ended = bringIn(app, net, card, replace, unpacked)
-                if (shutDown && ended.ok) goDown(net, ended) else ended
+                if (ended.ok) then.fold(ended) { so, plug -> State.Ended(card, true, so.message + run(net, plug)) } else ended
             } catch (e: Exception) {
                 State.Ended(card, false, "Nothing was changed: ${e.message}")
             }
@@ -57,11 +57,12 @@ internal object RestoreRun {
     /** The page has shown how it ended. */
     fun shown(ended: State.Ended) { _state.compareAndSet(ended, null) }
 
-    /** The app ends a moment after a good answer, so the page only says that it is going down. */
-    private suspend fun goDown(net: CoreRouter, ended: State.Ended): State {
-        val reply = net.port(Node("backup-restore", "restore-run.kt")).call<Fields, Fields>(APP_STOP, Fields.EMPTY)
-        val problem = if (reply is Reply.Ok) reply.value.stringOr("error", "") else "The app could not be shut down ($reply)"
-        return if (problem.isEmpty()) State.ShuttingDown(ended.card) else State.Ended(ended.card, true, "${ended.message}\n$problem")
+    /** What went wrong, for the end of the message; empty when nothing did. */
+    private suspend fun run(net: CoreRouter, plug: Plug): String {
+        val command = plug.call ?: return ""
+        val reply = net.port(Node("backup-restore", "restore-run.kt")).call<Fields, Fields>(command, Fields.EMPTY)
+        val problem = if (reply is Reply.Ok) reply.value.stringOr("error", "") else "It did not work ($reply)"
+        return if (problem.isEmpty()) "" else "\n${plug.label}: $problem"
     }
 
     private suspend fun bringIn(app: Context, net: CoreRouter, card: String, replace: Boolean, unpacked: Unpacked): State.Ended {
@@ -90,7 +91,6 @@ internal object RestoreRun {
         return State.Ended(card, ok, message)
     }
 
-    private val APP_STOP = Address("shutdown", "app.stop")
     private val BACKUP_APPLY = Address("multi-device-sync", "backup.apply")
     private const val RESTORE_MS = 60L * 60L * 1000L
 }
