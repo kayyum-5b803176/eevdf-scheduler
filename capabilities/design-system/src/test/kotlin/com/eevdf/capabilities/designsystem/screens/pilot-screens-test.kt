@@ -86,13 +86,15 @@ class PilotScreensTest {
         assertEquals("a deadline task that wakes by itself (sleep ends, a new period starts, a slot frees) asks to preempt the current task, even with the app closed.", s.body[0].text("help")!!.trim())
     }
 
-    @Test fun `system config has the hoist level choice with the options the preference knows`() {
+    @Test fun `system config has the hoist level and the over quota choice with the options the preferences know`() {
         val s = load("system-config") ?: return
-        val c = s.body.single()
-        assertEquals("choice", c.type)
-        assertEquals("hoist-level", c.id)
-        assertEquals(listOf("down", "up"), c.list("options"))   // HoistDirection labels
-        assertEquals(true, c.text("help")!!.contains("down:") && c.text("help")!!.contains("up:"))
+        assertEquals(listOf("choice", "choice"), s.body.map { it.type })
+        assertEquals(listOf("hoist-level", "over-quota"), s.body.map { it.id })
+        val (hoist, quota) = s.body
+        assertEquals(listOf("down", "up"), hoist.list("options"))   // HoistDirection labels
+        assertEquals(true, hoist.text("help")!!.contains("down:") && hoist.text("help")!!.contains("up:"))
+        assertEquals(listOf("a", "b"), quota.list("options"))   // OverQuota labels
+        assertEquals(true, quota.text("help")!!.contains("a:") && quota.text("help")!!.contains("b:"))
     }
 
     @Test fun `alarm has two toggles and a status row, every explanation behind the info icon`() {

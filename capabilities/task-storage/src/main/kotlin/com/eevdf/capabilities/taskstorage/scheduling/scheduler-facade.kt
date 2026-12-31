@@ -72,13 +72,13 @@ object EEVDFScheduler {
      * `eligibleTime`/`virtualDeadline`/`lag` — those are pure functions of
      * `vruntime` plus the (already-shared, already-correct) `weight`/
      * `timeSliceSeconds` on the copy, and get recomputed fresh internally by
-     * `EevdfScheduler.recalculate()` before [getScheduleOrder] ever uses
+     * `EevdfScheduler.recalculate()` before anything uses
      * them; whatever stale values ride along on the copy are discarded before
      * they could matter.
      *
      * This lets a hardlinked task compete as a genuine child in TWO (or more)
      * different parents' pools at once without any change to the pure EEVDF
-     * core: [computeShares]/[getScheduleOrder]/[recalculate] only ever see a
+     * core: [computeShares]/[recalculate] only ever see a
      * flat `List<Task>` shaped by `parentId` — they cannot tell a synthetic
      * membership entry apart from a real one, which is exactly the point.
      *
@@ -134,12 +134,6 @@ object EEVDFScheduler {
     fun relativeLagRanks(siblingPool: List<Task>): Map<String, Int> =
         EevdfScheduler.relativeLagRanks(siblingPool.map { it.toSched() })
 
-    fun selectNext(tasks: List<Task>): Task? {
-        val recalced = EevdfScheduler.recalculate(tasks.map { it.toSched() })
-        val winner = EevdfScheduler.selectNext(recalced) ?: return null
-        return tasks.firstOrNull { it.id == winner.id }
-    }
-
     /** Place a brand-new task at its sibling average vruntime (anti-starvation). */
     fun placeNewTask(task: Task, existingTasks: List<Task>) {
         task.vruntime = EevdfScheduler.initialVruntime(task.toSched(), existingTasks.map { it.toSched() })
@@ -163,11 +157,6 @@ object EEVDFScheduler {
 
     fun updateVruntime(task: Task, secondsRan: Long) {
         task.vruntime = EevdfScheduler.advanceVruntime(task.toSched(), secondsRan)
-    }
-
-    fun getScheduleOrder(tasks: List<Task>): List<Task> {
-        val byId = tasks.associateBy { it.id }
-        return EevdfScheduler.scheduleOrder(tasks.map { it.toSched() }).mapNotNull { byId[it.id] }
     }
 
     fun computeShares(tasks: List<Task>, groupsEnabled: Boolean = false): Map<String, Double> =

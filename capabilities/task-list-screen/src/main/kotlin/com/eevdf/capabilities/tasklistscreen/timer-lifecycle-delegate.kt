@@ -215,16 +215,6 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
         vm.viewModelScope.launch { vm.repository.update(task.withTimerState(TaskTimerState.reset(), vm.clock.nowEpochMillis())) }
     }
 
-    fun skipTask() {
-        vm.stopAlarmSound()
-        pauseTimer()
-        val task = vm.currentTask.value ?: return
-        vm._toastMessage.value = "Skipped \"${task.name}\""
-        vm.currentTaskOwner.set(null)
-        vm.clearPersistedSelection()
-        vm.scheduler.scheduleNext()
-    }
-
     fun setCurrentTask(task: Task, requestedRef: TaskInstanceRef? = null) {
         // A door that hides this task (hardlink ACL) falls back to the real placement.
         val ref = vm.visibleRefOrReal(requestedRef)

@@ -336,6 +336,10 @@ data class Task(
     /** True when the task has consumed ≥ its quota for the current period. */
     fun isQuotaExceeded(nowMs: Long): Boolean = QuotaRule.isOver(currentQuotaUsed(nowMs), quotaSeconds)
 
+    /** Milliseconds until it is no longer over its quota; null when it is not. */
+    fun quotaBackInMs(nowMs: Long): Long? =
+        QuotaRule.backInMs(Usage(quotaPeriodStartEpoch, quotaUsedSeconds), quotaSeconds, quotaPeriodSeconds, nowMs)
+
     /**
      * True when quota usage is in the warning zone (≥ 80 % but not yet exceeded).
      */

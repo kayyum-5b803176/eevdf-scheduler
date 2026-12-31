@@ -14,7 +14,7 @@ import com.eevdf.kernel.eventbus.Topics
  *   realtime/   the time window, its priority, FIFO and round-robin
  *   fair/       EEVDF: VRT, lag, virtual deadline, placing a new or woken task
  *   shares/     the share of each task, fixed shares, the fairness number
- *   next/       puts the rules together: which task is next, and the order
+ *   next/       puts the rules together: the one order of the app ([OrderRule])
  *
  * [SchedTask] is a task as these rules see it; [Usage] and [RunEnd] are what quota and deadline share.
  */
@@ -32,7 +32,7 @@ import com.eevdf.kernel.eventbus.Topics
  * The fix restores the layering the original :core / :data split already had:
  *
  *   task-scheduling  = PURE domain. SchedTask, SchedConfig, EevdfScheduler,
- *                      CpuShares, RtPolicy, QuotaRule, DeadlineRule, rank-tasks. Knows nothing about
+ *                      CpuShares, RtPolicy, QuotaRule, DeadlineRule, OrderRule. Knows nothing about
  *                      Task, RunLog, Room or Android. Depends on no capability.
  *                      (This is what lived in :core/scheduler.)
  *

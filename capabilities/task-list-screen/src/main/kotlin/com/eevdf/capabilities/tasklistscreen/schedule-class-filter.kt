@@ -8,8 +8,7 @@ import com.eevdf.capabilities.taskstorage.Task
  * This is a VIEW concept only — it never touches [Task.schedulerClass] itself
  * or how "what runs next" is decided. A task's class is its own permanent
  * property, never derived from or changed by what's nested inside/above it
- * (see current-task-owner.kt / task-repository.kt's selectNextCgroup for the
- * actual scheduling decision — this filter has no effect on it whatsoever).
+ * (see current-task-owner.kt).
  */
 enum class ScheduleClassFilter(val label: String) {
     SCHEDULE("Schedule"),

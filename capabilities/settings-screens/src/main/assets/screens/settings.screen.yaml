@@ -19,7 +19,7 @@ tabs:
       - nav: { label: auto switch,          subtitle: "pause and resume on incoming calls",  to: auto-switch }
   - label: core
     items:
-      - nav: { label: system config,  subtitle: "hoist level",                                   to: SystemConfigActivity }
+      - nav: { label: system config,  subtitle: "hoist level, over quota",                                   to: SystemConfigActivity }
       - nav: { label: core algorithm, subtitle: "no settings available yet" }
       - nav: { label: rules,          subtitle: "wake preemption: DL, RT, linux rule, end alerts", to: RulesSettingsActivity }
   - label: data

@@ -188,8 +188,6 @@ class TaskViewModel @Inject constructor(
     internal val _timerRunning         = MutableLiveData<Boolean>(false)
     val           timerRunning: LiveData<Boolean> = _timerRunning
 
-    internal val _scheduleOrder        = MutableLiveData<List<Task>>(emptyList())
-    val           scheduleOrder: LiveData<List<Task>> = _scheduleOrder
 
     internal val _stats                = MutableLiveData<SchedulerStats>()
     val           stats: LiveData<SchedulerStats> = _stats
@@ -613,7 +611,6 @@ class TaskViewModel @Inject constructor(
     /** Resets the timer slice of any task back to its default timeSliceSeconds. */
     fun resetSlice(task: Task) = timerLifecycle.resetSlice(task)
 
-    fun skipTask() = timerLifecycle.skipTask()
 
     fun setCurrentTask(task: Task, ref: TaskInstanceRef? = null) = timerLifecycle.setCurrentTask(task, ref)
 
@@ -680,7 +677,6 @@ class TaskViewModel @Inject constructor(
     // =========================================================================
 
     fun refreshSchedule()                           = scheduler.refreshSchedule()
-    fun scheduleNext()                              = scheduler.scheduleNext()
     fun nextSibling(onQueueTab: Boolean = false)    = scheduler.nextSibling(onQueueTab)
     fun jumpToFirst(onQueueTab: Boolean)            = scheduler.jumpToFirst(onQueueTab)
     fun pauseAndDismiss()                           = scheduler.pauseAndDismiss()

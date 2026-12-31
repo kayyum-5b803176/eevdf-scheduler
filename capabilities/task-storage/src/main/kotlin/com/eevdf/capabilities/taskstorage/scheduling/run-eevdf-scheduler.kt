@@ -29,17 +29,11 @@ class EevdfSchedulerService @Inject constructor() {
     fun recalculate(tasks: List<Task>) =
         EEVDFScheduler.recalculate(tasks)
 
-    fun selectNext(tasks: List<Task>): Task? =
-        EEVDFScheduler.selectNext(tasks)
-
     fun placeNewTask(task: Task, existingTasks: List<Task>) =
         EEVDFScheduler.placeNewTask(task, existingTasks)
 
     fun updateVruntime(task: Task, secondsRan: Long) =
         EEVDFScheduler.updateVruntime(task, secondsRan)
-
-    fun getScheduleOrder(tasks: List<Task>): List<Task> =
-        EEVDFScheduler.getScheduleOrder(tasks)
 
     fun computeShares(tasks: List<Task>, groupsEnabled: Boolean = false): Map<String, Double> =
         EEVDFScheduler.computeShares(tasks, groupsEnabled)

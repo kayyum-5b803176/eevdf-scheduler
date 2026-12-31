@@ -3,6 +3,9 @@ package com.eevdf.capabilities.taskstorage.scheduling
 import com.eevdf.capabilities.taskstorage.DoorAcl
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskMembership
+import com.eevdf.capabilities.taskscheduling.OrderRule
+import com.eevdf.capabilities.taskscheduling.Standing
+import com.eevdf.capabilities.taskscheduling.Tier
 
 /**
  * Ranks an entry on the Schedule tab by the most urgent DL/RT thing in it OR beneath it, as deep as the hoist
@@ -14,9 +17,9 @@ import com.eevdf.capabilities.taskstorage.TaskMembership
  *
  *   tier 0  [TIER_DL]   a DL budget is active (own, or inside) — urgency = soonest remaining period, in seconds
  *   tier 1  [TIER_RT]   an RT window is open (own, or inside) — urgency = −priority (higher priority first)
- *   tier 2  [TIER_FAIR] nothing urgent — urgency = the entry's OWN virtual deadline (EEVDF, unchanged)
+ *   tier 2  [TIER_FAIR] nothing urgent — how these are ordered is [OrderRule]'s, see [order]
  *
- * Which descendants count mirrors `EEVDFScheduler.hasActiveDlDescendant` / the picker: only real children and
+ * Which descendants count mirrors `EEVDFScheduler.hasActiveDlDescendant`: only real children and
  * hardlink placements, evaluated per path (a hardlink is a door), children hidden through the active door
  * ignored. Symlinks are pointers that never run from their host, so they never hoist it. Collapsed or expanded
  * makes no difference.
@@ -48,6 +51,18 @@ class HoistRanker(
 
     /** Rank of [entry] (a real task or a hardlink placement) in the list at [listDepth], reached through [inheritedDoor]. */
     fun rank(entry: Task, inheritedDoor: String?, listDepth: Int): Rank = rank(entry, inheritedDoor, reachAt(listDepth), 0)
+
+    /** One list in the app's order ([OrderRule]). [overQuotaLast]: fair entries over their own quota go to the end. */
+    fun order(entries: List<Task>, inheritedDoor: String?, listDepth: Int, overQuotaLast: Boolean): List<Task> = OrderRule.order(entries) { entry ->
+        val rank = rank(entry, inheritedDoor, listDepth)
+        val tier = when {
+            rank.tier == TIER_DL                                -> Tier.DEADLINE
+            rank.tier == TIER_RT                                -> Tier.REALTIME
+            overQuotaLast && entry.isQuotaExceeded(nowMs)       -> Tier.OVER_QUOTA
+            else                                                -> Tier.FAIR
+        }
+        Standing(tier, rank.urgency, entry.vruntime, entry.weight, entry.timeSliceSeconds)
+    }
 
     /** The depth of the list that shows [groupId]'s children, 0 for the top list (null). A hardlink placement ([door]) counts from where it is. */
     fun listDepth(groupId: String?, door: String?): Int {

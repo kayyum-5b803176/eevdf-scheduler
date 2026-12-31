@@ -29,7 +29,7 @@ package com.eevdf.capabilities.taskscheduling
  *   lag_i           = (avgVruntime − vruntime_i) · weight_i
  *   eligible        ⇔ lag_i ≥ 0  (vruntime_i ≤ avgVruntime)
  *   virtualDeadline = eligibleTime + sliceSeconds / weight
- *   selectNext      = eligible task with smallest virtualDeadline,
+ *   first in line   = eligible task with smallest virtualDeadline (see OrderRule),
  *                     else the most-behind task (smallest vruntime).
  */
 object EevdfScheduler {
@@ -39,12 +39,17 @@ object EevdfScheduler {
 
     /** Weighted mean vruntime across active tasks. Returns 0.0 when empty. */
     fun averageVruntime(tasks: List<SchedTask>): Double {
-        val active = tasks.filter { !it.isCompleted }
-        if (active.isEmpty()) return 0.0
-        val tw = active.sumOf { it.weight }
-        if (tw == 0.0) return 0.0
-        return active.sumOf { it.vruntime * it.weight } / tw
+        return average(tasks.filter { !it.isCompleted }.map { it.vruntime to it.weight })
     }
+
+    /** The mean of [entries] (vruntime, weight), the heavier the more it counts. 0 when there is nothing to weigh. */
+    fun average(entries: List<Pair<Double, Double>>): Double {
+        val weights = entries.sumOf { it.second }
+        return if (weights == 0.0) 0.0 else entries.sumOf { it.first * it.second } / weights
+    }
+
+    /** When a slice asked for now would be done, in virtual time. */
+    fun virtualDeadline(vruntime: Double, sliceSeconds: Long, weight: Double): Double = vruntime + sliceSeconds.toDouble() / weight
 
     /**
      * Pure recalculation pass. Returns copies with refreshed lag / eligibleTime
@@ -60,25 +65,8 @@ object EevdfScheduler {
             // tasks become eligible exactly when their vruntime reaches it — which
             // is also their own vruntime. So eligibleTime == vruntime either way.
             val eligibleTime = task.vruntime
-            val virtualDeadline = eligibleTime + task.timeSliceSeconds.toDouble() / task.weight
+            val virtualDeadline = virtualDeadline(eligibleTime, task.timeSliceSeconds, task.weight)
             task.copy(lag = lag, eligibleTime = eligibleTime, virtualDeadline = virtualDeadline)
-        }
-    }
-
-    /**
-     * Select the next task to run under EEVDF policy. Pure: callers should pass
-     * an already-[recalculate]d list (or this will recalc-free-read the lag that
-     * is already on the tasks). Excludes the currently running task.
-     */
-    fun selectNext(tasks: List<SchedTask>): SchedTask? {
-        val candidates = tasks.filter { !it.isCompleted && !it.isRunning }
-        if (candidates.isEmpty()) return null
-        val eligible = candidates.filter { it.lag >= 0 }
-        return if (eligible.isNotEmpty()) {
-            eligible.minByOrNull { it.virtualDeadline }
-        } else {
-            // No eligible task: run the one most behind (smallest vruntime).
-            candidates.minByOrNull { it.vruntime }
         }
     }
 
@@ -132,7 +120,7 @@ object EevdfScheduler {
      * The groups are ordered by how far behind their siblings they are — the
      * scheduler's own lag, `(avgVruntime − vruntime) · weight`, measured
      * against the whole fair-class pool (leaf tasks and groups together, as
-     * [pickNextHierarchical] compares them) — and the most-behind group gets
+     * `OrderRule` compares them) — and the most-behind group gets
      * the highest positive number. With `n` groups the range adapts to `n`:
      *
      * ```
@@ -234,57 +222,7 @@ object EevdfScheduler {
     fun advanceVruntime(task: SchedTask, secondsRan: Long): Double =
         if (task.weight > 0) task.vruntime + secondsRan.toDouble() / task.weight else task.vruntime
 
-    /**
-     * Full ordered schedule for a flat sibling level: eligible tasks first by
-     * virtualDeadline, then ineligible by vruntime. Recalculates internally so
-     * the ordering is consistent, then orders — one average computation total.
-     */
-    fun scheduleOrder(tasks: List<SchedTask>): List<SchedTask> {
-        val recalced = recalculate(tasks).filter { !it.isCompleted }
-        val eligible = recalced.filter { it.lag >= 0 }.sortedBy { it.virtualDeadline }
-        val ineligible = recalced.filter { it.lag < 0 }.sortedBy { it.vruntime }
-        return eligible + ineligible
-    }
-
     // ── Hierarchical (cgroup) scheduling ─────────────────────────────────────
-
-    /**
-     * Hierarchical EEVDF pick. Runs EEVDF over the entities at
-     * `parentId = null` (root level); if the winner is a group entity, recurses
-     * into its children's runqueue — and so on until a leaf task is reached.
-     *
-     * This mirrors Linux CFS `pick_next_task_fair`:
-     * ```
-     * while (cfs_rq) { se = pick_eevdf(cfs_rq); cfs_rq = group_cfs_rq(se); }
-     * ```
-     *
-     * Group entities participate at their own level using their own
-     * [SchedTask.vruntime], [SchedTask.weight], and [SchedTask.timeSliceSeconds]
-     * — completely decoupled from their children, whose EEVDF state is scoped to
-     * the children's runqueue one level below.
-     *
-     * The correct flow for two top-level tasks `a` and `b` (group, with children
-     * `b1..b4`):
-     *   - Root: EEVDF picks between `a` and `b` using their own vruntimes.
-     *   - If `b` wins: recurse into `b`'s children; EEVDF picks among `b1..b4`.
-     *   - Leaf result (`b2`, say) is returned.
-     *   - `a`'s vruntime and deadline are never touched by child-level moves.
-     */
-    fun pickNextHierarchical(allTasks: List<SchedTask>): SchedTask? =
-        pickAtLevel(allTasks, parentId = null)
-
-    private fun pickAtLevel(allTasks: List<SchedTask>, parentId: String?): SchedTask? {
-        // Candidates at this level: not completed, not already running, fair-class.
-        val levelFair = allTasks.filter { task ->
-            !task.isCompleted && !task.isRunning && task.isFair && task.parentId == parentId
-        }
-        if (levelFair.isEmpty()) return null
-        val recalced = recalculate(levelFair)
-        val winner = selectNext(recalced) ?: return null
-        // Group entity won: descend into its children's runqueue.
-        return if (winner.isGroup) pickAtLevel(allTasks, parentId = winner.id) ?: winner
-        else winner
-    }
 
     /**
      * After [secondsRan] of actual CPU time on [task], return updated copies of

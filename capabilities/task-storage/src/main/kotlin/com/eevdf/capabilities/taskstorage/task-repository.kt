@@ -944,125 +944,6 @@ class TaskRepository @Inject constructor(
     }
 
     /**
-     * cgroup-aware task selection.
-     * Applies EEVDF at each level of the hierarchy, drilling into the winning
-     * group recursively until a leaf (non-group) task is found — same as
-     * Linux's hierarchical scheduling.
-     *
-     * cgroup-aware SCHED_DEADLINE promotion:
-     * Before the normal EEVDF pick, any group at the current level whose subtree
-     * contains at least one DL-budget-active leaf is treated as a "deadline entity"
-     * at that level and hoisted ahead of all EEVDF-ordered siblings — exactly as
-     * Linux promotes a deadline-class cgroup entity to the top of the run-queue.
-     * Among multiple hoisted groups, the one whose most-urgent descendant has the
-     * shortest dlPeriodRemaining wins (EDF order).  If the winning hoisted group
-     * has no runnable children (all completed/running), the algorithm falls back
-     * to normal EEVDF selection at the same level.
-     */
-    suspend fun selectNextTask(): Task? = withContext(Dispatchers.IO) {
-        val allActive = awakeActiveSync()
-        // Sampled ONCE here and threaded through every recursion level below —
-        // not re-read per RT/DL check — so a single decision can't observe two
-        // different instants of "now" (kernel rule 1).
-        selectNextCgroup(allActive, null, nowMs = clock.nowEpochMillis())
-    }
-
-    private fun selectNextCgroup(
-        all: List<Task>,
-        parentId: String?,
-        visited: MutableSet<String> = mutableSetOf(),
-        nowMs: Long,
-    ): Task? {
-        // Exclude already-tried empty groups to prevent infinite recursion
-        val level = all.filter {
-            it.parentId == parentId && !it.isCompleted && !it.isRunning && it.id !in visited
-        }
-        if (level.isEmpty()) return null
-
-        // ── cgroup-aware SCHED_DEADLINE promotion ─────────────────────────────
-        // Identify groups (or leaves) at this level that are DL-urgent.
-        // A group is DL-urgent if the group itself has an active DL budget, OR
-        // if any descendant has isDlBudgetActive == true.
-        // A leaf is DL-urgent if it is a dl_sched_class task with budget remaining.
-        //
-        // Among DL-urgent entries, pick by EDF urgency: the entry whose most
-        // imminent deadline fires soonest (smallest dlPeriodRemaining).
-        // This matches Linux SCHED_DEADLINE which always picks the entity with the
-        // earliest absolute deadline among eligible deadline tasks/groups.
-        fun minDlUrgency(task: Task): Long =
-            if (!task.isGroup) task.dlPeriodRemainingSeconds(nowMs)
-            else if (task.isDlBudgetActive(nowMs)) task.dlPeriodRemainingSeconds(nowMs)   // group's own DL
-            else all.filter { it.parentId == task.id && !it.isCompleted }
-                    .minOfOrNull { minDlUrgency(it) } ?: Long.MAX_VALUE
-
-        val dlUrgent = level.filter { entry ->
-            if (entry.isGroup) entry.isDlBudgetActive(nowMs) || EEVDFScheduler.hasActiveDlDescendant(entry, all, nowMs)
-            else entry.isDlBudgetActive(nowMs)
-        }.sortedBy { minDlUrgency(it) }
-
-        // Try DL-urgent candidates first, then fall back to normal EEVDF selection
-        for (dlEntry in dlUrgent) {
-            if (dlEntry.id in visited) continue
-            val result = if (dlEntry.isGroup) {
-                visited.add(dlEntry.id)
-                selectNextCgroup(all, dlEntry.id, visited, nowMs)
-                    ?: selectNextCgroup(all, parentId, visited, nowMs) // group was empty, continue
-            } else {
-                dlEntry // leaf DL task — return directly
-            }
-            if (result != null) return result
-        }
-
-        // ── RT window promotion (between DL and EEVDF) ────────────────────────
-        // After DL candidates are exhausted, check for RT-window-active entries.
-        // A group is RT-urgent if the group itself has an active RT window, OR
-        // if any descendant has an active RT window.
-        // Among RT tasks: highest rtPriority wins; FIFO = never rotate, RR = round-robin.
-        val rtUrgent = level.filter { entry ->
-            if (entry.isGroup) RtScheduler.isRtWindowActive(entry, nowMs) || RtScheduler.hasActiveRtDescendant(entry, all, nowMs)
-            else RtScheduler.isRtWindowActive(entry, nowMs)
-        }
-
-        if (rtUrgent.isNotEmpty()) {
-            // Collect all RT-active leaves across the urgent entries for RR selection.
-            // When the group itself holds the RT config (no RT-configured children),
-            // promote all eligible leaf children — they run via EEVDF within the group's window.
-            val rtLeaves = rtUrgent.flatMap { entry ->
-                if (!entry.isGroup) listOf(entry)
-                else {
-                    val rtChildren = all.filter { it.parentId == entry.id && !it.isCompleted &&
-                                                  !it.isRunning && RtScheduler.isRtWindowActive(it, nowMs) }
-                    if (rtChildren.isEmpty() && RtScheduler.isRtWindowActive(entry, nowMs)) {
-                        all.filter { it.parentId == entry.id && !it.isCompleted &&
-                                     !it.isRunning && !it.isGroup }
-                    } else rtChildren
-                }
-            }.filter { it.id !in visited }
-
-            if (rtLeaves.isNotEmpty()) {
-                // SharedPrefs not accessible from repository directly; use highest-priority
-                // as the fallback deterministic pick (RR index is managed by the ViewModel layer)
-                val pick = rtLeaves.maxByOrNull { it.rtPriority }
-                if (pick != null) return pick
-            }
-        }
-
-        // No DL-urgent or RT-urgent entries — normal EEVDF selection
-        EEVDFScheduler.recalculate(level)
-        val winner = EEVDFScheduler.selectNext(level) ?: return null
-        return if (winner.isGroup) {
-            // Mark this group visited so it won't be retried if its children are empty
-            visited.add(winner.id)
-            // Drill into the group; if it has no eligible children fall back at
-            // the SAME level (not root) — skipping the now-visited empty group
-            selectNextCgroup(all, winner.id, visited, nowMs)
-                ?: selectNextCgroup(all, parentId, visited, nowMs)
-        } else {
-            winner
-        }
-    }
-
-    /**
      * Recomputes `lag` / `eligibleTime` / `virtualDeadline` of [tasks], in place, and stores the ones that changed: only those three
      * columns, all in ONE save. The only way they are written (7.78.1): one full-row save per task told the lists "tasks changed" once
      * for every task, about a second of work after each Stop with 341 tasks. Returns how many changed.
@@ -1082,11 +963,6 @@ class TaskRepository @Inject constructor(
      * user never sends these columns. Awake tasks only: a sleeping one is not in the pool and would skew the average.
      */
     suspend fun recalculateScheduleCache(): Int = withContext(Dispatchers.IO) { recalculateAndSave(awakeActiveSync()) }
-
-    suspend fun getScheduleOrder(): List<Task> = withContext(Dispatchers.IO) {
-        val activeTasks = awakeActiveSync()
-        EEVDFScheduler.getScheduleOrder(activeTasks)
-    }
 
     // ── Sleep / wake ──────────────────────────────────────────────────────────
 

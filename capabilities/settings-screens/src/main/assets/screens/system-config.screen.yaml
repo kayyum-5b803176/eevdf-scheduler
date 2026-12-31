@@ -13,4 +13,14 @@ body:
 
         up: counted from the task. level 0: no parent group moves. level 1: the group that holds the task moves up. level 2: also the group around that one, and so on.
 
-        this changes the order you see, not which task the app picks next.
+        next and auto on the schedule tab follow the order you see.
+  - choice:
+      id: over-quota
+      label: over quota
+      options: [a, b]
+      help: |-
+        what happens on the Schedule tab to a task or group that used up its quota.
+
+        a: only the color and the numbers show it (default).
+
+        b: it also moves to the end of its own list, until its quota is back. a group moves as a whole, the order inside it stays. deadline and realtime tasks stay on top.

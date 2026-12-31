@@ -76,24 +76,6 @@ internal class SchedulerDelegate(private val vm: TaskViewModel) {
     }
 
     /**
-     * Selects the highest-priority task via the EEVDF repository query and
-     * opens it in the timer card.
-     */
-    fun scheduleNext() = vm.viewModelScope.launch {
-        vm.pauseTimer()
-        val next = vm.repository.selectNextTask()
-        if (next != null) {
-            vm.currentTaskOwner.setAsync(next)
-            vm._timerSeconds.postValue(next.remainingSeconds)
-            vm._toastMessage.postValue("Now: \"${next.name}\" (Priority ${next.priority})")
-        } else {
-            vm.currentTaskOwner.setAsync(null)
-            vm._toastMessage.postValue("No active tasks to schedule")
-        }
-        refreshSchedule()
-    }
-
-    /**
      * Re-derives the schedule order and stats from the DB.
      *
      * Stats are computed group-aware when groups are enabled:
@@ -106,9 +88,7 @@ internal class SchedulerDelegate(private val vm: TaskViewModel) {
      * behaviour identical to the pre-group implementation.
      */
     fun refreshSchedule() = vm.viewModelScope.launch {
-        val order = vm.repository.getScheduleOrder()
-        vm._scheduleOrder.postValue(order)
-        val allTasks      = order + (vm.completedTasks.value ?: emptyList())
+        val allTasks      = vm.repository.getActiveTasksSync() + (vm.completedTasks.value ?: emptyList())
         val groupsEnabled = vm.groupsEnabled.value ?: false
         val runningId     = vm.currentTask.value?.id?.takeIf { vm.currentTask.value?.isRunning == true }
         vm._stats.postValue(EEVDFScheduler.getStats(allTasks, groupsEnabled, runningId, nowMs = vm.clock.nowEpochMillis()))
@@ -166,8 +146,7 @@ internal class SchedulerDelegate(private val vm: TaskViewModel) {
      * rule as every other level, not a special case.
      *
      * Returns null only when no leaf task exists anywhere in the ancestor
-     * chain up to and including the root — the caller falls back to the
-     * global [com.eevdf.capabilities.taskstorage.TaskRepository.selectNextTask] in that case.
+     * chain up to and including the root.
      */
     fun selectAutoNextTask(currentRef: TaskInstanceRef, allTasks: List<Task>): Pair<Task, TaskInstanceRef>? {
         val orderedLeaves = vm.listBuilder.scheduleDisplayList.value

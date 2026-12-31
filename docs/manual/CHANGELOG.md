@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.96.0 — one order, the real EEVDF, and what happens over the quota
+
+`versionName` 7.95.2 → 7.96.0, `versionCode` untouched. No database change. Two files are no longer used: `scripts/apply-7.96.0-deletions.sh`. Not compiled for Android here; the only new compile messages are Android names. 176 tests of the scheduling rules (12 new), among them 3,000 random lists against a second definition of EEVDF and 3,000 random quotas; for 40,000 random trees of fair tasks without an empty group the first task on the screen is the one that the old EEVDF chooser of `task-storage` picked. The page of the setting was read by its test; the lists were not run.
+
+- **The order.** `OrderRule` in `task-scheduling/next` is the one order of the app. In each list: deadline, realtime, then fair tasks that are not ahead of the average, by the earliest virtual deadline, then those that are ahead. Before, fair tasks went by the virtual deadline alone, so a task with a short slice could stay first although it had run more than its share. The Fair tab has the same order now. A hardlink stands where its own run time puts it.
+- **Over quota.** New choice in Settings > core > system config. a, the default: only the color and the numbers show it. b: it goes to the end of its own list until its quota is back, and comes back by itself; a group moves as a whole; deadline and realtime tasks stay on top. The choice is shared by the sync like the hoist level.
+- **Gone:** the two other ways to choose the next task, `selectNextTask` in `task-storage` and `SchedulerService` in `task-scheduling`. No button used them; the first could pick a deadline task without budget.
+- The help of the hoist level said that it does not change what the app picks next. Next and Auto follow the order that is shown, and the help says so.
+
 ## 7.95.2 — one folder for each scheduling rule
 
 `versionName` 7.95.1 → 7.95.2, `versionCode` untouched. No database change, no change in behaviour: only places. Files moved: `scripts/apply-7.95.2-deletions.sh`. Not compiled for Android here; no new kind of compile message. 500,000 random tasks give the same answers as before.

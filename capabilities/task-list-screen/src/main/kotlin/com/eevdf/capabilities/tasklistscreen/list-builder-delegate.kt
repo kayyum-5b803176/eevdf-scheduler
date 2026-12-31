@@ -16,6 +16,8 @@ import com.eevdf.capabilities.taskstorage.TaskLink
 import com.eevdf.capabilities.taskstorage.TaskMembership
 import com.eevdf.capabilities.settingsstorage.contract.Hoist
 import com.eevdf.capabilities.settingsstorage.contract.HoistPrefs
+import com.eevdf.capabilities.settingsstorage.contract.OverQuota
+import com.eevdf.capabilities.settingsstorage.contract.OverQuotaPrefs
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskstorage.scheduling.HoistRanker
 import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
@@ -93,9 +95,12 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         c.isDlBudgetActive(nowMs) || RtScheduler.isRtWindowActive(c, nowMs) ||
             c.isGroup || c.schedulerClass == "fair_sched_class"
 
-    /** One list in order: eligible children, best [HoistRanker.Rank] (DL, then RT, then EEVDF) first. */
-    private fun orderByHoistRank(children: List<Task>, door: String?, listDepth: Int, ranker: HoistRanker, nowMs: Long): List<Task> =
-        children.filter { isScheduleEligible(it, nowMs) }.sortedBy { ranker.rank(it, door, listDepth) }
+    /** Settings → core → system config → over quota: at the end of its list, or only marked. */
+    private fun overQuotaLast(): Boolean = OverQuotaPrefs.get(appContext) == OverQuota.TO_THE_END
+
+    /** One list in the app's order; the rule is task-scheduling's (`OrderRule`). */
+    private fun inOrder(children: List<Task>, door: String?, listDepth: Int, ranker: HoistRanker, nowMs: Long): List<Task> =
+        ranker.order(children.filter { isScheduleEligible(it, nowMs) }, door, listDepth, overQuotaLast())
 
     // ── DL period-expiry auto-resort ──────────────────────────────────────────
     //
@@ -140,6 +145,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 val remaining = task.dlPeriodRemainingSeconds(nowMs)
                 if (remaining > 0L) remaining * 1_000L else null
             }
+            .plus(if (overQuotaLast()) tasks.mapNotNull { it.quotaBackInMs(nowMs) } else emptyList())   // back from the end of its list
             .minOrNull() ?: return   // no future expiry — nothing to schedule
         dlResortHandler.postDelayed(dlResortRunnable, soonestMs + 100L)
     }
@@ -363,8 +369,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
     // ── Schedule-class filter (Queue-tab style tabs, keyed by scheduler class) ──
     //
     // A task's own schedulerClass never changes based on nesting (fundamental
-    // #2 — see current-task-owner.kt / TaskRepository.selectNextCgroup for the
-    // real scheduling decision, which this filter has zero effect on). This is
+    // #2 — see current-task-owner.kt). This is
     // a pure VIEW narrowing: which pre-existing tree do we show.
     //
     // Ownership rule:
@@ -514,7 +519,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // remaining budget seconds (soonest deadline first); RT uses
         // nearest window transition — time left before it closes if
         // currently active, time left until it opens if not — not raw
-        // priority; Fair its own virtual deadline.
+        // priority. The Fair tab has the order of the Schedule tab instead.
         fun urgencyRank(entry: Task, inheritedDoor: String?): Double {
             val realTask = tasksById[realIdOf(entry)] ?: return Double.MAX_VALUE
             fun ownRank(t: Task): Double? {
@@ -566,7 +571,9 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         }
 
         // One level's children in display order; keys computed once per child, not per comparison.
+        val fairRanker = HoistRanker(effectiveTasks, memberships, acl, nowMs, { 0 })
         fun ordered(entries: List<Task>, door: String?, listDepth: Int): List<Task> {
+            if (filter == ScheduleClassFilter.FAIR) return fairRanker.order(entries, door, listDepth, overQuotaLast())   // as on the Schedule tab
             val reach = hoist.reachAt(listDepth)
             return entries.map { Triple(it, if (reach > 0 && !hasActive(it, door, reach)) 1 else 0, urgencyRank(it, door)) }
                 .sortedWith(compareBy({ it.second }, { it.third }))
@@ -960,17 +967,8 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         val nowMs = vm.clock.nowEpochMillis()
 
         if (!groupsEnabled) {
-            val leaves   = tasks.filter { !it.isGroup }
-            val dlActive = leaves.filter { it.isDlBudgetActive(nowMs) }
-                .sortedBy { it.dlPeriodRemainingSeconds(nowMs) }
-            val dlIds    = dlActive.mapTo(HashSet()) { it.id }
-            val rtActive = leaves.filter { it.id !in dlIds && RtScheduler.isRtWindowActive(it, nowMs) }
-                .sortedByDescending { it.rtPriority }
-            val rtIds    = rtActive.mapTo(HashSet()) { it.id }
-            val fairActive = leaves.filter {
-                it.id !in dlIds && it.id !in rtIds && it.schedulerClass == "fair_sched_class"
-            }.sortedBy { it.virtualDeadline }
-            val ordered  = dlActive + rtActive + fairActive
+            val leaves  = tasks.filter { !it.isGroup }
+            val ordered = inOrder(leaves, null, 0, HoistRanker(leaves, emptyList(), DoorAcl(emptyList(), emptyList()), nowMs, { 0 }), nowMs)
             return ordered.mapIndexed { index, it ->
                 val (descGroups, descTasks) = countDescendants(it.id, tasks)
                 TaskDisplayItem(it, 0,
@@ -1022,7 +1020,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             val levelShares = acl.sharesFor(inheritedDoor, parentId, effectiveTasks, effectiveShares)
             // Relative-lag numbers for the GROUPS of this level (visible siblings only), once per level.
             val rlRanks = EEVDFScheduler.relativeLagRanks(children)
-            val ordered = orderByHoistRank(children, inheritedDoor, depth, ranker, nowMs)
+            val ordered = inOrder(children, inheritedDoor, depth, ranker, nowMs)
 
             ordered.forEach { entry ->
                 val isMembership = entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)
@@ -1202,7 +1200,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // Same ranker and ordering as buildScheduleList's flat outline; the list's depth is counted from the real top list.
         val ranker    = HoistRanker(effectiveTasks, memberships, acl, nowMs, hoistNow()::reachAt)
         val listDepth = ranker.listDepth(frameId, inheritedDoor)
-        orderByHoistRank(children, inheritedDoor, listDepth, ranker, nowMs).forEach { entry ->
+        inOrder(children, inheritedDoor, listDepth, ranker, nowMs).forEach { entry ->
             val isMembership = entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)
             val membership   = if (isMembership) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
             val task         = if (membership != null) tasksById[membership.taskId] ?: entry else entry

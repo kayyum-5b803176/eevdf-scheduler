@@ -8,13 +8,3 @@ class InMemoryRrStateStore : RrStatePort {
     override fun setIndex(cohortKey: String, index: Int) { cohort = cohortKey; this.index = index }
     override fun clear(cohortKey: String) { cohort = ""; index = 0 }
 }
-
-/** In-memory task queue for fast, emulator-free use-case tests. */
-class FakeTaskQueue(initial: List<SchedTask> = emptyList()) : TaskQueuePort {
-    private val tasks = initial.associateBy { it.id }.toMutableMap()
-    override suspend fun activeTasks(): List<SchedTask> = tasks.values.filter { !it.isCompleted }
-    override suspend fun childrenOf(parentId: String?): List<SchedTask> =
-        tasks.values.filter { it.parentId == parentId && !it.isCompleted }
-    override suspend fun save(task: SchedTask) { tasks[task.id] = task }
-    override suspend fun saveAll(tasks: List<SchedTask>) { tasks.forEach { this.tasks[it.id] = it } }
-}

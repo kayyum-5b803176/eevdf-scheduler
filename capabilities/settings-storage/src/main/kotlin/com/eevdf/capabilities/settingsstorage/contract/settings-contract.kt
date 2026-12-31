@@ -5,6 +5,7 @@ import com.eevdf.capabilities.settingsstorage.state.DisplayPrefs as DisplayState
 import com.eevdf.capabilities.settingsstorage.state.ForegroundUserPrefs as ForegroundUserState
 import com.eevdf.capabilities.settingsstorage.state.HardwareKeyPrefs as HardwareKeyState
 import com.eevdf.capabilities.settingsstorage.state.HoistPrefs as HoistState
+import com.eevdf.capabilities.settingsstorage.state.OverQuotaPrefs as OverQuotaState
 import com.eevdf.capabilities.settingsstorage.state.NotificationPrefs as NotificationState
 import com.eevdf.capabilities.settingsstorage.state.QuickActionPrefs as QuickActionState
 import com.eevdf.capabilities.settingsstorage.state.SoundPrefs as SoundState
@@ -30,6 +31,7 @@ typealias DisplayPrefs = DisplayState
 typealias ForegroundUserPrefs = ForegroundUserState
 typealias HardwareKeyPrefs = HardwareKeyState
 typealias HoistPrefs = HoistState
+typealias OverQuotaPrefs = OverQuotaState
 typealias NotificationPrefs = NotificationState
 typealias QuickActionPrefs = QuickActionState
 typealias SoundPrefs = SoundState

@@ -26,7 +26,7 @@ enum class HoistDirection(val label: String) {
  *     top one. 0 hoists all the way (the default).
  *   • [HoistDirection.UP]   — only the nearest [level] groups are hoisted. 0 hoists none.
  *
- * Only what is shown: the scheduler always picks the next task as with "down 0" (`TaskRepository.selectNextCgroup`).
+ * Next and Auto on that tab follow the order that is shown.
  */
 data class Hoist(val direction: HoistDirection, val level: Int) {
 
@@ -37,6 +37,19 @@ data class Hoist(val direction: HoistDirection, val level: Int) {
     }
 
     companion object { val LEVELS = 0..7 }
+}
+
+/** What happens to a task or group that is over its quota, in the order of the Schedule tab. Deadline and realtime stay on top in both. */
+enum class OverQuota(val label: String) {
+    /** Only the color and the numbers say so (the default). */
+    ONLY_SHOWN("a"),
+    /** It goes to the end of its own list until its quota is back. */
+    TO_THE_END("b");
+
+    companion object {
+        /** Unknown stored values fall back to the default rather than failing. */
+        fun fromLabel(label: String?): OverQuota = values().firstOrNull { it.label == label } ?: ONLY_SHOWN
+    }
 }
 
 /**

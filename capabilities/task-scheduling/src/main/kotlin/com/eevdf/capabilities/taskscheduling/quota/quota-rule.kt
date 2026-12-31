@@ -22,6 +22,14 @@ object QuotaRule {
 
     fun isOver(used: Long, quotaSeconds: Long): Boolean = quotaSeconds > 0L && used >= quotaSeconds
 
+    /** Milliseconds from [nowMs] until the task is no longer over its quota; null when it is not over it. */
+    fun backInMs(usage: Usage, quotaSeconds: Long, periodSeconds: Long, nowMs: Long): Long? {
+        if (usage.at == 0L || !isOver(used(usage, quotaSeconds, periodSeconds, nowMs), quotaSeconds)) return null
+        val mustComeBack = usage.seconds - quotaSeconds + 1L
+        val seconds = (mustComeBack * periodSeconds.coerceAtLeast(1L) + quotaSeconds - 1L) / quotaSeconds   // rounded up
+        return usage.at + seconds * 1_000L - nowMs
+    }
+
     /** From 80 % on, until it is over. */
     fun isNearly(used: Long, quotaSeconds: Long): Boolean = quotaSeconds > 0L && used >= (quotaSeconds * 0.8).toLong() && used < quotaSeconds
 

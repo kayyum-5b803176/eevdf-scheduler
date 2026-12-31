@@ -227,6 +227,13 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Order of the Schedule tab (by hand; 7.96.0)
+
+1. In one list, tasks with the same priority: those with the smaller VRT are on top, by VDL; those above the average VRT are below them, also when their VDL is small.
+2. The Fair tab has the same order as the Schedule tab. A deadline or realtime task that is active is above all fair ones.
+3. Next on the Schedule tab goes down the list, Auto takes the first one of the group.
+4. Settings > core > system config > over quota: b. A task over its quota goes to the end of its list at once, and comes back by itself when its quota is back. A group over its quota moves with everything in it. Back to a: as before.
+
 ## Quota and deadline budget (by hand; 7.95.0)
 
 1. A task with a quota of 10 minutes per hour and a slice of 1 minute. Run it to the end with the app open: about a second later a minute of the quota is used, and the same on its group if that has a quota.

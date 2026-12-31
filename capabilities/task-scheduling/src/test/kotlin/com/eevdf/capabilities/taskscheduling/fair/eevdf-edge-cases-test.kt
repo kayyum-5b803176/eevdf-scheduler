@@ -20,37 +20,9 @@ class EevdfEdgeCasesTest {
         assertEquals(0.0, EevdfScheduler.averageVruntime(emptyList()), 1e-9)
     }
 
-    @Test fun `selectNext excludes the running task`() {
-        val tasks = EevdfScheduler.recalculate(listOf(t("running", running = true), t("idle")))
-        assertEquals("idle", EevdfScheduler.selectNext(tasks)?.id)
-    }
-
-    @Test fun `selectNext returns null when nothing is runnable`() {
-        assertEquals(null, EevdfScheduler.selectNext(listOf(t("only", running = true))))
-    }
-
-    @Test fun `when no task is eligible the most-behind task runs`() {
-        // Force every candidate ineligible by hand-setting negative lag.
-        val ahead = t("ahead", vruntime = 500.0).copy(lag = -1.0)
-        val behind = t("behind", vruntime = 100.0).copy(lag = -1.0)
-        assertEquals("behind", EevdfScheduler.selectNext(listOf(ahead, behind))?.id)
-    }
-
     @Test fun `advanceVruntime scales inversely with weight`() {
         assertEquals(15.0, EevdfScheduler.advanceVruntime(t("a", priority = 4), 60L), 1e-9)
         assertEquals(7.5, EevdfScheduler.advanceVruntime(t("a", priority = 8), 60L), 1e-9)
-    }
-
-    @Test fun `scheduleOrder puts eligible tasks ahead of ineligible ones`() {
-        val order = EevdfScheduler.scheduleOrder(
-            listOf(t("behind", vruntime = 0.0), t("ahead", vruntime = 1_000.0)),
-        )
-        assertEquals(listOf("behind", "ahead"), order.map { it.id })
-    }
-
-    @Test fun `scheduleOrder drops completed tasks`() {
-        val done = t("done").copy(isCompleted = true)
-        assertFalse(EevdfScheduler.scheduleOrder(listOf(t("live"), done)).any { it.id == "done" })
     }
 
     /**

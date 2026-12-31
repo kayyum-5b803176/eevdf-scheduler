@@ -161,4 +161,31 @@ class HoistRankerTest {
         assertEquals(listOf(0, 1, 2, 3), listOf(null, "work", "project", "report").map { r.listDepth(it, null) })
         assertEquals(2, r.listDepth("report", "m1"))
     }
+
+    // ── The order of a list (7.96.0) ──
+
+    private fun ran(id: String, vrt: Double, slice: Long, quotaLeft: Boolean = true) = Task(id = id, name = id, priority = 4, timeSliceSeconds = slice,
+        vruntime = vrt, quotaSeconds = 600, quotaPeriodSeconds = 3600, quotaPeriodStartEpoch = now, quotaUsedSeconds = if (quotaLeft) 0 else 900)
+
+    @Test fun `who is not ahead of the average goes first`() {
+        val level = listOf(ran("read", 675.0, 60), ran("email", 600.0, 300), ran("study", 525.0, 1800), ran("write", 300.0, 1200))
+        assertEquals(listOf("write", "study", "email", "read"), ranker(level).order(level, null, 0, overQuotaLast = false).map { it.id })
+    }
+
+    @Test fun `over its quota it goes to the end only when that is chosen, and never before a deadline`() {
+        val level = listOf(ran("over", 100.0, 60, quotaLeft = false), ran("b", 200.0, 60), ran("c", 300.0, 60), dl("d", null, remaining = 500))
+        assertEquals(listOf("d", "over", "b", "c"), ranker(level).order(level, null, 0, overQuotaLast = false).map { it.id })
+        assertEquals(listOf("d", "b", "c", "over"), ranker(level).order(level, null, 0, overQuotaLast = true).map { it.id })
+        val both = listOf(level[1], dl("d", null, remaining = 500).copy(quotaSeconds = 600, quotaPeriodSeconds = 3600, quotaPeriodStartEpoch = now, quotaUsedSeconds = 900))
+        assertEquals(listOf("d", "b"), ranker(both).order(both, null, 0, overQuotaLast = true).map { it.id })
+    }
+
+    @Test fun `a hardlink stands where its own run time puts it`() {
+        val group = fair("g", group = true)
+        val shared = ran("shared", 10.0, 60); val x = ran("x", 100.0, 60).copy(parentId = "g"); val y = ran("y", 300.0, 60).copy(parentId = "g")
+        val link = TaskMembership(id = "m", taskId = "shared", groupId = "g", vruntime = 200.0)
+        val r = ranker(listOf(group, shared, x, y), listOf(link))
+        val level = EEVDFScheduler.withMemberships(listOf(group, shared, x, y), listOf(link)).filter { it.parentId == "g" }
+        assertEquals(listOf("x", "shared", "y"), r.order(level, null, 1, overQuotaLast = false).map { it.name })
+    }
 }

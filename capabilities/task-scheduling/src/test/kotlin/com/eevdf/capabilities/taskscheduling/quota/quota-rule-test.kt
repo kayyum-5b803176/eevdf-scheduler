@@ -24,4 +24,15 @@ class QuotaRuleTest {
         val runs = (1L..200L).map { run(it * 7, it % 5 + 1) }
         assertEquals(QuotaRule.after(runs, 300, 600), QuotaRule.after(runs.toList(), 300, 600))
     }
+
+    @Test fun `it is back exactly when it says`() {
+        val random = java.util.Random(4)
+        repeat(3000) {
+            val quota = 1L + random.nextInt(4000); val period = 1L + random.nextInt(90_000); val usage = Usage(at(0), random.nextInt(9000).toLong())
+            val now = at(0) + random.nextInt(2_000_000)
+            fun over(t: Long) = QuotaRule.isOver(QuotaRule.used(usage, quota, period, t), quota)
+            val wait = QuotaRule.backInMs(usage, quota, period, now)
+            if (wait == null) assertEquals(false, over(now)) else { assertEquals(true, over(now)); assertEquals(true, over(now + wait - 1)); assertEquals(false, over(now + wait)) }
+        }
+    }
 }
