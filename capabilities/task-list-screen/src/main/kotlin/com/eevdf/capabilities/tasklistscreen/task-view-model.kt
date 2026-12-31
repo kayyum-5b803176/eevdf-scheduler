@@ -103,6 +103,7 @@ class TaskViewModel @Inject constructor(
     internal val quota = QuotaAsker(net)
     internal val deadline = DeadlineAsker(net)
     internal val load = LoadAsker(net)
+    internal val sleepers = SleepAsker(net)
 
     // ── Shared preferences (internal so delegates can access prefs directly) ──
     //

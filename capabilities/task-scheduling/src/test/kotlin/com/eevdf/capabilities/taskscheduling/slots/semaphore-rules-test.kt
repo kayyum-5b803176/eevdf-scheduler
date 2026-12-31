@@ -20,7 +20,7 @@ class SemaphoreRulesTest {
 
     @Test fun `no semaphore means nothing is hidden and the same list comes back`() {
         val all = listOf(t("g"), t("a", parent = "g"), t("b", parent = "g"))
-        assertTrue(SleepRules.awake(all) === all)
+        assertTrue(awake(all) === all)
     }
 
     @Test fun `a child without a slot is hidden, holders stay visible`() {
@@ -29,7 +29,7 @@ class SemaphoreRulesTest {
             t("a", parent = "g", held = true), t("b", parent = "g", held = true),
             t("c", parent = "g", queuedAt = 50L),
         )
-        assertEquals(listOf("g", "a", "b"), SleepRules.awake(all).map { it.id })
+        assertEquals(listOf("g", "a", "b"), awake(all).map { it.id })
         assertEquals(mapOf("g" to 1), SemaphoreRules.waitingCounts(all))
     }
 
@@ -40,7 +40,7 @@ class SemaphoreRulesTest {
             t("sub", parent = "g", queuedAt = 9L),
             t("inner", parent = "sub"),
         )
-        assertEquals(listOf("g", "holder"), SleepRules.awake(all).map { it.id })
+        assertEquals(listOf("g", "holder"), awake(all).map { it.id })
         // only the direct waiter counts towards W, not what it contains
         assertEquals(mapOf("g" to 1), SemaphoreRules.waitingCounts(all))
     }
@@ -51,7 +51,7 @@ class SemaphoreRulesTest {
             t("a", parent = "g", held = true),
             t("s", parent = "g", asleepUntil = 9_000L),
         )
-        assertEquals(listOf("g", "a"), SleepRules.awake(all).map { it.id })
+        assertEquals(listOf("g", "a"), awake(all).map { it.id })
         assertTrue(SemaphoreRules.waitingCounts(all).isEmpty())
     }
 
@@ -60,7 +60,7 @@ class SemaphoreRulesTest {
             t("g", sem = false),
             t("a", parent = "g", held = false, queuedAt = 7L),
         )
-        assertTrue(SleepRules.awake(all) === all)
+        assertTrue(awake(all) === all)
     }
 
     // ── Admission ─────────────────────────────────────────────────────────────

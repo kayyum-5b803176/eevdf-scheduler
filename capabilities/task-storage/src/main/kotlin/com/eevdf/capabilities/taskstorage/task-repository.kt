@@ -2,7 +2,6 @@ package com.eevdf.capabilities.taskstorage
 
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.SemaphoreRules
-import com.eevdf.capabilities.taskscheduling.SleepRules
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 
 import androidx.lifecycle.LiveData
@@ -44,7 +43,8 @@ class TaskRepository @Inject constructor(
     net: CoreRouter,
 ) {
     private val port = net.port(Node("task-storage", "task-repository.kt"))
-    private val order = OrderKeeper(dao)
+    private val sleep = SleepAsker(port)
+    private val order = OrderKeeper(dao, sleep)
 
     val allTasks: LiveData<List<Task>> = dao.getAllTasks()
 
@@ -58,13 +58,13 @@ class TaskRepository @Inject constructor(
     /**
      * The tasks every list, scheduler and share computation sees: non-completed
      * and NOT hidden: not effectively asleep (own sleep or an asleep ancestor — see
-     * [SleepRules]) and not waiting for a group-semaphore slot ([SemaphoreRules]).
+     * [SleepAsker]) and not waiting for a group-semaphore slot ([SemaphoreRules]). When the sleep box does not answer, all are shown.
      * A hidden task behaves as if it did not exist; because
      * this is derived from the same Room LiveData, it updates the moment a task
      * is put to sleep or woken.
      */
     val activeTasks: LiveData<List<Task>> = MediatorLiveData<List<Task>>().apply {
-        addSource(activeTasksIncludingSleeping) { value = SleepRules.awake(it) }
+        addSource(activeTasksIncludingSleeping) { value = sleep.awake(it) ?: it }
     }
     val completedTasks: LiveData<List<Task>> = dao.getCompletedTasks()
     val activeGroups: LiveData<List<Task>> = dao.getActiveGroups()
@@ -78,7 +78,7 @@ class TaskRepository @Inject constructor(
         fun rebuild() {
             val l = links ?: return
             val t = tasks ?: return
-            val asleep = SleepRules.hiddenIds(t)   // asleep OR waiting for a semaphore slot
+            val asleep = sleep.hidden(t).orEmpty()   // asleep OR waiting for a semaphore slot
             value = if (asleep.isEmpty()) l else l.filter { it.targetTaskId !in asleep }
         }
         addSource(taskLinkDao.getAll())          { links = it; rebuild() }
@@ -92,7 +92,7 @@ class TaskRepository @Inject constructor(
         fun rebuild() {
             val m = memberships ?: return
             val t = tasks ?: return
-            val asleep = SleepRules.hiddenIds(t)   // asleep OR waiting for a semaphore slot
+            val asleep = sleep.hidden(t).orEmpty()   // asleep OR waiting for a semaphore slot
             value = if (asleep.isEmpty()) m else m.filter { it.taskId !in asleep }
         }
         addSource(taskMembershipDao.getAll())    { memberships = it; rebuild() }
@@ -288,7 +288,9 @@ class TaskRepository @Inject constructor(
         // takes a slot only if one is free and nobody waits ahead of it. Stamped
         // in place so the caller's object carries the result.
         takeSlot(task, rawActive, clock.nowEpochMillis())
-        val existing  = SleepRules.awake(rawActive).toMutableList()
+        val pool      = sleep.awake(rawActive)
+        // The sleep box does not answer: the new task is saved all the same, placed among those that do not sleep themselves.
+        val existing  = (pool ?: rawActive.filter { !it.isAsleep }).toMutableList()
         // A task added INTO a sleeping group is hidden with it, so it is placed
         // among that group's own (non-sleeping) children and kept out of the
         // awake pool — it must not distort anyone's average while it is hidden.
@@ -312,7 +314,7 @@ class TaskRepository @Inject constructor(
         val vrt = task.vruntime
         dao.insert(task)
         port.moveVrt(task.id, vrt, MoveReason.BEGIN)
-        order.settle(existing)
+        if (pool != null) order.settle(existing)
         // Lets any capability react to a new task: task-list-screen refreshes its EEVDF stats even when the write came
         // from a capability that never touches TaskViewModel (group-picker, links-screen, backup-restore).
         news.saved(task.id)
@@ -654,7 +656,7 @@ class TaskRepository @Inject constructor(
     // ── Sleep / wake ──────────────────────────────────────────────────────────
 
     /** Non-completed tasks that are not effectively asleep — one place defines "the scheduling pool". */
-    private suspend fun awakeActiveSync(): List<Task> = SleepRules.awake(dao.getActiveTasksSync())
+    private suspend fun awakeActiveSync(): List<Task> = dao.getActiveTasksSync().let { sleep.awake(it) ?: it }
 
     /**
      * Puts [taskId] (a task or a whole group) to sleep until [untilEpochMs].
@@ -667,18 +669,20 @@ class TaskRepository @Inject constructor(
      * recomputed without the sleeper in the pool.
      *
      * The caller is responsible for stopping the timer first.
+     *
+     * @return false when the sleep box does not answer: nothing was changed.
      */
-    suspend fun sleepTask(taskId: String, untilEpochMs: Long) = withContext(Dispatchers.IO) {
+    suspend fun sleepTask(taskId: String, untilEpochMs: Long): Boolean = withContext(Dispatchers.IO) {
         // The lag it keeps must have its last run in it.
         val counted = port.call<Fields, Unit>(PRESSES_COUNTED, Fields.EMPTY, COUNT_MS)
         if (counted.orNull() == null) android.util.Log.w("TaskRepository", "$PRESSES_COUNTED did not get through: $counted")
         val all  = dao.getActiveTasksSync()
-        val task = all.find { it.id == taskId } ?: return@withContext
-        if (task.isAsleep) return@withContext
+        val task = all.find { it.id == taskId } ?: return@withContext true
+        if (task.isAsleep) return@withContext true
         // A task still waiting for a semaphore slot cannot be put to sleep: it is not
         // in the scheduler's pool, so there is no state to sleep from.
-        if (SemaphoreRules.isWaiting(task, task.parentId?.let { pid -> all.firstOrNull { it.id == pid } })) return@withContext
-        val hidden   = SleepRules.hiddenIds(all)
+        if (SemaphoreRules.isWaiting(task, task.parentId?.let { pid -> all.firstOrNull { it.id == pid } })) return@withContext true
+        val hidden   = sleep.hidden(all) ?: return@withContext false
         val siblings = all.filter { it.parentId == task.parentId && !it.isCompleted && it.id !in hidden }
         val lag = EEVDFScheduler.sleepLag(task, siblings)
         dao.setSleep(taskId, untilEpochMs.coerceAtLeast(1L), lag)
@@ -690,15 +694,16 @@ class TaskRepository @Inject constructor(
             task.semaphoreHeld = false
             task.semaphoreQueuedAt = 0L
         }
-        order.settle(SleepRules.awake(all))
+        sleep.awake(all)?.let { order.settle(it) }
         task.parentId?.let { reconcileSemaphores(setOf(it)) }
         news.saved(taskId)
+        true
     }
 
-    /** Wakes [taskId] immediately (the Sleep tab's "wake now"), re-placing it like an expired sleeper. */
-    suspend fun wakeNow(taskId: String) = withContext(Dispatchers.IO) {
+    /** Wakes [taskId] immediately (the Sleep tab's "wake now"), re-placing it like an expired sleeper. False when the sleep box does not answer: nothing was changed. */
+    suspend fun wakeNow(taskId: String): Boolean = withContext(Dispatchers.IO) {
         val all  = dao.getActiveTasksSync().toMutableList()
-        val task = all.find { it.id == taskId && it.isAsleep } ?: return@withContext
+        val task = all.find { it.id == taskId && it.isAsleep } ?: return@withContext true
         wakeAndPlace(all, listOf(task), clock.nowEpochMillis())
     }
 
@@ -719,9 +724,8 @@ class TaskRepository @Inject constructor(
         val all = dao.getActiveTasksSync().toMutableList()
         var total = 0
         while (true) {
-            val due = SleepRules.dueForWake(all, nowMs)
-            if (due.isEmpty()) break
-            wakeAndPlace(all, due, nowMs)
+            val due = sleep.due(all, nowMs)
+            if (due.isNullOrEmpty() || !wakeAndPlace(all, due, nowMs)) break      // no answer: the next pass tries again
             total += due.size
         }
         total
@@ -729,15 +733,16 @@ class TaskRepository @Inject constructor(
 
     /**
      * Places [targets] (taken from [all], mutated in place) and persists: the sleep
-     * state here, the VRT by the account, and the derived state of everything awake.
+     * state here, the VRT by the account, and the derived state of everything awake. Everything is asked before the first save:
+     * false when the sleep box does not answer, and then nothing was stored.
      */
-    private suspend fun wakeAndPlace(all: List<Task>, targets: List<Task>, nowMs: Long) {
+    private suspend fun wakeAndPlace(all: List<Task>, targets: List<Task>, nowMs: Long): Boolean {
         // What was hidden before this pass, so a deadline / realtime task that this wake makes runnable
         // (the target itself, or a child of a woken group) can be announced below.
-        val hiddenBefore = SleepRules.hiddenIds(all)
+        val hiddenBefore = sleep.hidden(all) ?: return false
         val dueAt = targets.associate { it.id to it.sleepUntilEpoch }       // the wake times, before the loop below clears them
         for (t in targets) {
-            val hidden = SleepRules.hiddenIds(all)
+            val hidden = sleep.hidden(all) ?: return false
             val siblings = all.filter {
                 it.parentId == t.parentId && it.id != t.id && !it.isCompleted && it.id !in hidden
             }
@@ -748,11 +753,12 @@ class TaskRepository @Inject constructor(
             // its old slot back. (Under a group without a semaphore this clears both.)
             takeSlot(t, all, nowMs)
         }
+        val hiddenAfter = sleep.hidden(all) ?: return false
         for (t in targets) {
             dao.wake(t.id)
             port.moveVrt(t.id, t.vruntime, MoveReason.WAKE, dueAt.getValue(t.id))
         }
-        order.settle(SleepRules.awake(all))
+        order.settle(all.filter { it.id !in hiddenAfter })
         targets.forEach { t ->
             dao.setSemaphoreSlot(t.id, t.semaphoreHeld, t.semaphoreQueuedAt)
         }
@@ -760,7 +766,6 @@ class TaskRepository @Inject constructor(
 
         // Class wake: a deadline / realtime task that was hidden and now is not just became runnable.
         // Announced only; whether it may preempt anything is task-wake's decision, not storage's.
-        val hiddenAfter = SleepRules.hiddenIds(all)
         // Dated by when the wake time PASSED, not by when someone noticed: a wake from hours ago (the phone was off) must not look fresh.
         val byId = all.associateBy { it.id }
         all.filter { it.id in hiddenBefore && it.id !in hiddenAfter && isClassWakeCandidate(it) }
@@ -768,6 +773,7 @@ class TaskRepository @Inject constructor(
                 val at = ClassWakeTiming.wokeAt(it, byId, dueAt, nowMs)
                 bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(it.id, ClassWakeCause.SLEEP_EXPIRED, at), "task-storage")
             }
+        return true
     }
 
     /** A task of the deadline or realtime class — a leaf, or a group with that class of its own. */
@@ -805,6 +811,8 @@ class TaskRepository @Inject constructor(
      * Writes only the slot columns, the admitted waiters' vruntime, and the
      * scheduler cache — never a full row, so it can't clobber a running timer.
      *
+     * When the sleep box does not answer, the rest is left for the next time.
+     *
      * @return the number of tasks whose slot changed (0 = nothing to do).
      */
     suspend fun reconcileSemaphores(only: Set<String>? = null): Int = withContext(Dispatchers.IO) {
@@ -812,27 +820,30 @@ class TaskRepository @Inject constructor(
         val changes = SemaphoreRules.plan(all, only)
         if (changes.isEmpty()) return@withContext 0
         val byId = all.associateBy { it.id }
+        val done = ArrayList<SemaphoreRules.SlotChange>()
         for (c in changes) {
             val t = byId[c.id] ?: continue
             t.semaphoreHeld     = c.held
             t.semaphoreQueuedAt = c.queuedAt
             if (c.held && c.fromQueue) {
-                val awake    = SleepRules.awake(all)   // t counts as awake now that it holds the slot
+                val awake    = sleep.awake(all) ?: break   // t counts as awake now that it holds the slot
                 val siblings = awake.filter { it.parentId == t.parentId && it.id != t.id }
                 t.vruntime = EEVDFScheduler.wakeVruntime(t, 0.0, siblings)
                 port.moveVrt(t.id, t.vruntime, MoveReason.SLOT, c.queuedAt)
             }
             dao.setSemaphoreSlot(t.id, c.held, c.queuedAt)
+            done += c
         }
+        if (done.isEmpty()) return@withContext 0
         recalculateScheduleCache()
-        news.saved(changes.map { it.id })
+        news.saved(done.map { it.id })
         // Class wake: a deadline / realtime task that was queued behind the semaphore just got its slot.
         val slotNow = clock.nowEpochMillis()
-        changes.filter { it.held && it.fromQueue }
+        done.filter { it.held && it.fromQueue }
             .mapNotNull { byId[it.id] }
             .filter { isClassWakeCandidate(it) }
             .forEach { bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(it.id, ClassWakeCause.SLOT_FREED, slotNow), "task-storage") }
-        changes.size
+        done.size
     }
 
     // ── Interrupt task ────────────────────────────────────────────────────────

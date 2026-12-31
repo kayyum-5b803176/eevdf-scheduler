@@ -50,6 +50,7 @@ object TaskListScreenManifest : CapabilityManifest {
     override val calls: Set<Address> = setOf(
         Address("task-scheduling", "deadline", "deadline.read"),   // a socket: the deadline budget of each task (7.98.2)
         Address("task-scheduling", "load", "load.read"),   // a socket: the load in the status bar (7.98.3)
+        Address("task-scheduling", "sleep", "wake.read"),   // a socket: who must wake now, and the Sleep tab (7.98.4)
         Address("task-scheduling", "quota", "quota.read"),   // a socket: the quota numbers of each task (7.98.0)
         Address("task-storage", "press.create"),   // every Start / Stop press (7.71.0)
         Address("alarm-ringer", "schedule.start"),

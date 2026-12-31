@@ -227,6 +227,15 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Closed sleep box (by hand; 7.98.4)
+
+1. Moon button on a task: it leaves the list and is in the Sleep tab, soonest first.
+2. Set a sleep of 1 minute: the task comes back by itself while the app is open, and also after the app was closed.
+3. Put a group to sleep: everything in it is hidden too, also hardlinks. "Wake now" brings all back.
+4. A deadline or realtime task that wakes asks to preempt, as before, also with the app closed.
+5. A group with waiting slots: the waiting tasks stay hidden; finish one, the next one comes.
+6. Bus log > Map: `scheduler.sleep.read` (asked by the task storage) and `scheduler.wake.read` (asked by the task storage and the list).
+
 ## Closed load box (by hand; 7.98.3)
 
 1. Status bar: "load" has the same number as before the update, and falls slowly while nothing runs.

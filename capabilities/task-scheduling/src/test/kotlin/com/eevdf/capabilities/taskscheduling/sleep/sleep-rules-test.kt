@@ -1,5 +1,10 @@
 package com.eevdf.capabilities.taskscheduling
 
+import com.eevdf.kernel.eventbus.BusLog
+import com.eevdf.kernel.network.AccessRules
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.supervisor.Supervisor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,8 +16,7 @@ class SleepRulesTest {
 
     @Test fun `awake task is visible and own sleep hides it`() {
         val all = listOf(t("a"), t("b", until = 5_000L))
-        assertEquals(setOf("b"), SleepRules.asleepIds(all))
-        assertEquals(listOf("a"), SleepRules.awake(all).map { it.id })
+        assertEquals(listOf("a"), awake(all).map { it.id })
     }
 
     @Test fun `sleeping group hides its whole subtree without touching the children`() {
@@ -23,19 +27,19 @@ class SleepRulesTest {
             t("c2", parent = "sub"),
             t("other"),
         )
-        assertEquals(listOf("other"), SleepRules.awake(all).map { it.id })
+        assertEquals(listOf("other"), awake(all).map { it.id })
         // children carry no sleep state of their own
         assertTrue(all.filter { it.parentId != null }.none { it.isAsleep })
     }
 
     @Test fun `child with its own sleep stays separate from the group's`() {
         val all = listOf(t("g"), t("c", parent = "g", until = 7_000L), t("d", parent = "g"))
-        assertEquals(listOf("g", "d"), SleepRules.awake(all).map { it.id })
+        assertEquals(listOf("g", "d"), awake(all).map { it.id })
     }
 
     @Test fun `nothing asleep returns the same list`() {
         val all = listOf(t("a"), t("b"))
-        assertTrue(SleepRules.awake(all) === all)
+        assertTrue(awake(all) === all)
     }
 
     @Test fun `dueForWake only returns expired sleepers`() {
@@ -70,8 +74,22 @@ class SleepRulesTest {
 
     @Test fun `parent cycle does not hang`() {
         val a = t("a", parent = "b"); val b = t("b", parent = "a", until = 1_000L)
-        SleepRules.asleepIds(listOf(a, b))
+        SleepRules.hiddenIds(listOf(a, b))
         SleepRules.dueForWake(listOf(a, b), nowMs = 2_000L)
+    }
+
+    @Test fun `it answers through its sockets, and without the box says that it does not know`() {
+        val net = CoreRouter(Supervisor(), BusLog(), AccessRules.fromManifests(listOf(TaskSchedulingManifest)))
+        val port = net.port(Node("task-scheduling", "x.kt"))
+        val sleep = port.connect(SleepPlug.SLEEP)
+        val wake = port.connect(SleepPlug.WAKE)
+        val all = listOf(t("a"), t("g", until = 3_000L), t("c", parent = "g", until = 1_000L), t("b", until = 9_000L))
+        assertEquals(false to false, sleep.ask(SleepQuestion(all)).known to wake.ask(WakeQuestion(all, 5_000L)).known)
+        SchedulerStart(net)
+        assertEquals(setOf("g", "c", "b"), sleep.ask(SleepQuestion(all)).hidden)
+        val answer = wake.ask(WakeQuestion(all, 5_000L))
+        assertEquals(listOf("g") to listOf("g", "b"), answer.due to answer.sleepers)
+        assertEquals(emptyList<String>(), wake.ask(WakeQuestion(listOf(t("a")), 5_000L)).sleepers)
     }
 }
 
@@ -81,3 +99,6 @@ internal data class Entry(
     override val sleepUntilEpoch: Long = 0L, override val semaphoreEnabled: Boolean = false, override val semaphoreLimit: Int = SemaphoreRules.DEFAULT_LIMIT,
     override var semaphoreHeld: Boolean = false, override var semaphoreQueuedAt: Long = 0L,
 ) : QueueEntry
+
+/** What the lists show. */
+internal fun <T : QueueEntry> awake(all: List<T>): List<T> = SleepRules.hiddenIds(all).let { ids -> if (ids.isEmpty()) all else all.filter { it.id !in ids } }

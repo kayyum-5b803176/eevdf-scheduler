@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.4 — the sleep box is closed
+
+`versionName` 7.98.3 → 7.98.4, `versionCode` untouched. No database change; going back is installing 7.98.3. Not compiled for Android here; the one new compile message comes from the missing Android list type. 291 tests of the rules, storage and wakes, 205 of the kernel, 93 of the sync. For the first time the real `TaskRepository` ran in the test stand, on a real database: 5,400 random steps (new, sleep, wake, done, slots), old against new, the same tasks, VRTs, slots, lists and announcements after every step.
+
+- **One door.** The rule is `internal` in `task-scheduling/sleep`. The task storage and the Sleep tab ask `SleepPlug`: `scheduler.sleep.read` for who is hidden, `scheduler.wake.read` for who must wake now and who still sleeps.
+- **When the box does not answer.** The lists show every task, so nothing vanishes. Nothing is stored that follows from who sleeps: no sleep, no wake, no slot from the queue, no new order. The next pass tries again. A new task is saved all the same. The moon button says "Sleep does not answer, try again".
+- **A wake is all or nothing.** Everything is asked before the first save.
+- Removed because nothing used it: `SleepRules.asleepIds`. The same walk up the groups was written twice and is there once.
+- Imports between capabilities: 630 → 628.
+
 ## 7.98.3 — the load box is closed
 
 `versionName` 7.98.2 → 7.98.3, `versionCode` untouched. No database change; going back is installing 7.98.2. Not compiled for Android here; the new compile messages come only from the missing Android list type. 290 tests of the rules, storage and wakes, 205 of the kernel, 93 of the sync. Old against new: 20,000 random timelines (215,180 history rows), 5,000 charts and 500,000 tasks of the status bar, no difference; the account's 15,120 comparisons with the old way of counting show none either.

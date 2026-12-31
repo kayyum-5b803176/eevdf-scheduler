@@ -1,6 +1,5 @@
 package com.eevdf.capabilities.taskstorage
 
-import com.eevdf.capabilities.taskscheduling.SleepRules
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 
 /**
@@ -24,10 +23,10 @@ data class ScheduleCache(
  * Recomputes the three columns and stores the ones that changed: only those, all in ONE save. The only way they are written (7.78.1): one
  * full-row save per task told the lists "tasks changed" once for every task, about a second of work after each Stop with 341 tasks.
  */
-internal class OrderKeeper(private val dao: TaskDao) {
+internal class OrderKeeper(private val dao: TaskDao, private val sleep: SleepAsker) {
 
-    /** All tasks that are awake and not finished. A sleeping one is not in the pool and would skew the average. */
-    suspend fun settle(): Int = settle(SleepRules.awake(dao.getActiveTasksSync()))
+    /** All tasks that are awake and not finished. A sleeping one is not in the pool and would skew the average, so nothing is stored when it is not known who sleeps. */
+    suspend fun settle(): Int = sleep.awake(dao.getActiveTasksSync())?.let { settle(it) } ?: 0
 
     /** The columns of [tasks], in the objects too. Returns how many changed. */
     suspend fun settle(tasks: List<Task>): Int {

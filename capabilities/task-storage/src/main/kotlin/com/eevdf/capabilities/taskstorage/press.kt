@@ -199,7 +199,7 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
     private val dao = db.pressDao()
     private val port = net.port(Node("task-storage", "press.kt"))
     private val ledger = TimelineLedger(db, port)
-    private val order = OrderKeeper(db.taskDao())
+    private val order = OrderKeeper(db.taskDao(), SleepAsker(port))
     private val news = TaskNews(net)
     private val oneAtATime = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

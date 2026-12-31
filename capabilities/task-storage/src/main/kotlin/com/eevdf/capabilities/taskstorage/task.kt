@@ -263,7 +263,7 @@ data class Task(
     //
     // A sleeping task is hidden everywhere and behaves as if it did not exist
     // (no list row, no scheduling, no share of the sibling average) until its
-    // wake time passes — see [SleepRules] and TaskRepository.wakeExpired.
+    // wake time passes — see the sleep box and TaskRepository.wakeExpired.
     //
     // sleepDurationSeconds — user setting (Edit screen, 1 s … 365 d, 0 = unset):
     //              how long the moon button puts this task to sleep for.
@@ -301,7 +301,7 @@ data class Task(
     override var semaphoreHeld: Boolean = false,
     override var semaphoreQueuedAt: Long = 0L
 ) : QueueEntry {
-    /** True while this task's OWN sleep is active (a sleeping ancestor is checked by [SleepRules]). */
+    /** True while this task's OWN sleep is active (a sleeping ancestor is checked by the sleep box). */
     override val isAsleep: Boolean get() = sleepUntilEpoch > 0L
 
     /** Effective EEVDF weight. Uses auto-calc value when available, else falls back to priority. */

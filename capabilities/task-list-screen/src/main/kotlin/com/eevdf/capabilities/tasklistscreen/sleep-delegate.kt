@@ -1,7 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen
 
 import androidx.lifecycle.viewModelScope
-import com.eevdf.capabilities.taskscheduling.SleepRules
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
@@ -13,9 +12,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Task sleep / wake: the moon button, the wake pass, and the Sleep-tab list.
  *
- * The rules themselves (what counts as asleep, how a wake is placed) live in
- * task-storage ([SleepRules], TaskRepository.sleepTask / wakeExpired) so every
- * consumer shares one definition; this delegate only drives them from the UI.
+ * What counts as asleep is the sleep box's (task-scheduling), how a wake is saved is task-storage's (TaskRepository.sleepTask /
+ * wakeExpired); this delegate only drives them from the UI.
  *
  * There is deliberately no alarm: a sleeping task is hidden while its stored
  * wake time is ahead, and the wake pass runs from the foreground 1 s tick and
@@ -33,7 +31,7 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
      */
     fun toggleSleep(task: Task) = vm.viewModelScope.launch {
         if (task.isAsleep) {
-            vm.repository.wakeNow(task.id)
+            if (!vm.repository.wakeNow(task.id)) { vm._toastMessage.postValue(NOT_NOW); return@launch }
             afterChange()
             vm._toastMessage.postValue("\"${task.name}\" woke up")
             return@launch
@@ -48,7 +46,7 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
         // task is deselected too — a hidden task must not stay the current one.
         pauseSubtreeIfCurrent(task.id)
 
-        vm.repository.sleepTask(task.id, vm.clock.nowEpochMillis() + seconds * 1_000L)
+        if (!vm.repository.sleepTask(task.id, vm.clock.nowEpochMillis() + seconds * 1_000L)) { vm._toastMessage.postValue(NOT_NOW); return@launch }
         afterChange()
         vm._toastMessage.postValue("\"${task.name}\" sleeping for ${formatQuota(seconds)}")
     }
@@ -60,7 +58,7 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
      */
     fun tick() {
         val all = vm.activeTasksIncludingSleeping.value ?: return
-        if (SleepRules.dueForWake(all, vm.clock.nowEpochMillis()).isEmpty()) return
+        if (!vm.sleepers.isAnyoneDue(all, vm.clock.nowEpochMillis())) return
         if (!waking.compareAndSet(false, true)) return
         vm.viewModelScope.launch {
             try {
@@ -91,7 +89,7 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
             out += TaskDisplayItem(task, depth, childGroupCount = g, childTaskCount = l)
             if (task.isGroup) byParent[task.id].orEmpty().sortedBy { it.name.lowercase() }.forEach { emit(it, depth + 1) }
         }
-        SleepRules.sleepRoots(all).forEach { emit(it, 0) }
+        vm.sleepers.sleepers(all, vm.clock.nowEpochMillis()).forEach { emit(it, 0) }
         return out
     }
 
@@ -148,5 +146,10 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
         vm.refreshSchedule()
         // (No sync call here: sleepTask / wakeExpired publish task.saved, which
         // multi-device-sync listens to — see TaskRepository.)
+    }
+
+    private companion object {
+        /** Only when the sleep box does not answer. */
+        const val NOT_NOW = "Sleep does not answer, try again"
     }
 }

@@ -1,6 +1,10 @@
 package com.eevdf.capabilities.taskstorage
 
-import com.eevdf.capabilities.taskscheduling.SleepRules
+import com.eevdf.capabilities.taskscheduling.SchedulerStart
+import com.eevdf.kernel.eventbus.BusLog
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.supervisor.Supervisor
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,7 +50,8 @@ class RelativeLagFacadeTest {
             t("sg", group = true, vr = 500.0, until = 9_000L),         // asleep
             t("kid", "sg", vr = 700.0),                                 // asleep with its group
         )
-        val awake = SleepRules.awake(all)                               // exactly what the builders receive
+        val net = CoreRouter(Supervisor(), BusLog()).also { SchedulerStart(it) }
+        val awake = SleepAsker(net.port(Node("task-storage", "test.kt"))).awake(all)!!                               // exactly what the builders receive
         val ranks = EEVDFScheduler.relativeLagRanks(awake.filter { it.parentId == null })
         // two awake groups → +1 / −1; had the sleeping one been counted there would be three numbers
         assertEquals(mapOf("g1" to 1, "g2" to -1), ranks)

@@ -37,6 +37,8 @@ object TaskStorageManifest : CapabilityManifest {
         Address("task-scheduling", "deadline", "deadline.count"),   // a socket
         Address("task-scheduling", "load", "load.count"),   // a socket: the history
         Address("task-scheduling", "load", "load.read"),   // a socket: the account
+        Address("task-scheduling", "sleep", "sleep.read"),   // a socket: who is not in the lists and averages
+        Address("task-scheduling", "sleep", "wake.read"),   // a socket: the wake pass
     )
     // A folder's packet leaves by its own switch file first, so each folder lists what it sends.
     override val switchCalls: Map<String, Set<Address>> = mapOf(
