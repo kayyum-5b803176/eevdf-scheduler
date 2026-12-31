@@ -1,12 +1,16 @@
 package com.eevdf.capabilities.taskscheduling
 
 import android.content.SharedPreferences
-import com.eevdf.capabilities.taskscheduling.RrStatePort
-import com.eevdf.kernel.clock.Clock
 
-/** Real system clock. The single allowed `System.currentTimeMillis()` in the app. */
-class SystemClock : Clock {
-    override fun nowEpochMillis(): Long = System.currentTimeMillis()
+/**
+ * SCHED_RR round-robin cursor persistence. In the reference this lived as a raw
+ * `SharedPreferences` read INSIDE the core RtScheduler — a platform import in
+ * pure logic. Behind this port, core stays pure and platform decides storage.
+ */
+interface RrStatePort {
+    fun currentIndex(cohortKey: String): Int
+    fun setIndex(cohortKey: String, index: Int)
+    fun clear(cohortKey: String)
 }
 
 /**

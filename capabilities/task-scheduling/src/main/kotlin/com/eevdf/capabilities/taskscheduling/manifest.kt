@@ -5,6 +5,21 @@ import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 
 /**
+ * The brain of the app: every rule about who may run, when and how much. Pure math; `task-storage` keeps the tasks and writes the numbers.
+ *
+ * One folder for each rule (7.95.2). To change one, work in its folder, `src/test` has the same folders:
+ *
+ *   quota/      how much a task may use per period, and how it comes back
+ *   deadline/   the budget per period that puts a task first in line
+ *   realtime/   the time window, its priority, FIFO and round-robin
+ *   fair/       EEVDF: VRT, lag, virtual deadline, placing a new or woken task
+ *   shares/     the share of each task, fixed shares, the fairness number
+ *   next/       puts the rules together: which task is next, and the order
+ *
+ * [SchedTask] is a task as these rules see it; [Usage] and [RunEnd] are what quota and deadline share.
+ */
+
+/**
  * CORRECTED IN v6.10.2 — the Phase 2 split created a dependency CYCLE.
  *
  * The redesign spec §4 said to keep the Task <-> SchedTask bridge and put it

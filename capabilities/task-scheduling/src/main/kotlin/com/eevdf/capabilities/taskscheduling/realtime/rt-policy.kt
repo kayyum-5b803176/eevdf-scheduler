@@ -1,9 +1,5 @@
 package com.eevdf.capabilities.taskscheduling
 
-import com.eevdf.capabilities.taskscheduling.RtConfig
-import com.eevdf.capabilities.taskscheduling.SchedTask
-import com.eevdf.capabilities.taskscheduling.RrStatePort
-
 /**
  * Pure SCHED_FIFO / SCHED_RR policy. Ported from the reference `RtScheduler`
  * onto [SchedTask].

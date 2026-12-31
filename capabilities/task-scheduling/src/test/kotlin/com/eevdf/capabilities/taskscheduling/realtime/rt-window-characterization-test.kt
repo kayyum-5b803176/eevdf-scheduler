@@ -1,8 +1,5 @@
 package com.eevdf.capabilities.taskscheduling
 
-import com.eevdf.capabilities.taskscheduling.RtConfig
-import com.eevdf.capabilities.taskscheduling.SchedTask
-import com.eevdf.capabilities.taskscheduling.RtPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

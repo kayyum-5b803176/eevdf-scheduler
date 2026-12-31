@@ -1,7 +1,5 @@
 package com.eevdf.capabilities.taskscheduling
 
-import com.eevdf.capabilities.taskscheduling.SchedTask
-
 /**
  * EEVDF (Earliest Eligible Virtual Deadline First) core.
  *

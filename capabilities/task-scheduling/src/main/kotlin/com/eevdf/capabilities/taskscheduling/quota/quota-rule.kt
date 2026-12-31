@@ -1,11 +1,5 @@
 package com.eevdf.capabilities.taskscheduling
 
-/** A finished run: when it ended, epoch ms, and how long it was. */
-data class RunEnd(val endAt: Long, val seconds: Long)
-
-/** [seconds] used, as it was at [at] (epoch ms). [at] is 0 when nothing ran. */
-data class Usage(val at: Long, val seconds: Long)
-
 /**
  * The quota: a task may use [quotaSeconds] per [periodSeconds], and what it used comes back evenly over the period. The only place of this
  * rule (7.95.1); the screen, the lists and the account all ask here. Pure: "now" is always given.

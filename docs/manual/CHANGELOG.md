@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.95.2 — one folder for each scheduling rule
+
+`versionName` 7.95.1 → 7.95.2, `versionCode` untouched. No database change, no change in behaviour: only places. Files moved: `scripts/apply-7.95.2-deletions.sh`. Not compiled for Android here; no new kind of compile message. 500,000 random tasks give the same answers as before.
+
+- `task-scheduling` has a folder for each rule: `quota`, `deadline`, `realtime`, `fair`, `shares`, and `next`, which puts them together. The tests have the same folders. Whoever changes one rule works in one folder.
+- `sched-config.kt` held two rules and is now `realtime/rt-config.kt` and `deadline/dl-budget.kt`; the round-robin memory is `realtime/rr-state.kt`.
+- `eevdf-scheduler-test.kt` runs again; it asked for a helper that had moved. All 100 tests of the capability pass.
+
 ## 7.95.1 — quota and deadline rules live in task-scheduling
 
 `versionName` 7.95.0 → 7.95.1, `versionCode` untouched. No database change, no change in behaviour. Two files moved: `scripts/apply-7.95.1-deletions.sh`. Not compiled for Android here; there is no new compile message. Old and new code gave the same ten answers for each of 500,000 random tasks, and the account test of 7.95.0 passes as before.

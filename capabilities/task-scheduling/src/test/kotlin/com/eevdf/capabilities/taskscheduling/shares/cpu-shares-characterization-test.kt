@@ -1,7 +1,5 @@
 package com.eevdf.capabilities.taskscheduling
 
-import com.eevdf.capabilities.taskscheduling.CpuShares
-import com.eevdf.capabilities.taskscheduling.SchedTask
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,6 +1,5 @@
 package com.eevdf.capabilities.taskscheduling
 
-import com.eevdf.capabilities.taskscheduling.SchedTask
 import kotlin.math.abs
 
 /**
