@@ -2,11 +2,15 @@ package com.eevdf.capabilities.taskscheduling
 
 /**
  * The deadline budget: a task may run [budgetSeconds] in each period, first in line; then it waits for the next period with everybody
- * else. Periods follow each other from a start that the person can set. The only place of this rule (7.95.1). Pure: "now" is always given.
+ * else. Periods follow each other from a start that the person can set. The only place of this rule (7.95.1), and nobody outside this folder can
+ * use it (7.98.2): they ask [DeadlinePlug]. Pure: "now" is always given.
  *
  * A start of 0 means that no period was opened yet: the budget is full.
  */
-object DeadlineRule {
+internal object DeadlineRule {
+
+    /** How long a period is: as long as the deadline when it was not set, as in Linux. */
+    fun period(periodSeconds: Long, deadlineSeconds: Long): Long = if (periodSeconds > 0L) periodSeconds else deadlineSeconds
 
     /** True when the stored period is over (or none was opened), so the budget is full again whatever was used in it. */
     fun isNewPeriod(periodStart: Long, periodSeconds: Long, nowMs: Long): Boolean =

@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.capabilities.taskscheduling.DeadlineAnswer
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 import com.eevdf.kernel.eventbus.ClassWakeCause
@@ -26,12 +27,13 @@ internal object ClassWakePlanner {
     /**
      * Each task's NEXT transition strictly after [afterMs], earliest first. [tasks] must include sleeping
      * tasks (`TaskRepository.getNotCompletedTasksSync`). [nextRtOpen] is injectable so the arithmetic can be
-     * tested without a wall clock.
+     * tested without a wall clock; [deadlineOf] is the deadline box.
      */
     fun transitionsAfter(
         tasks: List<Task>,
         afterMs: Long,
         nextRtOpen: (Task, Long) -> Long? = ::nextRtOpenAfter,
+        deadlineOf: (Task, Long) -> DeadlineAnswer,
     ): List<Transition> {
         val live = tasks.filter { !it.isCompleted }
         val byParent = live.groupBy { it.parentId }
@@ -50,7 +52,7 @@ internal object ClassWakePlanner {
                     if (t.isRtConfigured) nextRtOpen(t, afterMs)?.let { out += Transition(onTheSecond(it, afterMs), t.id, ClassWakeCause.RT_WINDOW_OPENED) }
                 ClassWakeRules.DL ->
                     if (t.isDlConfigured) {
-                        t.nextDlPeriod(afterMs)?.let { out += Transition(it, t.id, ClassWakeCause.DL_PERIOD_STARTED) }
+                        deadlineOf(t, afterMs).nextPeriodAt.takeIf { it > 0L }?.let { out += Transition(it, t.id, ClassWakeCause.DL_PERIOD_STARTED) }
                     }
             }
         }
@@ -67,10 +69,18 @@ internal object ClassWakePlanner {
         nextRtOpen: (Task, Long) -> Long? = ::nextRtOpenAfter,
         closeWatch: Set<String> = emptySet(),
         nextRtClose: (Task, Long) -> Long? = ::nextRtCloseAfter,
+        deadlineOf: (Task, Long) -> DeadlineAnswer,
     ): Long? = listOfNotNull(
-        transitionsAfter(tasks, nowMs, nextRtOpen).firstOrNull()?.atMs,
+        transitionsAfter(tasks, nowMs, nextRtOpen, deadlineOf).firstOrNull()?.atMs,
         nextCloseAfter(tasks, nowMs, closeWatch, nextRtClose),
     ).minOrNull()
+
+    /**
+     * When the alarm must be set, or null for no alarm. [planned] is all of it when every deadline is known. When not, the alarm that is set at
+     * [armedMs] may stand for a deadline that nobody can work out now: it is never moved later, only earlier.
+     */
+    fun alarmAt(planned: Long?, armedMs: Long, nowMs: Long, allKnown: Boolean): Long? =
+        if (allKnown) planned else listOfNotNull(planned, armedMs.takeIf { it > nowMs }).minOrNull()
 
     /**
      * When the open realtime window of a task in [closeWatch] — one with a wake still waiting for an answer — next
@@ -99,8 +109,9 @@ internal object ClassWakePlanner {
         targetMs: Long,
         nowMs: Long,
         nextRtOpen: (Task, Long) -> Long? = ::nextRtOpenAfter,
+        deadlineOf: (Task, Long) -> DeadlineAnswer,
     ): List<Transition> =
-        transitionsAfter(tasks, targetMs - 1L, nextRtOpen).filter { it.atMs <= nowMs }
+        transitionsAfter(tasks, targetMs - 1L, nextRtOpen, deadlineOf).filter { it.atMs <= nowMs }
 
     /**
      * A window opens on a whole second of the wall clock, but [RtScheduler] counts whole seconds from "now", so

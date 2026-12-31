@@ -8,7 +8,7 @@ owner . thing . action          wake.card.show
 2. **Letters.** `a-z` and `-`. At most three parts, each at most 24 letters.
 3. **Owner.** One short, exact word (`shortName` in the manifest), used by one capability only. Not "service", "manager", "list": they say nothing.
 4. **No repeat.** If the thing would be the owner again, leave it out: `sync.start`, not `sync.sync.start`.
-5. **Action.** One of `enum class Action` in the kernel's `endpoint.kt`. `check` is only for a question with yes or no.
+5. **Action.** One of `enum class Action` in the kernel's `endpoint.kt`. `check` is only for a question with yes or no, `count` for one number out of many things (runs).
 6. **New action.** Only a well-known word of the subject, and only when the owner of the app has approved it.
 7. **Report.** `thing.changed`, named by the one it happened to. Who hears it is shown behind an arrow: `alarm.changed → vibration`.
 8. **One name.** The same text in the log, the manual, the errors and the comments.
@@ -35,4 +35,5 @@ Names inside one capability (between its folders) follow the same rules, except 
 | `adb/users.read` | looks like a file | `adb.users.read` |
 | `sync.full-sync.start` | says sync twice | `sync.start` |
 | `list.timer.select` | it chooses a task | `timer.task.select` |
+| `scheduler.quota-use.read` | the action is hidden in the thing, and it looks like something else than `quota` | `scheduler.quota.count` |
 | `adb.users.check` | it runs a test, it answers no yes or no | `adb.speed-test.start` |

@@ -5,7 +5,7 @@ import com.eevdf.kernel.network.CoreRouter
 /** The switch of the `quota/` folder (7.98.0): the only way in. */
 internal fun startQuota(net: CoreRouter) {
     net.answer(QuotaPlug.READ, "quota-switch.kt", ::answerQuota)
-    net.answer(QuotaPlug.USE, "quota-switch.kt") { q -> QuotaRule.after(q.runs, q.limitSeconds, q.periodSeconds).let { QuotaUse(true, it.at, it.seconds) } }
+    net.answer(QuotaPlug.COUNT, "quota-switch.kt") { q -> QuotaRule.after(q.runs, q.limitSeconds, q.periodSeconds).let { QuotaUse(true, it.at, it.seconds) } }
 }
 
 internal fun answerQuota(q: QuotaQuestion): QuotaAnswer {

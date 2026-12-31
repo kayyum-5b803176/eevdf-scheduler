@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.capabilities.taskscheduling.DeadlineAnswer
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 
@@ -38,6 +39,7 @@ internal object ClassEndRules {
         dlEnabled: Boolean,
         rtEnabled: Boolean,
         nextRtClose: (Task, Long) -> Long? = ClassWakePlanner::nextRtCloseAfter,
+        deadlineOf: (Task, Long) -> DeadlineAnswer,
     ): List<End> {
         if (runningTaskId == null || runStartMs <= 0L || (!dlEnabled && !rtEnabled)) return emptyList()
         val byId = tasks.associateBy { it.id }
@@ -45,7 +47,7 @@ internal object ClassEndRules {
         val seen = HashSet<String>()
         var x: Task? = byId[runningTaskId]
         while (x != null && seen.add(x.id)) {
-            if (dlEnabled && x.schedulerClass == ClassWakeRules.DL && x.isDlConfigured) dlEnd(x, runStartMs)?.let { out += End(x.id, Kind.DL_BUDGET_SPENT, it) }
+            if (dlEnabled && x.schedulerClass == ClassWakeRules.DL && x.isDlConfigured) dlEnd(deadlineOf(x, runStartMs), runStartMs)?.let { out += End(x.id, Kind.DL_BUDGET_SPENT, it) }
             if (rtEnabled && x.schedulerClass == ClassWakeRules.RT && x.isRtConfigured && RtScheduler.isRtWindowActive(x, nowMs)) {
                 nextRtClose(x, nowMs)?.let { at -> out += End(x.id, Kind.RT_WINDOW_CLOSED, onTheNextSecond(at, nowMs)) }
             }
@@ -54,13 +56,13 @@ internal object ClassEndRules {
         return out.sortedBy { it.atMs }
     }
 
-    /** When the budget of [t] is used up if it runs from [runStartMs] without stopping; null when it never is during this run. */
-    fun dlEnd(t: Task, runStartMs: Long): Long? {
-        val left = t.dlRuntimeRemainingSeconds(runStartMs)
+    /** When a budget is used up if its task runs from [runStartMs] without stopping; null when it never is during this run. [deadline]: as it was at the start. */
+    fun dlEnd(deadline: DeadlineAnswer, runStartMs: Long): Long? {
+        val left = deadline.leftSeconds
         if (left <= 0L) return null                                     // already spent when the run began: nothing is "used up" now
         val spentAt = runStartMs + left * 1_000L
-        val replenished = t.nextDlPeriod(runStartMs)
-        return if (replenished != null && spentAt >= replenished) null else spentAt     // null: the budget is replenished first
+        val replenished = deadline.nextPeriodAt
+        return if (replenished > 0L && spentAt >= replenished) null else spentAt     // null: the budget is replenished first
     }
 
     /** A closing is looked at a second past it, on the whole second, so the window is found closed. */

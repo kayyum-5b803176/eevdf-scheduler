@@ -610,6 +610,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun makeAdapter(showRank: Boolean = false, scheduleTab: Boolean = false) = TaskAdapter(
         quota                = viewModel.quota,
+        deadline             = viewModel.deadline,
         onTaskClick          = { /* tap does nothing — use long-press to edit */ },
         onTaskLongClick      = { if (viewModel.allowEditEnabled.value == true) showTaskDetail(it)
         else Toast.makeText(this, "Enable \"Allow Edit\" from the menu", Toast.LENGTH_SHORT).show() },
@@ -706,6 +707,7 @@ class MainActivity : AppCompatActivity() {
         scheduleAdapter = makeAdapter(showRank = true, scheduleTab = true)
         completedAdapter = TaskAdapter(
             quota            = viewModel.quota,
+            deadline         = viewModel.deadline,
             onTaskClick      = { /* tap does nothing */ },
             onTaskLongClick  = { if (viewModel.allowEditEnabled.value == true) showTaskDetail(it)
             else Toast.makeText(this, "Enable \"Allow Edit\" from the menu", Toast.LENGTH_SHORT).show() },

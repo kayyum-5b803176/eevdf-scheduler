@@ -101,6 +101,7 @@ class TaskViewModel @Inject constructor(
 ) : AndroidViewModel(application) {
 
     internal val quota = QuotaAsker(net)
+    internal val deadline = DeadlineAsker(net)
 
     // ── Shared preferences (internal so delegates can access prefs directly) ──
     //

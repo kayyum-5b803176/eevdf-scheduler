@@ -227,6 +227,15 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Closed deadline box (by hand; 7.98.2)
+
+1. A deadline task in the list: the DL badge with the budget that is left, first in the Schedule tab, as before.
+2. Run it until the budget is spent: it leaves the Schedule tab, the badge shows the time to the next period, and it comes back by itself.
+3. A deadline task whose next period starts in 3 minutes, app closed: the wake comes.
+4. A running deadline task with 2 minutes of budget left, "end" alert on: the card comes when the budget is spent.
+5. Run a deadline task for a minute and stop: the budget goes down by a minute, once.
+6. Bus log > Map: `scheduler.deadline.read` (asked by the list and by the wakes), `scheduler.deadline.count` and `scheduler.quota.count` (asked by the account). `scheduler.quota-use.read` is gone.
+
 ## Closed quota box (by hand; 7.98.1)
 
 1. Task list: quota text, bar and card color as before, also for a task inside a group that is over its quota.
@@ -234,7 +243,7 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. Statistics, overview, the card with quotas that are over or nearly: the same tasks and numbers as in the list.
 4. Choose a task that is over its quota: the strip on the timer card shows the quota color.
 5. Run a task with a quota for a minute and stop: the used time goes up by a minute, once.
-6. Bus log > Map: two sockets, `scheduler.quota.read` (asked by the list, and by the statistics after you opened them) and `scheduler.quota-use.read` (asked by the account).
+6. Bus log > Map: two sockets, `scheduler.quota.read` (asked by the list, and by the statistics after you opened them) and `scheduler.quota.count` (asked by the account; its name until 7.98.1 was `scheduler.quota-use.read`).
 
 ## Socket and the quota of a row (by hand; 7.98.0)
 

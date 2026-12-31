@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.eevdf.capabilities.tasklistscreen.DeadlineAsker
 import com.eevdf.capabilities.tasklistscreen.QuotaAsker
 import com.eevdf.capabilities.tasklistscreen.NoticePhase
 import com.eevdf.capabilities.designsystem.output.TaskCardStyler
@@ -71,6 +72,8 @@ class TaskAdapter(
     private val expandStateProvider: (String) -> Boolean = { true },
     /** Every row asks here for its quota numbers. */
     internal val quota: QuotaAsker,
+    /** And here for its deadline budget. */
+    internal val deadline: DeadlineAsker,
 ) : ListAdapter<TaskDisplayItem, TaskViewHolder>(DiffCallback()) {
 
     // ── Wake icon ─────────────────────────────────────────────────────────────

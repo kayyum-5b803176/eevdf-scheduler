@@ -59,7 +59,9 @@ object TaskSchedulingManifest : CapabilityManifest {
     override val serves: Set<Address> = setOf(
         Address("task-scheduling", "fair", "vrt.read"),   // the fairness number of many tasks, from their runs and moves
         Address("task-scheduling", "quota", "quota.read"),   // a socket: what is used and left of a quota now
-        Address("task-scheduling", "quota", "quota-use.read"),   // a socket: what is used of a quota after many runs
+        Address("task-scheduling", "quota", "quota.count"),   // a socket: what is used of a quota after many runs
+        Address("task-scheduling", "deadline", "deadline.read"),   // a socket: what is left of a deadline budget now, and when the next period starts
+        Address("task-scheduling", "deadline", "deadline.count"),   // a socket: what is used of the budget after many runs
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

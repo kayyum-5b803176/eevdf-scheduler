@@ -1,5 +1,12 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.capabilities.taskscheduling.DeadlineAnswer
+import com.eevdf.capabilities.taskscheduling.DeadlinePlug
+import com.eevdf.capabilities.taskscheduling.SchedulerStart
+import com.eevdf.kernel.eventbus.BusLog
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.supervisor.Supervisor
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.kernel.eventbus.ClassCloseCause
 import org.junit.Assert.assertEquals
@@ -9,6 +16,10 @@ import org.junit.Test
 
 /** The class END alert: a deadline budget spent / a realtime window closed while something of it runs. */
 class ClassEndRulesTest {
+
+    /** The real deadline box. */
+    private val line = CoreRouter(Supervisor(), BusLog()).let { SchedulerStart(it); it.port(Node("task-wake", "test.kt")).connect(DeadlinePlug.READ) }
+    private val box: (Task, Long) -> DeadlineAnswer = { task, now -> line.ask(task.deadlineQuestion(now)) }
 
     private val dl = "dl_sched_class"
     private val rt = "rt_sched_class"
@@ -34,7 +45,7 @@ class ClassEndRulesTest {
     private fun ends(
         tasks: List<Task>, running: String?, dlOn: Boolean = true, rtOn: Boolean = true, at: Long = now,
         close: (Task, Long) -> Long? = { _, after -> after + 5_500L },
-    ) = ClassEndRules.endsFor(tasks, running, start, at, dlOn, rtOn, close)
+    ) = ClassEndRules.endsFor(tasks, running, start, at, dlOn, rtOn, close, deadlineOf = box)
 
     // ── deadline ──────────────────────────────────────────────────────────────
 
@@ -45,17 +56,17 @@ class ClassEndRulesTest {
 
     @Test fun `budget already used counts - only what is left`() {
         val d = t("d", dl, dlUsed = 100L, dlPeriodStart = start - 1_000_000L)      // 1000 s into a 3600 s period, 100 s used
-        assertEquals(start + 260_000L, ClassEndRules.dlEnd(d, start))
+        assertEquals(start + 260_000L, ClassEndRules.dlEnd(box(d, start), start))
     }
 
     @Test fun `a budget already spent when the run began is not an end`() {
         val d = t("d", dl, dlUsed = 360L, dlPeriodStart = start - 1_000_000L)
-        assertNull(ClassEndRules.dlEnd(d, start))
+        assertNull(ClassEndRules.dlEnd(box(d, start), start))
     }
 
     @Test fun `a budget that would outlast the period is replenished first - no end`() {
         val d = t("d", dl, dlPeriodStart = start - 3_500_000L)                     // 3500 s into a 3600 s period, 360 s left of budget
-        assertNull(ClassEndRules.dlEnd(d, start))
+        assertNull(ClassEndRules.dlEnd(box(d, start), start))
     }
 
     @Test fun `a running child of a deadline group ends the GROUP's budget`() {
@@ -103,7 +114,7 @@ class ClassEndRulesTest {
     }
 
     @Test fun `a run with no start time has no ends`() {
-        assertTrue(ClassEndRules.endsFor(listOf(t("d", dl)), "d", 0L, now, true, true).isEmpty())
+        assertTrue(ClassEndRules.endsFor(listOf(t("d", dl)), "d", 0L, now, true, true, deadlineOf = box).isEmpty())
     }
 
     // ── text and storage ──────────────────────────────────────────────────────

@@ -30,7 +30,7 @@ object ClassWakeRules {
     fun isClassWakeClass(schedulerClass: String): Boolean = schedulerClass == DL || schedulerClass == RT
 
     /**
-     * The class a task is acting as RIGHT NOW. [dlHoldsBudget] is `Task.isDlBudgetActive(now)` (false when it
+     * The class a task is acting as RIGHT NOW. [dlHoldsBudget] is "the deadline box says ACTIVE" (false when it
      * is not configured or its runtime is spent); [rtWindowOpen] is `RtScheduler.isRtWindowActive(task, now)`.
      * Stop and idle are returned as declared; an unknown class counts as fair.
      */

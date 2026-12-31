@@ -22,6 +22,8 @@ enum class Action {
     // Question
     /** Answer yes or no, change nothing. */
     CHECK,
+    /** Work out a number from many things, change nothing (7.98.2). */
+    COUNT,
 
     // Something that runs now
     START,

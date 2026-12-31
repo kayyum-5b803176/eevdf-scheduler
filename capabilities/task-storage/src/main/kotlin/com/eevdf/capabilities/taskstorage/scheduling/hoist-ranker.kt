@@ -3,6 +3,8 @@ package com.eevdf.capabilities.taskstorage.scheduling
 import com.eevdf.capabilities.taskstorage.DoorAcl
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskMembership
+import com.eevdf.capabilities.taskscheduling.DeadlineAnswer
+import com.eevdf.capabilities.taskscheduling.DeadlineState
 import com.eevdf.capabilities.taskscheduling.OrderRule
 import com.eevdf.capabilities.taskscheduling.Standing
 import com.eevdf.capabilities.taskscheduling.Tier
@@ -19,7 +21,7 @@ import com.eevdf.capabilities.taskscheduling.Tier
  *   tier 1  [TIER_RT]   an RT window is open (own, or inside) — urgency = −priority (higher priority first)
  *   tier 2  [TIER_FAIR] nothing urgent — how these are ordered is [OrderRule]'s, see [order]
  *
- * Which descendants count mirrors `EEVDFScheduler.hasActiveDlDescendant`: only real children and
+ * Which descendants count: only real children and
  * hardlink placements, evaluated per path (a hardlink is a door), children hidden through the active door
  * ignored. Symlinks are pointers that never run from their host, so they never hoist it. Collapsed or expanded
  * makes no difference.
@@ -28,6 +30,7 @@ import com.eevdf.capabilities.taskscheduling.Tier
  *   (`EEVDFScheduler.withMemberships`)
  * @param reachAt how many lists beneath a row may hoist it, by the depth of the list the row is in (0 = the top
  *   list); `Int.MAX_VALUE` for no limit. See `Hoist.reachAt`
+ * @param deadlineOf the deadline box's answer for a task at [nowMs]
  * @param nowMs sampled once by the caller (kernel rule 1)
  */
 class HoistRanker(
@@ -36,6 +39,7 @@ class HoistRanker(
     private val acl: DoorAcl,
     private val nowMs: Long,
     private val reachAt: (listDepth: Int) -> Int,
+    private val deadlineOf: (Task) -> DeadlineAnswer,
     private val maxDepth: Int = 64,
 ) {
     data class Rank(val tier: Int, val urgency: Double) : Comparable<Rank> {
@@ -97,10 +101,13 @@ class HoistRanker(
     }
 
     /** The entry's own state only — what a leaf with no children would rank as. */
-    private fun own(e: Task): Rank = when {
-        e.isDlBudgetActive(nowMs)                -> Rank(TIER_DL, e.dlPeriodRemainingSeconds(nowMs).toDouble())
-        RtScheduler.isRtWindowActive(e, nowMs)   -> Rank(TIER_RT, -e.rtPriority.toDouble())
-        else                                     -> Rank(TIER_FAIR, e.virtualDeadline)
+    private fun own(e: Task): Rank {
+        val deadline = deadlineOf(e)
+        return when {
+            deadline.state == DeadlineState.ACTIVE -> Rank(TIER_DL, deadline.newPeriodInSeconds.toDouble())
+            RtScheduler.isRtWindowActive(e, nowMs) -> Rank(TIER_RT, -e.rtPriority.toDouble())
+            else                                   -> Rank(TIER_FAIR, e.virtualDeadline)
+        }
     }
 
     companion object {

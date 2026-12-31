@@ -112,17 +112,22 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
     internal suspend fun planEnds(now: Long): Long? {
         if (!runKnown) refreshRunState()
         val rs = runState
+        val tasks = repository.getActiveTasksSync()
         val ends = if (!rs.running) emptyList() else ClassEndRules.endsFor(
-            repository.getActiveTasksSync(), rs.taskId, rs.startMs, now,
+            tasks, rs.taskId, rs.startMs, now,
             dlEnabled = WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.DL),
             rtEnabled = WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.RT),
+            deadlineOf = s::deadlineOf,
         ).filter { it.atMs > now }
         Log.d(WakeIds.TAG_END, "plan: running=${rs.running} ends=${ends.map { it.kind.name + '@' + (it.atMs - now) + "ms" }}")
-        lock.withLock {
+        return lock.withLock {
             val due = classStore.armedEnds().filter { it.atEpochMs <= now && !WakeRules.isMissed(it.atEpochMs, now) }   // not announced yet
-            classStore.saveArmedEnds(due + ends.map { PendingClassEnd(it.taskId, it.kind, it.atMs) })
+            // A budget whose box does not answer now: the end that was planned for it stays.
+            val unknown = if (!rs.running) emptySet() else tasks.filter { s.deadlineUnknown(it, now) }.mapTo(HashSet()) { it.id }
+            val kept = classStore.armedEnds().filter { it.atEpochMs > now && it.kind == ClassEndRules.Kind.DL_BUDGET_SPENT && it.taskId in unknown }
+            classStore.saveArmedEnds(due + kept + ends.map { PendingClassEnd(it.taskId, it.kind, it.atMs) })
+            (kept.map { it.atEpochMs } + ends.map { it.atMs }).minOrNull()
         }
-        return ends.minOfOrNull { it.atMs }
     }
 
     /**

@@ -1,5 +1,8 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.capabilities.taskscheduling.DeadlineAnswer
+import com.eevdf.capabilities.taskscheduling.DeadlinePlug
+import com.eevdf.capabilities.taskscheduling.DeadlineState
 import com.eevdf.kernel.eventbus.ForegroundClaimResult
 import android.content.Context
 import android.content.Intent
@@ -93,6 +96,16 @@ internal class WakeState(
     lateinit var classWake: ClassWakeSwitch
     lateinit var classEnd: ClassEndSwitch
     lateinit var alert: AlertSwitch
+
+    // ── The deadline box ──
+    private val deadlineLine = net.port(Node("task-wake", "wake-state.kt")).connect(DeadlinePlug.READ)
+    fun deadlineOf(task: Task, now: Long): DeadlineAnswer = deadlineLine.ask(task.deadlineQuestion(now))
+
+    /**
+     * Did the box not answer for this deadline task? Then nothing of it is settled and its alarm is not taken away: without this a box that is
+     * missing would look like "no deadline". The other tasks are planned as always.
+     */
+    fun deadlineUnknown(task: Task, now: Long): Boolean = task.isDlConfigured && deadlineOf(task, now).state == DeadlineState.UNKNOWN
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val lock = Mutex()

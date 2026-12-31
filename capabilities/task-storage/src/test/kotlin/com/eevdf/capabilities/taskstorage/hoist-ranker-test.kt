@@ -1,5 +1,11 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.taskscheduling.DeadlinePlug
+import com.eevdf.capabilities.taskscheduling.SchedulerStart
+import com.eevdf.kernel.eventbus.BusLog
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.supervisor.Supervisor
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskstorage.scheduling.HoistRanker
 import com.eevdf.capabilities.taskstorage.scheduling.HoistRanker.Companion.TIER_DL
@@ -34,7 +40,9 @@ class HoistRankerTest {
             rtActivationHour = 0, rtActivationMinute = 0, rtActivationSecond = 0, rtSliceTimeoutSeconds = 604_800)
 
     private fun ranker(tasks: List<Task>, memberships: List<TaskMembership> = emptyList(), reachAt: (Int) -> Int = { Int.MAX_VALUE }) = HoistRanker(
-        EEVDFScheduler.withMemberships(tasks, memberships), memberships, DoorAcl(memberships, emptyList()), now, reachAt)
+        EEVDFScheduler.withMemberships(tasks, memberships), memberships, DoorAcl(memberships, emptyList()), now, reachAt, { deadline.ask(it.deadlineQuestion(now)) })
+
+    private val deadline = CoreRouter(Supervisor(), BusLog()).let { SchedulerStart(it); it.port(Node("task-storage", "test.kt")).connect(DeadlinePlug.READ) }
 
     private fun order(r: HoistRanker, level: List<Task>) = level.sortedBy { r.rank(it, null, 0) }.map { it.id }
 

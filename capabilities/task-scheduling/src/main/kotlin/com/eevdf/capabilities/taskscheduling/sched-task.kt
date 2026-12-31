@@ -10,7 +10,7 @@ package com.eevdf.capabilities.taskscheduling
  *
  * [SchedTask] carries ONLY what the scheduler reasons about, is immutable, and
  * has no Android/Room/time imports. Class-specific configuration lives in
- * cohesive value objects ([RtConfig], [DlBudget]) that own their
+ * cohesive value objects ([RtConfig]) that own their
  * own rules, so adding (say) a new quota behaviour can't perturb EEVDF logic.
  *
  * Scheduling outputs come back as new copies (see EevdfScheduler); inputs are
@@ -67,7 +67,6 @@ data class SchedTask(
 
     // ── Class-specific config (null unless that class is used) ──
     val rt: RtConfig? = null,
-    val dl: DlBudget? = null,
 ) {
     /** Effective EEVDF weight: pinned-derived weight if present, else priority. */
     val weight: Double get() = internalWeight ?: priority.toDouble()
@@ -78,9 +77,6 @@ data class SchedTask(
 
     /** RT validly configured for this class. */
     val isRtConfigured: Boolean get() = isRtClass && (rt?.isConfigured == true)
-
-    /** DL validly configured for this class. */
-    val isDlConfigured: Boolean get() = isDlClass && (dl?.isConfigured == true)
 
     companion object {
         const val FAIR = "fair_sched_class"

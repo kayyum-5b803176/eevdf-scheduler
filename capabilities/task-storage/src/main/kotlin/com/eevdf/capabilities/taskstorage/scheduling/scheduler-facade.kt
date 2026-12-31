@@ -4,7 +4,6 @@ import com.eevdf.capabilities.taskscheduling.SchedTask
 import com.eevdf.capabilities.taskscheduling.EevdfScheduler
 import com.eevdf.capabilities.taskscheduling.CpuShares
 
-import com.eevdf.capabilities.taskscheduling.DlBudget
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.LoadRule
 import com.eevdf.capabilities.taskscheduling.RtConfig
@@ -35,11 +34,6 @@ internal fun Task.toSched(): SchedTask = SchedTask(
         activeDaysMask = rtActiveDays, activationHour = rtActivationHour,
         activationMinute = rtActivationMinute, activationSecond = rtActivationSecond,
         sliceTimeoutSeconds = rtSliceTimeoutSeconds,
-    ) else null,
-    dl = if (schedulerClass == SchedTask.DL) DlBudget(
-        runtimeSeconds = dlRuntimeSeconds, deadlineSeconds = dlDeadlineSeconds,
-        periodSeconds = dlPeriodSeconds, periodStartEpochSeconds = dlPeriodStartEpoch / 1000L,
-        runtimeUsedSeconds = dlRuntimeUsedSeconds,
     ) else null,
 )
 
@@ -174,17 +168,6 @@ object EEVDFScheduler {
         val byId = allTasks.associateBy { it.id }
         return CpuShares.syncPinnedWeights(allTasks.map { it.toSched() })
             .mapNotNull { s -> byId[s.id]?.copy(internalWeight = s.internalWeight) }
-    }
-
-    fun hasActiveDlDescendant(task: Task, allTasks: List<Task>, nowMs: Long): Boolean {
-        if (!task.isGroup) return task.isDlBudgetActive(nowMs)
-        // A group with its OWN active DL budget counts — without this check a
-        // DL-class group with only CFS children returns false, breaking the
-        // upward chain: grandparent groups would never see it as a DL entity.
-        if (task.isDlBudgetActive(nowMs)) return true
-        return allTasks.filter { it.parentId == task.id && !it.isCompleted }.any { child ->
-            if (child.isGroup) hasActiveDlDescendant(child, allTasks, nowMs) else child.isDlBudgetActive(nowMs)
-        }
     }
 
     /**

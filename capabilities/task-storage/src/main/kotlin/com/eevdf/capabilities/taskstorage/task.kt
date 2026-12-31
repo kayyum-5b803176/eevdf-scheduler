@@ -3,14 +3,13 @@ package com.eevdf.capabilities.taskstorage
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import com.eevdf.capabilities.taskscheduling.DeadlineRule
+import com.eevdf.capabilities.taskscheduling.DeadlineQuestion
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.Load
 import com.eevdf.capabilities.taskscheduling.LoadRule
 import com.eevdf.capabilities.taskscheduling.QueueEntry
 import com.eevdf.capabilities.taskscheduling.QuotaQuestion
 import com.eevdf.capabilities.taskscheduling.SemaphoreRules
-import com.eevdf.capabilities.taskscheduling.Usage
 import java.util.UUID
 
 @Entity(tableName = "tasks")
@@ -350,46 +349,10 @@ data class Task(
     val rtActivationSecondOfDay: Long
         get() = rtActivationHour * 3_600L + rtActivationMinute * 60L + rtActivationSecond
 
-    /**
-     * Effective period in seconds: uses [dlPeriodSeconds] when set, otherwise
-     * falls back to [dlDeadlineSeconds] — matching Linux SCHED_DEADLINE default
-     * where period == deadline when sched_period is not explicitly set.
-     */
-    val dlEffectivePeriodSeconds: Long
-        get() = if (dlPeriodSeconds > 0L) dlPeriodSeconds else dlDeadlineSeconds
-
-    /**
-     * True when the DL task still has runtime budget in the current period and
-     * therefore deserves rank #1 in the Schedule tab.
-     *
-     * Cases that return true:
-     *  - [isDlConfigured] and no period has started yet (fresh task, full budget)
-     *  - [isDlConfigured] and the current wall-clock period has fully elapsed
-     *    (budget automatically replenished → new period is imminent)
-     *  - [isDlConfigured] and used runtime < allocated runtime within the period
-     */
-    fun isDlBudgetActive(nowMs: Long): Boolean = dlRuntimeRemainingSeconds(nowMs) > 0L
-
-    /**
-     * Seconds of runtime budget remaining in the current DL period.
-     * Returns [dlRuntimeSeconds] when no period has started or the period has
-     * elapsed (full replenishment), and 0 when the budget is exhausted.
-     */
-    fun dlRuntimeRemainingSeconds(nowMs: Long): Long = if (!isDlConfigured) 0L else
-        DeadlineRule.left(Usage(dlPeriodStartEpoch, dlRuntimeUsedSeconds), dlEffectivePeriodSeconds, dlRuntimeSeconds, nowMs)
-
-    /**
-     * Seconds remaining until the current DL period resets.
-     * 0 when no period has started or the period has already elapsed.
-     */
-    fun dlPeriodRemainingSeconds(nowMs: Long): Long =
-        if (!isDlConfigured) 0L else DeadlineRule.untilNewPeriod(dlPeriodStartEpoch, dlEffectivePeriodSeconds, nowMs)
-
-    /** The moment this deadline task should be done, in the period that [nowMs] falls in. */
-    fun dlDeadlineAt(nowMs: Long): Long = DeadlineRule.deadlineAt(dlPeriodStartEpoch, dlEffectivePeriodSeconds, dlDeadlineSeconds, nowMs)
-
-    /** When the next deadline period starts, seen from [nowMs]; null when none was opened yet. */
-    fun nextDlPeriod(nowMs: Long): Long? = DeadlineRule.nextPeriod(dlPeriodStartEpoch, dlEffectivePeriodSeconds, nowMs)
+    /** What the deadline box needs to know of this task (`DeadlinePlug.READ`). Without the deadline class there is no budget. */
+    fun deadlineQuestion(nowMs: Long) = DeadlineQuestion(
+        name, if (isDlConfigured) dlRuntimeSeconds else 0L, dlDeadlineSeconds, dlPeriodSeconds, dlPeriodStartEpoch, dlRuntimeUsedSeconds, nowMs,
+    )
 
     val timeSliceDisplay: String get() {
         val h = timeSliceSeconds / 3600

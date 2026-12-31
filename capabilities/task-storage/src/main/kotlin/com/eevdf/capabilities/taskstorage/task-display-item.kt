@@ -40,14 +40,14 @@ data class TaskDisplayItem(
      * True when this task has [Task.schedulerClass] == "dl_sched_class" and still
      * has runtime budget remaining in the current DL period.  These tasks are
      * hoisted to rank #1 in the Schedule tab ahead of all EEVDF-ordered tasks.
-     * Stamped at list-build time from [Task.isDlBudgetActive].
+     * Stamped at list-build time from the deadline box.
      */
     val isDlActive: Boolean = false,
 
     /**
      * True when this task is a GROUP that has been hoisted to rank #1 in the
      * Schedule tab because at least one descendant leaf has an active
-     * SCHED_DEADLINE budget ([Task.isDlBudgetActive] == true).
+     * SCHED_DEADLINE budget (the deadline box says ACTIVE).
      *
      * Mirrors Linux cgroup-aware SCHED_DEADLINE promotion: when a deadline
      * task inside a cgroup needs time, the entire root-level group entity is

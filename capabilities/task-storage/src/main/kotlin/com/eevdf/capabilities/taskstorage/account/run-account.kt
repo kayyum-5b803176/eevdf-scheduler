@@ -3,13 +3,13 @@ package com.eevdf.capabilities.taskstorage
 import android.util.Log
 import androidx.room.withTransaction
 import com.eevdf.capabilities.runhistory.TimelineRun
-import com.eevdf.capabilities.taskscheduling.DeadlineRule
+import com.eevdf.capabilities.taskscheduling.DeadlineRuns
+import com.eevdf.capabilities.taskscheduling.DeadlineUse
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.LoadRule
 import com.eevdf.capabilities.taskscheduling.QuotaRuns
 import com.eevdf.capabilities.taskscheduling.QuotaUse
 import com.eevdf.capabilities.taskscheduling.RunEnd
-import com.eevdf.capabilities.taskscheduling.Usage
 import com.eevdf.kernel.network.Line
 
 /**
@@ -19,11 +19,11 @@ import com.eevdf.kernel.network.Line
  * matter who caused a change (a timer, a notice, the closed app, another device, the edit page, a restore), nobody has to report a run,
  * and a number that was damaged is put right the next time the table changes.
  *
- * How much a run uses up is not decided here: those rules are task-scheduling's (the quota box, [DeadlineRule], [LoadRule]).
+ * How much a run uses up is not decided here: those rules are task-scheduling's (the quota box, the deadline box, [LoadRule]).
  *
  * All of it happens inside a save, and those come one after the other, so [settled] needs no lock.
  */
-internal class RunAccount(private val db: TaskDatabase, private val quota: Line<QuotaRuns, QuotaUse>) {
+internal class RunAccount(private val db: TaskDatabase, private val quota: Line<QuotaRuns, QuotaUse>, private val deadline: Line<DeadlineRuns, DeadlineUse>) {
 
     private val dao = db.accountDao()
 
@@ -61,7 +61,7 @@ internal class RunAccount(private val db: TaskDatabase, private val quota: Line<
         }
     }
 
-    /** The row with its right numbers, stored; null when the quota box did not answer: the stored use stays, and the next look asks again. */
+    /** The row with its right numbers, stored; null when a box did not answer: the stored use stays, and the next look asks again. */
     private suspend fun settle(row: AccountRow, lastChanged: TimelineRun?): AccountRow? {
         var known = true
         val runs = dao.runsOf(row.id).map { RunEnd(it.endAt, it.seconds) }
@@ -76,10 +76,9 @@ internal class RunAccount(private val db: TaskDatabase, private val quota: Line<
         if (row.schedulerClass == "dl_sched_class" && row.dlRuntimeSeconds > 0 && row.dlDeadlineSeconds > 0) {
             // The first run after the budget was set opens the first period; until then it is full and has no period.
             val start = if (row.dlPeriodStartEpoch > 0) row.dlPeriodStartEpoch else lastChanged?.startEpoch ?: 0L
-            val period = if (row.dlPeriodSeconds > 0) row.dlPeriodSeconds else row.dlDeadlineSeconds
-            val used = if (start == 0L) Usage(0L, 0L) else DeadlineRule.after(runs, start, period, row.dlRuntimeSeconds)
-            now = now.copy(dlPeriodStartEpoch = used.at, dlRuntimeUsedSeconds = used.seconds)
-            if (now != withQuota) dao.setDeadline(row.id, used.at, used.seconds)
+            val used = deadline.ask(DeadlineRuns(row.id, runs, row.dlRuntimeSeconds, row.dlDeadlineSeconds, row.dlPeriodSeconds, start))
+            if (used.known) now = now.copy(dlPeriodStartEpoch = used.periodStart, dlRuntimeUsedSeconds = used.seconds) else known = false
+            if (now != withQuota) dao.setDeadline(row.id, used.periodStart, used.seconds)
         }
         if (now != row) Log.i("Timeline", "account ${row.id}: quota ${row.quotaUsedSeconds} -> ${now.quotaUsedSeconds} s, budget ${row.dlRuntimeUsedSeconds} -> ${now.dlRuntimeUsedSeconds} s")
         return if (known) now else null

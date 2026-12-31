@@ -9,7 +9,7 @@ object QuotaPlug {
     val READ = Socket<QuotaQuestion, QuotaAnswer>(Address("task-scheduling", "quota", "quota.read"), ifBroken = QuotaAnswer(QuotaState.UNKNOWN))
 
     /** What is used after the last of many runs. For who stores it. */
-    val USE = Socket<QuotaRuns, QuotaUse>(Address("task-scheduling", "quota", "quota-use.read"), ifBroken = QuotaUse(known = false, at = 0L, seconds = 0L))
+    val COUNT = Socket<QuotaRuns, QuotaUse>(Address("task-scheduling", "quota", "quota.count"), ifBroken = QuotaUse(known = false, at = 0L, seconds = 0L))
 }
 
 /** [limitSeconds] of run time per [periodSeconds]; 0 for no quota. [usedSeconds] were used as it was at [usedAt], 0 when nothing ran. */

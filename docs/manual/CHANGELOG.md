@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.2 — the deadline box is closed
+
+`versionName` 7.98.1 → 7.98.2, `versionCode` untouched. No database change; going back is installing 7.98.1. Two files are no longer used: `scripts/apply-7.98.2-deletions.sh`. Not compiled for Android here; the one new compile message is an Android name. 286 tests of the rules, storage and wakes, 205 of the kernel, 93 of the sync; 500,000 random tasks get the same deadline answers as from the old functions, and the account's 15,120 comparisons with the old way of counting show no difference.
+
+- **One door.** The rule is `internal` in `task-scheduling/deadline`. The list, the badge, the order, the wakes and the account ask `DeadlinePlug`: `scheduler.deadline.read` for what is left now, `scheduler.deadline.count` for what is used after many runs. The six deadline functions of `Task` are gone. "The period is as long as the deadline when it is not set" was written in three places and is now in the box only.
+- **When the box does not answer.** The badge says `DL ?` and the task stays in the list. The account stores nothing. The alarm that is set stays or moves earlier, never later and never away; wakes and ends that wait are kept. Only that one task is affected: sleep and realtime wakes are planned as always.
+- **Clearer name.** `scheduler.quota-use.read` is now `scheduler.quota.count`. `count` is a new action word: work out a number from many things, change nothing.
+- Removed because nothing used it: `DlBudget`, `SchedTask.dl`, `hasActiveDlDescendant`. The cases of the old `DlBudget` test are in `deadline-switch-test.kt`.
+- Imports between capabilities: 651 → 647.
+
 ## 7.98.1 — the quota box is closed
 
 `versionName` 7.98.0 → 7.98.1, `versionCode` untouched. No database change; going back is installing 7.98.0. Not compiled for Android here; the one new compile message is an Android name. 187 tests of the rules and storage, 205 of the kernel; 500,000 random tasks get the same answers from the plug as from the old functions, and the account's 15,120 comparisons with the old way of counting show no difference.

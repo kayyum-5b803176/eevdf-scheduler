@@ -14,3 +14,4 @@ A name of a command between capabilities is never used again (`NAMES.md`, rule 1
 | `sync.full-sync.start` | 7.93.0 | `sync.start` |
 | `sync.full-sync.stop` | 7.93.0 | `sync.stop` |
 | `adb.users.check` | 7.93.0 | `adb.speed-test.start` |
+| `scheduler.quota-use.read` | 7.98.2 | `scheduler.quota.count` |

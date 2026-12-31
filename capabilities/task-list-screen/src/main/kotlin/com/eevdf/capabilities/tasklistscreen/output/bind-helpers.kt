@@ -12,6 +12,7 @@ import android.widget.TextView
 import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.tasklistscreen.R
 import com.eevdf.capabilities.tasklistscreen.matchesInstance
+import com.eevdf.capabilities.taskscheduling.DeadlineState
 import com.eevdf.capabilities.taskscheduling.QuotaState
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
@@ -122,7 +123,8 @@ internal fun TaskAdapter.bindLiveValues(holder: TaskViewHolder, item: TaskDispla
     val ownQuotaExceeded = quota.state == QuotaState.OVER
     val ownQuotaWarning  = quota.state == QuotaState.NEARLY
     val isRunning        = item.matchesInstance(runningInstance)
-    val isDlActive       = task.isDlBudgetActive(nowMs)
+    val budget           = deadline.of(task, nowMs)
+    val isDlActive       = budget.state == DeadlineState.ACTIVE
 
     if (task.quotaSeconds > 0L) {
         holder.tvQuotaRemaining.visibility = View.VISIBLE
@@ -168,11 +170,11 @@ internal fun TaskAdapter.bindLiveValues(holder: TaskViewHolder, item: TaskDispla
     // ── DL badge live refresh ──────────────────────────────────────────────
     if (task.isDlConfigured) {
         holder.tvDlStatus.visibility = View.VISIBLE
-        holder.tvDlStatus.text = if (isDlActive) {
-            formatDlDuration(task.dlRuntimeRemainingSeconds(nowMs))
-        } else {
-            val periodRem = task.dlPeriodRemainingSeconds(nowMs)
-            if (periodRem > 0) formatDlDuration(periodRem) else "done"
+        holder.tvDlStatus.text = when {
+            budget.state == DeadlineState.UNKNOWN -> "DL ?"      // the deadline box did not answer
+            isDlActive                            -> formatDlDuration(budget.leftSeconds)
+            budget.newPeriodInSeconds > 0         -> formatDlDuration(budget.newPeriodInSeconds)
+            else                                  -> "done"
         }
         applyPillColor(
             holder.tvDlStatus, holder.itemView.context,

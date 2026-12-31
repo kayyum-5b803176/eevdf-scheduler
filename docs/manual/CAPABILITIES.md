@@ -199,7 +199,9 @@ CORRECTED IN v6.10.2 — the Phase 2 split created a dependency CYCLE.
 |---|---|---|---|
 | `scheduler.vrt.read` | `Address("task-scheduling", "fair", "vrt.read")` | the fairness number of many tasks, from their runs and moves | task-storage |
 | `scheduler.quota.read` | `Address("task-scheduling", "quota", "quota.read")` | a socket: what is used and left of a quota now | stats-screens, task-list-screen |
-| `scheduler.quota-use.read` | `Address("task-scheduling", "quota", "quota-use.read")` | a socket: what is used of a quota after many runs | task-storage |
+| `scheduler.quota.count` | `Address("task-scheduling", "quota", "quota.count")` | a socket: what is used of a quota after many runs | task-storage |
+| `scheduler.deadline.read` | `Address("task-scheduling", "deadline", "deadline.read")` | a socket: what is left of a deadline budget now, and when the next period starts | task-list-screen, task-wake |
+| `scheduler.deadline.count` | `Address("task-scheduling", "deadline", "deadline.count")` | a socket: what is used of the budget after many runs | task-storage |
 
 ### task-storage
 
