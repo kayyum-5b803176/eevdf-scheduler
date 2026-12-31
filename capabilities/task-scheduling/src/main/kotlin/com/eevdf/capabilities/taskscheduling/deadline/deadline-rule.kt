@@ -27,7 +27,27 @@ object DeadlineRule {
     fun after(runs: List<RunEnd>, periodStart: Long, periodSeconds: Long, budgetSeconds: Long): Usage {
         val last = runs.lastOrNull { it.endAt >= periodStart } ?: return Usage(periodStart, 0L)
         val period = periodSeconds.coerceAtLeast(1L) * 1_000L
-        val start = periodStart + (last.endAt - periodStart) / period * period
+        val start = rolled(periodStart, period, last.endAt)
         return Usage(start, runs.sumOf { if (it.endAt >= start) it.seconds else 0L }.coerceAtMost(budgetSeconds))
     }
+
+    /**
+     * Start of the period that [nowMs] falls in. Periods follow each other from [periodStart], also when the task does not run and the
+     * stored start is an old one. No period opened yet: one opens now.
+     */
+    fun periodAt(periodStart: Long, periodSeconds: Long, nowMs: Long): Long = when {
+        periodStart <= 0L || periodSeconds <= 0L -> nowMs
+        nowMs < periodStart -> periodStart
+        else -> rolled(periodStart, periodSeconds * 1_000L, nowMs)
+    }
+
+    /** The moment the task should be done in the period that [nowMs] falls in. */
+    fun deadlineAt(periodStart: Long, periodSeconds: Long, deadlineSeconds: Long, nowMs: Long): Long =
+        periodAt(periodStart, periodSeconds, nowMs) + deadlineSeconds * 1_000L
+
+    /** The first start of a period after [nowMs]; null when none was opened yet. */
+    fun nextPeriod(periodStart: Long, periodSeconds: Long, nowMs: Long): Long? =
+        if (periodStart <= 0L || periodSeconds <= 0L) null else periodAt(periodStart, periodSeconds, nowMs) + periodSeconds * 1_000L
+
+    private fun rolled(start: Long, periodMs: Long, at: Long) = start + (at - start) / periodMs * periodMs
 }

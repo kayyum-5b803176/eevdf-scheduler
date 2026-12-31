@@ -450,6 +450,12 @@ data class Task(
     fun dlPeriodRemainingSeconds(nowMs: Long): Long =
         if (!isDlConfigured) 0L else DeadlineRule.untilNewPeriod(dlPeriodStartEpoch, dlEffectivePeriodSeconds, nowMs)
 
+    /** The moment this deadline task should be done, in the period that [nowMs] falls in. */
+    fun dlDeadlineAt(nowMs: Long): Long = DeadlineRule.deadlineAt(dlPeriodStartEpoch, dlEffectivePeriodSeconds, dlDeadlineSeconds, nowMs)
+
+    /** When the next deadline period starts, seen from [nowMs]; null when none was opened yet. */
+    fun nextDlPeriod(nowMs: Long): Long? = DeadlineRule.nextPeriod(dlPeriodStartEpoch, dlEffectivePeriodSeconds, nowMs)
+
     val timeSliceDisplay: String get() {
         val h = timeSliceSeconds / 3600
         val m = (timeSliceSeconds % 3600) / 60

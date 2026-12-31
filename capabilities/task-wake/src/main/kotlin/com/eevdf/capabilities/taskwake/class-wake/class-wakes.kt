@@ -187,7 +187,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
             effectiveClass = effective,
             rtPriority = t.rtPriority,
             dlDeadlineMs = if (effective == ClassWakeRules.DL)
-                ClassWakeRules.dlAbsoluteDeadline(t.dlPeriodStartEpoch, t.dlEffectivePeriodSeconds, t.dlDeadlineSeconds, now)
+                t.dlDeadlineAt(now)
             else Long.MAX_VALUE,
         )
     }

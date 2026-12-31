@@ -353,7 +353,7 @@ internal class ScheduledWakes(private val s: WakeState) : ScheduledSwitch {
     /** The absolute deadline of a deadline task's current period; [Long.MAX_VALUE] for any other class. */
     private fun deadlineOf(t: Task, now: Long): Long =
         if (t.schedulerClass == ClassWakeRules.DL)
-            ClassWakeRules.dlAbsoluteDeadline(t.dlPeriodStartEpoch, t.dlEffectivePeriodSeconds, t.dlDeadlineSeconds, now)
+            t.dlDeadlineAt(now)
         else Long.MAX_VALUE
 
     /** On a restore: puts still-future wakes back into AlarmManager and posts a silent notice for a wake long missed. Returns (re-armed, missed). */

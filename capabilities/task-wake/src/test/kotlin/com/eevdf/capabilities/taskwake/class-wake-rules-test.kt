@@ -93,34 +93,4 @@ class ClassWakeRulesTest {
         assertNull(ClassWakeRules.missedAlarmTarget(0L, 5_000L))
         assertNull(ClassWakeRules.missedAlarmTarget(-1L, 5_000L))
     }
-
-    // ── Deadline periods ──────────────────────────────────────────────────────
-
-    @Test fun `period start rolls forward by whole periods without a stored roll`() {
-        // periods of 10 s from t=1000
-        assertEquals(1_000L, ClassWakeRules.dlEffectivePeriodStart(1_000L, 10L, 5_000L))
-        assertEquals(11_000L, ClassWakeRules.dlEffectivePeriodStart(1_000L, 10L, 11_000L))
-        assertEquals(21_000L, ClassWakeRules.dlEffectivePeriodStart(1_000L, 10L, 29_999L))
-    }
-
-    @Test fun `a period that never started opens now`() {
-        assertEquals(7_000L, ClassWakeRules.dlEffectivePeriodStart(0L, 10L, 7_000L))
-    }
-
-    @Test fun `absolute deadline is the period start plus the relative deadline`() {
-        assertEquals(1_000L + 4_000L, ClassWakeRules.dlAbsoluteDeadline(1_000L, 10L, 4L, 2_000L))
-        assertEquals(11_000L + 4_000L, ClassWakeRules.dlAbsoluteDeadline(1_000L, 10L, 4L, 12_000L))
-    }
-
-    @Test fun `next boundary is strictly after the given instant and repeats`() {
-        assertEquals(11_000L, ClassWakeRules.nextDlBoundary(1_000L, 10L, 1_000L))
-        assertEquals(11_000L, ClassWakeRules.nextDlBoundary(1_000L, 10L, 10_999L))
-        assertEquals(21_000L, ClassWakeRules.nextDlBoundary(1_000L, 10L, 11_000L))
-        assertEquals(101_000L, ClassWakeRules.nextDlBoundary(1_000L, 10L, 95_000L))
-    }
-
-    @Test fun `no boundary exists until the accounting has started`() {
-        assertNull(ClassWakeRules.nextDlBoundary(0L, 10L, 5_000L))
-        assertNull(ClassWakeRules.nextDlBoundary(1_000L, 0L, 5_000L))
-    }
 }

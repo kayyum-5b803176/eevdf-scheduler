@@ -83,36 +83,6 @@ object ClassWakeRules {
      */
     fun missedAlarmTarget(armedAtMs: Long, nowMs: Long): Long? = armedAtMs.takeIf { it in 1..nowMs }
 
-    // ── Deadline period arithmetic ────────────────────────────────────────────
-
-    /**
-     * Start of the deadline period that [nowMs] falls in. Periods repeat every [periodSeconds] from
-     * [periodStartEpoch] whether or not the stored record has been rolled forward (the repository only
-     * rolls it when the task runs). 0 = accounting never started: a period opens now.
-     */
-    fun dlEffectivePeriodStart(periodStartEpoch: Long, periodSeconds: Long, nowMs: Long): Long {
-        if (periodStartEpoch <= 0L || periodSeconds <= 0L) return nowMs
-        val periodMs = periodSeconds * 1_000L
-        val elapsed = nowMs - periodStartEpoch
-        if (elapsed < 0L) return periodStartEpoch
-        return periodStartEpoch + (elapsed / periodMs) * periodMs
-    }
-
-    /** Absolute deadline of the period [nowMs] falls in: its start plus the relative deadline. */
-    fun dlAbsoluteDeadline(periodStartEpoch: Long, periodSeconds: Long, deadlineSeconds: Long, nowMs: Long): Long =
-        dlEffectivePeriodStart(periodStartEpoch, periodSeconds, nowMs) + deadlineSeconds * 1_000L
-
-    /**
-     * The first period boundary strictly after [afterMs], or null when accounting never started (no boundary
-     * exists to wake at). Boundaries repeat, so a task that is not running still gets one every period.
-     */
-    fun nextDlBoundary(periodStartEpoch: Long, periodSeconds: Long, afterMs: Long): Long? {
-        if (periodStartEpoch <= 0L || periodSeconds <= 0L) return null
-        val periodMs = periodSeconds * 1_000L
-        if (afterMs < periodStartEpoch) return periodStartEpoch + periodMs
-        return periodStartEpoch + ((afterMs - periodStartEpoch) / periodMs + 1L) * periodMs
-    }
-
     // ── Text ──────────────────────────────────────────────────────────────────
 
     /** "deadline" / "realtime p80" for a card line. */

@@ -59,12 +59,8 @@ internal object ClassEndRules {
         val left = t.dlRuntimeRemainingSeconds(runStartMs)
         if (left <= 0L) return null                                     // already spent when the run began: nothing is "used up" now
         val spentAt = runStartMs + left * 1_000L
-        if (t.dlPeriodStartEpoch > 0L) {
-            val periodMs = t.dlEffectivePeriodSeconds * 1_000L
-            val periodEnd = ClassWakeRules.dlEffectivePeriodStart(t.dlPeriodStartEpoch, t.dlEffectivePeriodSeconds, runStartMs) + periodMs
-            if (spentAt >= periodEnd) return null                        // the budget is replenished first
-        }
-        return spentAt
+        val replenished = t.nextDlPeriod(runStartMs)
+        return if (replenished != null && spentAt >= replenished) null else spentAt     // null: the budget is replenished first
     }
 
     /** A closing is looked at a second past it, on the whole second, so the window is found closed. */

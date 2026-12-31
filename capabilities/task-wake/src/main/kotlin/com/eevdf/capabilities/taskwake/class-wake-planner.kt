@@ -50,8 +50,7 @@ internal object ClassWakePlanner {
                     if (t.isRtConfigured) nextRtOpen(t, afterMs)?.let { out += Transition(onTheSecond(it, afterMs), t.id, ClassWakeCause.RT_WINDOW_OPENED) }
                 ClassWakeRules.DL ->
                     if (t.isDlConfigured) {
-                        ClassWakeRules.nextDlBoundary(t.dlPeriodStartEpoch, t.dlEffectivePeriodSeconds, afterMs)
-                            ?.let { out += Transition(it, t.id, ClassWakeCause.DL_PERIOD_STARTED) }
+                        t.nextDlPeriod(afterMs)?.let { out += Transition(it, t.id, ClassWakeCause.DL_PERIOD_STARTED) }
                     }
             }
         }

@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.96.2 — one deadline period rule
+
+`versionName` 7.96.1 → 7.96.2, `versionCode` untouched. No database change, no change in behaviour. Not compiled for Android here; no new compile message. 2,000,000 random periods give the same start, deadline and next start as the old copy, and 202 tests of the scheduling and wake rules pass.
+
+- `task-wake` had its own copy of the deadline period math in `class-wake-rules.kt`. It is gone: `DeadlineRule` in `task-scheduling/deadline` answers (`periodAt`, `deadlineAt`, `nextPeriod`), and its tests moved with it.
+- A task tells its own `dlDeadlineAt(now)` and `nextDlPeriod(now)`, so `task-wake` asks the task and does no math.
+- `class-end-rules-test.kt` failed because two lists of the same names had another order. The app matches them by name; the test does now too.
+
 ## 7.96.1 — the load no longer jumps when a task starts
 
 `versionName` 7.96.0 → 7.96.1, `versionCode` untouched. No database change. One file is no longer used: `scripts/apply-7.96.1-deletions.sh`. Not compiled for Android here; the only new compile messages are Android names. 154 tests of the rules (8 new), 91 of the sync, and 6,720 comparisons of all counted numbers on a real database with random runs, old copies and damaged numbers, on one and two phones.

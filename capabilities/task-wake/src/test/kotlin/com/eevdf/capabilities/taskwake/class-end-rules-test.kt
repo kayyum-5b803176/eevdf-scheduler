@@ -126,6 +126,6 @@ class ClassEndRulesTest {
     @Test
     fun theKernelCauseMirrorsTheKindByName() {
         // The coordinator maps one to the other with valueOf(name): they must stay the same set, in the same words.
-        assertEquals(ClassEndRules.Kind.values().map { it.name }, ClassCloseCause.values().map { it.name })
+        assertEquals(ClassEndRules.Kind.values().map { it.name }.toSet(), ClassCloseCause.values().map { it.name }.toSet())
     }
 }

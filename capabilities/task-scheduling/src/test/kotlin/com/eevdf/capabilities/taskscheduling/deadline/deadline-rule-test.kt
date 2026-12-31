@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.taskscheduling
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DeadlineRuleTest {
@@ -25,5 +26,33 @@ class DeadlineRuleTest {
         val runs = listOf(run(10, 5), run(70, 4), run(110, 6))
         val once = DeadlineRule.after(runs, at(0), 3600, 1200)
         assertEquals(once, DeadlineRule.after(runs, once.at, 3600, 1200))
+    }
+
+    @Test fun `period start rolls forward by whole periods without a stored roll`() {
+        // periods of 10 s from t=1000
+        assertEquals(1_000L, DeadlineRule.periodAt(1_000L, 10L, 5_000L))
+        assertEquals(11_000L, DeadlineRule.periodAt(1_000L, 10L, 11_000L))
+        assertEquals(21_000L, DeadlineRule.periodAt(1_000L, 10L, 29_999L))
+    }
+
+    @Test fun `a period that never started opens now`() {
+        assertEquals(7_000L, DeadlineRule.periodAt(0L, 10L, 7_000L))
+    }
+
+    @Test fun `absolute deadline is the period start plus the relative deadline`() {
+        assertEquals(1_000L + 4_000L, DeadlineRule.deadlineAt(1_000L, 10L, 4L, 2_000L))
+        assertEquals(11_000L + 4_000L, DeadlineRule.deadlineAt(1_000L, 10L, 4L, 12_000L))
+    }
+
+    @Test fun `next boundary is strictly after the given instant and repeats`() {
+        assertEquals(11_000L, DeadlineRule.nextPeriod(1_000L, 10L, 1_000L))
+        assertEquals(11_000L, DeadlineRule.nextPeriod(1_000L, 10L, 10_999L))
+        assertEquals(21_000L, DeadlineRule.nextPeriod(1_000L, 10L, 11_000L))
+        assertEquals(101_000L, DeadlineRule.nextPeriod(1_000L, 10L, 95_000L))
+    }
+
+    @Test fun `no boundary exists until the accounting has started`() {
+        assertNull(DeadlineRule.nextPeriod(0L, 10L, 5_000L))
+        assertNull(DeadlineRule.nextPeriod(1_000L, 0L, 5_000L))
     }
 }
