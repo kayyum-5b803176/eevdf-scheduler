@@ -227,6 +227,13 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Load in the status bar (by hand; 7.96.1)
+
+1. Look at the load, then start a task that you did not run for days: the load does not jump. It climbs slowly while the timer runs.
+2. Stop it: the load stays where it was, it does not dip and come back.
+3. Start a new task that never ran: the load starts from where it was, not from its load factor.
+4. Two devices, connected: a task that ran on one shows the same load on the other after the sync.
+
 ## Order of the Schedule tab (by hand; 7.96.0)
 
 1. In one list, tasks with the same priority: those with the smaller VRT are on top, by VDL; those above the average VRT are below them, also when their VDL is small.

@@ -1,4 +1,5 @@
 package com.eevdf.capabilities.taskstorage
+import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.runhistory.RunLogRepository
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 
@@ -251,6 +252,9 @@ class TaskRepository @Inject constructor(
     suspend fun getLoadFactor(taskId: String): TaskLoadFactor? = withContext(Dispatchers.IO) {
         loadFactorDao.get(taskId)
     }
+
+    /** What the load of [task] climbs towards while it runs. */
+    suspend fun effortOf(task: Task): Effort = TaskLoadFactor.effort(getLoadFactor(task.id), task.loadFactor)
 
     /**
      * Persists a [TaskLoadFactor] entry (insert or replace).
@@ -647,7 +651,7 @@ class TaskRepository @Inject constructor(
      *   2. RunLog start was approximated as (now - secondsRan*1000) → off by any pause delay.
      */
     /**
-     * Accounts a completed run (vruntime, load) and propagates
+     * Accounts a completed run (vruntime) and propagates
      * runtime credit up the ancestor chain.
      *
      * Returns the authoritative, fully up-to-date [Task] — callers MUST use
@@ -706,7 +710,7 @@ class TaskRepository @Inject constructor(
             // shared fields advancing exactly once rather than twice.
             val realTaskUpdate = task.copy()
             EEVDFScheduler.updateVruntime(realTaskUpdate, secondsRan)
-            applySharedRunAccounting(realTaskUpdate, session, secondsRan)
+            applySharedRunAccounting(realTaskUpdate, secondsRan)
 
             // Unconditional symmetric fix: if `task` has YET OTHER placements
             // beyond `door` (a third, fourth, …), keep THOSE fair too — this
@@ -724,7 +728,7 @@ class TaskRepository @Inject constructor(
         // several levels inside a hardlinked group's subtree is never itself
         // door-dependent.
         EEVDFScheduler.updateVruntime(task, secondsRan)
-        applySharedRunAccounting(task, session, secondsRan)
+        applySharedRunAccounting(task, secondsRan)
 
         // Unconditional symmetric fix: even on a run with NO door at all
         // (running from task's real, primary location), if `task` itself
@@ -801,21 +805,8 @@ class TaskRepository @Inject constructor(
         return allActive.find { it.id == taskId }
     }
 
-    /**
-     * Every SHARED (never per-placement) accounting effect of running [task]
-     * for [secondsRan]: load/EWMA.
-     * Persists [task] via [dao.update] as its last step.
-     *
-     * Deliberately does NOT touch vruntime/eligibleTime/virtualDeadline/lag —
-     * callers are responsible for advancing those before calling this, since
-     * that's the one thing that differs depending on whether a door applies.
-     * Extracted into one function so every accounting path can never drift
-     * apart on what "shared run accounting" means — a bug fixed in the
-     * load logic here fixes every path at once.
-     */
-    private suspend fun applySharedRunAccounting(task: Task, session: RunSession, secondsRan: Long) {
-        val loadFactorEntry = loadFactorDao.get(task.id)
-        applyLoadAccounting(task, session, loadFactorEntry)
+    /** Saves [task] with its new vruntime. The caller has advanced that one; it is what differs when a door applies. */
+    private suspend fun applySharedRunAccounting(task: Task, secondsRan: Long) {
         dao.update(task)
 
         // The run itself (7.73.0) and every counted number (7.95.0) come from the presses, never from here: see RunAccount.
@@ -884,63 +875,6 @@ class TaskRepository @Inject constructor(
                 parentId = parent.parentId
             }
         }
-    }
-
-    /**
-     * Advances the task's load average to reflect a completed run, mirroring the
-     * Linux load-average EWMA (see [com.eevdf.capabilities.taskstorage.scheduling.LoadAverage]).
-     *
-     * Two-step integration so the run window is captured exactly:
-     *   1. decay toward 0 (idle) over the gap from the last update → session start,
-     *   2. integrate toward [Task.loadFactor] (running) over session start → end.
-     *
-     * The resulting loadAverage + loadLastUpdateEpoch are written back onto the
-     * task (var fields); the caller persists it.  Foreground ticking later decays
-     * it further while the task sits idle.
-     */
-    /**
-     * Advances all three per-dimension EWMAs (Cognitive/Physical/Emotional) for
-     * the completed session and updates [Task.loadAverage] with the combined result.
-     *
-     * Two-step integration — same as before, now with explicit per-dimension targets:
-     *   Step 1: idle decay from last-persisted → session start (targets all 0).
-     *   Step 2: running integration from session start → end (targets = slider values).
-     *
-     * Slider values come from [loadFactorEntry].  When the entry is null (task was
-     * never configured) the combined [Task.loadFactor] (0–100) is distributed evenly
-     * across all three dimensions as an approximation.
-     */
-    private fun applyLoadAccounting(task: Task, session: RunSession, loadFactorEntry: TaskLoadFactor?) {
-        // Per-dimension targets: slider [1,7] → 0–100 via TaskLoadFactor.dimensionPercent.
-        // Each EWMA stream operates entirely in the 0–100 range — same scale as
-        // task.loadFactor — so all three can be averaged directly for combinedLoad.
-        // Fallback: task.loadFactor used equally across all three dimensions when
-        // no TaskLoadFactor entry exists (unconfigured task).
-        val approxPerDim = task.loadFactor   // 0–100, equal distribution fallback
-        val tC = loadFactorEntry?.cognitive?.let { TaskLoadFactor.dimensionPercent(it) } ?: approxPerDim
-        val tP = loadFactorEntry?.physical?.let  { TaskLoadFactor.dimensionPercent(it) } ?: approxPerDim
-        val tE = loadFactorEntry?.emotional?.let { TaskLoadFactor.dimensionPercent(it) } ?: approxPerDim
-
-        // Step 1: idle decay up to the moment the run began (targets = 0)
-        val atStart = com.eevdf.capabilities.taskstorage.scheduling.LoadAverage.advanced(
-            task, session.startEpochMs, isRunning = false,
-            targetCognitive = 0.0, targetPhysical = 0.0, targetEmotional = 0.0,
-        )
-        // Step 2: running integration across the real run window
-        val atEnd = com.eevdf.capabilities.taskstorage.scheduling.LoadAverage.advanced(
-            atStart, session.endEpochMs, isRunning = true,
-            targetCognitive = tC, targetPhysical = tP, targetEmotional = tE,
-        )
-
-        // Write all six per-dimension fields + combined output back onto the task
-        task.loadAvgCognitive         = atEnd.loadAvgCognitive
-        task.loadLastUpdateCognitive  = atEnd.loadLastUpdateCognitive
-        task.loadAvgPhysical          = atEnd.loadAvgPhysical
-        task.loadLastUpdatePhysical   = atEnd.loadLastUpdatePhysical
-        task.loadAvgEmotional         = atEnd.loadAvgEmotional
-        task.loadLastUpdateEmotional  = atEnd.loadLastUpdateEmotional
-        task.loadAverage              = atEnd.loadAverage
-        task.loadLastUpdateEpoch      = atEnd.loadLastUpdateEpoch
     }
 
     /**

@@ -5,6 +5,8 @@ import com.eevdf.capabilities.taskscheduling.EevdfScheduler
 import com.eevdf.capabilities.taskscheduling.CpuShares
 
 import com.eevdf.capabilities.taskscheduling.DlBudget
+import com.eevdf.capabilities.taskscheduling.Effort
+import com.eevdf.capabilities.taskscheduling.LoadRule
 import com.eevdf.capabilities.taskscheduling.RtConfig
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskMembership
@@ -198,12 +200,13 @@ object EEVDFScheduler {
         tasks: List<Task>,
         groupsEnabled: Boolean = false,
         runningId: String? = null,
+        runningEffort: Effort? = null,
         nowMs: Long,
     ): SchedulerStats {
         val active = tasks.filter { !it.isCompleted }
         val completed = tasks.filter { it.isCompleted }
-        // System load = sum of all tasks' current (lazily-decayed) load averages.
-        val load = LoadAverage.systemLoad(tasks, nowMs, runningId)
+        // The load of all tasks together, as it is now.
+        val load = tasks.sumOf { LoadRule.shown(it.loadAt(nowMs, if (it.id == runningId) runningEffort ?: Effort.even(it.loadFactor) else null)) }
         return if (!groupsEnabled) {
             SchedulerStats(
                 totalTasks = tasks.size, activeTasks = active.size, completedTasks = completed.size,

@@ -15,7 +15,6 @@ import com.eevdf.capabilities.runhistory.RunLogEntry
 import com.eevdf.capabilities.settingsstorage.contract.AutoSwitchPrefs
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDao
-import com.eevdf.capabilities.taskstorage.scheduling.LoadAverage
 import com.eevdf.capabilities.taskstorage.scheduling.LoadEwmaReconstructor
 import com.github.mikephil.charting.charts.*
 import com.github.mikephil.charting.components.Legend

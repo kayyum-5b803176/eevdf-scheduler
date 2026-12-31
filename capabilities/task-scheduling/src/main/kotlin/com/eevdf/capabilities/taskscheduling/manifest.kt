@@ -14,6 +14,7 @@ import com.eevdf.kernel.eventbus.Topics
  *   realtime/   the time window, its priority, FIFO and round-robin
  *   fair/       EEVDF: VRT, lag, virtual deadline, placing a new or woken task
  *   shares/     the share of each task, fixed shares, the fairness number
+ *   load/       how a task's load climbs while it runs and fades while it rests
  *   next/       puts the rules together: the one order of the app ([OrderRule])
  *
  * [SchedTask] is a task as these rules see it; [Usage] and [RunEnd] are what quota and deadline share.

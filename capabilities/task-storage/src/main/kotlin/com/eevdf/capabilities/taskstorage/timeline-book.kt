@@ -2,7 +2,9 @@ package com.eevdf.capabilities.taskstorage
 
 import com.eevdf.capabilities.runhistory.RunLogEntry
 import com.eevdf.capabilities.runhistory.TimelineRun
-import com.eevdf.capabilities.taskstorage.scheduling.LoadAverage
+import com.eevdf.capabilities.taskscheduling.Effort
+import com.eevdf.capabilities.taskscheduling.Load
+import com.eevdf.capabilities.taskscheduling.LoadRule
 
 /** The arithmetic of history and totals (7.73.0). Pure: the same presses and starting totals give the same numbers on every device. */
 internal object TimelineBook {
@@ -14,18 +16,20 @@ internal object TimelineBook {
 
     private val NONE = Totals(0, 0)
 
-    /** The load a task had when a run ended. */
-    data class Load(val at: Long, val c: Double, val p: Double, val e: Double)
-
     /**
      * The history rows of the finished [runs] that ended after [beginAt], oldest first. A run already in [existing] keeps its groups, and
-     * its load too while its end is unchanged.
+     * its load too (the sliders may have been moved since) while nothing before it changed and it is one that a run can lead to
+     * ([LoadRule.isPossible]). A run that came late from another device changes the load of all later runs of its task.
      */
     fun rows(
         runs: List<Timeline.Run>, beginAt: Long, existing: Map<String, TimelineRun>, previous: TimelineRun?,
-        groupsOf: (Press) -> List<String>, loadBefore: Map<String, Load>, targets: (String) -> Triple<Double, Double, Double>,
+        groupsOf: (Press) -> List<String>, loadBefore: Map<String, Load>, targets: (String) -> Effort,
     ): List<TimelineRun> {
         val load = HashMap(loadBefore)
+        val runBefore = HashMap<String, String?>()   // the run before each known one, of the same task
+        existing.values.groupBy { it.taskId }.values.forEach { rows -> rows.sortedBy { it.startEpoch }.fold(null as String?) { last, row -> runBefore[row.id] = last; row.id } }
+        val lastOf = HashMap<String, String>()
+        val anew = HashSet<String>()                 // tasks whose load is worked out anew from here on
         var lastTask = previous?.taskId
         var lastEnd = previous?.endEpoch ?: 0L
         val out = ArrayList<TimelineRun>()
@@ -37,12 +41,15 @@ internal object TimelineBook {
             lastTask = run.taskId
             lastEnd = end
             val old = existing[run.startedBy.id]
-            val now = if (old != null && old.endEpoch == end) Load(end, old.loadSnapshotCognitive, old.loadSnapshotPhysical, old.loadSnapshotEmotional)
-            else loadAfter(load[run.taskId], run.start, end, targets(run.taskId))
+            val kept = old?.takeIf { run.taskId !in anew && it.startEpoch == run.start && it.endEpoch == end && runBefore[it.id] == lastOf[run.taskId] }
+                ?.load()?.takeIf { LoadRule.isPossible(it, load[run.taskId], run.start) }
+            if (kept == null) anew += run.taskId
+            lastOf[run.taskId] = run.startedBy.id
+            val now = kept ?: LoadRule.afterRun(load[run.taskId], run.start, end, targets(run.taskId))
             load[run.taskId] = now
             out += TimelineRun(
                 run.startedBy.id, run.taskId, run.start, end, seconds, switchedFrom, weekDay(run.start),
-                old?.groups ?: groupsOf(run.startedBy).joinToString(" "), now.c, now.p, now.e,
+                old?.groups ?: groupsOf(run.startedBy).joinToString(" "), now.effort.cognitive, now.effort.physical, now.effort.emotional,
             )
         }
         return out
@@ -82,13 +89,8 @@ internal object TimelineBook {
             current[id]?.let { id to beyond(it, before[id]) + (after[id] ?: NONE) }
         }.toMap()
 
-    private fun loadAfter(before: Load?, start: Long, end: Long, target: Triple<Double, Double, Double>): Load {
-        val (c, p, e) = target
-        if (before == null) return Load(end, c, p, e)
-        fun one(value: Double, goal: Double, tau: Double) =
-            LoadAverage.step(LoadAverage.step(value, 0.0, (start - before.at) / 1000.0, tau), goal, (end - start) / 1000.0, tau)
-        return Load(end, one(before.c, c, LoadAverage.TAU_COGNITIVE), one(before.p, p, LoadAverage.TAU_PHYSICAL), one(before.e, e, LoadAverage.TAU_EMOTIONAL))
-    }
+    /** The load at the end of this run. */
+    fun TimelineRun.load() = Load(endEpoch, Effort(loadSnapshotCognitive, loadSnapshotPhysical, loadSnapshotEmotional))
 
     /** 1 = Sunday … 7 = Saturday, in UTC, as the old history has it. */
     fun weekDay(at: Long): Int = ((Math.floorDiv(at, DAY) + 4) % 7).toInt() + 1

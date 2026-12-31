@@ -1,5 +1,7 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.taskscheduling.Effort
+import com.eevdf.capabilities.taskscheduling.Load
 import androidx.room.Entity
 import androidx.room.withTransaction
 import com.eevdf.capabilities.runhistory.TimelineRun
@@ -31,7 +33,7 @@ internal class TimelineLedger(private val db: TaskDatabase, private val account:
     private var frozenCount = -1L
 
     /** [endsIn]: ms until the running slice is used up, or null. */
-    class Result(val changedRuns: Int, val endsIn: Long?)
+    class Result(val changedRuns: Int, val tasks: List<String>, val endsIn: Long?)
 
     private var clock: SharedClock? = null
     private var clockState = ""
@@ -90,15 +92,10 @@ internal class TimelineLedger(private val db: TaskDatabase, private val account:
         val existing = before.associateBy { it.id }
         val touched = all.map { it.taskId }.distinct()
         val previousLoad = touched.mapNotNull { id ->
-            presses.lastRowBefore(id, since)?.let { id to TimelineBook.Load(it.endAt, it.c, it.p, it.e) }
+            presses.lastRowBefore(id, since)?.let { id to Load(it.endAt, Effort(it.c, it.p, it.e)) }
         }.toMap()
         val sliders = db.taskLoadFactorDao()
-        val targets = touched.associateWith { id ->
-            val own = sliders.get(id)
-            val same = if (own == null) tasks.getTaskById(id)?.loadFactor ?: 0.0 else 0.0
-            if (own == null) Triple(same, same, same)
-            else Triple(TaskLoadFactor.dimensionPercent(own.cognitive), TaskLoadFactor.dimensionPercent(own.physical), TaskLoadFactor.dimensionPercent(own.emotional))
-        }
+        val targets = touched.associateWith { id -> TaskLoadFactor.effort(sliders.get(id), tasks.getTaskById(id)?.loadFactor ?: 0.0) }
         val doors = all.map { it.startedBy.door }.filter { it.isNotEmpty() }.distinct().associateWith { db.taskMembershipDao().getById(it) }
         val after = TimelineBook.rows(
             all, start.at, existing, previous = presses.lastRunBefore(since),
@@ -129,12 +126,13 @@ internal class TimelineLedger(private val db: TaskDatabase, private val account:
         for ((id, total) in target) if (current[id] != total) account.totals(id, total)
 
         account.settle(gone + fresh, everything = full)
+        if (full || gone.isNotEmpty() || fresh.isNotEmpty()) account.settleLoads()
 
         beginId = start.id
         frozenAt = maxOf(start.at, now - WINDOW_MS)
         frozenCount = presses.countBefore(frozenAt)
         val open = all.lastOrNull()?.takeIf { it.end == null }?.startedBy
-        Result(gone.size + fresh.size, open?.takeIf { it.limitMs > 0 }?.let { it.at + it.limitMs - now })
+        Result(gone.size + fresh.size, (gone + fresh).map { it.taskId }.distinct(), open?.takeIf { it.limitMs > 0 }?.let { it.at + it.limitMs - now })
     }
 
     private companion object { const val WINDOW_MS = 48 * 3_600_000L }

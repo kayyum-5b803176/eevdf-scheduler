@@ -4,6 +4,9 @@ import androidx.lifecycle.LiveData
 import androidx.room.*
 import com.eevdf.capabilities.taskstorage.Task
 
+private const val COUNTED = "id, totalRunTime, runCount, quotaPeriodStartEpoch, quotaUsedSeconds, dlPeriodStartEpoch, dlRuntimeUsedSeconds, " +
+    "loadAverage, loadLastUpdateEpoch, loadAvgCognitive, loadLastUpdateCognitive, loadAvgPhysical, loadLastUpdatePhysical, loadAvgEmotional, loadLastUpdateEmotional"
+
 @Dao
 abstract class TaskDao {
     // An abstract class rather than an interface so [update] / [updateAll] can be real, transactional
@@ -61,7 +64,7 @@ abstract class TaskDao {
      * write (and stamped onto [task], so the caller's own object is current too). The identity is
      * changed only by the dedicated column writes — [setIdentity], and an insert.
      *
-     * The counted numbers are kept the same way (totals 7.73.0, used quota and deadline budget 7.95.0): only [RunAccount] writes them, so
+     * The counted numbers are kept the same way (totals 7.73.0, used quota and deadline budget 7.95.0, load 7.96.1): only [RunAccount] writes them, so
      * neither an old copy of the row nor a new feature can change them. The start of the deadline period is the person's to set too
      * (Sync on the edit page), and that is always later than the stored one: a new period, with nothing used yet.
      */
@@ -85,10 +88,10 @@ abstract class TaskDao {
         updateAllRows(tasks)
     }
 
-    @Query("SELECT id, totalRunTime, runCount, quotaPeriodStartEpoch, quotaUsedSeconds, dlPeriodStartEpoch, dlRuntimeUsedSeconds FROM tasks WHERE id = :id")
+    @Query("SELECT $COUNTED FROM tasks WHERE id = :id")
     abstract suspend fun getCountedOf(id: String): TaskCounted?
 
-    @Query("SELECT id, totalRunTime, runCount, quotaPeriodStartEpoch, quotaUsedSeconds, dlPeriodStartEpoch, dlRuntimeUsedSeconds FROM tasks")
+    @Query("SELECT $COUNTED FROM tasks")
     abstract suspend fun getCounted(): List<TaskCounted>
 
     @Query("SELECT id, totalRunTime, runCount FROM tasks")
@@ -224,6 +227,8 @@ abstract class TaskDao {
 data class TaskCounted(
     val id: String, val totalRunTime: Long, val runCount: Int, val quotaPeriodStartEpoch: Long, val quotaUsedSeconds: Long,
     val dlPeriodStartEpoch: Long, val dlRuntimeUsedSeconds: Long,
+    val loadAverage: Double, val loadLastUpdateEpoch: Long, val loadAvgCognitive: Double, val loadLastUpdateCognitive: Long,
+    val loadAvgPhysical: Double, val loadLastUpdatePhysical: Long, val loadAvgEmotional: Double, val loadLastUpdateEmotional: Long,
 ) {
     /** Puts them into [task], which is about to be written. */
     internal fun keepIn(task: Task) {
@@ -231,6 +236,14 @@ data class TaskCounted(
         task.runCount = runCount
         task.quotaPeriodStartEpoch = quotaPeriodStartEpoch
         task.quotaUsedSeconds = quotaUsedSeconds
+        task.loadAverage = loadAverage
+        task.loadLastUpdateEpoch = loadLastUpdateEpoch
+        task.loadAvgCognitive = loadAvgCognitive
+        task.loadLastUpdateCognitive = loadLastUpdateCognitive
+        task.loadAvgPhysical = loadAvgPhysical
+        task.loadLastUpdatePhysical = loadLastUpdatePhysical
+        task.loadAvgEmotional = loadAvgEmotional
+        task.loadLastUpdateEmotional = loadLastUpdateEmotional
         val newPeriod = task.dlPeriodStartEpoch > dlPeriodStartEpoch
         if (!newPeriod) task.dlPeriodStartEpoch = dlPeriodStartEpoch
         task.dlRuntimeUsedSeconds = if (newPeriod) 0L else dlRuntimeUsedSeconds

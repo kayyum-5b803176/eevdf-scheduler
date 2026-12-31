@@ -79,7 +79,7 @@ actually compiled:
   the `Task ↔ SchedTask` bridge in `task-scheduling`, but the bridge needs
   `Task` (owned by `task-storage`), while `task-storage` needs `SchedTask`
   and the schedulers (owned by `task-scheduling`). Fixed by moving every
-  `Task`-aware file (`load-average.kt`, `load-ewma-reconstructor.kt`,
+  `Task`-aware file (`load-ewma-reconstructor.kt`,
   `run-eevdf-scheduler.kt`, `run-rt-scheduler.kt`, `scheduler-facade.kt`,
   `task-schedule-bridge.kt`) into `task-storage/scheduling/`, leaving
   `task-scheduling` as pure domain logic with **no** capability

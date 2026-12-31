@@ -45,22 +45,3 @@ class RtSchedulerService @Inject constructor() {
     fun minRtUrgency(task: Task, allTasks: List<Task>): Long =
         RtScheduler.minRtUrgency(task, allTasks)
 }
-
-/**
- * Injectable, stateless wrapper over the [LoadAverage] `object` (Linux-style
- * EWMA load average). Pure functions, delegated 1:1; identical numerics.
- */
-@Singleton
-class LoadAverageService @Inject constructor() {
-
-    val windowSeconds: Double get() = LoadAverage.LOAD_WINDOW_SECONDS
-
-    fun advanced(task: Task, nowEpoch: Long, isRunning: Boolean): Task =
-        LoadAverage.advanced(task, nowEpoch, isRunning)
-
-    fun currentValue(task: Task, nowEpoch: Long, isRunning: Boolean): Double =
-        LoadAverage.currentValue(task, nowEpoch, isRunning)
-
-    fun systemLoad(tasks: List<Task>, nowEpoch: Long, runningId: String?): Double =
-        LoadAverage.systemLoad(tasks, nowEpoch, runningId)
-}

@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.96.1 — the load no longer jumps when a task starts
+
+`versionName` 7.96.0 → 7.96.1, `versionCode` untouched. No database change. One file is no longer used: `scripts/apply-7.96.1-deletions.sh`. Not compiled for Android here; the only new compile messages are Android names. 154 tests of the rules (8 new), 91 of the sync, and 6,720 comparisons of all counted numbers on a real database with random runs, old copies and damaged numbers, on one and two phones.
+
+- **The jump.** At Start the app counted the whole time since the last run as work: a load of 1.59 became 35.72 for a task that rested one day, and a first run began at the full load factor. Now the load sinks while a task rests and climbs only while it runs. Start itself changes nothing.
+- **One rule, one writer.** `LoadRule` in `task-scheduling/load` is the only load math. The account in `task-storage` writes the load of a task from its runs, like the total time and the quota, and the build check stops a second writer. A copy of a task from an old backup or another device cannot change it.
+- **Old numbers.** A stored run whose load no run can lead to is worked out again once, with the runs after it. A run that arrives late from another device corrects the load of the later runs too, so all devices get the same number.
+- After Stop the status bar is drawn again when the run is counted, so it does not dip.
+- `load-average.kt` in `task-storage` is gone.
+
 ## 7.96.0 — one order, the real EEVDF, and what happens over the quota
 
 `versionName` 7.95.2 → 7.96.0, `versionCode` untouched. No database change. Two files are no longer used: `scripts/apply-7.96.0-deletions.sh`. Not compiled for Android here; the only new compile messages are Android names. 176 tests of the scheduling rules (12 new), among them 3,000 random lists against a second definition of EEVDF and 3,000 random quotas; for 40,000 random trees of fair tasks without an empty group the first task on the screen is the one that the old EEVDF chooser of `task-storage` picked. The page of the setting was read by its test; the lists were not run.

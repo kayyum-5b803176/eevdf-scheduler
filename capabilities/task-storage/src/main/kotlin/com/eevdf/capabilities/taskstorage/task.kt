@@ -4,6 +4,9 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.eevdf.capabilities.taskscheduling.DeadlineRule
+import com.eevdf.capabilities.taskscheduling.Effort
+import com.eevdf.capabilities.taskscheduling.Load
+import com.eevdf.capabilities.taskscheduling.LoadRule
 import com.eevdf.capabilities.taskscheduling.QuotaRule
 import com.eevdf.capabilities.taskscheduling.Usage
 import java.util.UUID
@@ -220,7 +223,7 @@ data class Task(
     //              which it was last advanced.  Decays toward `loadFactor` while
     //              the task is running and toward 0 while idle, over a 24-hour
     //              smoothing window (LOAD_WINDOW_SECONDS).  Computed lazily from
-    //              elapsed wall-time (no background sampler) — see LoadAverage.
+    //              elapsed wall-time (no background sampler) — see LoadRule.
     //
     // The stats bar shows the SUM of every task's current loadAverage.
 
@@ -371,6 +374,16 @@ data class Task(
             (quotaOverflowSeconds(nowMs) * 100L / quotaSeconds).toInt().coerceIn(0, 100)
         else
             (currentQuotaUsed(nowMs) * 100L / quotaSeconds).toInt().coerceIn(0, 100)
+    }
+
+    /** The load at [nowMs]. [effort]: what it climbs towards since its start, when it is running; null: it rests. */
+    fun loadAt(nowMs: Long, effort: Effort?): Effort {
+        val last = if (loadLastUpdateEpoch == 0L) null else Load(loadLastUpdateEpoch, Effort(loadAvgCognitive, loadAvgPhysical, loadAvgEmotional))
+        return when {
+            effort != null && startTimeEpoch > 0L -> LoadRule.afterRun(last, startTimeEpoch, nowMs, effort).effort
+            last != null                          -> LoadRule.rested(last, nowMs).effort
+            else                                  -> Effort.NONE
+        }
     }
 
     // ── Scheduler class helpers ───────────────────────────────────────────────

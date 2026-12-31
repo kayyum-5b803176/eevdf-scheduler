@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.taskscheduling.Effort
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Insert
@@ -29,7 +30,7 @@ import androidx.room.Query
  *   7,7,7 → 100   (maximum human load)
  *
  * The computed [loadFactor] double is written back to [Task.loadFactor] on save
- * so the existing LoadAverage EWMA machinery consumes it unchanged.
+ * for whoever does not read this table.
  *
  * ── Inheritance ─────────────────────────────────────────────────────────────
  * When [enabled] is false, [TaskRepository.propagateInheritedLoadFactor] copies
@@ -64,6 +65,11 @@ data class TaskLoadFactor(
          */
         fun dimensionPercent(sliderValue: Int): Double =
             (sliderValue - 1).toDouble() / 6.0 * 100.0
+
+        /** What a task's load climbs towards while it runs: its sliders, or [same] for all three when it has none. */
+        fun effort(own: TaskLoadFactor?, same: Double): Effort =
+            if (own == null) Effort.even(same)
+            else Effort(dimensionPercent(own.cognitive), dimensionPercent(own.physical), dimensionPercent(own.emotional))
 
         /**
          * Combined load (0–100) from three slider inputs.

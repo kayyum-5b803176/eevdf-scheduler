@@ -198,6 +198,7 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
     private val dao = db.pressDao()
     private val account = RunAccount(db)
     private val ledger = TimelineLedger(db, account)
+    private val news = TaskNews(net)
     private val oneAtATime = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var sliceEnd: Job? = null
@@ -246,6 +247,7 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
                 add(Press.BEGIN, "", 0, at, SystemClock.elapsedRealtime(), "")
             }
             Log.i(TAG, "$why: ${done.changedRuns} runs changed")
+            if (done.changedRuns > 0) news.saved(done.tasks)   // the numbers of these tasks followed
             sliceEnd?.cancel()
             sliceEnd = done.endsIn?.let { left ->
                 scope.launch { delay(left.coerceAtLeast(0) + 500); later(everything = false, why = "slice end") }

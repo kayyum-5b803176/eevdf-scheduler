@@ -4,18 +4,20 @@ import android.util.Log
 import androidx.room.withTransaction
 import com.eevdf.capabilities.runhistory.TimelineRun
 import com.eevdf.capabilities.taskscheduling.DeadlineRule
+import com.eevdf.capabilities.taskscheduling.Effort
+import com.eevdf.capabilities.taskscheduling.LoadRule
 import com.eevdf.capabilities.taskscheduling.QuotaRule
 import com.eevdf.capabilities.taskscheduling.RunEnd
 import com.eevdf.capabilities.taskscheduling.Usage
 
 /**
- * Keeps the counted numbers of the tasks (7.95.0): total time and run count, used quota, used deadline budget. One job, one writer.
+ * Keeps the counted numbers of the tasks (7.95.0): total time and run count, used quota, used deadline budget, load. One job, one writer.
  *
  * The truth is the runs, which come from the Start and Stop presses ([TimelineLedger]); a number here is only their result. So it does not
  * matter who caused a change (a timer, a notice, the closed app, another device, the edit page, a restore), nobody has to report a run,
  * and a number that was damaged is put right the next time the table changes.
  *
- * How much a run uses up is not decided here: those rules are task-scheduling's ([QuotaRule], [DeadlineRule]).
+ * How much a run uses up is not decided here: those rules are task-scheduling's ([QuotaRule], [DeadlineRule], [LoadRule]).
  *
  * Called by [PressResponder] only, one call at a time.
  */
@@ -39,6 +41,14 @@ internal class RunAccount(private val db: TaskDatabase) {
             if (everything || row.id in touched || settled[row.id] != row) settled[row.id] = settle(row, touched[row.id])
         }
         settled.keys.retainAll(rows.mapTo(HashSet()) { it.id })
+    }
+
+    /** The load of a task is the one at the end of its last run. A task without a calculated run keeps what it has. */
+    suspend fun settleLoads() = db.withTransaction {
+        val stored = dao.storedLoads().associateBy { it.taskId }
+        for (last in dao.lastLoads()) if (stored[last.taskId] != last) {
+            dao.setLoad(last.taskId, last.endAt, last.cognitive, last.physical, last.emotional, LoadRule.shown(Effort(last.cognitive, last.physical, last.emotional)))
+        }
     }
 
     private suspend fun settle(row: AccountRow, lastChanged: TimelineRun?): AccountRow {

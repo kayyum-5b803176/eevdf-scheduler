@@ -90,8 +90,9 @@ internal class SchedulerDelegate(private val vm: TaskViewModel) {
     fun refreshSchedule() = vm.viewModelScope.launch {
         val allTasks      = vm.repository.getActiveTasksSync() + (vm.completedTasks.value ?: emptyList())
         val groupsEnabled = vm.groupsEnabled.value ?: false
-        val runningId     = vm.currentTask.value?.id?.takeIf { vm.currentTask.value?.isRunning == true }
-        vm._stats.postValue(EEVDFScheduler.getStats(allTasks, groupsEnabled, runningId, nowMs = vm.clock.nowEpochMillis()))
+        val running       = vm.currentTask.value?.takeIf { it.isRunning }
+        val effort        = running?.let { vm.repository.effortOf(it) }
+        vm._stats.postValue(EEVDFScheduler.getStats(allTasks, groupsEnabled, running?.id, effort, nowMs = vm.clock.nowEpochMillis()))
     }
 
     /**

@@ -54,5 +54,5 @@ class EevdfSchedulerService @Inject constructor() {
 
     fun getStats(
         tasks: List<Task>, groupsEnabled: Boolean = false, runningId: String? = null, nowMs: Long,
-    ): SchedulerStats = EEVDFScheduler.getStats(tasks, groupsEnabled, runningId, nowMs)
+    ): SchedulerStats = EEVDFScheduler.getStats(tasks, groupsEnabled, runningId, nowMs = nowMs)
 }

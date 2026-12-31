@@ -421,7 +421,7 @@ abstract class TaskDatabase : RoomDatabase() {
          * version 24 → 25 — Per-dimension EWMA state in the tasks table.
          *
          * Three NASA-TLX-derived dimensions each carry their own EWMA with a
-         * physiologically-calibrated decay constant (see LoadAverage.kt):
+         * physiologically-calibrated decay constant (see load/load-rule.kt in task-scheduling):
          *   Cognitive  τ =  6 h — recovers within a working day
          *   Physical   τ = 18 h — recovers with overnight sleep
          *   Emotional  τ = 60 h — lingers across 2–3 days

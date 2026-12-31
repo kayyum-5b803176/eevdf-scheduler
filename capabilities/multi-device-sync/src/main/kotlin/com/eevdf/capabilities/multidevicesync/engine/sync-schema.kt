@@ -151,14 +151,16 @@ internal object SyncSchema {
      *
      * `tasks.totalRunTime / runCount` (7.73.0) are calculated on every device from `presses` and `total_base`, which are shared: two
      * devices can no longer each add the same run, or put an old total over a new one. So are the used quota and the used deadline budget
-     * (7.95.0). The start of the deadline period is shared: the person can set it.
+     * (7.95.0) and the load (7.96.1). The start of the deadline period is shared: the person can set it.
      *
      * `task_wake.phase` (7.78.0) is where THIS device is with the wake: its alarm is set, its card is up. `targetEpochMs` is the shared
      * part: a time is a wake that is set, 0 is one that is off or answered. A row from another device arrives with an empty phase, and
      * task-wake then sets the phone's alarm.
      */
     val LOCAL_ONLY_COLUMNS: Map<String, Set<String>> =
-        mapOf("tasks" to setOf("lag", "eligibleTime", "virtualDeadline", "identity", "totalRunTime", "runCount", "quotaPeriodStartEpoch", "quotaUsedSeconds", "dlRuntimeUsedSeconds"), "task_wake" to setOf("phase"))
+        mapOf("tasks" to setOf("lag", "eligibleTime", "virtualDeadline", "identity", "totalRunTime", "runCount", "quotaPeriodStartEpoch", "quotaUsedSeconds", "dlRuntimeUsedSeconds",
+            "loadAverage", "loadLastUpdateEpoch", "loadAvgCognitive", "loadLastUpdateCognitive", "loadAvgPhysical", "loadLastUpdatePhysical",
+            "loadAvgEmotional", "loadLastUpdateEmotional"), "task_wake" to setOf("phase"))
 
     /** Largest primary key the dirty table can hold; wider keys are left unsynced (none exist today). */
     const val MAX_PK_COLUMNS = 4

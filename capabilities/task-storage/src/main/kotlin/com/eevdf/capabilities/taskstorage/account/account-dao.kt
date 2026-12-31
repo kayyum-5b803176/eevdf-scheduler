@@ -18,7 +18,7 @@ private const val ROWS = """
     FROM tasks WHERE quotaSeconds > 0 OR (schedulerClass = 'dl_sched_class' AND dlRuntimeSeconds > 0 AND dlDeadlineSeconds > 0)"""
 
 /**
- * The only door to the counted numbers of a task: total time, run count, used quota, used deadline budget. For [RunAccount] alone; the
+ * The only door to the counted numbers of a task: total time, run count, used quota, used deadline budget, load. For [RunAccount] alone; the
  * architecture check stops the build when anyone else writes them, and every other write of a task's row leaves them as they are
  * ([TaskDao.update]).
  */
@@ -54,8 +54,27 @@ interface AccountDao {
     @Query("UPDATE tasks SET dlPeriodStartEpoch = :start, dlRuntimeUsedSeconds = :seconds WHERE id = :id")
     suspend fun setDeadline(id: String, start: Long, seconds: Long)
 
+    /** The load at the end of the last calculated run of each task. */
+    @Query("""
+        SELECT taskId, MAX(endEpoch) AS endAt, loadSnapshotCognitive AS cognitive, loadSnapshotPhysical AS physical, loadSnapshotEmotional AS emotional
+        FROM timeline_run WHERE taskId IN (SELECT id FROM tasks) GROUP BY taskId
+    """)
+    suspend fun lastLoads(): List<LastLoad>
+
+    @Query("SELECT id AS taskId, loadLastUpdateEpoch AS endAt, loadAvgCognitive AS cognitive, loadAvgPhysical AS physical, loadAvgEmotional AS emotional FROM tasks")
+    suspend fun storedLoads(): List<LastLoad>
+
+    @Query("""
+        UPDATE tasks SET loadAvgCognitive = :cognitive, loadAvgPhysical = :physical, loadAvgEmotional = :emotional, loadAverage = :shown,
+            loadLastUpdateCognitive = :at, loadLastUpdatePhysical = :at, loadLastUpdateEmotional = :at, loadLastUpdateEpoch = :at WHERE id = :id
+    """)
+    suspend fun setLoad(id: String, at: Long, cognitive: Double, physical: Double, emotional: Double, shown: Double)
+
     @Query("UPDATE tasks SET totalRunTime = :seconds, runCount = :runs WHERE id = :id")
     suspend fun setTotals(id: String, seconds: Long, runs: Int)
 }
+
+/** A task's load, and when it was that. */
+data class LastLoad(val taskId: String, val endAt: Long, val cognitive: Double, val physical: Double, val emotional: Double)
 
 data class EndedRow(val endAt: Long, val seconds: Long)

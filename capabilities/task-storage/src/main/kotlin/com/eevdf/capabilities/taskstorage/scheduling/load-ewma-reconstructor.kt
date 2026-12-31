@@ -1,8 +1,10 @@
 package com.eevdf.capabilities.taskstorage.scheduling
 
+import com.eevdf.capabilities.taskscheduling.Effort
+import com.eevdf.capabilities.taskscheduling.Load
+import com.eevdf.capabilities.taskscheduling.LoadRule
 import com.eevdf.capabilities.runhistory.RunDailySummary
 import com.eevdf.capabilities.runhistory.RunLogEntry
-import kotlin.math.exp
 
 /**
  * Historical EWMA reconstruction for the load average chart — Option B.
@@ -52,7 +54,7 @@ object LoadEwmaReconstructor {
      * @param cognitive Cognitive EWMA as % of max slider (0–100).
      * @param physical  Physical EWMA as % of max slider (0–100).
      * @param emotional Emotional EWMA as % of max slider (0–100).
-     * @param combined  Composite load via [LoadAverage.combinedLoad], 0–100.
+     * @param combined  Composite load via [LoadRule.shown], 0–100.
      */
     data class LoadSample(
         val epochMs:   Long,
@@ -201,12 +203,12 @@ object LoadEwmaReconstructor {
         val best = candidates.maxByOrNull { it.epochMs } ?: return null
 
         // Decay from seed epoch to window start
-        val dtSecs = ((windowStartMs - best.epochMs) / 1_000.0).coerceAtLeast(0.0)
+        val rested = LoadRule.rested(Load(best.epochMs, Effort(best.cognitive, best.physical, best.emotional)), windowStartMs).effort
         return Anchor(
             epochMs   = windowStartMs,
-            cognitive = idleDecay(best.cognitive, dtSecs, LoadAverage.TAU_COGNITIVE),
-            physical  = idleDecay(best.physical,  dtSecs, LoadAverage.TAU_PHYSICAL),
-            emotional = idleDecay(best.emotional, dtSecs, LoadAverage.TAU_EMOTIONAL),
+            cognitive = rested.cognitive,
+            physical  = rested.physical,
+            emotional = rested.emotional,
         )
     }
 
@@ -226,19 +228,9 @@ object LoadEwmaReconstructor {
         if (best < 0) return null
 
         val anchor = anchors[best]
-        val dtSecs = ((t - anchor.epochMs) / 1_000.0).coerceAtLeast(0.0)
-
-        val c = idleDecay(anchor.cognitive, dtSecs, LoadAverage.TAU_COGNITIVE)
-        val p = idleDecay(anchor.physical,  dtSecs, LoadAverage.TAU_PHYSICAL)
-        val e = idleDecay(anchor.emotional, dtSecs, LoadAverage.TAU_EMOTIONAL)
+        val (c, p, e) = LoadRule.rested(Load(anchor.epochMs, Effort(anchor.cognitive, anchor.physical, anchor.emotional)), t).effort
 
         return toSample(t, c, p, e)
-    }
-
-    /** Continuous EWMA idle decay toward 0: value × e^(−Δt / τ). */
-    private fun idleDecay(value: Double, dtSecs: Double, tau: Double): Double {
-        if (dtSecs <= 0.0 || value == 0.0) return value
-        return value * exp(-dtSecs / tau)
     }
 
     /**
@@ -246,13 +238,13 @@ object LoadEwmaReconstructor {
      *
      * Anchor values are stored in the 0–100 scale (same as [Task.loadFactor])
      * so no domain conversion is needed — each dimension is already a
-     * percentage and [LoadAverage.combinedLoad] is a simple average of the three.
+     * percentage and [LoadRule.shown] is a simple average of the three.
      */
     private fun toSample(epochMs: Long, c: Double, p: Double, e: Double) = LoadSample(
         epochMs   = epochMs,
         cognitive = c.toFloat().coerceIn(0f, 100f),
         physical  = p.toFloat().coerceIn(0f, 100f),
         emotional = e.toFloat().coerceIn(0f, 100f),
-        combined  = LoadAverage.combinedLoad(c, p, e).toFloat().coerceIn(0f, 100f),
+        combined  = LoadRule.shown(Effort(c, p, e)).toFloat().coerceIn(0f, 100f),
     )
 }
