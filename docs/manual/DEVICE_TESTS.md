@@ -227,6 +227,16 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Quota and deadline budget (by hand; 7.95.0)
+
+1. A task with a quota of 10 minutes per hour and a slice of 1 minute. Run it to the end with the app open: about a second later a minute of the quota is used, and the same on its group if that has a quota.
+2. The same with the app closed: let it ring, stop it, open the app: the minute is used, once.
+3. The same with a notice task (work, wait, repeat), app closed: the whole time from Start to the end is used.
+4. Start and pause five times quickly: the quota used and the total time rise by the same.
+5. Two devices, connected: run it on one, look at the other: the same quota. Start another task on the second one while the first is still running: the first run counts up to that moment, on both.
+6. A deadline task with some budget used: open its edit page, change the name, save: the budget stays used. Press Sync and save: it is full.
+7. Give a quota to a task that ran today: the time it ran already counts.
+
 ## Quota of a row (by hand; 7.94.6)
 
 1. A group whose quota is used up, with a task in it that has its own quota and time left. Start any timer and watch that task for ten seconds: it shows its own time left the whole time, never `-0s`.

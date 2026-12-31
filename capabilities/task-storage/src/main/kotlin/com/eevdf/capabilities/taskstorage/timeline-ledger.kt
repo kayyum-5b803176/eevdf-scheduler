@@ -15,12 +15,12 @@ data class TaskTotals(val id: String, val totalRunTime: Long, val runCount: Int)
 data class TaskParent(val id: String, val parentId: String?)
 
 /**
- * The only writer of the history after 7.73.0 and of every total: both are worked out from the presses.
+ * The only writer of the history after 7.73.0, which is worked out from the presses. The numbers that follow from it go to the [account].
  *
  * The beginning is one BEGIN press. When several devices made one before they met, the earliest counts everywhere; its starting totals
  * travel with it. Called by [PressResponder] only, one call at a time.
  */
-internal class TimelineLedger(private val db: TaskDatabase) {
+internal class TimelineLedger(private val db: TaskDatabase, private val account: RunAccount) {
 
     private val presses = db.pressDao()
     private val tasks = db.taskDao()
@@ -126,7 +126,9 @@ internal class TimelineLedger(private val db: TaskDatabase) {
             }
             TimelineBook.all(current, bases, counted, TimelineBook.sums(after))
         } else TimelineBook.changed(current, TimelineBook.sums(before), TimelineBook.sums(after))
-        for ((id, total) in target) if (current[id] != total) tasks.setTotals(id, total.seconds, total.runs)
+        for ((id, total) in target) if (current[id] != total) account.totals(id, total)
+
+        account.settle(gone + fresh, everything = full)
 
         beginId = start.id
         frozenAt = maxOf(start.at, now - WINDOW_MS)

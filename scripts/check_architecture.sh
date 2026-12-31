@@ -301,6 +301,20 @@ else
 fi
 
 echo
+echo "== 17. only the account writes the counted numbers (v7.95.0) =="
+# Total time, run count, used quota and used deadline budget are worked out from the presses by task-storage's account/ folder. A second
+# writer would make them wrong, as it did before. task-dao.kt only puts the stored ones back; a restore brings old totals in once.
+COUNTED="(totalRunTime|quotaUsedSeconds|quotaPeriodStartEpoch|dlRuntimeUsedSeconds)"
+SECOND=$(grep -rnE "\.$COUNTED *([+-]?=[^=]|\+\+|--)|\.(setTotals|setQuota|setDeadline)\(|accountDao\(\)|UPDATE tasks SET[^\"]*$COUNTED *=" --include=*.kt capabilities/*/src/main app/src/main composition/src/main 2>/dev/null \
+  | grep -vE "taskstorage/account/|taskstorage/task-dao.kt:|engine/restore-device-tables.kt:|taskstorage/task-database.kt:")
+if [ -n "$SECOND" ]; then
+  echo "$SECOND" | head -10
+  fail "a counted number is written outside capabilities/task-storage/.../account/. It follows from the presses by itself; remove the write"
+else
+  pass "the counted numbers have one writer"
+fi
+
+echo
 if [ "$FAIL" -eq 0 ]; then
   echo "Architecture guard: PASS"
 else

@@ -117,12 +117,10 @@ data class Task(
     //
     // quotaSeconds      — max allowed runtime per period; 0 = unlimited (no quota).
     // quotaPeriodSeconds— length of the rolling window; default 86400 s (1 day).
-    // quotaPeriodStart  — epoch ms when the current accounting period started;
-    //                     0 = quota tracking has never started for this task.
-    // quotaUsedSeconds  — seconds consumed within the current period.
+    // quotaPeriodStart  — epoch ms when the last run ended; 0 = nothing ran yet.
+    // quotaUsedSeconds  — seconds used as it was at that moment.
     //
-    // A new period opens automatically the first time the task runs after the
-    // previous period has fully elapsed (handled in TaskRepository).
+    // The last two are worked out from the runs, by RunAccount only.
 
     val quotaSeconds: Long = 0L,
     val quotaPeriodSeconds: Long = 86400L,
@@ -175,8 +173,8 @@ data class Task(
     //                         0 = accounting never started (full budget available).
     // dlRuntimeUsedSeconds  — cumulative runtime consumed within the current period.
     //
-    // A new period opens automatically when the repository sees that
-    // (now − dlPeriodStartEpoch) ≥ effective-period-seconds.
+    // Both are worked out from the runs, by RunAccount only; the person can start
+    // a new period (Sync on the edit page).
     // While dlRuntimeUsedSeconds < dlRuntimeSeconds the task holds deadline
     // priority (rank #1 in the Schedule tab).  Once the budget is spent it
     // falls back to normal EEVDF ordering until the next period begins.
@@ -313,8 +311,8 @@ data class Task(
      * Budget replenishes at a constant rate of (quotaSeconds / quotaPeriodSeconds)
      * seconds per second — a linear drain that produces a smooth reverse-clock effect.
      *
-     * On every run, TaskRepository snapshots this value and resets quotaPeriodStartEpoch
-     * to the current time, so the decay always restarts cleanly from the new baseline.
+     * At the end of every run RunAccount stores this value, with that time as
+     * quotaPeriodStartEpoch, so the decay always restarts cleanly from the new baseline.
      *
      * Example: quota=5min=300s, period=10min=600s, used=20min=1200s
      *   rate = 300/600 = 0.5 s/s

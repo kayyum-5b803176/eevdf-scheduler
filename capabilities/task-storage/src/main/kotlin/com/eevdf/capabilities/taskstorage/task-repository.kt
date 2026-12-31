@@ -636,8 +636,7 @@ class TaskRepository @Inject constructor(
      * ancestor groups — exactly like Linux cgroups crediting the task's CPU
      * time to every cgroup it belongs to.
      *
-     * Also rolls the quota accounting window forward and credits session.wallClockSeconds
-     * against the quota budget for the leaf and every ancestor that has quota enabled.
+     * Total time, used quota and used deadline budget are not counted here: [RunAccount] works them out from the presses (7.95.0).
      *
      * [session] is the authoritative source for both:
      *   • seconds to credit → session.wallClockSeconds  (timestamp diff, never a config value)
@@ -648,7 +647,7 @@ class TaskRepository @Inject constructor(
      *   2. RunLog start was approximated as (now - secondsRan*1000) → off by any pause delay.
      */
     /**
-     * Accounts a completed run (vruntime, quota, DL, load) and propagates
+     * Accounts a completed run (vruntime, load) and propagates
      * runtime credit up the ancestor chain.
      *
      * Returns the authoritative, fully up-to-date [Task] — callers MUST use
@@ -702,9 +701,7 @@ class TaskRepository @Inject constructor(
             EEVDFScheduler.updateVruntime(doorScratch, secondsRan)
             taskMembershipDao.updateVruntime(door.id, doorScratch.vruntime)
 
-            // Independent advance from the SAME original `task` — its own
-            // totalRunTime/runCount land at exactly one increment past
-            // task's pre-run values here, same as doorScratch's did; using
+            // Independent advance from the SAME original `task`; using
             // this directly (not chaining off doorScratch) is what keeps the
             // shared fields advancing exactly once rather than twice.
             val realTaskUpdate = task.copy()
@@ -806,25 +803,22 @@ class TaskRepository @Inject constructor(
 
     /**
      * Every SHARED (never per-placement) accounting effect of running [task]
-     * for [secondsRan]: quota, DL budget and load/EWMA.
+     * for [secondsRan]: load/EWMA.
      * Persists [task] via [dao.update] as its last step.
      *
      * Deliberately does NOT touch vruntime/eligibleTime/virtualDeadline/lag —
      * callers are responsible for advancing those before calling this, since
      * that's the one thing that differs depending on whether a door applies.
      * Extracted into one function so every accounting path can never drift
-     * apart on what "shared run accounting" means — a bug fixed in quota/DL/
+     * apart on what "shared run accounting" means — a bug fixed in the
      * load logic here fixes every path at once.
      */
     private suspend fun applySharedRunAccounting(task: Task, session: RunSession, secondsRan: Long) {
-        applyQuotaAccounting(task, secondsRan)
-        applyDlAccounting(task, secondsRan)
-
         val loadFactorEntry = loadFactorDao.get(task.id)
         applyLoadAccounting(task, session, loadFactorEntry)
         dao.update(task)
 
-        // 7.73.0: the run itself, and every total, comes from the presses (TimelineLedger), never from here.
+        // The run itself (7.73.0) and every counted number (7.95.0) come from the presses, never from here: see RunAccount.
         if (secondsRan > 0 && !task.isGroup) runLog.compactIfDue()
     }
 
@@ -835,14 +829,11 @@ class TaskRepository @Inject constructor(
      * silently drift apart from each other.
      *
      * Starts at [startParentId] and normally just follows each ancestor's
-     * real `parentId` upward, crediting totalRunTime/runCount/quota/DL/
-     * vruntime on every real group exactly like it always has.
+     * real `parentId` upward, crediting vruntime on every real group exactly like it always has.
      *
      * If [door] is non-null, the walk watches for the one ancestor whose id
      * equals [door.taskId] — the group [door] is a placement OF. At exactly
-     * that ancestor: totalRunTime/runCount/quota/DL are credited normally
-     * onto the real row (shared, correct regardless of which door was used to
-     * reach it), AND vruntime advances on BOTH the real row's own field AND
+     * that ancestor: vruntime advances on BOTH the real row's own field AND
      * the [door] row — by the same per-second-of-work delta, computed
      * independently for each. Propagation then continues from [door.groupId]
      * instead of that ancestor's real `parentId`. Above that point the walk
@@ -868,13 +859,9 @@ class TaskRepository @Inject constructor(
         var parentId = startParentId
         while (parentId != null) {
             val parent = dao.getTaskById(parentId) ?: break
-            parent.totalRunTime += secondsRan
-            parent.runCount     += 1
             if (parent.weight > 0) {
                 parent.vruntime += secondsRan.toDouble() / parent.weight
             }
-            applyQuotaAccounting(parent, secondsRan)
-            applyDlAccounting(parent, secondsRan)
 
             if (door != null && parent.id == door.taskId) {
                 // This IS the door's boundary: advance the door's OWN vrt
@@ -897,30 +884,6 @@ class TaskRepository @Inject constructor(
                 parentId = parent.parentId
             }
         }
-    }
-
-    /**
-     * Rolls the quota accounting period forward if it has expired, then credits
-     * [secondsRan] to [task.quotaUsedSeconds].
-     *
-     * The task object is mutated in-place (var fields); the caller persists it.
-     *
-     * Period roll-over logic (mirrors Linux cgroup bandwidth controller):
-     *   - If no period has started yet (quotaPeriodStartEpoch == 0), open a fresh period now.
-     *   - If the current period has elapsed, advance the start epoch by however many complete
-     *     periods have passed so the window tracks real wall-clock time precisely.
-     */
-    private fun applyQuotaAccounting(task: Task, secondsRan: Long) {
-        if (!task.isQuotaEnabled) return
-        val nowMs = clock.nowEpochMillis()
-
-        // Snapshot the continuously-decayed value at this instant, then reset the
-        // anchor to now.  This means the next tick in currentQuotaUsed always starts
-        // from the correct baseline rather than accumulating floating-point drift.
-        val decayedNow = if (task.quotaPeriodStartEpoch == 0L) 0L else task.currentQuotaUsed(nowMs)
-
-        task.quotaPeriodStartEpoch = nowMs
-        task.quotaUsedSeconds      = (decayedNow + secondsRan).coerceAtLeast(0L)
     }
 
     /**
@@ -978,47 +941,6 @@ class TaskRepository @Inject constructor(
         task.loadLastUpdateEmotional  = atEnd.loadLastUpdateEmotional
         task.loadAverage              = atEnd.loadAverage
         task.loadLastUpdateEpoch      = atEnd.loadLastUpdateEpoch
-    }
-
-    /**
-     * SCHED_DEADLINE period accounting — mirrors Linux SCHED_DEADLINE budget tracking.
-     *
-     * On every run:
-     *  1. If no period has started (dlPeriodStartEpoch == 0), open a fresh period now
-     *     and credit [secondsRan] as the first runtime consumption.
-     *  2. If the current period has fully elapsed since the last recorded start, roll
-     *     forward by whole periods and reset [dlRuntimeUsedSeconds] to zero before
-     *     crediting the new run.  This ensures the budget replenishes exactly on period
-     *     boundaries regardless of how much wall-clock time has passed between runs.
-     *  3. Within an active period, accumulate [secondsRan] up to the maximum
-     *     [Task.dlRuntimeSeconds] (excess is clamped — over-running is not possible).
-     *
-     * The task object is mutated in-place; the caller persists it.
-     */
-    private fun applyDlAccounting(task: Task, secondsRan: Long) {
-        if (!task.isDlConfigured) return
-        val nowMs             = clock.nowEpochMillis()
-        val effectivePeriodMs = task.dlEffectivePeriodSeconds * 1_000L
-
-        if (task.dlPeriodStartEpoch == 0L) {
-            // First ever run — open period now
-            task.dlPeriodStartEpoch    = nowMs
-            task.dlRuntimeUsedSeconds  = secondsRan.coerceAtMost(task.dlRuntimeSeconds)
-            return
-        }
-
-        val elapsedMs = nowMs - task.dlPeriodStartEpoch
-        if (elapsedMs >= effectivePeriodMs) {
-            // One or more full periods have elapsed since last run — advance the anchor
-            // by the number of whole periods that fit, then reset the budget.
-            val periodsElapsed        = elapsedMs / effectivePeriodMs
-            task.dlPeriodStartEpoch   = task.dlPeriodStartEpoch + periodsElapsed * effectivePeriodMs
-            task.dlRuntimeUsedSeconds = secondsRan.coerceAtMost(task.dlRuntimeSeconds)
-        } else {
-            // Still within the same period — accumulate runtime (capped at budget)
-            task.dlRuntimeUsedSeconds =
-                (task.dlRuntimeUsedSeconds + secondsRan).coerceAtMost(task.dlRuntimeSeconds)
-        }
     }
 
     /**

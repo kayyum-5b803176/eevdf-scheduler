@@ -168,8 +168,6 @@ object EEVDFScheduler {
 
     fun updateVruntime(task: Task, secondsRan: Long) {
         task.vruntime = EevdfScheduler.advanceVruntime(task.toSched(), secondsRan)
-        task.totalRunTime += secondsRan
-        task.runCount++
     }
 
     fun getScheduleOrder(tasks: List<Task>): List<Task> {

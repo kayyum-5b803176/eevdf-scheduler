@@ -3,6 +3,19 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.95.0 — one account for total time, quota and deadline budget
+
+`versionName` 7.94.6 → 7.95.0, `versionCode` untouched. No database change, nothing is deleted. Install it on every device. Not compiled for Android here; the only new compile messages are names of Android and Room. The real ledger, account and task table code ran on a real SQLite: 1,680 random runs (stopped, run out, app closed), with old copies of the rows written back and numbers damaged on purpose; 6,720 comparisons with a separate copy of the old way, none different. Two phones that got the same presses in another order end with the same numbers. 25 tests of the arithmetic (10 new) and 91 of the sync.
+
+- Used quota and used deadline budget are worked out from the Start and Stop presses, as the total time since 7.73.0. Before, the screen reported each run, and three kinds were lost: a notice task that ended with the app closed, a run that ended because another device started a task, and a pause whose save came after the credit.
+- New folder `account/` in `task-storage`: `run-usage.kt` (the arithmetic), `run-account.kt` (when and what), `account-dao.kt` (the only writes).
+- Nobody has to tell it: it watches the `tasks` table. New quota, sync, restore or a damaged number: it is worked out again at once.
+- Protected twice: every other write of a task's row keeps the stored numbers, and `scripts/check_architecture.sh` (17) stops the build when anything else writes them.
+- The used numbers are no longer sent by the sync; each device works them out. The start of the deadline period still is.
+- Saving the edit page of a deadline task no longer makes its budget full again; only Sync does.
+- A quota given to a task counts what it ran already. Numbers can change once after the update. History from before the presses counts as far as the detailed history goes, 30 days.
+- Fairness (VRT) is unchanged and comes next.
+
 ## 7.94.6 — one place draws the changing part of a row
 
 `versionName` 7.94.5 → 7.94.6, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; the only new compile message is `R`, which Android makes. The real function ran on a stand-in for a row: the group over its quota, the quota refilled or used up since the list was made, a jumped-to row.

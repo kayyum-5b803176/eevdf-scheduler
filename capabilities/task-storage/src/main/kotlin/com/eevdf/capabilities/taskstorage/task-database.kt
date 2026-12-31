@@ -54,6 +54,7 @@ abstract class TaskDatabase : RoomDatabase() {
     abstract fun taskForkDao(): TaskForkDao             // ← new: forks
     abstract fun callSwitchModeDao(): CallSwitchModeDao // ← new: bubble mode
     abstract fun pressDao(): PressDao                   // ← new: Start / Stop presses
+    abstract fun accountDao(): AccountDao               // ← new: the counted numbers of a task
     abstract fun settingDao(): SettingDao               // ← new: settings
 
     companion object {

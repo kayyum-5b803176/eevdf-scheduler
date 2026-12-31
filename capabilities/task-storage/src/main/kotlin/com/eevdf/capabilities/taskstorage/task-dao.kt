@@ -61,13 +61,14 @@ abstract class TaskDao {
      * write (and stamped onto [task], so the caller's own object is current too). The identity is
      * changed only by the dedicated column writes — [setIdentity], and an insert.
      *
-     * The run total and run count are kept the same way (7.73.0): only the timeline's ledger changes them ([setTotals]), so an old
-     * copy of the row can never put an old total back.
+     * The counted numbers are kept the same way (totals 7.73.0, used quota and deadline budget 7.95.0): only [RunAccount] writes them, so
+     * neither an old copy of the row nor a new feature can change them. The start of the deadline period is the person's to set too
+     * (Sync on the edit page), and that is always later than the stored one: a new period, with nothing used yet.
      */
     @Transaction
     open suspend fun update(task: Task) {
         getIdentityOf(task.id)?.let { task.identity = it }
-        getTotalsOf(task.id)?.let { task.totalRunTime = it.totalRunTime; task.runCount = it.runCount }
+        getCountedOf(task.id)?.keepIn(task)
         updateRow(task)
     }
 
@@ -76,23 +77,22 @@ abstract class TaskDao {
     open suspend fun updateAll(tasks: List<Task>) {
         if (tasks.isEmpty()) return
         val stored = getIdentityRows().associate { it.id to it.identity }
-        val totals = getTotals().associateBy { it.id }
+        val counted = getCounted().associateBy { it.id }
         tasks.forEach { t ->
             stored[t.id]?.let { t.identity = it }
-            totals[t.id]?.let { t.totalRunTime = it.totalRunTime; t.runCount = it.runCount }
+            counted[t.id]?.keepIn(t)
         }
         updateAllRows(tasks)
     }
 
-    @Query("SELECT id, totalRunTime, runCount FROM tasks WHERE id = :id")
-    abstract suspend fun getTotalsOf(id: String): TaskTotals?
+    @Query("SELECT id, totalRunTime, runCount, quotaPeriodStartEpoch, quotaUsedSeconds, dlPeriodStartEpoch, dlRuntimeUsedSeconds FROM tasks WHERE id = :id")
+    abstract suspend fun getCountedOf(id: String): TaskCounted?
+
+    @Query("SELECT id, totalRunTime, runCount, quotaPeriodStartEpoch, quotaUsedSeconds, dlPeriodStartEpoch, dlRuntimeUsedSeconds FROM tasks")
+    abstract suspend fun getCounted(): List<TaskCounted>
 
     @Query("SELECT id, totalRunTime, runCount FROM tasks")
     abstract suspend fun getTotals(): List<TaskTotals>
-
-    /** For the timeline's ledger only. */
-    @Query("UPDATE tasks SET totalRunTime = :seconds, runCount = :runs WHERE id = :id")
-    abstract suspend fun setTotals(id: String, seconds: Long, runs: Int)
 
     @Delete
     abstract suspend fun delete(task: Task)
@@ -218,4 +218,21 @@ abstract class TaskDao {
      */
     @Query("UPDATE tasks SET identity = :identity WHERE id = :id")
     abstract suspend fun setIdentity(id: String, identity: String)
+}
+
+/** The counted numbers of a task as they are stored. */
+data class TaskCounted(
+    val id: String, val totalRunTime: Long, val runCount: Int, val quotaPeriodStartEpoch: Long, val quotaUsedSeconds: Long,
+    val dlPeriodStartEpoch: Long, val dlRuntimeUsedSeconds: Long,
+) {
+    /** Puts them into [task], which is about to be written. */
+    internal fun keepIn(task: Task) {
+        task.totalRunTime = totalRunTime
+        task.runCount = runCount
+        task.quotaPeriodStartEpoch = quotaPeriodStartEpoch
+        task.quotaUsedSeconds = quotaUsedSeconds
+        val newPeriod = task.dlPeriodStartEpoch > dlPeriodStartEpoch
+        if (!newPeriod) task.dlPeriodStartEpoch = dlPeriodStartEpoch
+        task.dlRuntimeUsedSeconds = if (newPeriod) 0L else dlRuntimeUsedSeconds
+    }
 }

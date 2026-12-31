@@ -142,7 +142,6 @@ internal fun AddTaskActivity.saveTask() {
     }
 
     val dlPeriodStartEpoch    = pendingDlPeriodStartEpoch
-    val dlRuntimeUsedReset    = dlPeriodStartEpoch != 0L
 
     // ── RT fields ─────────────────────────────────────────────────────────────
     var rtPriority            = 50
@@ -197,7 +196,6 @@ internal fun AddTaskActivity.saveTask() {
             dlDeadlineSeconds   = dlDeadlineSeconds,
             dlPeriodSeconds     = dlPeriodSeconds,
             dlPeriodStartEpoch  = dlPeriodStartEpoch,
-            dlRuntimeUsedSeconds = if (dlRuntimeUsedReset) 0L else existingTask!!.dlRuntimeUsedSeconds,
             rtPriority          = rtPriority,
             rtPolicy            = rtPolicy,
             rtActiveDays        = rtActiveDays,

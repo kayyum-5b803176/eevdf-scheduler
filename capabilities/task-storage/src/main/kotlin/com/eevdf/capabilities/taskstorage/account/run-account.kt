@@ -1,0 +1,58 @@
+package com.eevdf.capabilities.taskstorage
+
+import android.util.Log
+import androidx.room.withTransaction
+import com.eevdf.capabilities.runhistory.TimelineRun
+
+/**
+ * Keeps the counted numbers of the tasks (7.95.0): total time and run count, used quota, used deadline budget. One job, one writer.
+ *
+ * The truth is the runs, which come from the Start and Stop presses ([TimelineLedger]); a number here is only their result. So it does not
+ * matter who caused a change (a timer, a notice, the closed app, another device, the edit page, a restore), nobody has to report a run,
+ * and a number that was damaged is put right the next time the table changes.
+ *
+ * Called by [PressResponder] only, one call at a time.
+ */
+internal class RunAccount(private val db: TaskDatabase) {
+
+    private val dao = db.accountDao()
+
+    /** The rows as they were left here. One that looks different has new settings, or somebody touched its numbers. */
+    private val settled = HashMap<String, AccountRow>()
+
+    fun watch() = dao.watch()
+
+    suspend fun totals(id: String, total: TimelineBook.Totals) = dao.setTotals(id, total.seconds, total.runs)
+
+    /** Works out every task whose row is not as it was left, and those of the [changed] runs. [everything]: all of them. */
+    suspend fun settle(changed: Collection<TimelineRun> = emptyList(), everything: Boolean = false) = db.withTransaction {
+        val touched = HashMap<String, TimelineRun>()   // the last changed run of each task and group
+        for (run in changed.sortedBy { it.endEpoch }) for (id in run.groupIds + run.taskId) touched[id] = run
+        val rows = dao.rows()
+        for (row in rows) {
+            if (everything || row.id in touched || settled[row.id] != row) settled[row.id] = settle(row, touched[row.id])
+        }
+        settled.keys.retainAll(rows.mapTo(HashSet()) { it.id })
+    }
+
+    private suspend fun settle(row: AccountRow, lastChanged: TimelineRun?): AccountRow {
+        val runs = dao.runsOf(row.id).map { RunUsage.Ended(it.endAt, it.seconds) }
+        var now = row
+        if (row.quotaSeconds > 0) {
+            val used = RunUsage.quota(runs, row.quotaSeconds, row.quotaPeriodSeconds)
+            now = now.copy(quotaPeriodStartEpoch = used.at, quotaUsedSeconds = used.seconds)
+            if (now != row) dao.setQuota(row.id, used.at, used.seconds)
+        }
+        val withQuota = now
+        if (row.schedulerClass == "dl_sched_class" && row.dlRuntimeSeconds > 0 && row.dlDeadlineSeconds > 0) {
+            // The first run after the budget was set opens the first period; until then it is full and has no period.
+            val start = if (row.dlPeriodStartEpoch > 0) row.dlPeriodStartEpoch else lastChanged?.startEpoch ?: 0L
+            val period = if (row.dlPeriodSeconds > 0) row.dlPeriodSeconds else row.dlDeadlineSeconds
+            val used = if (start == 0L) RunUsage.Used(0, 0) else RunUsage.deadline(runs, start, period, row.dlRuntimeSeconds)
+            now = now.copy(dlPeriodStartEpoch = used.at, dlRuntimeUsedSeconds = used.seconds)
+            if (now != withQuota) dao.setDeadline(row.id, used.at, used.seconds)
+        }
+        if (now != row) Log.i("Timeline", "account ${row.id}: quota ${row.quotaUsedSeconds} -> ${now.quotaUsedSeconds} s, budget ${row.dlRuntimeUsedSeconds} -> ${now.dlRuntimeUsedSeconds} s")
+        return now
+    }
+}
