@@ -27,25 +27,6 @@ data class VrtMoveRow(
     fun move() = VrtMove(at, shift, weight, begins = reason == MoveReason.BEGIN.word)
 }
 
-/** Why a VRT moved. A new feature that moves one adds its reason here. */
-enum class MoveReason {
-    /** The place is new, or was there before moves were saved. */
-    BEGIN,
-    /** Woke up from sleep. */
-    WAKE,
-    /** Got a waiting slot. */
-    SLOT,
-    /** A hardlink became the task's home. */
-    HOME,
-    /** Another weight; the VRT stays. */
-    WEIGHT;
-
-    val word = name.lowercase()
-
-    /** [event] tells two events of one place apart; it must not depend on the device. 0: there is only one, as for a new place. */
-    fun id(place: String, event: Long) = if (event == 0L) "$word:$place" else "$word:$place:$event"
-}
-
 /** A place in a list as it is stored now. [task] is the task shown there. */
 data class PlaceRow(val id: String, val task: String, val weight: Double, val vruntime: Double)
 

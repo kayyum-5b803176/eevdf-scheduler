@@ -58,6 +58,7 @@ object TaskSchedulingManifest : CapabilityManifest {
     override val subscribes: Set<Topic<*>> = emptySet()
     override val serves: Set<Address> = setOf(
         Address("task-scheduling", "fair", "vrt.read"),   // the fairness number of many tasks, from their runs and moves
+        Address("task-scheduling", "quota", "quota.read"),   // a socket: what is used and left of a quota now
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

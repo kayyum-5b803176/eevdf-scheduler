@@ -198,6 +198,7 @@ CORRECTED IN v6.10.2 — the Phase 2 split created a dependency CYCLE.
 | Name | In the code | What it does | Called by |
 |---|---|---|---|
 | `scheduler.vrt.read` | `Address("task-scheduling", "fair", "vrt.read")` | the fairness number of many tasks, from their runs and moves | task-storage |
+| `scheduler.quota.read` | `Address("task-scheduling", "quota", "quota.read")` | a socket: what is used and left of a quota now | task-list-screen |
 
 ### task-storage
 

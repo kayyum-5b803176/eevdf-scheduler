@@ -227,6 +227,14 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Socket and the quota of a row (by hand; 7.98.0)
+
+1. The task list looks as before: quota text, bar and color of a normal task, one above 80 %, one over its quota, one without a quota.
+2. Settings > bus log > Map: the second row is `scheduler.quota.read`, marked socket, green, with a number that grows after the list was open.
+3. Tap it: who asks, the last question and answer. "Watch every question", go to the list for some seconds, come back and tap it again: the questions are there. Stop watching.
+4. Traffic: one row for the socket, not hundreds.
+5. Scroll the list with a timer running: as smooth as before.
+
 ## Fairness number, VRT (by hand; 7.97.0)
 
 1. Before the update write down the VRT of three tasks. After the update they are the same.

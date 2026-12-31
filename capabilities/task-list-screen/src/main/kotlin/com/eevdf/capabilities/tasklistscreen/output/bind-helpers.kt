@@ -12,6 +12,7 @@ import android.widget.TextView
 import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.tasklistscreen.R
 import com.eevdf.capabilities.tasklistscreen.matchesInstance
+import com.eevdf.capabilities.taskscheduling.QuotaState
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
 import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
@@ -117,8 +118,9 @@ internal fun TaskAdapter.setQuotaBarTopMargin(holder: TaskViewHolder, bothBarsVi
 internal fun TaskAdapter.bindLiveValues(holder: TaskViewHolder, item: TaskDisplayItem, nowMs: Long) {
     val task = item.task
 
-    val ownQuotaExceeded = task.isQuotaExceeded(nowMs)
-    val ownQuotaWarning  = task.isQuotaWarning(nowMs)
+    val quota            = quotaLine.ask(task.quotaQuestion(nowMs))
+    val ownQuotaExceeded = quota.state == QuotaState.OVER
+    val ownQuotaWarning  = quota.state == QuotaState.NEARLY
     val isRunning        = item.matchesInstance(runningInstance)
     val isDlActive       = task.isDlBudgetActive(nowMs)
 
@@ -127,8 +129,9 @@ internal fun TaskAdapter.bindLiveValues(holder: TaskViewHolder, item: TaskDispla
         holder.progressQuota.visibility    = View.VISIBLE
 
         holder.tvQuotaRemaining.text = when {
-            ownQuotaExceeded -> "-${formatQuota(task.quotaOverflowSeconds(nowMs))}"
-            else             -> "+${formatQuota(task.quotaRemainingSeconds(nowMs))}"
+            quota.state == QuotaState.UNKNOWN -> "quota ?"      // the quota box did not answer: no number is better than a wrong one
+            ownQuotaExceeded -> "-${formatQuota(quota.beyondSeconds)}"
+            else             -> "+${formatQuota(quota.leftSeconds)}"
         }
         holder.tvQuotaRemaining.setTextColor(
             androidx.core.content.ContextCompat.getColor(
@@ -140,7 +143,7 @@ internal fun TaskAdapter.bindLiveValues(holder: TaskViewHolder, item: TaskDispla
                 }
             )
         )
-        holder.progressQuota.progress = task.quotaProgressPercent(nowMs)
+        holder.progressQuota.progress = quota.percent
         holder.progressQuota.progressTintList =
             android.content.res.ColorStateList.valueOf(
                 androidx.core.content.ContextCompat.getColor(

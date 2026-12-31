@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.0 — the socket: an answer at once, still seen by the bus
+
+`versionName` 7.97.0 → 7.98.0, `versionCode` untouched. No database change; going back is installing 7.97.0. Not compiled for Android here; the new compile messages are Android names. 205 tests of the kernel (11 new), 67 of the bus log (3 new) and 170 of the rules and storage (5 new); 500,000 random tasks get the same quota through the socket as from the old functions.
+
+- **Socket.** Bus v2 has a second kind of connection, for answers that are needed while something is drawn. The permission is checked once, when it is connected; then a question goes straight to the box. A box that is missing, closed or throws gives an answer that says "not known", so the asker never crashes. After five failures in a row it is closed and tries again every 30 seconds. It cannot stop an endless loop inside a box; it is for quick math only.
+- **It is seen.** Every question is counted, one of 64 is timed and kept, and every kind of failure is written to the log with the file and line. The Map has a row for each socket with who asks it, and its sheet can keep every question. Traffic has one row for each connection and result, always the latest, so a list that asks hundreds of times a second does not push the other messages out.
+- **First box: quota.** `quota/quota-plug.kt` is what others see, `quota-switch.kt` answers `scheduler.quota.read`. A task row asks one question instead of five functions. When the box does not answer, the row says `quota ?`. The other users of the quota follow in the next version.
+- **Imports counted.** The build check counts the imports between capabilities, 652, and stops when there are more. A plug does not count.
+- Two folders of 7.97.0 were still reached past their switch. `MoveReason` is in the switch file of `account/` now; the one tie left, the order rule to `fair/`, is listed in the test and may only go.
+
 ## 7.97.0 — the fairness number (VRT) follows from the runs
 
 `versionName` 7.96.3 → 7.97.0, `versionCode` untouched. **The database changes** (40 → 41, new table `vrt_move`): make a backup first, and update all devices together. One file is no longer used: `scripts/apply-7.97.0-deletions.sh`. Not compiled for Android here; the new compile messages are Android names. 260 tests of the rules, 93 of the sync, and on a real database with the real network: 15,120 comparisons with the old way of adding (runs, wakes, slots, other weights, hardlinks, old copies, damaged numbers) without a difference, and 40 rounds with three unconnected phones whose data arrived in another order, all with the same VRT in the end.

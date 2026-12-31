@@ -8,6 +8,7 @@ import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.Load
 import com.eevdf.capabilities.taskscheduling.LoadRule
 import com.eevdf.capabilities.taskscheduling.QueueEntry
+import com.eevdf.capabilities.taskscheduling.QuotaQuestion
 import com.eevdf.capabilities.taskscheduling.QuotaRule
 import com.eevdf.capabilities.taskscheduling.SemaphoreRules
 import com.eevdf.capabilities.taskscheduling.Usage
@@ -309,6 +310,9 @@ data class Task(
     val weight: Double get() = internalWeight ?: priority.toDouble()
 
     // ── Quota helpers: the rule is task-scheduling's (QuotaRule) ─────────────────────────────────────────────────────────
+
+    /** What the quota box needs to know of this task (`QuotaPlug.READ`). */
+    fun quotaQuestion(nowMs: Long) = QuotaQuestion(name, quotaSeconds, quotaPeriodSeconds, quotaPeriodStartEpoch, quotaUsedSeconds, nowMs)
 
     /** True when this task has an active quota configured (quotaSeconds > 0). */
     val isQuotaEnabled: Boolean get() = quotaSeconds > 0L

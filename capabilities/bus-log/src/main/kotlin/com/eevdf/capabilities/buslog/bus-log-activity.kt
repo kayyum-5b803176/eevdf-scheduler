@@ -279,7 +279,21 @@ class BusLogActivity : ScreenActivity() {
                 },
             )
         }
-        screen.list("map").rows(rows)
+        val sockets = net.sockets()
+        val socketRows = NetworkMap.socketRows(sockets).map { row ->
+            ListRow(
+                key = row.title, title = row.title, trailing = row.kind, subtitle = row.metric, body = row.info, note = row.note, tone = NetworkMap.toneOf(row.level),
+                onClick = { showSocket(row.service) },
+            )
+        }
+        screen.list("map").rows(rows.take(1) + socketRows + rows.drop(1))
+    }
+
+    /** A socket's sheet (7.98.0): who asks and what, with a button that keeps every question from now on, or stops that. */
+    private fun showSocket(address: String) {
+        val socket = net.sockets().firstOrNull { it.address == address } ?: return
+        val parts = NetworkMap.socketSheet(socket) { timeFormat.format(Date(it)) }
+        showParts(parts, NetworkMap.text(parts), (if (socket.watched) "Stop watching" else "Watch every question") to { net.watch(address, !socket.watched); showMap() })
     }
 
     /** Switches to Traffic with only the packets this capability sent or received (and the routine ones inside it), as the filter would. */

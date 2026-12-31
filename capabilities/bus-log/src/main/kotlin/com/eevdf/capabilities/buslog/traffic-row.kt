@@ -25,6 +25,13 @@ object TrafficRowText {
     fun of(record: BusRecord, receiverCount: Int?): Row {
         record.multicast?.let { return multicast(record, it) }
         val packet = record.packet ?: return busEvent(record, receiverCount)
+        if (packet.socketCount > 0) return Row(
+            title = "$DOT ${TrafficFilter.Version.V2.tag} ${MessageName.of(record)}",
+            metric = "${word(packet.result)} · socket · ${String.format(java.util.Locale.ROOT, "%,d", packet.socketCount)} ${if (packet.result == PacketResult.OK) "asked" else "times"} · ${route(packet)}",
+            info = compact(packet.request),
+            note = if (packet.result == PacketResult.OK) "" else "${where(packet.problemHop)}: ${packet.reply}",
+            tone = toneOf(packet.result),
+        )
         return Row(
             title = "$DOT ${TrafficFilter.Version.V2.tag} ${MessageName.of(record)}",
             metric = "${word(packet.result)}${if (packet.repeatOf > 0) " · repeat" else ""}${if (packet.attempt > 1) " · retry ${packet.attempt}" else ""} · ${packet.elapsedMillis} ms · ${route(packet)}",

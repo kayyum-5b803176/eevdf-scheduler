@@ -3,9 +3,13 @@ package com.eevdf.capabilities.buslog
 import com.eevdf.capabilities.designsystem.screens.RowTone
 import com.eevdf.capabilities.buslog.PacketSheet.Part
 import com.eevdf.kernel.network.LevelStats
+import com.eevdf.kernel.network.LineStats
 import com.eevdf.kernel.network.Priority
 import com.eevdf.kernel.network.ResourceProfile
 import com.eevdf.kernel.network.RouteStats
+import com.eevdf.kernel.network.SeenQuestion
+import com.eevdf.kernel.network.SocketState
+import com.eevdf.kernel.network.SocketStats
 import com.eevdf.kernel.supervisor.CapabilityHealth
 import com.eevdf.kernel.supervisor.HealthMonitor
 import org.junit.Assert.assertEquals
@@ -113,5 +117,35 @@ class NetworkMapTest {
         assertEquals(RowTone.OK, NetworkMap.toneOf(NetworkMap.Level.OK))
         assertEquals(RowTone.ATTENTION, NetworkMap.toneOf(NetworkMap.Level.ATTENTION))
         assertEquals(RowTone.PROBLEM, NetworkMap.toneOf(NetworkMap.Level.PROBLEM))
+    }
+
+    // ── Sockets (7.98.0) ──
+
+    private fun socket(state: SocketState = SocketState.READY, failed: Long = 0, watched: Boolean = false) = SocketStats(
+        "task-scheduling.quota.read", "task-scheduling", "quota", state, watched,
+        listOf(LineStats("task-list-screen", "task-adapter.kt", 12_480, failed, 20.4, "Study: 600 s", "480 s left", if (failed > 0) "divided by zero (quota-rule.kt:12)" else "",
+            if (watched) listOf(SeenQuestion(1, "first", "a"), SeenQuestion(2, "second", "b")) else emptyList())),
+    )
+
+    @Test
+    fun `a socket's row says how often it was asked and by whom`() {
+        val row = NetworkMap.socketRows(listOf(socket())).single()
+        assertEquals("12,480 asked · 0 failed · slowest 0.02 ms", row.metric)
+        assertEquals("from task-list-screen 12,480", row.info)
+        assertEquals(NetworkMap.Level.OK, row.level)
+    }
+
+    @Test
+    fun `a socket with a problem says it, a closed one is red and first`() {
+        assertEquals("Last problem: divided by zero (quota-rule.kt:12)", NetworkMap.socketRows(listOf(socket(failed = 3))).single().note)
+        val rows = NetworkMap.socketRows(listOf(socket(), socket(SocketState.CLOSED, 5)))
+        assertEquals(NetworkMap.Level.PROBLEM, rows.first().level)
+        assertTrue(rows.first().note.startsWith("Closed"))
+    }
+
+    @Test
+    fun `a watched socket shows its questions, the newest first`() {
+        val lines = NetworkMap.socketSheet(socket(watched = true)) { "$it" }.filterIsInstance<Part.Line>().map { it.label }
+        assertEquals(listOf("2  second", "1  first"), lines.takeLast(2))
     }
 }

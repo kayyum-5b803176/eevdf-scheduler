@@ -87,6 +87,19 @@ class CoreRouter(
         check(previous == null) { "$address already has a handler; an endpoint has exactly one." }
     }
 
+    private val sockets = Sockets(busLog, rules)
+
+    /** [inside], in [file] of its box, answers [socket] from now on (7.98.0). As with [serve], the manifest must declare it, and a second one fails at once. */
+    fun <Q : Any, A : Any> answer(socket: Socket<Q, A>, file: String, inside: (Q) -> A) = sockets.answer(socket, file, inside)
+
+    internal fun <Q : Any, A : Any> connect(from: Node, socket: Socket<Q, A>): Line<Q, A> = sockets.connect(from, socket)
+
+    /** Every socket with everybody who asks it, for the Map screen. */
+    fun sockets(): List<SocketStats> = sockets.stats()
+
+    /** Keeps every question and answer of the socket at [address], or stops doing so. */
+    fun watch(address: String, on: Boolean) = sockets.watch(address, on)
+
     private val nextPacket = AtomicLong(0)
 
     private class Box(val value: Any?)
@@ -601,6 +614,9 @@ class Port internal constructor(private val net: CoreRouter, val node: Node, pri
      */
     suspend fun <Req, Res> call(to: Address, request: Req, timeoutMillis: Long = net.defaultTimeout, key: String? = null, retry: Retry? = null): Reply<Res> =
         net.sendRetrying(node, to, request, timeoutMillis, busVersion, key, retry)
+
+    /** This node's end of [socket] (7.98.0). The permission is checked here, once. */
+    fun <Q : Any, A : Any> connect(socket: Socket<Q, A>): Line<Q, A> = net.connect(node, socket)
 
     /** Sends [request] to [to] and does not wait: the [Receipt] says at once how far it has got and can be awaited for the ending. */
     fun <Req> post(to: Address, request: Req): Receipt<Any?> = net.sendAsync(node, to, request, busVersion)

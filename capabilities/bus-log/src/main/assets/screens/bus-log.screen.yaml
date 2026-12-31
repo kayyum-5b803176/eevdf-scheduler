@@ -22,6 +22,8 @@ tabs:
 
             The first row sums up the last five minutes. Packets that went through and stayed inside one capability (the alarm's own steps, for example) are hidden to keep the list short; the first row says how many.
 
+            Questions through a socket are too many for a row each: every connection has one row with its latest question and how many there were, and one more for each kind of failure.
+
             Tap a row to open its sheet: who sent it to whom, when, how long it took, the route it took (every step by its real file, and where it stopped or was last seen), what was sent and the answer. Copy on the sheet copies everything recorded for it.
 
             Each row starts with its bus version: v1 is an event (a fact published to everyone who listens, shown with a hollow dot) and v2 is a packet (a request to one address with a reply). The layers button in the toolbar picks the version to show; nothing picked shows both.
@@ -36,6 +38,8 @@ tabs:
             Bus v2 (the packets) as a network monitor. The first row is the core, which joins every capability. Each other row is a capability's router. Three lines each: its name and what it is; how many packets came in, were refused or are waiting (the circle before its name is green when it is fine, orange when it needs attention and red when it is quarantined); and how many switches and nodes it has, with its priority.
 
             Routers with a problem come first. Tap a row to open its sheet: its switches and nodes with their counters, and Show its traffic, which opens the Traffic tab with only its packets. Counters run from the start of the app.
+
+            A row marked socket is a direct connection for answers that are needed at once, such as the quota of each task row. It is checked once and then asked without a packet, and every question is still counted. Its sheet shows who asks it, the last question and answer, and the button Watch every question, which keeps them until you stop it. A socket that fails five times in a row is closed and tries again every 30 seconds.
 
             Quarantined means it failed or hung too often, and the core refuses its packets until it recovers.
   - label: Rules

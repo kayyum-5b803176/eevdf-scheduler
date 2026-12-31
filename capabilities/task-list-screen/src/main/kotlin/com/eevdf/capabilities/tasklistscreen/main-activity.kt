@@ -11,6 +11,8 @@ import androidx.core.content.ContextCompat
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.eevdf.capabilities.taskscheduling.QuotaPlug
+import com.eevdf.kernel.network.Node
 import com.eevdf.capabilities.alarmringer.AlarmActivity
 import com.eevdf.capabilities.designsystem.R as DesignSystemR
 import com.eevdf.capabilities.designsystem.output.MainChrome
@@ -608,7 +610,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val quotaLine by lazy { viewModel.net.port(Node("task-list-screen", "main-activity.kt")).connect(QuotaPlug.READ) }
+
     private fun makeAdapter(showRank: Boolean = false, scheduleTab: Boolean = false) = TaskAdapter(
+        quotaLine            = quotaLine,
         onTaskClick          = { /* tap does nothing — use long-press to edit */ },
         onTaskLongClick      = { if (viewModel.allowEditEnabled.value == true) showTaskDetail(it)
         else Toast.makeText(this, "Enable \"Allow Edit\" from the menu", Toast.LENGTH_SHORT).show() },
@@ -704,6 +709,7 @@ class MainActivity : AppCompatActivity() {
         activeAdapter   = makeAdapter()
         scheduleAdapter = makeAdapter(showRank = true, scheduleTab = true)
         completedAdapter = TaskAdapter(
+            quotaLine        = quotaLine,
             onTaskClick      = { /* tap does nothing */ },
             onTaskLongClick  = { if (viewModel.allowEditEnabled.value == true) showTaskDetail(it)
             else Toast.makeText(this, "Enable \"Allow Edit\" from the menu", Toast.LENGTH_SHORT).show() },

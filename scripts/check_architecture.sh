@@ -37,11 +37,11 @@ fi
 # should ever be raised casually — raising it is the reviewed decision rule 1
 # asks for.
 KERNEL_FILES=$(find kernel/src/main -name '*.kt' | wc -l | tr -d ' ')
-# Ceiling 15 (was 14, raised in 7.59.0 for network/payload-fields.kt, the typed payloads as flat fields; was 10, raised in v7.26.1): the 10 shipped files are the bus (bus, topics, bus-log), the
+# Ceiling 16 (was 15, raised in 7.98.0 for network/socket.kt, the second kind of connection of bus v2; was 14, raised in 7.59.0 for network/payload-fields.kt, the typed payloads as flat fields; was 10, raised in v7.26.1): the 10 shipped files are the bus (bus, topics, bus-log), the
 # supervisor (supervisor, health-monitor), the clock, crash isolation (2 files), the alarm-ringing contract and
 # LatestValue, the sanctioned replacement for state shared between capabilities. FakeBus is a test fixture and no
 # longer counts: it moved to kernel/src/testFixtures.
-KERNEL_CEILING=15
+KERNEL_CEILING=16
 if [ "$KERNEL_FILES" -gt "$KERNEL_CEILING" ]; then
   fail "kernel has $KERNEL_FILES files, ceiling is $KERNEL_CEILING. Adding to the kernel needs a deliberate, reviewed decision (rule 1)."
 else
@@ -321,6 +321,23 @@ if [ -n "$SECOND" ]; then
   fail "a VRT is written outside capabilities/task-storage/.../account/. Ask the account for a move (moveVrt) instead"
 else
   pass "the VRT has one writer"
+fi
+
+echo "== 18. imports between capabilities can only go down (v7.98.0) =="
+# Each one ties two boxes together. What a box declares in its `*-plug.kt` file is its door and does not count. The number is in
+# scripts/weld-baseline.txt: lower it when it falls, never raise it.
+DOORS=$(find capabilities/*/src/main -name '*-plug.kt' -exec sed -nE 's/^(data |enum |sealed )?(class|object|interface) ([A-Za-z]+).*/\3/p' {} + | sort -u | paste -sd'|' -)
+WELDS=0
+for cap in capabilities/*/; do
+  own=$(basename "$cap" | tr -d '-')
+  n=$(grep -rhE "^import com\.eevdf\.capabilities\." --include=*.kt "$cap/src/main" 2>/dev/null | grep -vE "^import com\.eevdf\.capabilities\.$own\." | grep -vcE "\.(${DOORS:-none})$")
+  WELDS=$((WELDS + n))
+done
+WELD_CEILING=$(tr -d '[:space:]' < scripts/weld-baseline.txt 2>/dev/null || echo 0)
+if [ "$WELDS" -gt "$WELD_CEILING" ]; then
+  fail "$WELDS imports from one capability into another; the ceiling is $WELD_CEILING. Ask through a plug instead (see task-scheduling/quota/quota-plug.kt)"
+else
+  pass "$WELDS imports between capabilities (ceiling $WELD_CEILING, lower scripts/weld-baseline.txt as it falls)"
 fi
 
 echo

@@ -5,6 +5,8 @@ import com.eevdf.kernel.network.LevelStats
 import com.eevdf.kernel.network.Priority
 import com.eevdf.kernel.network.ResourceProfile
 import com.eevdf.kernel.network.RouteStats
+import com.eevdf.kernel.network.SocketState
+import com.eevdf.kernel.network.SocketStats
 import com.eevdf.kernel.supervisor.CapabilityHealth
 import com.eevdf.kernel.supervisor.HealthMonitor
 import com.eevdf.capabilities.designsystem.screens.RowTone
@@ -155,6 +157,55 @@ object NetworkMap {
         }
         return out
     }
+
+    // ── Sockets (7.98.0) ──────────────────────────────────────────────────
+
+    /** One row for each socket: its state, how often it was asked, and by whom. Those with a problem first. */
+    fun socketRows(sockets: List<SocketStats>): List<Row> = sockets.map { socket ->
+        val slowest = socket.lines.maxOfOrNull { it.slowestMicros } ?: 0.0
+        val problem = socket.lines.filter { it.failed > 0 }.maxByOrNull { it.failed }?.problem.orEmpty()
+        Row(
+            socket.address, "$DOT ${MessageName.of("net:${socket.address}")}", if (socket.watched) "socket, watched" else "socket",
+            "${number(socket.lines.sumOf { it.asked })} asked · ${number(socket.lines.sumOf { it.failed })} failed · slowest ${millis(slowest)}",
+            if (socket.lines.isEmpty()) "nobody is connected" else "from " + socket.lines.groupBy { it.fromService }.map { (from, l) -> "${owner(from)} ${number(l.sumOf { it.asked })}" }.joinToString(" · "),
+            when (socket.state) {
+                SocketState.MISSING -> "Nothing answers: the box was not started"
+                SocketState.CLOSED -> "Closed, it tries again every 30 s: $problem"
+                SocketState.READY -> if (problem.isEmpty()) "" else "Last problem: $problem"
+            },
+            when { socket.state != SocketState.READY -> Level.PROBLEM; problem.isNotEmpty() -> Level.ATTENTION; else -> Level.OK },
+        )
+    }.sortedWith(compareBy({ -it.level.ordinal }, { it.service }))
+
+    /** Who asks, the last question and answer of each, and while it is watched every one of them, the newest first. */
+    fun socketSheet(socket: SocketStats, time: (Long) -> String): List<Part> {
+        val row = socketRows(listOf(socket)).single()
+        val out = mutableListOf<Part>()
+        out += Part.Title(row.title.removePrefix("$DOT "))
+        out += Part.Note("$DOT " + when (socket.state) { SocketState.READY -> "Answers"; SocketState.MISSING -> "Missing"; SocketState.CLOSED -> "Closed" }, toneOf(row.level))
+        out += Part.Line("Answered by", if (socket.folder.isEmpty()) socket.service else "${socket.service} › ${socket.folder}")
+        if (row.note.isNotEmpty()) out += Part.Note(row.note, toneOf(row.level))
+        for (line in socket.lines) {
+            out += Part.Rule
+            out += Part.Label("${owner(line.fromService)} · ${line.fromFile}")
+            out += Part.Line("Asked", "${number(line.asked)} · ${number(line.failed)} failed", if (line.failed > 0) RowTone.ATTENTION else RowTone.NONE)
+            out += Part.Line("Slowest", millis(line.slowestMicros))
+            if (line.question.isNotEmpty()) { out += Part.Line("Last question", line.question); out += Part.Line("Last answer", line.answer) }
+        }
+        val seen = socket.lines.flatMap { it.seen }.sortedByDescending { it.atMs }
+        if (socket.watched) {
+            out += Part.Rule
+            out += Part.Label("Watched")
+            if (seen.isEmpty()) out += Part.Note("Nothing asked yet. Open the page that uses it, then come back.")
+        }
+        for (one in seen.take(SEEN_SHOWN)) out += Part.Line("${time(one.atMs)}  ${one.question}", one.answer)
+        return out
+    }
+
+    private fun owner(service: String) = MessageName.owners[service] ?: service
+    private fun number(n: Long) = String.format(java.util.Locale.ROOT, "%,d", n)
+    private fun millis(micros: Double) = String.format(java.util.Locale.ROOT, if (micros < 10) "%.4f ms" else "%.2f ms", micros / 1000)
+    private const val SEEN_SHOWN = 60
 
     /** The sheet as plain text, for Copy. */
     fun text(parts: List<Part>): String = parts.joinToString("\n") {
