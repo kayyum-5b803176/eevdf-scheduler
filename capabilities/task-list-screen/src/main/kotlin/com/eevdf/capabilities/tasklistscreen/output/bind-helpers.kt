@@ -25,7 +25,7 @@ import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
  *   • [bindPriorityLabel]   — build the SpannableString with scheduler-class banner
  *   • [applyPillColor]      — tint a badge pill drawable
  *   • [TaskAdapter.setQuotaBarTopMargin] — adaptive gap between the two progress bars
- *   • [TaskAdapter.bindQuotaOnly]       — lightweight partial rebind via TaskAdapter.refreshTimes
+ *   • [TaskAdapter.bindLiveValues]      — everything in a row that changes by the clock alone
  */
 
 internal fun priorityColor(holder: TaskViewHolder, task: Task): Int =
@@ -107,17 +107,15 @@ internal fun TaskAdapter.setQuotaBarTopMargin(holder: TaskViewHolder, bothBarsVi
 }
 
 /**
- * Lightweight partial rebind triggered by [TaskAdapter.refreshTimes].
+ * The one place that writes what changes in a row by the clock alone: quota text and bar, DL badge, RT badge and the card's color.
+ * Called by the full bind and, once a second, by [TaskAdapter.refreshTimes] (which skips the rest, so nothing flickers). Each had its
+ * own copy up to 7.94.5, with different rules, and the row jumped between the two.
  *
- * Updates only quota text/bar, DL badge, RT badge, and card tint — skipping
- * the full view hierarchy rebuild to avoid the per-second flicker.
+ * The quota text and bar are always the task's OWN quota, as it is at [nowMs]. A group above it that is over its quota shows in the
+ * color of the card only: "-0s" on a task that has time left would be wrong.
  */
-internal fun TaskAdapter.bindQuotaOnly(holder: TaskViewHolder, item: TaskDisplayItem) {
+internal fun TaskAdapter.bindLiveValues(holder: TaskViewHolder, item: TaskDisplayItem, nowMs: Long) {
     val task = item.task
-    // Sampled ONCE for this refresh and threaded through every DL/RT/quota
-    // read below (kernel rule 1) — see TaskAdapter.onBindViewHolder's
-    // identical comment for why.
-    val nowMs = System.currentTimeMillis()
 
     val ownQuotaExceeded = task.isQuotaExceeded(nowMs)
     val ownQuotaWarning  = task.isQuotaWarning(nowMs)
@@ -220,6 +218,7 @@ internal fun TaskAdapter.bindQuotaOnly(holder: TaskViewHolder, item: TaskDisplay
         },
         when {
             isRunning         -> R.color.cardStateRunning
+            item.isJumpHighlighted -> R.color.cardStateJumpHighlight
             isDlActive        -> R.color.cardStateDl
             isRtActive        -> R.color.cardStateRt
             cardQuotaExceeded -> R.color.cardStateQuotaExceeded

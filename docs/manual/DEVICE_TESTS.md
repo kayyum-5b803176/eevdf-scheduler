@@ -227,6 +227,11 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Quota of a row (by hand; 7.94.6)
+
+1. A group whose quota is used up, with a task in it that has its own quota and time left. Start any timer and watch that task for ten seconds: it shows its own time left the whole time, never `-0s`.
+2. A task over its own quota: it shows `-` and the time over, and stays that way.
+
 ## Notifications (by hand; 7.94.0)
 
 1. Start a timer: the countdown notification is there; pause: it goes.

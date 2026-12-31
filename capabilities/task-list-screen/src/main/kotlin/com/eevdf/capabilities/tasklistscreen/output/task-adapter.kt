@@ -14,7 +14,6 @@ import com.eevdf.capabilities.taskstorage.IdentityRules
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
 import com.eevdf.capabilities.taskstorage.TaskWake
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 
 /**
  * RecyclerView adapter for the task list.
@@ -31,7 +30,7 @@ import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
  *   • Formatters.kt     — pure duration / SI format functions
  *   • UnitFormat.kt     — unitFormatEnabled-aware fmtFloat/Int/Dur
  *   • CardScale.kt   — applyCardScale / applyCompactMode / applySimpleMode
- *   • BindHelpers.kt    — priority label, pill colour, quota bind, bindQuotaOnly
+ *   • BindHelpers.kt    — priority label, pill colour, bindLiveValues
  *   • NoticeSegments.kt — segmented notice-bar build and fill-update
  */
 class TaskAdapter(
@@ -551,88 +550,9 @@ class TaskAdapter(
         // ── Running state ──────────────────────────────────────────────────────
         holder.viewRunning.visibility = if (isRunning) View.VISIBLE else View.INVISIBLE
 
-        // ── DL budget pill (no emojis, amber / grey) ───────────────────────────
-        if (task.isDlConfigured) {
-            holder.tvDlStatus.visibility = View.VISIBLE
-            val dlActive = task.isDlBudgetActive(nowMs)
-            holder.tvDlStatus.text = if (dlActive) {
-                formatDlDuration(task.dlRuntimeRemainingSeconds(nowMs))
-            } else {
-                val periodRem = task.dlPeriodRemainingSeconds(nowMs)
-                if (periodRem > 0) formatDlDuration(periodRem) else "done"
-            }
-            applyPillColor(holder.tvDlStatus, holder.itemView.context,
-                if (dlActive) R.color.pillDlActive else R.color.pillInactive)
-        } else if (item.isDlHoistedByDescendant) {
-            // A group with no deadline of its own, hoisted because a descendant is DL-active.
-            holder.tvDlStatus.visibility = View.VISIBLE
-            holder.tvDlStatus.text = "DL ↑"
-            applyPillColor(holder.tvDlStatus, holder.itemView.context, R.color.pillDlHoisted)
-        } else {
-            holder.tvDlStatus.visibility = View.GONE
-        }
-
-        // ── RT window pill (green = active, grey = pending / inactive) ─────────
-        if (task.isRtConfigured) {
-            holder.tvRtStatus.visibility = View.VISIBLE
-            val rtWindowActive = RtScheduler.isRtWindowActive(task, nowMs)
-            if (rtWindowActive) {
-                val secsLeft = RtScheduler.nextDeactivationMs(task, nowMs) / 1_000L
-                holder.tvRtStatus.text = "RT · ${formatDlDuration(secsLeft)}"
-                applyPillColor(holder.tvRtStatus, holder.itemView.context, R.color.pillRtActive)
-            } else {
-                val secsUntil = RtScheduler.nextActivationMs(task, nowMs) / 1_000L
-                holder.tvRtStatus.text = if (secsUntil < Long.MAX_VALUE / 1_000L)
-                    "RT in ${formatDlDuration(secsUntil)}" else "RT · off"
-                applyPillColor(holder.tvRtStatus, holder.itemView.context, R.color.pillInactive)
-            }
-        } else if (item.isRtHoistedByDescendant) {
-            holder.tvRtStatus.visibility = View.VISIBLE
-            holder.tvRtStatus.text = "RT ↑"
-            applyPillColor(holder.tvRtStatus, holder.itemView.context, R.color.pillRtHoisted)
-        } else {
-            holder.tvRtStatus.visibility = View.GONE
-        }
-
-        // ── Quota display ──────────────────────────────────────────────────────
-        val quotaExceeded = item.effectiveQuotaExceeded
-        val quotaWarning  = item.effectiveQuotaWarning
-        if (task.isQuotaEnabled) {
-            val remaining = task.quotaRemainingSeconds(nowMs)
-            holder.tvQuotaRemaining.visibility = View.VISIBLE
-            holder.tvQuotaRemaining.text = when {
-                quotaExceeded -> "-${formatQuota(task.quotaOverflowSeconds(nowMs))}"
-                else          -> "+${formatQuota(remaining)}"
-            }
-            holder.tvQuotaRemaining.setTextColor(
-                androidx.core.content.ContextCompat.getColor(
-                    holder.itemView.context,
-                    when {
-                        quotaExceeded -> R.color.quotaTextExceeded
-                        quotaWarning  -> R.color.quotaTextWarning
-                        else          -> R.color.quotaTextNormal
-                    }
-                )
-            )
-            // Quota progress bar
-            holder.progressQuota.visibility = View.VISIBLE
-            holder.progressQuota.progress   = task.quotaProgressPercent(nowMs)
-            val quotaBarColor = androidx.core.content.ContextCompat.getColor(
-                holder.itemView.context,
-                when {
-                    quotaExceeded -> R.color.quotaBarExceeded
-                    quotaWarning  -> R.color.quotaBarWarning
-                    else          -> R.color.quotaBarNormal
-                }
-            )
-            holder.progressQuota.progressTintList =
-                android.content.res.ColorStateList.valueOf(quotaBarColor)
-            // Tighten gap when both bars are showing; restore normal spacing when alone
-            setQuotaBarTopMargin(holder, bothBarsVisible = holder.progressBar.visibility == View.VISIBLE || holder.progressNotice.visibility == View.VISIBLE)
-        } else {
-            holder.tvQuotaRemaining.visibility = View.GONE
-            holder.progressQuota.visibility    = View.GONE
-        }
+        // ── Deadline, realtime, quota and the card's color ─────────────────────
+        // The same function writes them once a second (refreshTimes), so the two can never show different values (7.94.6).
+        bindLiveValues(holder, item, nowMs)
 
         // ── UI Customization: hide non-essential stats in compact / floating mode ──
         applyCompactMode(holder, hideNonEssentialStats)
@@ -640,29 +560,6 @@ class TaskAdapter(
         // ── UI Customization: simple mode — collapse rows on non-selected cards ──
         val isSelected = item.matchesInstance(selectedInstance) || isRunning
         applySimpleMode(holder, simpleModeEnabled, isSelected, hideNonEssentialStats)
-
-        // ── Card highlight ─────────────────────────────────────────────────────
-        val isDlActive = task.isDlBudgetActive(nowMs)
-        // The card's surface and lift: the state's color (running, deadline, quota, group) over the look's own surface.
-        TaskCardStyler.paint(
-            holder.card,
-            when {
-                isRunning  -> 12f
-                isDlActive -> 8f
-                isRtActive -> 7f
-                else       -> 4f
-            },
-            when {
-                isRunning         -> R.color.cardStateRunning
-                item.isJumpHighlighted -> R.color.cardStateJumpHighlight
-                isDlActive        -> R.color.cardStateDl
-                isRtActive        -> R.color.cardStateRt
-                quotaExceeded     -> R.color.cardStateQuotaExceeded
-                quotaWarning      -> R.color.cardStateQuotaWarning
-                task.isGroup      -> R.color.cardStateGroup
-                else              -> null
-            },
-        )
 
         // In simple mode a card tap expands/collapses it; forward to caller too.
         holder.card.setOnClickListener {
@@ -711,7 +608,7 @@ class TaskAdapter(
         val position = holder.bindingAdapterPosition
         if (position !in 0 until itemCount) return
         val item = getItem(position)
-        bindQuotaOnly(holder, item)
+        bindLiveValues(holder, item, System.currentTimeMillis())
         if (isCompletedTab && isSleepView) bindSleepCountdown(holder, item)
         if (isCompletedTab && isWaitView)  bindWaitInfo(holder, item)
         if (isCompletedTab && isWakeView)  bindWakeInfo(holder, item)

@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.94.6 — one place draws the changing part of a row
+
+`versionName` 7.94.5 → 7.94.6, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; the only new compile message is `R`, which Android makes. The real function ran on a stand-in for a row: the group over its quota, the quota refilled or used up since the list was made, a jumped-to row.
+
+- **Quota jumping between `-0s` and the real time.** A full redraw and the once-a-second refresh each had their own copy of the code. The full one asked "is this task or its group over the quota?", as it was when the list was made; the other one "is this task over its quota now?". `bindLiveValues` in `output/bind-helpers.kt` is the only one now, for the quota text and bar, the deadline and realtime badges and the color of the card.
+- The quota of a row is always the task's own. A group over its quota still colors the card.
+- The highlight of the row that a jump through a link landed on stays until that group is left; the refresh took it away within a second.
+
 ## 7.94.5 — three unused notification files are gone
 
 `versionName` 7.94.4 → 7.94.5, `versionCode` untouched. No database change, no change in behaviour. Three files are no longer used: `scripts/apply-7.94.5-deletions.sh`. Not compiled for Android here; the code of the whole app has no new compile message without them.
