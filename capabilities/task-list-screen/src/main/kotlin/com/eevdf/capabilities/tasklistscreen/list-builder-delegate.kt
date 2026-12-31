@@ -8,7 +8,6 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import com.eevdf.capabilities.taskstorage.DoorAcl
 import com.eevdf.capabilities.taskstorage.MembershipAcl
-import com.eevdf.capabilities.taskscheduling.SemaphoreRules
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.IdentityKind
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
@@ -347,7 +346,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     CompletedTabMode.SLEEP ->
                         vm.sleep.buildSleepList(vm.activeTasksIncludingSleeping.value ?: emptyList())
                     CompletedTabMode.WAIT ->
-                        buildWaitList(vm.activeTasksIncludingSleeping.value ?: emptyList())
+                        (vm.activeTasksIncludingSleeping.value ?: emptyList()).let { buildWaitList(it, vm.slots.of(it)) }
                     CompletedTabMode.WAKE ->
                         buildWakeList(vm.activeTasksIncludingSleeping.value ?: emptyList(), vm.wakes.value ?: emptyList())
                 }
@@ -1262,7 +1261,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
      * Symlink rows are pointers to a group elsewhere and show nothing.
      */
     private fun withWaitingCounts(items: List<TaskDisplayItem>): List<TaskDisplayItem> {
-        val counts = SemaphoreRules.waitingCounts(vm.activeTasksIncludingSleeping.value ?: return items)
+        val counts = vm.slots.of(vm.activeTasksIncludingSleeping.value ?: return items).waiting
         if (counts.isEmpty()) return items
         return items.map { item ->
             val n = if (item.symlinkId != null) 0 else counts[item.task.id] ?: 0

@@ -1,6 +1,6 @@
 package com.eevdf.capabilities.addtaskscreen
 
-import com.eevdf.capabilities.taskscheduling.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SlotLimit
 import com.eevdf.capabilities.taskstorage.Task
 
 /**
@@ -14,13 +14,13 @@ internal fun AddTaskActivity.openSemaphoreSheet() = sheet {
     switch("Limit running tasks", draft.semaphoreOn) { draft.semaphoreOn = it }
     if (draft.semaphoreOn) {
         field("Slots (${semaphoreRange()})", draft.semaphoreLimit, numeric = true,
-            check = { TaskChecks.whole(it, SemaphoreRules.MIN_LIMIT, SemaphoreRules.MAX_LIMIT) }) { draft.semaphoreLimit = it }
+            check = { TaskChecks.whole(it, SlotLimit.MIN, SlotLimit.MAX) }) { draft.semaphoreLimit = it }
     }
 }
 
 internal fun AddTaskActivity.populateSemaphoreSection(task: Task) {
     draft.semaphoreOn = task.semaphoreEnabled
-    draft.semaphoreLimit = SemaphoreRules.clampLimit(task.semaphoreLimit).toString()
+    draft.semaphoreLimit = SlotLimit.clamp(task.semaphoreLimit).toString()
 }
 
 internal data class SemaphoreInput(val enabled: Boolean, val limit: Int)
@@ -28,13 +28,13 @@ internal data class SemaphoreInput(val enabled: Boolean, val limit: Int)
 /** What to save for the semaphore; null when it is on with an unusable number. */
 internal fun AddTaskActivity.readSemaphore(): SemaphoreInput? {
     val stored = existingTask
-    val storedLimit = SemaphoreRules.clampLimit(stored?.semaphoreLimit ?: SemaphoreRules.DEFAULT_LIMIT)
+    val storedLimit = SlotLimit.clamp(stored?.semaphoreLimit ?: SlotLimit.DEFAULT)
     if (!slotsAvailable()) return SemaphoreInput(stored?.semaphoreEnabled ?: false, storedLimit)
 
     val typed = draft.semaphoreLimit.trim().toIntOrNull()
     if (!draft.semaphoreOn) {
-        return SemaphoreInput(false, typed?.takeIf { it in SemaphoreRules.MIN_LIMIT..SemaphoreRules.MAX_LIMIT } ?: storedLimit)
+        return SemaphoreInput(false, typed?.takeIf { it in SlotLimit.MIN..SlotLimit.MAX } ?: storedLimit)
     }
-    if (typed == null || typed !in SemaphoreRules.MIN_LIMIT..SemaphoreRules.MAX_LIMIT) return null
+    if (typed == null || typed !in SlotLimit.MIN..SlotLimit.MAX) return null
     return SemaphoreInput(true, typed)
 }

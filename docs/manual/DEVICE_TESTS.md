@@ -227,6 +227,15 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Closed slots box (by hand; 7.98.5)
+
+1. A group with 2 slots and 4 tasks: 2 are in the list, 2 in the Wait tab with their places 1 and 2, the group row says `W: 2`.
+2. Finish one that has a slot: the first one that waits comes. Un-do the finished one: it goes to the back.
+3. Save a new task into the full group: the message says that it waits, and it is in the Wait tab.
+4. Raise the slots to 4: all come. Lower them to 1: nobody is pushed out.
+5. Put one with a slot to sleep: the next one comes. When it wakes up it waits at the back.
+6. Bus log > Map: `scheduler.slot.read`, `scheduler.slot.check`, `scheduler.slot.select`; `slot.read` is asked by the sleep box too.
+
 ## Closed sleep box (by hand; 7.98.4)
 
 1. Moon button on a task: it leaves the list and is in the Sleep tab, soonest first.

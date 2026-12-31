@@ -18,12 +18,12 @@ internal object SleepRules {
 
     /**
      * Ids of every task that is HIDDEN from lists and scheduling: effectively
-     * asleep (its own sleep or an asleep ancestor) OR waiting for a group-semaphore slot (see
-     * [SemaphoreRules]) — itself or through any hidden ancestor. A waiting task
+     * asleep (its own sleep or an asleep ancestor) OR waiting for a group-semaphore slot
+     * ([waiting], from the slots box) — itself or through any hidden ancestor. A waiting task
      * behaves exactly like a sleeping one; only its way back differs.
      */
-    fun hiddenIds(all: List<QueueEntry>): Set<String> {
-        if (all.none { it.isAsleep || it.semaphoreEnabled }) return emptySet()
+    fun hiddenIds(all: List<QueueEntry>, waiting: Set<String>): Set<String> {
+        if (waiting.isEmpty() && all.none { it.isAsleep }) return emptySet()
         val byId = all.associateBy { it.id }
         val memo = HashMap<String, Boolean>(all.size)
         fun hidden(task: QueueEntry, visiting: MutableSet<String>): Boolean {
@@ -31,7 +31,7 @@ internal object SleepRules {
             if (!visiting.add(task.id)) return false          // defensive: parent cycle
             val parent = task.parentId?.let { byId[it] }
             val result = task.isAsleep ||
-                SemaphoreRules.isWaiting(task, parent) ||
+                task.id in waiting ||
                 (parent?.let { hidden(it, visiting) } ?: false)
             visiting.remove(task.id)
             memo[task.id] = result

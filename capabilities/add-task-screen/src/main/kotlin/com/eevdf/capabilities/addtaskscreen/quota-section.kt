@@ -1,7 +1,7 @@
 package com.eevdf.capabilities.addtaskscreen
 
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
-import com.eevdf.capabilities.taskscheduling.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SlotLimit
 import com.eevdf.capabilities.taskstorage.Task
 
 /**
@@ -56,4 +56,4 @@ internal fun AddTaskActivity.readQuota(): Pair<Long, Long>? {
     return parseQuotaInput(draft.quota) to parseQuotaInput(draft.period)
 }
 
-internal fun semaphoreRange() = "${SemaphoreRules.MIN_LIMIT} to ${SemaphoreRules.MAX_LIMIT}"
+internal fun semaphoreRange() = "${SlotLimit.MIN} to ${SlotLimit.MAX}"

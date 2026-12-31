@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.5 — the slots box is closed
+
+`versionName` 7.98.4 → 7.98.5, `versionCode` untouched. No database change; going back is installing 7.98.4. Not compiled for Android here; the new compile messages come only from the missing Android list type. 292 tests of the rules, storage and wakes, 205 of the kernel, 93 of the sync. Old against new: 200,000 random groups (who waits, at which place, who gets a slot, who is hidden) and 5,400 random steps of the real `TaskRepository` on a real database, no difference.
+
+- **One door.** The rules are `internal` in `task-scheduling/slots`. Others ask `SlotsPlug`: `scheduler.slot.read` for who waits and at which place, `scheduler.slot.check` for whether a task that arrives gets a slot at once, `scheduler.slot.select` for who gets the free slots. The limits (1 to 64, usually 4) are `SlotLimit` in the plug.
+- **One file for each job.** The rule file is split: `waiting-tasks.kt`, `arrival.kt`, `free-slots.kt`, and `semaphore-rules.kt` with what they share. The rules themselves are the same lines as before.
+- **The sleep box asks the slots box** through its socket; it used the rule directly until now.
+- **When the box does not answer.** No slot is given or taken and nobody is put to sleep or woken; the lists show every task. A new or moved task is saved and stands at the back of the queue; the next look puts it right.
+- Imports between capabilities: 628 → 618.
+
 ## 7.98.4 — the sleep box is closed
 
 `versionName` 7.98.3 → 7.98.4, `versionCode` untouched. No database change; going back is installing 7.98.3. Not compiled for Android here; the one new compile message comes from the missing Android list type. 291 tests of the rules, storage and wakes, 205 of the kernel, 93 of the sync. For the first time the real `TaskRepository` ran in the test stand, on a real database: 5,400 random steps (new, sleep, wake, done, slots), old against new, the same tasks, VRTs, slots, lists and announcements after every step.

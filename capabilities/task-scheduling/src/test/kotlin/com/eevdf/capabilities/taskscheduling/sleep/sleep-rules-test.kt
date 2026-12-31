@@ -74,7 +74,7 @@ class SleepRulesTest {
 
     @Test fun `parent cycle does not hang`() {
         val a = t("a", parent = "b"); val b = t("b", parent = "a", until = 1_000L)
-        SleepRules.hiddenIds(listOf(a, b))
+        SleepRules.hiddenIds(listOf(a, b), emptySet())
         SleepRules.dueForWake(listOf(a, b), nowMs = 2_000L)
     }
 
@@ -96,9 +96,9 @@ class SleepRulesTest {
 /** A small stand-in for a task. */
 internal data class Entry(
     override val id: String, override val parentId: String?, override val createdAt: Long = 0L, override val isCompleted: Boolean = false,
-    override val sleepUntilEpoch: Long = 0L, override val semaphoreEnabled: Boolean = false, override val semaphoreLimit: Int = SemaphoreRules.DEFAULT_LIMIT,
+    override val sleepUntilEpoch: Long = 0L, override val semaphoreEnabled: Boolean = false, override val semaphoreLimit: Int = SlotLimit.DEFAULT,
     override var semaphoreHeld: Boolean = false, override var semaphoreQueuedAt: Long = 0L,
 ) : QueueEntry
 
 /** What the lists show. */
-internal fun <T : QueueEntry> awake(all: List<T>): List<T> = SleepRules.hiddenIds(all).let { ids -> if (ids.isEmpty()) all else all.filter { it.id !in ids } }
+internal fun <T : QueueEntry> awake(all: List<T>): List<T> = SleepRules.hiddenIds(all, WaitingTasks.queuePositions(all).keys).let { ids -> if (ids.isEmpty()) all else all.filter { it.id !in ids } }

@@ -9,7 +9,7 @@ import com.eevdf.capabilities.taskscheduling.Load
 import com.eevdf.capabilities.taskscheduling.LoadQuestion
 import com.eevdf.capabilities.taskscheduling.QueueEntry
 import com.eevdf.capabilities.taskscheduling.QuotaQuestion
-import com.eevdf.capabilities.taskscheduling.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SlotLimit
 import java.util.UUID
 
 @Entity(tableName = "tasks")
@@ -283,7 +283,7 @@ data class Task(
     //
     // A group with semaphoreEnabled admits at most semaphoreLimit of its DIRECT
     // children at a time; the others WAIT, hidden like a sleeping task — see
-    // [SemaphoreRules] for the whole contract.
+    // `slots/semaphore-rules.kt` in task-scheduling for the whole contract.
     //
     // semaphoreEnabled  — on the GROUP: the semaphore is active. Persists while
     //              the group is not a container; only the user turns it off.
@@ -297,7 +297,7 @@ data class Task(
     // Read by the list/scheduler on EVERY refresh (same reason as the sleep
     // columns), so they live on the row — see the freeze test.
     override val semaphoreEnabled: Boolean = false,
-    override val semaphoreLimit: Int = SemaphoreRules.DEFAULT_LIMIT,
+    override val semaphoreLimit: Int = SlotLimit.DEFAULT,
     override var semaphoreHeld: Boolean = false,
     override var semaphoreQueuedAt: Long = 0L
 ) : QueueEntry {

@@ -1,7 +1,8 @@
 package com.eevdf.capabilities.taskstorage
 
 import com.eevdf.capabilities.taskscheduling.Effort
-import com.eevdf.capabilities.taskscheduling.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SlotChange
+import com.eevdf.capabilities.taskscheduling.SlotPlace
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 
 import androidx.lifecycle.LiveData
@@ -44,6 +45,7 @@ class TaskRepository @Inject constructor(
 ) {
     private val port = net.port(Node("task-storage", "task-repository.kt"))
     private val sleep = SleepAsker(port)
+    private val slots = SlotAsker(port)
     private val order = OrderKeeper(dao, sleep)
 
     val allTasks: LiveData<List<Task>> = dao.getAllTasks()
@@ -58,7 +60,7 @@ class TaskRepository @Inject constructor(
     /**
      * The tasks every list, scheduler and share computation sees: non-completed
      * and NOT hidden: not effectively asleep (own sleep or an asleep ancestor — see
-     * [SleepAsker]) and not waiting for a group-semaphore slot ([SemaphoreRules]). When the sleep box does not answer, all are shown.
+     * [SleepAsker]) and not waiting for a group-semaphore slot ([SlotAsker]). When one of those boxes does not answer, all are shown.
      * A hidden task behaves as if it did not exist; because
      * this is derived from the same Room LiveData, it updates the moment a task
      * is put to sleep or woken.
@@ -287,7 +289,7 @@ class TaskRepository @Inject constructor(
         // A task created in a semaphore group ARRIVES: back of the queue, and it
         // takes a slot only if one is free and nobody waits ahead of it. Stamped
         // in place so the caller's object carries the result.
-        takeSlot(task, rawActive, clock.nowEpochMillis())
+        val slot      = takeSlot(task, rawActive, clock.nowEpochMillis())
         val pool      = sleep.awake(rawActive)
         // The sleep box does not answer: the new task is saved all the same, placed among those that do not sleep themselves.
         val existing  = (pool ?: rawActive.filter { !it.isAsleep }).toMutableList()
@@ -308,8 +310,7 @@ class TaskRepository @Inject constructor(
         EEVDFScheduler.placeNewTask(task, if (parentAsleep) rawActive.filter { !it.isAsleep } else existing)
 
         // A task that has to wait is hidden: it must not distort anyone's average.
-        val waitsForSlot = SemaphoreRules.isWaiting(
-            task, task.parentId?.let { pid -> rawActive.firstOrNull { it.id == pid } })
+        val waitsForSlot = slot?.waits == true && !task.isCompleted && !task.isAsleep
         if (!parentAsleep && !waitsForSlot) existing.add(task)
         val vrt = task.vruntime
         dao.insert(task)
@@ -670,7 +671,7 @@ class TaskRepository @Inject constructor(
      *
      * The caller is responsible for stopping the timer first.
      *
-     * @return false when the sleep box does not answer: nothing was changed.
+     * @return false when the sleep or the slots box does not answer: nothing was changed.
      */
     suspend fun sleepTask(taskId: String, untilEpochMs: Long): Boolean = withContext(Dispatchers.IO) {
         // The lag it keeps must have its last run in it.
@@ -681,7 +682,8 @@ class TaskRepository @Inject constructor(
         if (task.isAsleep) return@withContext true
         // A task still waiting for a semaphore slot cannot be put to sleep: it is not
         // in the scheduler's pool, so there is no state to sleep from.
-        if (SemaphoreRules.isWaiting(task, task.parentId?.let { pid -> all.firstOrNull { it.id == pid } })) return@withContext true
+        val waiting = slots.waiting(all) ?: return@withContext false
+        if (taskId in waiting) return@withContext true
         val hidden   = sleep.hidden(all) ?: return@withContext false
         val siblings = all.filter { it.parentId == task.parentId && !it.isCompleted && it.id !in hidden }
         val lag = EEVDFScheduler.sleepLag(task, siblings)
@@ -700,7 +702,7 @@ class TaskRepository @Inject constructor(
         true
     }
 
-    /** Wakes [taskId] immediately (the Sleep tab's "wake now"), re-placing it like an expired sleeper. False when the sleep box does not answer: nothing was changed. */
+    /** Wakes [taskId] immediately (the Sleep tab's "wake now"), re-placing it like an expired sleeper. False when the sleep or the slots box does not answer: nothing was changed. */
     suspend fun wakeNow(taskId: String): Boolean = withContext(Dispatchers.IO) {
         val all  = dao.getActiveTasksSync().toMutableList()
         val task = all.find { it.id == taskId && it.isAsleep } ?: return@withContext true
@@ -734,7 +736,7 @@ class TaskRepository @Inject constructor(
     /**
      * Places [targets] (taken from [all], mutated in place) and persists: the sleep
      * state here, the VRT by the account, and the derived state of everything awake. Everything is asked before the first save:
-     * false when the sleep box does not answer, and then nothing was stored.
+     * false when the sleep or the slots box does not answer, and then nothing was stored.
      */
     private suspend fun wakeAndPlace(all: List<Task>, targets: List<Task>, nowMs: Long): Boolean {
         // What was hidden before this pass, so a deadline / realtime task that this wake makes runnable
@@ -751,7 +753,7 @@ class TaskRepository @Inject constructor(
             t.sleepLag        = 0.0
             // A woken task ARRIVES in its group: back of the queue, it does not get
             // its old slot back. (Under a group without a semaphore this clears both.)
-            takeSlot(t, all, nowMs)
+            takeSlot(t, all, nowMs) ?: return false
         }
         val hiddenAfter = sleep.hidden(all) ?: return false
         for (t in targets) {
@@ -783,11 +785,15 @@ class TaskRepository @Inject constructor(
 
     // ── Semaphore ─────────────────────────────────────────────────────────────
 
-    /** [task] arrives in its parent: writes what the slot rule gives it into the object; the caller saves it. */
-    private fun takeSlot(task: Task, all: List<Task>, nowMs: Long) {
-        val slot = SemaphoreRules.arrive(task, all, nowMs)
-        task.semaphoreHeld     = slot.held
-        task.semaphoreQueuedAt = slot.queuedAt
+    /**
+     * [task] arrives in its parent: writes what the slots box gives it into the object; the caller saves it. Null when the box does not answer:
+     * then it has no slot and stands at the back of the queue, and the next [reconcileSemaphores] gives it a slot or clears that.
+     */
+    private fun takeSlot(task: Task, all: List<Task>, nowMs: Long): SlotPlace? {
+        val slot = slots.arrive(task, all, nowMs)
+        task.semaphoreHeld     = slot?.held ?: false
+        task.semaphoreQueuedAt = slot?.queuedAt ?: if (task.parentId == null) 0L else nowMs
+        return slot
     }
 
     /**
@@ -799,7 +805,7 @@ class TaskRepository @Inject constructor(
      */
     private suspend fun admitExistingChildren(group: Task) {
         val pool = dao.getActiveTasksSync().filter { it.id != group.id } + group
-        SemaphoreRules.plan(pool, setOf(group.id)).forEach { dao.setSemaphoreSlot(it.id, it.held, it.queuedAt) }
+        slots.changes(pool, setOf(group.id)).orEmpty().forEach { dao.setSemaphoreSlot(it.id, it.held, it.queuedAt) }
     }
 
     /**
@@ -811,16 +817,16 @@ class TaskRepository @Inject constructor(
      * Writes only the slot columns, the admitted waiters' vruntime, and the
      * scheduler cache — never a full row, so it can't clobber a running timer.
      *
-     * When the sleep box does not answer, the rest is left for the next time.
+     * When the sleep or the slots box does not answer, the rest is left for the next time.
      *
      * @return the number of tasks whose slot changed (0 = nothing to do).
      */
     suspend fun reconcileSemaphores(only: Set<String>? = null): Int = withContext(Dispatchers.IO) {
         val all     = dao.getActiveTasksSync()
-        val changes = SemaphoreRules.plan(all, only)
-        if (changes.isEmpty()) return@withContext 0
+        val changes = slots.changes(all, only)
+        if (changes.isNullOrEmpty()) return@withContext 0
         val byId = all.associateBy { it.id }
-        val done = ArrayList<SemaphoreRules.SlotChange>()
+        val done = ArrayList<SlotChange>()
         for (c in changes) {
             val t = byId[c.id] ?: continue
             t.semaphoreHeld     = c.held

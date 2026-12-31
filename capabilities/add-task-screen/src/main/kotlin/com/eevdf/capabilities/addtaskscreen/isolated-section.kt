@@ -1,7 +1,7 @@
 package com.eevdf.capabilities.addtaskscreen
 
 import com.eevdf.capabilities.taskstorage.IdentityKind
-import com.eevdf.capabilities.taskscheduling.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SlotLimit
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 
@@ -239,7 +239,7 @@ internal fun AddTaskActivity.bindIsolated() {
     val slots = s.number("slots")
     slots.onChange {
         draft.semaphoreLimit = it?.toString().orEmpty()
-        slots.error = TaskChecks.whole(draft.semaphoreLimit, SemaphoreRules.MIN_LIMIT, SemaphoreRules.MAX_LIMIT)
+        slots.error = TaskChecks.whole(draft.semaphoreLimit, SlotLimit.MIN, SlotLimit.MAX)
     }
     syncs += {
         s.visible("semaphore-on", slotsAvailable())
@@ -248,7 +248,7 @@ internal fun AddTaskActivity.bindIsolated() {
     }
     errors += {
         slots.error = if (draft.semaphoreOn && slotsAvailable())
-            TaskChecks.whole(draft.semaphoreLimit, SemaphoreRules.MIN_LIMIT, SemaphoreRules.MAX_LIMIT) else null
+            TaskChecks.whole(draft.semaphoreLimit, SlotLimit.MIN, SlotLimit.MAX) else null
     }
 
     // ── Scheduler class ───────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 package com.eevdf.capabilities.backuprestore.logic
 
-import com.eevdf.capabilities.taskscheduling.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SlotLimit
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.clock.SystemClock
@@ -196,7 +196,7 @@ object BackupManager {
         sleepUntilEpoch      = j.optLong("sleepUntilEpoch", 0L),
         sleepLag             = j.optDouble("sleepLag", 0.0),
         semaphoreEnabled     = j.optBoolean("semaphoreEnabled", false),
-        semaphoreLimit       = j.optInt("semaphoreLimit", SemaphoreRules.DEFAULT_LIMIT),
+        semaphoreLimit       = j.optInt("semaphoreLimit", SlotLimit.DEFAULT),
         semaphoreHeld        = j.optBoolean("semaphoreHeld", false),
         semaphoreQueuedAt    = j.optLong("semaphoreQueuedAt", 0L),
     )

@@ -64,9 +64,14 @@ object TaskSchedulingManifest : CapabilityManifest {
         Address("task-scheduling", "deadline", "deadline.count"),   // a socket: what is used of the budget after many runs
         Address("task-scheduling", "load", "load.read"),   // a socket: the load of a task at one moment
         Address("task-scheduling", "load", "load.count"),   // a socket: the load after each of many runs
+        Address("task-scheduling", "slots", "slot.read"),   // a socket: who waits for a slot, and at which place
+        Address("task-scheduling", "slots", "slot.check"),   // a socket: does a task that arrives get a slot at once
+        Address("task-scheduling", "slots", "slot.select"),   // a socket: who gets the free slots
         Address("task-scheduling", "sleep", "sleep.read"),   // a socket: who is hidden (asleep, or waiting for a slot)
         Address("task-scheduling", "sleep", "wake.read"),   // a socket: who must wake now, and who still sleeps
     )
+    // Hidden is asleep or waiting: the sleep box asks the slots box.
+    override val switchCalls: Map<String, Set<Address>> = mapOf("sleep" to setOf(Address("task-scheduling", "slots", "slot.read")))
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // FLAGGED, same debt class as task-storage: reached by direct import

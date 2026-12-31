@@ -2,7 +2,6 @@ package com.eevdf.capabilities.addtaskscreen
 
 import android.widget.Toast
 import com.eevdf.capabilities.taskstorage.IdentityRules
-import com.eevdf.capabilities.taskscheduling.SemaphoreRules
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
@@ -75,9 +74,7 @@ internal fun AddTaskActivity.saveTask() {
     // A task saved into a FULL semaphore group is hidden at once (it waits for a slot), so say so instead of letting it
     // silently vanish after the save.
     val willQueue = parentId != null && parentId != existingTask?.parentId &&
-        !SemaphoreRules.admitsImmediately(
-            parentId, viewModel.activeTasksIncludingSleeping.value ?: emptyList(), excludeId = existingTask?.id,
-        )
+        viewModel.wouldWait(existingTask?.id, parentId)
 
     // ── Task type / notice ────────────────────────────────────────────────────
     val selectedTaskType = draft.taskType

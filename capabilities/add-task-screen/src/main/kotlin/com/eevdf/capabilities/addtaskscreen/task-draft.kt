@@ -1,7 +1,7 @@
 package com.eevdf.capabilities.addtaskscreen
 
 import com.eevdf.capabilities.taskstorage.IdentityKind
-import com.eevdf.capabilities.taskscheduling.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SlotLimit
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 
 /**
@@ -52,7 +52,7 @@ internal class TaskDraft {
     /** The weight worked out from [share]; null while there is no valid share. */
     var autoWeight: Double? = null
     var semaphoreOn = false
-    var semaphoreLimit = SemaphoreRules.DEFAULT_LIMIT.toString()
+    var semaphoreLimit = SlotLimit.DEFAULT.toString()
 
     // ── Scheduler class ───────────────────────────────────────────────────────
     var schedulerOn = false

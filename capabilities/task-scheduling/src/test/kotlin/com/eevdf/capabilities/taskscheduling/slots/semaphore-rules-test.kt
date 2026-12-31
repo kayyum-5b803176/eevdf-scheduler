@@ -1,5 +1,10 @@
 package com.eevdf.capabilities.taskscheduling
 
+import com.eevdf.kernel.eventbus.BusLog
+import com.eevdf.kernel.network.AccessRules
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.supervisor.Supervisor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,7 +19,7 @@ class SemaphoreRulesTest {
 
     /** What `task-storage` does with the answer. */
     private fun arrive(task: Entry, pool: List<Entry>, nowMs: Long) =
-        SemaphoreRules.arrive(task, pool, nowMs).let { task.semaphoreHeld = it.held; task.semaphoreQueuedAt = it.queuedAt }
+        Arrival.arrive(task.id, task.parentId, pool, nowMs).let { task.semaphoreHeld = it.held; task.semaphoreQueuedAt = it.queuedAt }
 
     // ── Hiding ────────────────────────────────────────────────────────────────
 
@@ -30,7 +35,7 @@ class SemaphoreRulesTest {
             t("c", parent = "g", queuedAt = 50L),
         )
         assertEquals(listOf("g", "a", "b"), awake(all).map { it.id })
-        assertEquals(mapOf("g" to 1), SemaphoreRules.waitingCounts(all))
+        assertEquals(mapOf("g" to 1), WaitingTasks.waitingCounts(all))
     }
 
     @Test fun `a waiting group hides its whole subtree`() {
@@ -42,7 +47,7 @@ class SemaphoreRulesTest {
         )
         assertEquals(listOf("g", "holder"), awake(all).map { it.id })
         // only the direct waiter counts towards W, not what it contains
-        assertEquals(mapOf("g" to 1), SemaphoreRules.waitingCounts(all))
+        assertEquals(mapOf("g" to 1), WaitingTasks.waitingCounts(all))
     }
 
     @Test fun `a sleeping child is hidden by sleep and is not counted as waiting`() {
@@ -52,7 +57,7 @@ class SemaphoreRulesTest {
             t("s", parent = "g", asleepUntil = 9_000L),
         )
         assertEquals(listOf("g", "a"), awake(all).map { it.id })
-        assertTrue(SemaphoreRules.waitingCounts(all).isEmpty())
+        assertTrue(WaitingTasks.waitingCounts(all).isEmpty())
     }
 
     @Test fun `semaphore state is kept but inactive when the switch is off`() {
@@ -72,7 +77,7 @@ class SemaphoreRulesTest {
             t("a", parent = "g", created = 10L),
             t("b", parent = "g", created = 20L),
         )
-        val admitted = SemaphoreRules.plan(all, setOf("g"))
+        val admitted = FreeSlots.plan(all, setOf("g"))
         assertEquals(listOf("a", "b"), admitted.map { it.id })
         // these were already there: they keep their place, no re-placement
         assertTrue(admitted.none { it.fromQueue })
@@ -86,7 +91,7 @@ class SemaphoreRulesTest {
             t("late", parent = "g", queuedAt = 30L),
             t("early", parent = "g", queuedAt = 20L),
         )
-        val plan = SemaphoreRules.plan(all, setOf("g"))
+        val plan = FreeSlots.plan(all, setOf("g"))
         // the sleeper loses its slot and stamp…
         assertTrue(plan.any { it.id == "gone" && !it.held && it.queuedAt == 0L })
         // …and the OLDEST waiter is admitted from the queue
@@ -101,7 +106,7 @@ class SemaphoreRulesTest {
             t("a", parent = "g", held = true), t("b", parent = "g", held = true),
             t("c", parent = "g", queuedAt = 10L),
         )
-        assertTrue(SemaphoreRules.plan(all).isEmpty())
+        assertTrue(FreeSlots.plan(all).isEmpty())
     }
 
     @Test fun `holders still fill after a lowered limit once enough have left`() {
@@ -110,7 +115,7 @@ class SemaphoreRulesTest {
             t("a", parent = "g", held = true),
             t("c", parent = "g", queuedAt = 10L), t("d", parent = "g", queuedAt = 11L),
         )
-        assertEquals(listOf("c"), SemaphoreRules.plan(all).filter { it.held }.map { it.id })
+        assertEquals(listOf("c"), FreeSlots.plan(all).filter { it.held }.map { it.id })
     }
 
     @Test fun `raising the limit admits waiters at once and in order`() {
@@ -119,7 +124,7 @@ class SemaphoreRulesTest {
             t("a", parent = "g", held = true),
             t("c", parent = "g", queuedAt = 20L), t("b", parent = "g", queuedAt = 10L),
         )
-        assertEquals(listOf("b", "c"), SemaphoreRules.plan(all).filter { it.held }.map { it.id })
+        assertEquals(listOf("b", "c"), FreeSlots.plan(all).filter { it.held }.map { it.id })
     }
 
     @Test fun `a child group costs exactly one slot whatever it contains`() {
@@ -129,7 +134,7 @@ class SemaphoreRulesTest {
             t("x1", parent = "big"), t("x2", parent = "big"), t("x3", parent = "big"),
             t("leaf", parent = "g", created = 5L),
         )
-        assertEquals(listOf("leaf"), SemaphoreRules.plan(all, setOf("g")).filter { it.held }.map { it.id })
+        assertEquals(listOf("leaf"), FreeSlots.plan(all, setOf("g")).filter { it.held }.map { it.id })
     }
 
     @Test fun `only the named groups are touched`() {
@@ -137,7 +142,7 @@ class SemaphoreRulesTest {
             t("g1", sem = true, limit = 1), t("a", parent = "g1"),
             t("g2", sem = true, limit = 1), t("b", parent = "g2"),
         )
-        assertEquals(listOf("a"), SemaphoreRules.plan(all, setOf("g1")).map { it.id })
+        assertEquals(listOf("a"), FreeSlots.plan(all, setOf("g1")).map { it.id })
     }
 
     @Test fun `stale slot state under a group without a semaphore is cleaned up`() {
@@ -145,8 +150,8 @@ class SemaphoreRulesTest {
             t("g", sem = false),
             t("a", parent = "g", held = true, queuedAt = 3L),
         )
-        val plan = SemaphoreRules.plan(all)
-        assertEquals(listOf(SemaphoreRules.SlotChange("a", false, 0L, false)), plan)
+        val plan = FreeSlots.plan(all)
+        assertEquals(listOf(SlotChange("a", false, 0L, false)), plan)
     }
 
     // ── Arrival ───────────────────────────────────────────────────────────────
@@ -207,10 +212,10 @@ class SemaphoreRulesTest {
     @Test fun `admitsImmediately answers for the creation toast`() {
         val full = listOf(t("g", sem = true, limit = 1), t("a", parent = "g", held = true))
         val open = listOf(t("g", sem = true, limit = 2), t("a", parent = "g", held = true))
-        assertFalse(SemaphoreRules.admitsImmediately("g", full))
-        assertTrue(SemaphoreRules.admitsImmediately("g", open))
-        assertTrue(SemaphoreRules.admitsImmediately(null, full))
-        assertTrue(SemaphoreRules.admitsImmediately("g", listOf(t("g", sem = false))))
+        assertFalse(Arrival.admitsImmediately("g", full))
+        assertTrue(Arrival.admitsImmediately("g", open))
+        assertTrue(Arrival.admitsImmediately(null, full))
+        assertTrue(Arrival.admitsImmediately("g", listOf(t("g", sem = false))))
     }
 
     // ── Wait list ─────────────────────────────────────────────────────────────
@@ -223,13 +228,29 @@ class SemaphoreRulesTest {
             t("w1", parent = "g", queuedAt = 10L),
             t("inside", parent = "w1"),
         )
-        assertEquals(listOf("w1", "w2"), SemaphoreRules.waitingRoots(all).map { it.id })
-        assertEquals(mapOf("w1" to 1, "w2" to 2), SemaphoreRules.queuePositions(all))
+        assertEquals(listOf("w1", "w2"), WaitingTasks.waitingRoots(all).map { it.id })
+        assertEquals(mapOf("w1" to 1, "w2" to 2), WaitingTasks.queuePositions(all))
     }
 
     @Test fun `limit is clamped to 1 to 64`() {
-        assertEquals(1, SemaphoreRules.clampLimit(0))
-        assertEquals(64, SemaphoreRules.clampLimit(500))
-        assertEquals(4, SemaphoreRules.DEFAULT_LIMIT)
+        assertEquals(1, SlotLimit.clamp(0))
+        assertEquals(64, SlotLimit.clamp(500))
+        assertEquals(4, SlotLimit.DEFAULT)
+    }
+
+    @Test fun `it answers through its sockets, the sleep box asks it too, and without it nobody claims to know`() {
+        val all = listOf(t("g", sem = true, limit = 1), t("a", parent = "g", held = true), t("w", parent = "g", queuedAt = 9L), t("new", parent = "g"))
+        val net = CoreRouter(Supervisor(), BusLog(), AccessRules.fromManifests(listOf(TaskSchedulingManifest)))
+        val port = net.port(Node("task-scheduling", "x.kt"))
+        val read = port.connect(SlotsPlug.READ); val check = port.connect(SlotsPlug.CHECK); val select = port.connect(SlotsPlug.SELECT); val sleep = port.connect(SleepPlug.SLEEP)
+        startSleep(net)
+        assertEquals(listOf(false, false, false, false), listOf(read.ask(SlotQuestion(all)).known, check.ask(SlotArrival("n", "g", all, 1L)).known, select.ask(SlotRound(all, null)).known, sleep.ask(SleepQuestion(all)).known))
+        assertTrue("a list without slots needs no slots box", sleep.ask(SleepQuestion(listOf(t("x")))).known)
+        startSlots(net)
+        assertEquals(mapOf("new" to 1, "w" to 2), read.ask(SlotQuestion(all)).place)
+        assertEquals(true to 10L, check.ask(SlotArrival("n", "g", all, 1L)).let { it.waits to it.queuedAt })
+        assertEquals(listOf(false, false), listOf("free", null).map { check.ask(SlotArrival("n", it, all + t("free"), 1L)).waits })
+        assertEquals(emptyList<SlotChange>(), select.ask(SlotRound(all, null)).changes)
+        assertEquals(setOf("w", "new"), sleep.ask(SleepQuestion(all)).hidden)
     }
 }

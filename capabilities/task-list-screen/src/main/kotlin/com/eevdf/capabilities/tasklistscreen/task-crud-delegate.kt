@@ -1,6 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen
 
-import com.eevdf.capabilities.taskscheduling.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SlotLimit
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 import com.eevdf.capabilities.taskstorage.TaskTimerState
@@ -58,10 +58,10 @@ internal class TaskCrudDelegate(private val vm: TaskViewModel) {
         val prev = vm.repository.getTaskById(task.id) ?: return
         val pool = vm.activeTasksIncludingSleeping.value ?: emptyList()
         val queuesChildren = task.semaphoreEnabled && !prev.semaphoreEnabled &&
-            pool.count { it.parentId == task.id && !it.isAsleep } > SemaphoreRules.clampLimit(task.semaphoreLimit)
+            pool.count { it.parentId == task.id && !it.isAsleep } > SlotLimit.clamp(task.semaphoreLimit)
         val newParent = task.parentId
         val queuesItself = newParent != null && newParent != prev.parentId &&
-            !SemaphoreRules.admitsImmediately(newParent, pool, excludeId = task.id)
+            vm.slots.wouldWait(task.id, newParent, pool, vm.clock.nowEpochMillis())
         if (queuesChildren || queuesItself) vm.sleep.pauseSubtreeIfCurrent(task.id)
     }
 
