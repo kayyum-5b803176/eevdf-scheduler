@@ -15,7 +15,10 @@ import com.eevdf.capabilities.runhistory.RunLogEntry
 import com.eevdf.capabilities.settingsstorage.contract.AutoSwitchPrefs
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDao
+import com.eevdf.capabilities.taskscheduling.LoadAnswer
+import com.eevdf.capabilities.taskscheduling.LoadQuestion
 import com.eevdf.capabilities.taskstorage.scheduling.LoadEwmaReconstructor
+import com.eevdf.kernel.network.Line
 import com.github.mikephil.charting.charts.*
 import com.github.mikephil.charting.components.Legend
 import com.github.mikephil.charting.components.LimitLine
@@ -41,6 +44,7 @@ class StatsChartsTab(
     private val taskDao: TaskDao,
     private val runLogDao: RunLogDao,
     private val clock: com.eevdf.kernel.clock.Clock,
+    private val load: Line<LoadQuestion, LoadAnswer>,
 ) {
     private val pal = StatRows.colors(ctx)
     private val window = screen.menu("charts-window")
@@ -174,6 +178,7 @@ class StatsChartsTab(
                     seedDaily     = seedDaily,
                     windowStartMs = fromMs,
                     nowMs         = nowMs,
+                    loadOf        = load::ask,
                 )
             }
             renderLoadAverageChart(loadSamples, fromMs, nowMs)

@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.3 — the load box is closed
+
+`versionName` 7.98.2 → 7.98.3, `versionCode` untouched. No database change; going back is installing 7.98.2. Not compiled for Android here; the new compile messages come only from the missing Android list type. 290 tests of the rules, storage and wakes, 205 of the kernel, 93 of the sync. Old against new: 20,000 random timelines (215,180 history rows), 5,000 charts and 500,000 tasks of the status bar, no difference; the account's 15,120 comparisons with the old way of counting show none either.
+
+- **One door.** The rule is `internal` in `task-scheduling/load`. The status bar, the history, the account and the charts ask `LoadPlug`: `scheduler.load.read` for the load at one moment, `scheduler.load.count` for the load after each of many runs. When a stored load stays and when it is worked out anew was decided in the history; it is part of the rule and is in the box now.
+- **When the box does not answer.** The status bar says `load: ?`, the charts are empty. A run is saved with its time as always; its load is marked "not known" (-1), is never shown or used, and is worked out at the next look at the presses.
+- Removed because nothing used it: `EevdfSchedulerService.getStats`.
+- Imports between capabilities: 647 → 630, mostly because the load types belong to the plug.
+
 ## 7.98.2 — the deadline box is closed
 
 `versionName` 7.98.1 → 7.98.2, `versionCode` untouched. No database change; going back is installing 7.98.1. Two files are no longer used: `scripts/apply-7.98.2-deletions.sh`. Not compiled for Android here; the one new compile message is an Android name. 286 tests of the rules, storage and wakes, 205 of the kernel, 93 of the sync; 500,000 random tasks get the same deadline answers as from the old functions, and the account's 15,120 comparisons with the old way of counting show no difference.

@@ -3,6 +3,7 @@ package com.eevdf.capabilities.taskstorage
 import android.util.Log
 import com.eevdf.capabilities.runhistory.TimelineRun
 import com.eevdf.capabilities.taskscheduling.DeadlinePlug
+import com.eevdf.capabilities.taskscheduling.LoadPlug
 import com.eevdf.capabilities.taskscheduling.QuotaPlug
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.network.Address
@@ -57,7 +58,7 @@ enum class MoveReason {
 internal fun startAccount(db: TaskDatabase, net: CoreRouter, clock: Clock) {
     val figures = net.port(Node("task-storage", "account", "run-account.kt"))
     val vrt = net.port(Node("task-storage", "account", "vrt-account.kt"))
-    AccountEndpoints(net, RunAccount(db, figures.connect(QuotaPlug.COUNT), figures.connect(DeadlinePlug.COUNT)), VrtAccount(db, vrt, clock)).serve()
+    AccountEndpoints(net, RunAccount(db, figures.connect(QuotaPlug.COUNT), figures.connect(DeadlinePlug.COUNT), figures.connect(LoadPlug.READ)), VrtAccount(db, vrt, clock)).serve()
 }
 
 /**

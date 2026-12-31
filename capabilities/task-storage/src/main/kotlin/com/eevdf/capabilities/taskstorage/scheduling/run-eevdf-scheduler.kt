@@ -45,8 +45,4 @@ class EevdfSchedulerService @Inject constructor() {
 
     fun syncPinnedWeights(allTasks: List<Task>): List<Task> =
         EEVDFScheduler.syncPinnedWeights(allTasks)
-
-    fun getStats(
-        tasks: List<Task>, groupsEnabled: Boolean = false, runningId: String? = null, nowMs: Long,
-    ): SchedulerStats = EEVDFScheduler.getStats(tasks, groupsEnabled, runningId, nowMs = nowMs)
 }

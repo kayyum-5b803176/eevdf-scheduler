@@ -2,7 +2,8 @@ package com.eevdf.capabilities.taskstorage.scheduling
 
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.Load
-import com.eevdf.capabilities.taskscheduling.LoadRule
+import com.eevdf.capabilities.taskscheduling.LoadAnswer
+import com.eevdf.capabilities.taskscheduling.LoadQuestion
 import com.eevdf.capabilities.runhistory.RunDailySummary
 import com.eevdf.capabilities.runhistory.RunLogEntry
 
@@ -54,7 +55,7 @@ object LoadEwmaReconstructor {
      * @param cognitive Cognitive EWMA as % of max slider (0–100).
      * @param physical  Physical EWMA as % of max slider (0–100).
      * @param emotional Emotional EWMA as % of max slider (0–100).
-     * @param combined  Composite load via [LoadRule.shown], 0–100.
+     * @param combined  The one number that is shown, 0–100.
      */
     data class LoadSample(
         val epochMs:   Long,
@@ -79,6 +80,12 @@ object LoadEwmaReconstructor {
     ) {
         /** True if this anchor carries real data (non-zero in at least one dimension). */
         val hasData: Boolean get() = cognitive > 0.0 || physical > 0.0 || emotional > 0.0
+
+        /** False for a run whose load could not be worked out yet. */
+        val isKnown: Boolean get() = cognitive >= 0.0
+
+        /** Asks what is left of it at [t], after resting. */
+        fun at(t: Long) = LoadQuestion("chart", Load(epochMs, Effort(cognitive, physical, emotional)), 0L, Effort.NONE, t)
     }
 
     // ── Reconstruction ────────────────────────────────────────────────────────
@@ -102,6 +109,7 @@ object LoadEwmaReconstructor {
      *                      exists within reach.  May be null.
      * @param windowStartMs Start of the analysis window (epoch ms).
      * @param nowMs         Current time (epoch ms).
+     * @param loadOf        The load box. When it does not answer there are no samples.
      * @return ~60 evenly-spaced [LoadSample]s, or empty when no snapshots exist.
      */
     fun reconstruct(
@@ -111,6 +119,7 @@ object LoadEwmaReconstructor {
         seedDaily:     RunDailySummary?,
         windowStartMs: Long,
         nowMs:         Long,
+        loadOf:        (LoadQuestion) -> LoadAnswer,
     ): List<LoadSample> {
         if (windowStartMs >= nowMs) return emptyList()
 
@@ -118,7 +127,7 @@ object LoadEwmaReconstructor {
         val anchors = ArrayList<Anchor>(logEntries.size + dailyEntries.size + 2)
 
         // Seed anchor (state just before the window opens)
-        val seed = resolveSeed(seedEntry, seedDaily, windowStartMs)
+        val seed = resolveSeed(seedEntry, seedDaily, windowStartMs, loadOf)
         if (seed != null) anchors.add(seed)
 
         // Tier 2: daily anchors — epochMs = end of that calendar day (UTC)
@@ -129,7 +138,7 @@ object LoadEwmaReconstructor {
                 physical  = d.loadSnapshotPhysical,
                 emotional = d.loadSnapshotEmotional,
             )
-            if (a.epochMs > windowStartMs) anchors.add(a)
+            if (a.epochMs > windowStartMs && a.isKnown) anchors.add(a)
         }
 
         // Tier 1: session-end anchors — epochMs = startEpoch + durationSecs × 1000
@@ -141,7 +150,7 @@ object LoadEwmaReconstructor {
                 physical  = e.loadSnapshotPhysical,
                 emotional = e.loadSnapshotEmotional,
             )
-            if (a.epochMs in (windowStartMs + 1)..nowMs) anchors.add(a)
+            if (a.epochMs in (windowStartMs + 1)..nowMs && a.isKnown) anchors.add(a)
         }
 
         anchors.sortBy { it.epochMs }
@@ -155,12 +164,12 @@ object LoadEwmaReconstructor {
         val samples = ArrayList<LoadSample>(64)
         var t = windowStartMs
         while (t <= nowMs) {
-            val sample = sampleAt(t, anchors)
+            val sample = sampleAt(t, anchors, loadOf)
             if (sample != null) samples.add(sample)
             t += sampleInterval
         }
         // Always include the current moment
-        val last = sampleAt(nowMs, anchors)
+        val last = sampleAt(nowMs, anchors, loadOf)
         if (last != null && (samples.isEmpty() || samples.last().epochMs < nowMs)) {
             samples.add(last)
         }
@@ -180,6 +189,7 @@ object LoadEwmaReconstructor {
         seedEntry:     RunLogEntry?,
         seedDaily:     RunDailySummary?,
         windowStartMs: Long,
+        loadOf:        (LoadQuestion) -> LoadAnswer,
     ): Anchor? {
         // Build candidate anchors from both seeds
         val candidates = buildList {
@@ -203,7 +213,7 @@ object LoadEwmaReconstructor {
         val best = candidates.maxByOrNull { it.epochMs } ?: return null
 
         // Decay from seed epoch to window start
-        val rested = LoadRule.rested(Load(best.epochMs, Effort(best.cognitive, best.physical, best.emotional)), windowStartMs).effort
+        val rested = loadOf(best.at(windowStartMs)).takeIf { it.known }?.effort ?: return null
         return Anchor(
             epochMs   = windowStartMs,
             cognitive = rested.cognitive,
@@ -215,9 +225,9 @@ object LoadEwmaReconstructor {
     /**
      * Computes the EWMA state at time [t] by finding the most recent anchor
      * at or before [t] and applying idle decay forward to [t].
-     * Returns null when no anchors exist before or at [t].
+     * Returns null when no anchors exist before or at [t], or the load box does not answer.
      */
-    private fun sampleAt(t: Long, anchors: List<Anchor>): LoadSample? {
+    private fun sampleAt(t: Long, anchors: List<Anchor>, loadOf: (LoadQuestion) -> LoadAnswer): LoadSample? {
         // Binary search: last anchor with epochMs ≤ t
         var lo = 0; var hi = anchors.size - 1; var best = -1
         while (lo <= hi) {
@@ -227,24 +237,16 @@ object LoadEwmaReconstructor {
         }
         if (best < 0) return null
 
-        val anchor = anchors[best]
-        val (c, p, e) = LoadRule.rested(Load(anchor.epochMs, Effort(anchor.cognitive, anchor.physical, anchor.emotional)), t).effort
-
-        return toSample(t, c, p, e)
+        val load = loadOf(anchors[best].at(t))
+        if (!load.known) return null
+        val (c, p, e) = load.effort
+        // Each kind is already a percentage, as it is stored.
+        return LoadSample(
+            epochMs   = t,
+            cognitive = c.toFloat().coerceIn(0f, 100f),
+            physical  = p.toFloat().coerceIn(0f, 100f),
+            emotional = e.toFloat().coerceIn(0f, 100f),
+            combined  = load.shown.toFloat().coerceIn(0f, 100f),
+        )
     }
-
-    /**
-     * Converts stored EWMA anchor values to a [LoadSample].
-     *
-     * Anchor values are stored in the 0–100 scale (same as [Task.loadFactor])
-     * so no domain conversion is needed — each dimension is already a
-     * percentage and [LoadRule.shown] is a simple average of the three.
-     */
-    private fun toSample(epochMs: Long, c: Double, p: Double, e: Double) = LoadSample(
-        epochMs   = epochMs,
-        cognitive = c.toFloat().coerceIn(0f, 100f),
-        physical  = p.toFloat().coerceIn(0f, 100f),
-        emotional = e.toFloat().coerceIn(0f, 100f),
-        combined  = LoadRule.shown(Effort(c, p, e)).toFloat().coerceIn(0f, 100f),
-    )
 }

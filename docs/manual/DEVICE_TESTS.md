@@ -227,6 +227,14 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Closed load box (by hand; 7.98.3)
+
+1. Status bar: "load" has the same number as before the update, and falls slowly while nothing runs.
+2. Start a task: the load does not jump, it climbs slowly. Pause: it stays where it was and falls slowly.
+3. Close the app while a task runs, open it later: no jump.
+4. Statistics > Charts: the load average and the load profile look as before.
+5. Bus log > Map: `scheduler.load.read` (asked by the list, the account, and the statistics after you opened the charts) and `scheduler.load.count` (asked by the history).
+
 ## Closed deadline box (by hand; 7.98.2)
 
 1. A deadline task in the list: the DL badge with the budget that is left, first in the Schedule tab, as before.

@@ -53,7 +53,7 @@ data class RunLogEntry(
     /**
      * EWMA snapshot at the moment this session ended — the person-load state
      * immediately after the task stopped running.  Stored in the 0–7 raw scale
-     * (matching the slider range) so `LoadRule.shown` can be applied
+     * (matching the slider range) so the load box can use it
      * directly without any rescaling.
      *
      * Defaults to 0.0 for entries recorded before v4.13.0 (no snapshot available);

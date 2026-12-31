@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 import com.eevdf.capabilities.taskscheduling.DeadlineQuestion
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.Load
-import com.eevdf.capabilities.taskscheduling.LoadRule
+import com.eevdf.capabilities.taskscheduling.LoadQuestion
 import com.eevdf.capabilities.taskscheduling.QueueEntry
 import com.eevdf.capabilities.taskscheduling.QuotaQuestion
 import com.eevdf.capabilities.taskscheduling.SemaphoreRules
@@ -224,7 +224,7 @@ data class Task(
     //              which it was last advanced.  Decays toward `loadFactor` while
     //              the task is running and toward 0 while idle, over a 24-hour
     //              smoothing window (LOAD_WINDOW_SECONDS).  Computed lazily from
-    //              elapsed wall-time (no background sampler) — see LoadRule.
+    //              elapsed wall-time (no background sampler) — see the load box.
     //
     // The stats bar shows the SUM of every task's current loadAverage.
 
@@ -310,15 +310,11 @@ data class Task(
     /** What the quota box needs to know of this task (`QuotaPlug.READ`). */
     fun quotaQuestion(nowMs: Long) = QuotaQuestion(name, quotaSeconds, quotaPeriodSeconds, quotaPeriodStartEpoch, quotaUsedSeconds, nowMs)
 
-    /** The load at [nowMs]. [effort]: what it climbs towards since its start, when it is running; null: it rests. */
-    fun loadAt(nowMs: Long, effort: Effort?): Effort {
-        val last = if (loadLastUpdateEpoch == 0L) null else Load(loadLastUpdateEpoch, Effort(loadAvgCognitive, loadAvgPhysical, loadAvgEmotional))
-        return when {
-            effort != null && startTimeEpoch > 0L -> LoadRule.afterRun(last, startTimeEpoch, nowMs, effort).effort
-            last != null                          -> LoadRule.rested(last, nowMs).effort
-            else                                  -> Effort.NONE
-        }
-    }
+    /** What the load box needs to know of this task (`LoadPlug.READ`). [effort]: what it climbs towards since its start, when it is running; null: it rests. */
+    fun loadQuestion(nowMs: Long, effort: Effort?) = LoadQuestion(
+        name, if (loadLastUpdateEpoch == 0L) null else Load(loadLastUpdateEpoch, Effort(loadAvgCognitive, loadAvgPhysical, loadAvgEmotional)),
+        if (effort == null) 0L else startTimeEpoch, effort ?: Effort.NONE, nowMs,
+    )
 
     // ── Scheduler class helpers ───────────────────────────────────────────────
 

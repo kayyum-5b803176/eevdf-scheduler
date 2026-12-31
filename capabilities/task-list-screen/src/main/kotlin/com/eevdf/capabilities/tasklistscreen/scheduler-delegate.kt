@@ -92,7 +92,7 @@ internal class SchedulerDelegate(private val vm: TaskViewModel) {
         val groupsEnabled = vm.groupsEnabled.value ?: false
         val running       = vm.currentTask.value?.takeIf { it.isRunning }
         val effort        = running?.let { vm.repository.effortOf(it) }
-        vm._stats.postValue(EEVDFScheduler.getStats(allTasks, groupsEnabled, running?.id, effort, nowMs = vm.clock.nowEpochMillis()))
+        vm._stats.postValue(EEVDFScheduler.getStats(allTasks, groupsEnabled, running?.id, effort, nowMs = vm.clock.nowEpochMillis(), loadOf = vm.load::of))
     }
 
     /**

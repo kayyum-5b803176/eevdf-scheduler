@@ -202,6 +202,8 @@ CORRECTED IN v6.10.2 — the Phase 2 split created a dependency CYCLE.
 | `scheduler.quota.count` | `Address("task-scheduling", "quota", "quota.count")` | a socket: what is used of a quota after many runs | task-storage |
 | `scheduler.deadline.read` | `Address("task-scheduling", "deadline", "deadline.read")` | a socket: what is left of a deadline budget now, and when the next period starts | task-list-screen, task-wake |
 | `scheduler.deadline.count` | `Address("task-scheduling", "deadline", "deadline.count")` | a socket: what is used of the budget after many runs | task-storage |
+| `scheduler.load.read` | `Address("task-scheduling", "load", "load.read")` | a socket: the load of a task at one moment | stats-screens, task-list-screen, task-storage |
+| `scheduler.load.count` | `Address("task-scheduling", "load", "load.count")` | a socket: the load after each of many runs | task-storage |
 
 ### task-storage
 

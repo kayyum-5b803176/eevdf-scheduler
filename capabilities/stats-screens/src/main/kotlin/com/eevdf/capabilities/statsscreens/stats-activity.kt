@@ -4,6 +4,7 @@ import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.runhistory.RunLogDao
+import com.eevdf.capabilities.taskscheduling.LoadPlug
 import com.eevdf.capabilities.taskscheduling.QuotaPlug
 import com.eevdf.capabilities.taskstorage.TaskDao
 import com.eevdf.kernel.network.CoreRouter
@@ -26,8 +27,9 @@ class StatsActivity : ScreenActivity() {
     override val screenName = "stats"
 
     override fun onScreen(screen: ScreenHandle) {
-        StatsOverviewTab(this, lifecycleScope, screen, taskDao, runLogDao, clock, net.port(Node("stats-screens", "stats-activity.kt")).connect(QuotaPlug.READ))
-        StatsChartsTab(this, lifecycleScope, screen, taskDao, runLogDao, clock)
+        val boxes = net.port(Node("stats-screens", "stats-activity.kt"))
+        StatsOverviewTab(this, lifecycleScope, screen, taskDao, runLogDao, clock, boxes.connect(QuotaPlug.READ))
+        StatsChartsTab(this, lifecycleScope, screen, taskDao, runLogDao, clock, boxes.connect(LoadPlug.READ))
         StatsCalendarTab(this, lifecycleScope, screen, taskDao, runLogDao, clock)
     }
 }

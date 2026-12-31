@@ -11,6 +11,7 @@ object StatsScreensManifest : CapabilityManifest {
     override val subscribes: Set<Topic<*>> = emptySet()
     override val calls: Set<Address> = setOf(
         Address("task-scheduling", "quota", "quota.read"),   // a socket: the card of quotas that are over or nearly
+        Address("task-scheduling", "load", "load.read"),   // a socket: the load charts
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

@@ -6,7 +6,9 @@ import com.eevdf.capabilities.runhistory.TimelineRun
 import com.eevdf.capabilities.taskscheduling.DeadlineRuns
 import com.eevdf.capabilities.taskscheduling.DeadlineUse
 import com.eevdf.capabilities.taskscheduling.Effort
-import com.eevdf.capabilities.taskscheduling.LoadRule
+import com.eevdf.capabilities.taskscheduling.Load
+import com.eevdf.capabilities.taskscheduling.LoadAnswer
+import com.eevdf.capabilities.taskscheduling.LoadQuestion
 import com.eevdf.capabilities.taskscheduling.QuotaRuns
 import com.eevdf.capabilities.taskscheduling.QuotaUse
 import com.eevdf.capabilities.taskscheduling.RunEnd
@@ -19,11 +21,14 @@ import com.eevdf.kernel.network.Line
  * matter who caused a change (a timer, a notice, the closed app, another device, the edit page, a restore), nobody has to report a run,
  * and a number that was damaged is put right the next time the table changes.
  *
- * How much a run uses up is not decided here: those rules are task-scheduling's (the quota box, the deadline box, [LoadRule]).
+ * How much a run uses up is not decided here: those rules are task-scheduling's (the quota box, the deadline box, the load box).
  *
  * All of it happens inside a save, and those come one after the other, so [settled] needs no lock.
  */
-internal class RunAccount(private val db: TaskDatabase, private val quota: Line<QuotaRuns, QuotaUse>, private val deadline: Line<DeadlineRuns, DeadlineUse>) {
+internal class RunAccount(
+    private val db: TaskDatabase, private val quota: Line<QuotaRuns, QuotaUse>, private val deadline: Line<DeadlineRuns, DeadlineUse>,
+    private val load: Line<LoadQuestion, LoadAnswer>,
+) {
 
     private val dao = db.accountDao()
 
@@ -53,11 +58,12 @@ internal class RunAccount(private val db: TaskDatabase, private val quota: Line<
         settled.keys.retainAll(rows.mapTo(HashSet()) { it.id })
     }
 
-    /** The load of a task is the one at the end of its last run. A task without a calculated run keeps what it has. */
+    /** The load of a task is the one at the end of its last run. A task without a calculated run keeps what it has, and so does one whose load is not known. */
     private suspend fun settleLoads() = db.withTransaction {
         val stored = dao.storedLoads().associateBy { it.taskId }
-        for (last in dao.lastLoads()) if (stored[last.taskId] != last) {
-            dao.setLoad(last.taskId, last.endAt, last.cognitive, last.physical, last.emotional, LoadRule.shown(Effort(last.cognitive, last.physical, last.emotional)))
+        for (last in dao.lastLoads()) if (stored[last.taskId] != last && last.cognitive >= 0.0) {
+            val end = load.ask(LoadQuestion(last.taskId, Load(last.endAt, Effort(last.cognitive, last.physical, last.emotional)), 0L, Effort.NONE, last.endAt))
+            if (end.known) dao.setLoad(last.taskId, last.endAt, last.cognitive, last.physical, last.emotional, end.shown)
         }
     }
 

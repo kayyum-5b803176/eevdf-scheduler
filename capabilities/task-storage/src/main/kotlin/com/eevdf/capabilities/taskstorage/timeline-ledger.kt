@@ -2,6 +2,7 @@ package com.eevdf.capabilities.taskstorage
 
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.Load
+import com.eevdf.capabilities.taskscheduling.LoadPlug
 import androidx.room.Entity
 import androidx.room.withTransaction
 import com.eevdf.capabilities.runhistory.TimelineRun
@@ -27,6 +28,10 @@ internal class TimelineLedger(private val db: TaskDatabase, private val port: Po
 
     private val presses = db.pressDao()
     private val tasks = db.taskDao()
+    private val loads = port.connect(LoadPlug.COUNT)
+
+    /** The load box did not answer the last time: the next look works out everything again. (The first look after a start always does.) */
+    private var loadMissing = false
 
     /** What the last [refresh] was based on; a difference means an older press arrived, and everything is worked out again. */
     private var beginId: String? = null
@@ -81,7 +86,7 @@ internal class TimelineLedger(private val db: TaskDatabase, private val port: Po
         if (doubled.isNotEmpty()) presses.deleteOldRows(doubled.map { it.id })
 
         val state = presses.clockState()
-        var full = everything || restored || clock == null || state != clockState || start.id != beginId || presses.countBefore(frozenAt) != frozenCount || presses.tasksMissingTotals() > 0
+        var full = everything || restored || loadMissing || clock == null || state != clockState || start.id != beginId || presses.countBefore(frozenAt) != frozenCount || presses.tasksMissingTotals() > 0
         if (full) clock = newClock()
         // A press that shows a clock was set by hand moves other presses too: then work everything out again.
         val (since, found) = (if (full) null else pressesFrom(maxOf(frozenAt, start.at), clock!!, fresh = false))
@@ -93,16 +98,19 @@ internal class TimelineLedger(private val db: TaskDatabase, private val port: Po
         val existing = before.associateBy { it.id }
         val touched = all.map { it.taskId }.distinct()
         val previousLoad = touched.mapNotNull { id ->
-            presses.lastRowBefore(id, since)?.let { id to Load(it.endAt, Effort(it.c, it.p, it.e)) }
+            presses.lastRowBefore(id, since)?.takeIf { it.c >= 0.0 }?.let { id to Load(it.endAt, Effort(it.c, it.p, it.e)) }
         }.toMap()
         val sliders = db.taskLoadFactorDao()
         val targets = touched.associateWith { id -> TaskLoadFactor.effort(sliders.get(id), tasks.getTaskById(id)?.loadFactor ?: 0.0) }
         val doors = all.map { it.startedBy.door }.filter { it.isNotEmpty() }.distinct().associateWith { db.taskMembershipDao().getById(it) }
+        var noLoad = false
         val after = TimelineBook.rows(
             all, start.at, existing, previous = presses.lastRunBefore(since),
             groupsOf = { press -> doors[press.door].let { TimelineBook.groups(press.taskId, it?.taskId, it?.groupId, parents) } },
             loadBefore = previousLoad, targets = { targets.getValue(it) },
+            loadsOf = { runs -> loads.ask(runs).also { if (!it.known) noLoad = true } },
         )
+        loadMissing = noLoad
 
         val keep = after.mapTo(HashSet()) { it.id }
         val gone = before.filter { it.id !in keep }

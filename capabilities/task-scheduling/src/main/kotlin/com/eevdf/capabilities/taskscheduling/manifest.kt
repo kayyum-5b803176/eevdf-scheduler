@@ -62,6 +62,8 @@ object TaskSchedulingManifest : CapabilityManifest {
         Address("task-scheduling", "quota", "quota.count"),   // a socket: what is used of a quota after many runs
         Address("task-scheduling", "deadline", "deadline.read"),   // a socket: what is left of a deadline budget now, and when the next period starts
         Address("task-scheduling", "deadline", "deadline.count"),   // a socket: what is used of the budget after many runs
+        Address("task-scheduling", "load", "load.read"),   // a socket: the load of a task at one moment
+        Address("task-scheduling", "load", "load.count"),   // a socket: the load after each of many runs
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

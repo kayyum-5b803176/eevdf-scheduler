@@ -2,25 +2,14 @@ package com.eevdf.capabilities.taskscheduling
 
 import kotlin.math.exp
 
-/** Three numbers from 0 to 100, one for each kind of effort. */
-data class Effort(val cognitive: Double, val physical: Double, val emotional: Double) {
-    companion object {
-        val NONE = Effort(0.0, 0.0, 0.0)
-        fun even(all: Double) = Effort(all, all, all)
-    }
-}
-
-/** The load a task had at [at] (epoch ms). */
-data class Load(val at: Long, val effort: Effort)
-
 /**
  * The load of a task: it climbs slowly towards the task's own effort while the task runs, and fades slowly while it rests. The only place of
- * this rule (7.96.1). Each kind has its own pace: thinking is over within a day, the body needs a night, feelings two or three days.
+ * this rule (7.96.1), and nobody outside this folder can use it (7.98.3): they ask [LoadPlug]. Each kind has its own pace: thinking is over within a day, the body needs a night, feelings two or three days.
  *
  * It climbs only for the time that was worked. The time before the start is rest, however long it was, and a task that never ran starts
  * at 0. Pure: "now" is always given.
  */
-object LoadRule {
+internal object LoadRule {
 
     private const val HOUR = 3_600.0
     private const val COGNITIVE_SECONDS = 6 * HOUR
@@ -33,6 +22,20 @@ object LoadRule {
     /** The load at [nowMs] of a run that began at [startMs], after [before] (null: it never ran). Also for a run that is still going. */
     fun afterRun(before: Load?, startMs: Long, nowMs: Long, effort: Effort): Load =
         towards(before?.let { rested(it, startMs).copy(at = startMs) } ?: Load(startMs, Effort.NONE), effort, nowMs)
+
+    /**
+     * The load after each of [runs], oldest first. A stored one stays while everything before it stayed and a run can lead to it; from the first
+     * other one on all are worked out anew, because each load goes on from the one before.
+     */
+    fun after(runs: List<LoadRun>, before: Load?, effort: Effort): List<Effort> {
+        var load = before
+        var anew = false
+        return runs.map { run ->
+            val kept = run.stored?.let { Load(run.end, it) }?.takeIf { !anew && isPossible(it, load, run.start) }
+            if (kept == null) anew = true
+            (kept ?: afterRun(load, run.start, run.end, effort)).also { load = it }.effort
+        }
+    }
 
     /** True when a run could have led to [load]: it is not more than the hardest work in that time would give. */
     fun isPossible(load: Load, before: Load?, startMs: Long): Boolean {
