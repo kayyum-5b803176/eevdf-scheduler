@@ -7,14 +7,16 @@ import com.eevdf.capabilities.taskscheduling.DeadlineRule
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.Load
 import com.eevdf.capabilities.taskscheduling.LoadRule
+import com.eevdf.capabilities.taskscheduling.QueueEntry
 import com.eevdf.capabilities.taskscheduling.QuotaRule
+import com.eevdf.capabilities.taskscheduling.SemaphoreRules
 import com.eevdf.capabilities.taskscheduling.Usage
 import java.util.UUID
 
 @Entity(tableName = "tasks")
 data class Task(
     @PrimaryKey
-    val id: String = UUID.randomUUID().toString(),
+    override val id: String = UUID.randomUUID().toString(),
     val name: String,
     val description: String = "",
     val priority: Int,
@@ -38,7 +40,7 @@ data class Task(
     val color: Int = 0,
 
     // cgroup hierarchy
-    val parentId: String? = null,
+    override val parentId: String? = null,
     val isGroup: Boolean = false,
     var isGroupExpanded: Boolean = true,
 
@@ -51,7 +53,7 @@ data class Task(
     // Timer state
     var remainingSeconds: Long = timeSliceSeconds,
     var isRunning: Boolean = false,
-    var isCompleted: Boolean = false,
+    override var isCompleted: Boolean = false,
     var totalRunTime: Long = 0L,
     var runCount: Int = 0,
 
@@ -115,7 +117,7 @@ data class Task(
      */
     val internalWeight: Double? = null,
 
-    val createdAt: Long = System.currentTimeMillis(),
+    override val createdAt: Long = System.currentTimeMillis(),
 
     // ── Quota / cgroup CPU bandwidth control ─────────────────────────────────
     //
@@ -275,7 +277,7 @@ data class Task(
     // Read by the list/scheduler on EVERY refresh, which is why these live on
     // the row (a join on that path costs frame time) — see the freeze test.
     val sleepDurationSeconds: Long = 0L,
-    var sleepUntilEpoch: Long = 0L,
+    override var sleepUntilEpoch: Long = 0L,
     var sleepLag: Double = 0.0,
 
     // ── Semaphore (group admission control) ───────────────────────────────────
@@ -295,13 +297,13 @@ data class Task(
     //
     // Read by the list/scheduler on EVERY refresh (same reason as the sleep
     // columns), so they live on the row — see the freeze test.
-    val semaphoreEnabled: Boolean = false,
-    val semaphoreLimit: Int = SemaphoreRules.DEFAULT_LIMIT,
-    var semaphoreHeld: Boolean = false,
-    var semaphoreQueuedAt: Long = 0L
-) {
+    override val semaphoreEnabled: Boolean = false,
+    override val semaphoreLimit: Int = SemaphoreRules.DEFAULT_LIMIT,
+    override var semaphoreHeld: Boolean = false,
+    override var semaphoreQueuedAt: Long = 0L
+) : QueueEntry {
     /** True while this task's OWN sleep is active (a sleeping ancestor is checked by [SleepRules]). */
-    val isAsleep: Boolean get() = sleepUntilEpoch > 0L
+    override val isAsleep: Boolean get() = sleepUntilEpoch > 0L
 
     /** Effective EEVDF weight. Uses auto-calc value when available, else falls back to priority. */
     val weight: Double get() = internalWeight ?: priority.toDouble()

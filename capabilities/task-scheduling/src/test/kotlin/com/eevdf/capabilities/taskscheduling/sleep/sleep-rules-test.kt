@@ -1,4 +1,4 @@
-package com.eevdf.capabilities.taskstorage
+package com.eevdf.capabilities.taskscheduling
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -7,9 +7,7 @@ import org.junit.Test
 /** Pure rules for task sleep / wake — hiding, group subtrees, wake ordering. */
 class SleepRulesTest {
 
-    private fun t(id: String, parent: String? = null, group: Boolean = false, until: Long = 0L) =
-        Task(id = id, name = id, priority = 4, timeSliceSeconds = 60L,
-             parentId = parent, isGroup = group, sleepUntilEpoch = until)
+    private fun t(id: String, parent: String? = null, until: Long = 0L) = Entry(id, parent, sleepUntilEpoch = until)
 
     @Test fun `awake task is visible and own sleep hides it`() {
         val all = listOf(t("a"), t("b", until = 5_000L))
@@ -19,9 +17,9 @@ class SleepRulesTest {
 
     @Test fun `sleeping group hides its whole subtree without touching the children`() {
         val all = listOf(
-            t("g", group = true, until = 9_000L),
+            t("g", until = 9_000L),
             t("c1", parent = "g"),
-            t("sub", parent = "g", group = true),
+            t("sub", parent = "g"),
             t("c2", parent = "sub"),
             t("other"),
         )
@@ -31,7 +29,7 @@ class SleepRulesTest {
     }
 
     @Test fun `child with its own sleep stays separate from the group's`() {
-        val all = listOf(t("g", group = true), t("c", parent = "g", until = 7_000L), t("d", parent = "g"))
+        val all = listOf(t("g"), t("c", parent = "g", until = 7_000L), t("d", parent = "g"))
         assertEquals(listOf("g", "d"), SleepRules.awake(all).map { it.id })
     }
 
@@ -47,12 +45,12 @@ class SleepRulesTest {
     }
 
     @Test fun `expired child behind a still-sleeping group is not due`() {
-        val all = listOf(t("g", group = true, until = 9_000L), t("c", parent = "g", until = 1_000L))
+        val all = listOf(t("g", until = 9_000L), t("c", parent = "g", until = 1_000L))
         assertTrue(SleepRules.dueForWake(all, nowMs = 5_000L).isEmpty())
     }
 
     @Test fun `parent is woken before its expired child`() {
-        val all = listOf(t("c", parent = "g", until = 1_000L), t("g", group = true, until = 2_000L))
+        val all = listOf(t("c", parent = "g", until = 1_000L), t("g", until = 2_000L))
         // pass 1: only the group (the child is still behind it)
         assertEquals(listOf("g"), SleepRules.dueForWake(all, nowMs = 5_000L).map { it.id })
         // once the group is awake the child becomes due
@@ -62,7 +60,7 @@ class SleepRulesTest {
 
     @Test fun `sleep roots skip children already covered by a sleeping group`() {
         val all = listOf(
-            t("g", group = true, until = 9_000L),
+            t("g", until = 9_000L),
             t("c", parent = "g", until = 4_000L),    // own sleep, but under a sleeping group
             t("x", until = 3_000L),
             t("awake"),
@@ -76,3 +74,10 @@ class SleepRulesTest {
         SleepRules.dueForWake(listOf(a, b), nowMs = 2_000L)
     }
 }
+
+/** A small stand-in for a task. */
+internal data class Entry(
+    override val id: String, override val parentId: String?, override val createdAt: Long = 0L, override val isCompleted: Boolean = false,
+    override val sleepUntilEpoch: Long = 0L, override val semaphoreEnabled: Boolean = false, override val semaphoreLimit: Int = SemaphoreRules.DEFAULT_LIMIT,
+    override var semaphoreHeld: Boolean = false, override var semaphoreQueuedAt: Long = 0L,
+) : QueueEntry

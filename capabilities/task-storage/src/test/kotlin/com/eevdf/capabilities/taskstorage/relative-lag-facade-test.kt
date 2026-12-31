@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.taskscheduling.SleepRules
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -1,6 +1,6 @@
 package com.eevdf.capabilities.backuprestore.logic
 
-import com.eevdf.capabilities.taskstorage.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SemaphoreRules
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.clock.SystemClock

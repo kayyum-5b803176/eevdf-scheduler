@@ -15,9 +15,11 @@ import com.eevdf.kernel.eventbus.Topics
  *   fair/       EEVDF: VRT, lag, virtual deadline, placing a new or woken task
  *   shares/     the share of each task, fixed shares, the fairness number
  *   load/       how a task's load climbs while it runs and fades while it rests
+ *   sleep/      who sleeps, who is hidden, who wakes now
+ *   slots/      the waiting slots of a group (semaphore): who has one, who waits, who is next
  *   next/       puts the rules together: the one order of the app ([OrderRule])
  *
- * [SchedTask] is a task as these rules see it; [Usage] and [RunEnd] are what quota and deadline share.
+ * [SchedTask] is a task as these rules see it, [QueueEntry] as sleep and slots see it; [Usage] and [RunEnd] are what quota and deadline share.
  */
 
 /**
@@ -38,7 +40,7 @@ import com.eevdf.kernel.eventbus.Topics
  *                      (This is what lived in :core/scheduler.)
  *
  *   task-storage     = owns Task, and therefore owns every Task-aware adapter:
- *                      task-schedule-bridge, scheduler-facade, load-average,
+ *                      task-schedule-bridge, scheduler-facade,
  *                      load-ewma-reconstructor, run-eevdf-scheduler,
  *                      run-rt-scheduler — all now in
  *                      task-storage/scheduling/. (This is what lived in

@@ -2,7 +2,7 @@ package com.eevdf.capabilities.addtaskscreen
 
 import android.widget.Toast
 import com.eevdf.capabilities.taskstorage.IdentityRules
-import com.eevdf.capabilities.taskstorage.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SemaphoreRules
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler

@@ -19,7 +19,8 @@ dependencies {
     implementation(project(":kernel"))
     // One-way as of v6.10.2: task-storage -> task-scheduling. The reverse edge
     // is gone; task-scheduling no longer knows Task at all.
-    implementation(project(":capabilities:task-scheduling"))
+    // `api`: Task is a QueueEntry, so whoever uses Task must see that type.
+    api(project(":capabilities:task-scheduling"))
     // TaskRepository writes run-log entries, and scheduling/load-ewma-reconstructor.kt
     // (moved here in v6.10.2) reads RunLogEntry/RunDailySummary.
     implementation(project(":capabilities:run-history"))
@@ -37,7 +38,7 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
-    // Unit tests (src/test) — SleepRulesTest, TaskSchemaFreezeTest and the hardlink-ACL
+    // Unit tests (src/test) — TaskSchemaFreezeTest and the hardlink-ACL
     // tests. Without these the module's `test` task cannot compile at all (the existing
     // tests import org.junit and kotlin.reflect.full). No new coordinates: both are
     // already used by sibling modules (task-scheduling, backup-restore).

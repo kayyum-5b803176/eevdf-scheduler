@@ -1,5 +1,8 @@
 package com.eevdf.capabilities.taskstorage
+
 import com.eevdf.capabilities.taskscheduling.Effort
+import com.eevdf.capabilities.taskscheduling.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SleepRules
 import com.eevdf.capabilities.runhistory.RunLogRepository
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 
@@ -279,7 +282,7 @@ class TaskRepository @Inject constructor(
         // A task created in a semaphore group ARRIVES: back of the queue, and it
         // takes a slot only if one is free and nobody waits ahead of it. Stamped
         // in place so the caller's object carries the result.
-        SemaphoreRules.stamp(task, rawActive, clock.nowEpochMillis())
+        takeSlot(task, rawActive, clock.nowEpochMillis())
         val existing  = SleepRules.awake(rawActive).toMutableList()
         // A task added INTO a sleeping group is hidden with it, so it is placed
         // among that group's own (non-sleeping) children and kept out of the
@@ -316,7 +319,7 @@ class TaskRepository @Inject constructor(
             // semaphore rules, never by a caller's (possibly stale) copy.
             val rejoined = prev.parentId != task.parentId || (prev.isCompleted && !task.isCompleted)
             val next = if (rejoined) {
-                SemaphoreRules.arrive(task, dao.getActiveTasksSync(), clock.nowEpochMillis())
+                task.copy().also { takeSlot(it, dao.getActiveTasksSync(), clock.nowEpochMillis()) }
             } else {
                 task.copy(semaphoreHeld = prev.semaphoreHeld, semaphoreQueuedAt = prev.semaphoreQueuedAt)
             }
@@ -523,7 +526,7 @@ class TaskRepository @Inject constructor(
             val carried = membershipAclDao.getForChildKey(MembershipAclKeys.membership(promoted.id))
             // The promoted placement is a new home for the task: an arrival there.
             val moved = task.copy(parentId = promoted.groupId, vruntime = promoted.vruntime)
-            SemaphoreRules.stamp(moved, dao.getActiveTasksSync(), clock.nowEpochMillis())
+            takeSlot(moved, dao.getActiveTasksSync(), clock.nowEpochMillis())
             dao.update(moved)
             taskMembershipDao.deleteById(promoted.id)
             removeMembershipAcl(promoted.id)
@@ -991,7 +994,7 @@ class TaskRepository @Inject constructor(
             t.sleepLag        = 0.0
             // A woken task ARRIVES in its group: back of the queue, it does not get
             // its old slot back. (Under a group without a semaphore this clears both.)
-            SemaphoreRules.stamp(t, all, nowMs)
+            takeSlot(t, all, nowMs)
         }
         // The woken ones are saved in full just after this; for the rest only the derived columns moved.
         recalculateAndSave(SleepRules.awake(all))
@@ -1019,6 +1022,13 @@ class TaskRepository @Inject constructor(
             (t.schedulerClass == "dl_sched_class" || t.schedulerClass == "rt_sched_class")
 
     // ── Semaphore ─────────────────────────────────────────────────────────────
+
+    /** [task] arrives in its parent: writes what the slot rule gives it into the object; the caller saves it. */
+    private fun takeSlot(task: Task, all: List<Task>, nowMs: Long) {
+        val slot = SemaphoreRules.arrive(task, all, nowMs)
+        task.semaphoreHeld     = slot.held
+        task.semaphoreQueuedAt = slot.queuedAt
+    }
 
     /**
      * Switching a semaphore ON: the oldest [Task.semaphoreLimit] existing children

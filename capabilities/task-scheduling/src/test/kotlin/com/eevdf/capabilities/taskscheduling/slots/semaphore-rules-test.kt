@@ -1,4 +1,4 @@
-package com.eevdf.capabilities.taskstorage
+package com.eevdf.capabilities.taskscheduling
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,35 +8,24 @@ import org.junit.Test
 /** Pure rules for the group semaphore — hiding, FIFO admission, arrival, no eviction. */
 class SemaphoreRulesTest {
 
-    private fun t(
-        id: String,
-        parent: String? = null,
-        group: Boolean = false,
-        sem: Boolean = false,
-        limit: Int = 2,
-        held: Boolean = false,
-        queuedAt: Long = 0L,
-        created: Long = 0L,
-        asleepUntil: Long = 0L,
-        schedulerClass: String = "fair_sched_class",
-    ) = Task(
-        id = id, name = id, priority = 4, timeSliceSeconds = 60L,
-        parentId = parent, isGroup = group, createdAt = created,
-        sleepUntilEpoch = asleepUntil, schedulerClass = schedulerClass,
-        semaphoreEnabled = sem, semaphoreLimit = limit,
-        semaphoreHeld = held, semaphoreQueuedAt = queuedAt,
-    )
+    private fun t(id: String, parent: String? = null, sem: Boolean = false, limit: Int = 2, held: Boolean = false, queuedAt: Long = 0L,
+                  created: Long = 0L, asleepUntil: Long = 0L) =
+        Entry(id, parent, created, false, asleepUntil, sem, limit, held, queuedAt)
+
+    /** What `task-storage` does with the answer. */
+    private fun arrive(task: Entry, pool: List<Entry>, nowMs: Long) =
+        SemaphoreRules.arrive(task, pool, nowMs).let { task.semaphoreHeld = it.held; task.semaphoreQueuedAt = it.queuedAt }
 
     // ── Hiding ────────────────────────────────────────────────────────────────
 
     @Test fun `no semaphore means nothing is hidden and the same list comes back`() {
-        val all = listOf(t("g", group = true), t("a", parent = "g"), t("b", parent = "g"))
+        val all = listOf(t("g"), t("a", parent = "g"), t("b", parent = "g"))
         assertTrue(SleepRules.awake(all) === all)
     }
 
     @Test fun `a child without a slot is hidden, holders stay visible`() {
         val all = listOf(
-            t("g", group = true, sem = true, limit = 2),
+            t("g", sem = true, limit = 2),
             t("a", parent = "g", held = true), t("b", parent = "g", held = true),
             t("c", parent = "g", queuedAt = 50L),
         )
@@ -46,9 +35,9 @@ class SemaphoreRulesTest {
 
     @Test fun `a waiting group hides its whole subtree`() {
         val all = listOf(
-            t("g", group = true, sem = true, limit = 1),
+            t("g", sem = true, limit = 1),
             t("holder", parent = "g", held = true),
-            t("sub", parent = "g", group = true, queuedAt = 9L),
+            t("sub", parent = "g", queuedAt = 9L),
             t("inner", parent = "sub"),
         )
         assertEquals(listOf("g", "holder"), SleepRules.awake(all).map { it.id })
@@ -56,19 +45,9 @@ class SemaphoreRulesTest {
         assertEquals(mapOf("g" to 1), SemaphoreRules.waitingCounts(all))
     }
 
-    @Test fun `realtime and deadline children queue like everyone else`() {
-        val all = listOf(
-            t("g", group = true, sem = true, limit = 1),
-            t("a", parent = "g", held = true),
-            t("rt", parent = "g", queuedAt = 5L, schedulerClass = "rt_sched_class"),
-            t("dl", parent = "g", queuedAt = 6L, schedulerClass = "dl_sched_class"),
-        )
-        assertEquals(listOf("g", "a"), SleepRules.awake(all).map { it.id })
-    }
-
     @Test fun `a sleeping child is hidden by sleep and is not counted as waiting`() {
         val all = listOf(
-            t("g", group = true, sem = true, limit = 2),
+            t("g", sem = true, limit = 2),
             t("a", parent = "g", held = true),
             t("s", parent = "g", asleepUntil = 9_000L),
         )
@@ -78,7 +57,7 @@ class SemaphoreRulesTest {
 
     @Test fun `semaphore state is kept but inactive when the switch is off`() {
         val all = listOf(
-            t("g", group = true, sem = false),
+            t("g", sem = false),
             t("a", parent = "g", held = false, queuedAt = 7L),
         )
         assertTrue(SleepRules.awake(all) === all)
@@ -88,7 +67,7 @@ class SemaphoreRulesTest {
 
     @Test fun `switching on admits the oldest N by creation time`() {
         val all = listOf(
-            t("g", group = true, sem = true, limit = 2),
+            t("g", sem = true, limit = 2),
             t("c", parent = "g", created = 30L),
             t("a", parent = "g", created = 10L),
             t("b", parent = "g", created = 20L),
@@ -102,7 +81,7 @@ class SemaphoreRulesTest {
 
     @Test fun `a freed slot goes to the oldest waiter`() {
         val all = listOf(
-            t("g", group = true, sem = true, limit = 1),
+            t("g", sem = true, limit = 1),
             t("gone", parent = "g", held = true, queuedAt = 1L, asleepUntil = 5_000L),   // just slept
             t("late", parent = "g", queuedAt = 30L),
             t("early", parent = "g", queuedAt = 20L),
@@ -118,7 +97,7 @@ class SemaphoreRulesTest {
 
     @Test fun `lowering the limit never evicts a holder`() {
         val all = listOf(
-            t("g", group = true, sem = true, limit = 1),
+            t("g", sem = true, limit = 1),
             t("a", parent = "g", held = true), t("b", parent = "g", held = true),
             t("c", parent = "g", queuedAt = 10L),
         )
@@ -127,7 +106,7 @@ class SemaphoreRulesTest {
 
     @Test fun `holders still fill after a lowered limit once enough have left`() {
         val all = listOf(
-            t("g", group = true, sem = true, limit = 2),
+            t("g", sem = true, limit = 2),
             t("a", parent = "g", held = true),
             t("c", parent = "g", queuedAt = 10L), t("d", parent = "g", queuedAt = 11L),
         )
@@ -136,7 +115,7 @@ class SemaphoreRulesTest {
 
     @Test fun `raising the limit admits waiters at once and in order`() {
         val all = listOf(
-            t("g", group = true, sem = true, limit = 3),
+            t("g", sem = true, limit = 3),
             t("a", parent = "g", held = true),
             t("c", parent = "g", queuedAt = 20L), t("b", parent = "g", queuedAt = 10L),
         )
@@ -145,8 +124,8 @@ class SemaphoreRulesTest {
 
     @Test fun `a child group costs exactly one slot whatever it contains`() {
         val all = listOf(
-            t("g", group = true, sem = true, limit = 2),
-            t("big", parent = "g", group = true, held = true),
+            t("g", sem = true, limit = 2),
+            t("big", parent = "g", held = true),
             t("x1", parent = "big"), t("x2", parent = "big"), t("x3", parent = "big"),
             t("leaf", parent = "g", created = 5L),
         )
@@ -155,15 +134,15 @@ class SemaphoreRulesTest {
 
     @Test fun `only the named groups are touched`() {
         val all = listOf(
-            t("g1", group = true, sem = true, limit = 1), t("a", parent = "g1"),
-            t("g2", group = true, sem = true, limit = 1), t("b", parent = "g2"),
+            t("g1", sem = true, limit = 1), t("a", parent = "g1"),
+            t("g2", sem = true, limit = 1), t("b", parent = "g2"),
         )
         assertEquals(listOf("a"), SemaphoreRules.plan(all, setOf("g1")).map { it.id })
     }
 
     @Test fun `stale slot state under a group without a semaphore is cleaned up`() {
         val all = listOf(
-            t("g", group = true, sem = false),
+            t("g", sem = false),
             t("a", parent = "g", held = true, queuedAt = 3L),
         )
         val plan = SemaphoreRules.plan(all)
@@ -173,21 +152,21 @@ class SemaphoreRulesTest {
     // ── Arrival ───────────────────────────────────────────────────────────────
 
     @Test fun `arriving with a free slot and an empty queue takes the slot`() {
-        val pool = listOf(t("g", group = true, sem = true, limit = 2), t("a", parent = "g", held = true))
+        val pool = listOf(t("g", sem = true, limit = 2), t("a", parent = "g", held = true))
         val n = t("n", parent = "g")
-        SemaphoreRules.stamp(n, pool, nowMs = 1_000L)
+        arrive(n, pool, nowMs = 1_000L)
         assertTrue(n.semaphoreHeld)
         assertEquals(1_000L, n.semaphoreQueuedAt)
     }
 
     @Test fun `arriving at a full group queues at the back`() {
         val pool = listOf(
-            t("g", group = true, sem = true, limit = 1),
+            t("g", sem = true, limit = 1),
             t("a", parent = "g", held = true, queuedAt = 400L),
             t("w", parent = "g", queuedAt = 5_000L),
         )
         val n = t("n", parent = "g")
-        SemaphoreRules.stamp(n, pool, nowMs = 1_000L)
+        arrive(n, pool, nowMs = 1_000L)
         assertFalse(n.semaphoreHeld)
         // strictly after every stamp already in the queue, even if the clock is behind
         assertEquals(5_001L, n.semaphoreQueuedAt)
@@ -195,53 +174,53 @@ class SemaphoreRulesTest {
 
     @Test fun `a newcomer never jumps ahead of a waiter even if a slot looks free`() {
         val pool = listOf(
-            t("g", group = true, sem = true, limit = 2),
+            t("g", sem = true, limit = 2),
             t("a", parent = "g", held = true),
             t("w", parent = "g", queuedAt = 10L),
         )
         val n = t("n", parent = "g")
-        SemaphoreRules.stamp(n, pool, nowMs = 99L)
+        arrive(n, pool, nowMs = 99L)
         assertFalse(n.semaphoreHeld)
     }
 
     @Test fun `a woken child queues like a new arrival and does not get its old slot back`() {
         val pool = listOf(
-            t("g", group = true, sem = true, limit = 1),
+            t("g", sem = true, limit = 1),
             t("other", parent = "g", held = true, queuedAt = 50L),
         )
         // it held a slot before it slept; sleeping cleared that, so it arrives with nothing
         val woken = t("woken", parent = "g", held = false, queuedAt = 0L)
-        SemaphoreRules.stamp(woken, pool, nowMs = 100L)
+        arrive(woken, pool, nowMs = 100L)
         assertFalse(woken.semaphoreHeld)
         assertTrue(woken.semaphoreQueuedAt > 50L)
     }
 
     @Test fun `arriving under a group without a semaphore clears the slot fields`() {
-        val pool = listOf(t("g", group = true, sem = false))
+        val pool = listOf(t("g", sem = false))
         val n = t("n", parent = "g", held = true, queuedAt = 8L)
-        SemaphoreRules.stamp(n, pool, nowMs = 100L)
+        arrive(n, pool, nowMs = 100L)
         assertFalse(n.semaphoreHeld)
         assertEquals(0L, n.semaphoreQueuedAt)
-        SemaphoreRules.stamp(n.copy(parentId = null), pool, nowMs = 100L)   // root: no parent at all
+        arrive(n.copy(parentId = null), pool, nowMs = 100L)   // root: no parent at all
     }
 
     @Test fun `admitsImmediately answers for the creation toast`() {
-        val full = listOf(t("g", group = true, sem = true, limit = 1), t("a", parent = "g", held = true))
-        val open = listOf(t("g", group = true, sem = true, limit = 2), t("a", parent = "g", held = true))
+        val full = listOf(t("g", sem = true, limit = 1), t("a", parent = "g", held = true))
+        val open = listOf(t("g", sem = true, limit = 2), t("a", parent = "g", held = true))
         assertFalse(SemaphoreRules.admitsImmediately("g", full))
         assertTrue(SemaphoreRules.admitsImmediately("g", open))
         assertTrue(SemaphoreRules.admitsImmediately(null, full))
-        assertTrue(SemaphoreRules.admitsImmediately("g", listOf(t("g", group = true, sem = false))))
+        assertTrue(SemaphoreRules.admitsImmediately("g", listOf(t("g", sem = false))))
     }
 
     // ── Wait list ─────────────────────────────────────────────────────────────
 
     @Test fun `wait list roots are in arrival order and nested contents are reached through their group`() {
         val all = listOf(
-            t("g", group = true, sem = true, limit = 1),
+            t("g", sem = true, limit = 1),
             t("a", parent = "g", held = true),
             t("w2", parent = "g", queuedAt = 20L),
-            t("w1", parent = "g", queuedAt = 10L, group = true),
+            t("w1", parent = "g", queuedAt = 10L),
             t("inside", parent = "w1"),
         )
         assertEquals(listOf("w1", "w2"), SemaphoreRules.waitingRoots(all).map { it.id })

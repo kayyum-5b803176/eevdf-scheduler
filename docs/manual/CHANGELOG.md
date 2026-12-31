@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.96.3 — sleep and waiting slots have their own folders
+
+`versionName` 7.96.2 → 7.96.3, `versionCode` untouched. No database change, no change in behaviour. Moved files: `scripts/apply-7.96.3-deletions.sh`. Not compiled for Android here; the new compile messages come only from the missing Android list type. On 60,000 random task trees the old and the new rules give the same 716,559 answers; 253 tests of the scheduling, storage and wake rules and 91 of the sync pass.
+
+- `SleepRules` is in `task-scheduling/sleep`, `SemaphoreRules` in `task-scheduling/slots`, their tests too. All rules of the scheduler are in `task-scheduling` now, except how the fairness number (VRT) is counted.
+- The rules see a task as `QueueEntry`, a short list of what they need; `Task` is one, so nothing is copied. For that `task-storage` shows `task-scheduling` to whoever uses it (`api` in its gradle file).
+- The slot rule no longer writes into the task. `arrive` answers which slot a task gets, and `TaskRepository` writes it.
+- The test "realtime and deadline children queue like everyone else" is gone: the slot rule cannot see the class of a task any more.
+
 ## 7.96.2 — one deadline period rule
 
 `versionName` 7.96.1 → 7.96.2, `versionCode` untouched. No database change, no change in behaviour. Not compiled for Android here; no new compile message. 2,000,000 random periods give the same start, deadline and next start as the old copy, and 202 tests of the scheduling and wake rules pass.

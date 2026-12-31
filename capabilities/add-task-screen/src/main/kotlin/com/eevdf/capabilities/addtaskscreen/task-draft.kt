@@ -1,7 +1,7 @@
 package com.eevdf.capabilities.addtaskscreen
 
 import com.eevdf.capabilities.taskstorage.IdentityKind
-import com.eevdf.capabilities.taskstorage.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SemaphoreRules
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 
 /**

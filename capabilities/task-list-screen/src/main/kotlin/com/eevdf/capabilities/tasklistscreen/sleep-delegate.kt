@@ -1,7 +1,7 @@
 package com.eevdf.capabilities.tasklistscreen
 
 import androidx.lifecycle.viewModelScope
-import com.eevdf.capabilities.taskstorage.SleepRules
+import com.eevdf.capabilities.taskscheduling.SleepRules
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler

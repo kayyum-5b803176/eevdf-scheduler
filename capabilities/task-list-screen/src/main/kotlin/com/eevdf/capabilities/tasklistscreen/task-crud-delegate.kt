@@ -1,6 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen
 
-import com.eevdf.capabilities.taskstorage.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SemaphoreRules
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 import com.eevdf.capabilities.taskstorage.TaskTimerState

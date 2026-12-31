@@ -1,9 +1,9 @@
-package com.eevdf.capabilities.taskstorage
+package com.eevdf.capabilities.taskscheduling
 
 /**
  * Pure rules for task sleep / wake — no Android, no clock, no database.
  *
- * A task is EFFECTIVELY asleep when its own [Task.sleepUntilEpoch] is set OR any
+ * A task is EFFECTIVELY asleep when its own [QueueEntry.sleepUntilEpoch] is set OR any
  * ancestor group's is. A group's sleep hides its whole subtree without ever
  * writing to the children, so each child keeps its own sleep state separate
  * from the group's (a child's own timer is never shortened or extended by the
@@ -17,11 +17,11 @@ package com.eevdf.capabilities.taskstorage
 object SleepRules {
 
     /** Ids of every task that is effectively asleep (own sleep or an asleep ancestor). */
-    fun asleepIds(all: List<Task>): Set<String> {
+    fun asleepIds(all: List<QueueEntry>): Set<String> {
         if (all.none { it.isAsleep }) return emptySet()
         val byId = all.associateBy { it.id }
         val memo = HashMap<String, Boolean>(all.size)
-        fun asleep(task: Task, visiting: MutableSet<String>): Boolean {
+        fun asleep(task: QueueEntry, visiting: MutableSet<String>): Boolean {
             memo[task.id]?.let { return it }
             if (!visiting.add(task.id)) return false          // defensive: parent cycle
             val result = task.isAsleep ||
@@ -39,11 +39,11 @@ object SleepRules {
      * [SemaphoreRules]) — itself or through any hidden ancestor. A waiting task
      * behaves exactly like a sleeping one; only its way back differs.
      */
-    fun hiddenIds(all: List<Task>): Set<String> {
+    fun hiddenIds(all: List<QueueEntry>): Set<String> {
         if (all.none { it.isAsleep || it.semaphoreEnabled }) return emptySet()
         val byId = all.associateBy { it.id }
         val memo = HashMap<String, Boolean>(all.size)
-        fun hidden(task: Task, visiting: MutableSet<String>): Boolean {
+        fun hidden(task: QueueEntry, visiting: MutableSet<String>): Boolean {
             memo[task.id]?.let { return it }
             if (!visiting.add(task.id)) return false          // defensive: parent cycle
             val parent = task.parentId?.let { byId[it] }
@@ -61,7 +61,7 @@ object SleepRules {
      * [all] without anything hidden — asleep OR waiting for a semaphore slot
      * ([hiddenIds]). What every list/scheduler consumer sees.
      */
-    fun awake(all: List<Task>): List<Task> {
+    fun <T : QueueEntry> awake(all: List<T>): List<T> {
         val hidden = hiddenIds(all)
         return if (hidden.isEmpty()) all else all.filter { it.id !in hidden }
     }
@@ -75,12 +75,12 @@ object SleepRules {
      * Ordered shallowest first, then earliest wake time, so a parent is always
      * placed before its children.
      */
-    fun dueForWake(all: List<Task>, nowMs: Long): List<Task> {
+    fun <T : QueueEntry> dueForWake(all: List<T>, nowMs: Long): List<T> {
         val sleeping = all.filter { it.isAsleep && it.sleepUntilEpoch <= nowMs }
         if (sleeping.isEmpty()) return emptyList()
         val byId = all.associateBy { it.id }
-        fun ancestorAsleep(task: Task): Boolean {
-            var p = task.parentId?.let { byId[it] }
+        fun ancestorAsleep(task: QueueEntry): Boolean {
+            var p: QueueEntry? = task.parentId?.let { byId[it] }
             var guard = 0
             while (p != null && guard++ < 10_000) {
                 if (p.isAsleep) return true
@@ -88,14 +88,14 @@ object SleepRules {
             }
             return false
         }
-        fun depth(task: Task): Int {
+        fun depth(task: QueueEntry): Int {
             var d = 0
-            var p = task.parentId?.let { byId[it] }
+            var p: QueueEntry? = task.parentId?.let { byId[it] }
             while (p != null && d < 10_000) { d++; p = p.parentId?.let { byId[it] } }
             return d
         }
         return sleeping.filter { !ancestorAsleep(it) }
-            .sortedWith(compareBy<Task>({ depth(it) }, { it.sleepUntilEpoch }))
+            .sortedWith(compareBy<T>({ depth(it) }, { it.sleepUntilEpoch }))
     }
 
     /**
@@ -103,10 +103,10 @@ object SleepRules {
      * asleep ancestor (a child under a sleeping group is reached through its
      * group, not listed twice). Soonest wake first.
      */
-    fun sleepRoots(all: List<Task>): List<Task> {
+    fun <T : QueueEntry> sleepRoots(all: List<T>): List<T> {
         val byId = all.associateBy { it.id }
-        fun ancestorAsleep(task: Task): Boolean {
-            var p = task.parentId?.let { byId[it] }
+        fun ancestorAsleep(task: QueueEntry): Boolean {
+            var p: QueueEntry? = task.parentId?.let { byId[it] }
             var guard = 0
             while (p != null && guard++ < 10_000) {
                 if (p.isAsleep) return true

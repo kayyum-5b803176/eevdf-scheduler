@@ -1,13 +1,13 @@
-package com.eevdf.capabilities.taskstorage
+package com.eevdf.capabilities.taskscheduling
 
 /**
  * Pure rules for the group semaphore — no Android, no clock, no database.
  *
- * A group with [Task.semaphoreEnabled] is a counting semaphore with
- * [Task.semaphoreLimit] slots. Its DIRECT children (leaf or group, a child group
+ * A group with [QueueEntry.semaphoreEnabled] is a counting semaphore with
+ * [QueueEntry.semaphoreLimit] slots. Its DIRECT children (leaf or group, a child group
  * costs exactly one slot whatever it contains) either HOLD a slot or WAIT:
  *
- *   • holder  — [Task.semaphoreHeld] is true. Visible and scheduled as normal.
+ *   • holder  — [QueueEntry.semaphoreHeld] is true. Visible and scheduled as normal.
  *   • waiter  — under an enabled semaphore, not held, not asleep, not completed.
  *               Hidden like a sleeping task: no list row, no scheduling, no share
  *               of the sibling average (see [SleepRules.hiddenIds]).
@@ -25,12 +25,12 @@ package com.eevdf.capabilities.taskstorage
  *   • No priority, no class, no override: realtime and deadline children queue
  *     exactly like everyone else, as a kernel semaphore does.
  *
- * Why the holder is STORED ([Task.semaphoreHeld]) instead of derived as "the
+ * Why the holder is STORED ([QueueEntry.semaphoreHeld]) instead of derived as "the
  * first N by priority": a derived set would let a newly arrived child with a
  * better deadline bump a running one, which breaks "a holder persists until its
  * state changes".
  *
- * [Task.semaphoreQueuedAt] is the arrival stamp (a strictly increasing number per
+ * [QueueEntry.semaphoreQueuedAt] is the arrival stamp (a strictly increasing number per
  * group, seeded from the wall clock). 0 means "never stamped": a child that was
  * already in the group when the semaphore was switched on; those rank by
  * creation time, so the oldest N become the first holders.
@@ -57,10 +57,10 @@ object SemaphoreRules {
 
     // ── Queue order ───────────────────────────────────────────────────────────
 
-    private fun rank(t: Task): Long = if (t.semaphoreQueuedAt > 0L) t.semaphoreQueuedAt else t.createdAt
+    private fun rank(t: QueueEntry): Long = if (t.semaphoreQueuedAt > 0L) t.semaphoreQueuedAt else t.createdAt
 
     /** Oldest arrival first; ties broken by creation time then id so the order is deterministic. */
-    private val queueOrder = Comparator<Task> { a, b ->
+    private val queueOrder = Comparator<QueueEntry> { a, b ->
         val r = rank(a).compareTo(rank(b))
         if (r != 0) r else {
             val c = a.createdAt.compareTo(b.createdAt)
@@ -71,12 +71,12 @@ object SemaphoreRules {
     // ── Queries ───────────────────────────────────────────────────────────────
 
     /** True when [task] is waiting for a slot of [parent]'s semaphore. */
-    fun isWaiting(task: Task, parent: Task?): Boolean =
+    fun isWaiting(task: QueueEntry, parent: QueueEntry?): Boolean =
         parent != null && parent.semaphoreEnabled &&
             !task.isCompleted && !task.isAsleep && !task.semaphoreHeld
 
     /** Children that count towards [groupId]'s semaphore: real, not completed, not asleep. */
-    private fun queueMembers(all: List<Task>, groupId: String, excludeId: String? = null): List<Task> =
+    private fun queueMembers(all: List<QueueEntry>, groupId: String, excludeId: String? = null): List<QueueEntry> =
         all.filter { it.parentId == groupId && it.id != excludeId && !it.isCompleted && !it.isAsleep }
 
     /**
@@ -84,7 +84,7 @@ object SemaphoreRules {
      * parent has no semaphore, or has a free slot and nobody queued ahead.
      * [excludeId] is the arriving task itself when it is already in [all].
      */
-    fun admitsImmediately(parentId: String?, all: List<Task>, excludeId: String? = null): Boolean {
+    fun admitsImmediately(parentId: String?, all: List<QueueEntry>, excludeId: String? = null): Boolean {
         val parent = parentId?.let { id -> all.firstOrNull { it.id == id } } ?: return true
         if (!parent.semaphoreEnabled) return true
         val members = queueMembers(all, parent.id, excludeId)
@@ -93,7 +93,7 @@ object SemaphoreRules {
     }
 
     /** Number of waiting DIRECT children per group id (only groups with a semaphore, only counts above 0). */
-    fun waitingCounts(all: List<Task>): Map<String, Int> {
+    fun waitingCounts(all: List<QueueEntry>): Map<String, Int> {
         if (all.none { it.semaphoreEnabled }) return emptyMap()
         val byId = all.associateBy { it.id }
         val out = HashMap<String, Int>()
@@ -105,7 +105,7 @@ object SemaphoreRules {
     }
 
     /** 1-based queue position of every waiting child inside its own parent's queue. */
-    fun queuePositions(all: List<Task>): Map<String, Int> {
+    fun queuePositions(all: List<QueueEntry>): Map<String, Int> {
         if (all.none { it.semaphoreEnabled }) return emptyMap()
         val byId = all.associateBy { it.id }
         val out = HashMap<String, Int>()
@@ -121,12 +121,12 @@ object SemaphoreRules {
      * ancestor (a waiting group's contents are reached through the group, like the
      * Sleep tab). Oldest arrival first.
      */
-    fun waitingRoots(all: List<Task>): List<Task> {
+    fun <T : QueueEntry> waitingRoots(all: List<T>): List<T> {
         if (all.none { it.semaphoreEnabled }) return emptyList()
         val byId = all.associateBy { it.id }
-        fun parentOf(t: Task): Task? = t.parentId?.let { byId[it] }
-        fun hidden(t: Task): Boolean = t.isAsleep || isWaiting(t, parentOf(t))
-        fun hiddenAncestor(t: Task): Boolean {
+        fun parentOf(t: QueueEntry): QueueEntry? = t.parentId?.let { byId[it] }
+        fun hidden(t: QueueEntry): Boolean = t.isAsleep || isWaiting(t, parentOf(t))
+        fun hiddenAncestor(t: QueueEntry): Boolean {
             var p = parentOf(t)
             var guard = 0
             while (p != null && guard++ < 10_000) {
@@ -140,30 +140,22 @@ object SemaphoreRules {
 
     // ── Arrival ───────────────────────────────────────────────────────────────
 
-    private fun nextStamp(members: List<Task>, nowMs: Long): Long =
+    private fun nextStamp(members: List<QueueEntry>, nowMs: Long): Long =
         maxOf(nowMs, (members.maxOfOrNull { it.semaphoreQueuedAt } ?: 0L) + 1L)
 
-    /**
-     * Records [task] ARRIVING in its (current) parent: it goes to the back of the
-     * queue and takes a free slot only when nobody is queued ahead. Mutates the
-     * two slot fields in place. Under a parent without a semaphore both are
-     * cleared. [all] is the pool WITHOUT [task] (it is excluded either way).
-     */
-    fun stamp(task: Task, all: List<Task>, nowMs: Long) {
-        val parent = task.parentId?.let { id -> all.firstOrNull { it.id == id } }
-        if (parent == null || !parent.semaphoreEnabled) {
-            task.semaphoreHeld     = false
-            task.semaphoreQueuedAt = 0L
-            return
-        }
-        val members = queueMembers(all, parent.id, excludeId = task.id)
-        task.semaphoreHeld     = admitsImmediately(parent.id, all, excludeId = task.id)
-        task.semaphoreQueuedAt = nextStamp(members, nowMs)
-    }
+    /** The slot a task gets when it arrives. */
+    data class Slot(val held: Boolean, val queuedAt: Long)
 
-    /** Copy of [task] after arriving in its parent — see [stamp]. */
-    fun arrive(task: Task, all: List<Task>, nowMs: Long): Task =
-        task.copy().also { stamp(it, all.filter { o -> o.id != task.id }, nowMs) }
+    /**
+     * What [task] gets when it ARRIVES in its (current) parent: the back of the queue, and a free slot only when nobody waits ahead of it.
+     * Nothing under a parent without a semaphore. [all] may hold [task] itself; it does not count.
+     */
+    fun arrive(task: QueueEntry, all: List<QueueEntry>, nowMs: Long): Slot {
+        val parent = task.parentId?.let { id -> all.firstOrNull { it.id == id } }
+        if (parent == null || !parent.semaphoreEnabled) return Slot(false, 0L)
+        val members = queueMembers(all, parent.id, excludeId = task.id)
+        return Slot(admitsImmediately(parent.id, all, excludeId = task.id), nextStamp(members, nowMs))
+    }
 
     // ── Reconcile ─────────────────────────────────────────────────────────────
 
@@ -178,7 +170,7 @@ object SemaphoreRules {
      * [only] limits the work to those group ids (null = every group). [all] is the
      * non-completed pool WITH sleeping and waiting tasks. Pure: nothing is written.
      */
-    fun plan(all: List<Task>, only: Set<String>? = null): List<SlotChange> {
+    fun plan(all: List<QueueEntry>, only: Set<String>? = null): List<SlotChange> {
         val anyConfigured = all.any { it.semaphoreEnabled }
         val anyStale      = all.any { it.semaphoreHeld || it.semaphoreQueuedAt != 0L }
         if (!anyConfigured && !anyStale) return emptyList()

@@ -1,7 +1,7 @@
 package com.eevdf.capabilities.addtaskscreen
 
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
-import com.eevdf.capabilities.taskstorage.SemaphoreRules
+import com.eevdf.capabilities.taskscheduling.SemaphoreRules
 import com.eevdf.capabilities.taskstorage.Task
 
 /**
