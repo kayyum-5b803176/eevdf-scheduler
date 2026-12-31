@@ -3,6 +3,12 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.94.5 — three unused notification files are gone
+
+`versionName` 7.94.4 → 7.94.5, `versionCode` untouched. No database change, no change in behaviour. Three files are no longer used: `scripts/apply-7.94.5-deletions.sh`. Not compiled for Android here; the code of the whole app has no new compile message without them.
+
+- Deleted from `notification`: `banner-notification-builder.kt`, `fullscreen-notification-builder.kt` and `notification-specs.kt`. They were the old way to build a notification and only used each other. `notification-content-builder.kt` builds all of them.
+
 ## 7.94.4 — the last two direct notification calls go over the bus
 
 `versionName` 7.94.3 → 7.94.4, `versionCode` untouched. No database change, nothing is deleted. Not compiled for Android here; compared with 7.94.3 the only new compile messages are Android names that the check here does not know. Run in the JVM with the real endpoints, manifests and access rules of `notification` and `shutdown` on a stand-in for Android. The check after a wake alert was not run as a whole, only its question and the answers.

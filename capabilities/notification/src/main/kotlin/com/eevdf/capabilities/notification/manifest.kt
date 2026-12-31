@@ -18,10 +18,6 @@ import com.eevdf.kernel.network.ResourceProfile
  *
  * One notification it never shows: the one a foreground service holds. Android takes that only from the service itself, so `foreground-service`
  * asks for the finished one with `notification.create` (7.94.2) and shows it. Whoever shows a notification takes it away.
- *
- * Still unused, left in place until a separate clean-up:
- * [BannerNotificationBuilder] and [FullScreenNotificationBuilder] (the old
- * `Notification`-typed builders) — nothing calls them.
  */
 object NotificationManifest : CapabilityManifest {
     override val capabilityId = "notification"
