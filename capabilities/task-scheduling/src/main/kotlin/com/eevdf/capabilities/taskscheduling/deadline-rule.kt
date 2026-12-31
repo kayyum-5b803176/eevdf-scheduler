@@ -1,0 +1,33 @@
+package com.eevdf.capabilities.taskscheduling
+
+/**
+ * The deadline budget: a task may run [budgetSeconds] in each period, first in line; then it waits for the next period with everybody
+ * else. Periods follow each other from a start that the person can set. The only place of this rule (7.95.1). Pure: "now" is always given.
+ *
+ * A start of 0 means that no period was opened yet: the budget is full.
+ */
+object DeadlineRule {
+
+    /** True when the stored period is over (or none was opened), so the budget is full again whatever was used in it. */
+    fun isNewPeriod(periodStart: Long, periodSeconds: Long, nowMs: Long): Boolean =
+        periodStart == 0L || (nowMs - periodStart) / 1_000L >= periodSeconds
+
+    /** What is left of the budget at [nowMs]; [usage] is the start of the stored period and what was used in it. */
+    fun left(usage: Usage, periodSeconds: Long, budgetSeconds: Long, nowMs: Long): Long =
+        if (isNewPeriod(usage.at, periodSeconds, nowMs)) budgetSeconds else (budgetSeconds - usage.seconds).coerceAtLeast(0L)
+
+    /** Seconds until the stored period is over; 0 when it is, or when there is none. */
+    fun untilNewPeriod(periodStart: Long, periodSeconds: Long, nowMs: Long): Long =
+        if (periodStart == 0L) 0L else (periodSeconds - (nowMs - periodStart) / 1_000L).coerceAtLeast(0L)
+
+    /**
+     * The usage in the period of the last of [runs] (oldest first). A run belongs to the period it ended in. [Usage.at] is the start of
+     * that period, or [periodStart] itself when nothing ran since.
+     */
+    fun after(runs: List<RunEnd>, periodStart: Long, periodSeconds: Long, budgetSeconds: Long): Usage {
+        val last = runs.lastOrNull { it.endAt >= periodStart } ?: return Usage(periodStart, 0L)
+        val period = periodSeconds.coerceAtLeast(1L) * 1_000L
+        val start = periodStart + (last.endAt - periodStart) / period * period
+        return Usage(start, runs.sumOf { if (it.endAt >= start) it.seconds else 0L }.coerceAtMost(budgetSeconds))
+    }
+}

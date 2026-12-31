@@ -10,7 +10,7 @@ package com.eevdf.capabilities.taskscheduling
  *
  * [SchedTask] carries ONLY what the scheduler reasons about, is immutable, and
  * has no Android/Room/time imports. Class-specific configuration lives in
- * cohesive value objects ([RtConfig], [DlBudget], [QuotaBudget]) that own their
+ * cohesive value objects ([RtConfig], [DlBudget]) that own their
  * own rules, so adding (say) a new quota behaviour can't perturb EEVDF logic.
  *
  * Scheduling outputs come back as new copies (see EevdfScheduler); inputs are
@@ -68,7 +68,6 @@ data class SchedTask(
     // ── Class-specific config (null unless that class is used) ──
     val rt: RtConfig? = null,
     val dl: DlBudget? = null,
-    val quota: QuotaBudget? = null,
 ) {
     /** Effective EEVDF weight: pinned-derived weight if present, else priority. */
     val weight: Double get() = internalWeight ?: priority.toDouble()

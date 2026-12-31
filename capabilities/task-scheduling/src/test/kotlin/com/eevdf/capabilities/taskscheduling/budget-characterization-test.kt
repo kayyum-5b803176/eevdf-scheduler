@@ -1,7 +1,6 @@
 package com.eevdf.capabilities.taskscheduling
 
 import com.eevdf.capabilities.taskscheduling.DlBudget
-import com.eevdf.capabilities.taskscheduling.QuotaBudget
 import com.eevdf.capabilities.taskscheduling.SchedTask
 import com.eevdf.capabilities.taskscheduling.EevdfScheduler
 import org.junit.Assert.assertEquals
@@ -27,15 +26,23 @@ class BudgetCharacterizationTest {
             priority = priority, timeSliceSeconds = 60L, vruntime = vruntime,
         )
 
-    // ── QuotaBudget ──────────────────────────────────────────────────────────
+    // ── QuotaRule ──────────────────────────────────────────────────────────
+
+    /** Uses are stored with the time they are for, in ms; these tests think in seconds. */
+    private class Quota(val quotaSeconds: Long, periodStart: Long, usedSeconds: Long) {
+        private val usage = Usage(periodStart * 1000, usedSeconds)
+        fun usedAt(second: Long) = QuotaRule.used(usage, quotaSeconds, 86_400L, second * 1000)
+        fun remainingAt(second: Long) = QuotaRule.left(usedAt(second), quotaSeconds)
+        fun isExceededAt(second: Long) = QuotaRule.isOver(usedAt(second), quotaSeconds)
+    }
 
     @Test fun `quota disabled when zero`() {
-        assertFalse(QuotaBudget(quotaSeconds = 0L).isEnabled)
-        assertEquals(-1L, QuotaBudget(quotaSeconds = 0L).remainingAt(1_000L))
+        assertFalse(QuotaRule.isOver(0L, 0L))
+        assertEquals(-1L, QuotaRule.left(0L, 0L))
     }
 
     /**
-     * periodStartEpochSeconds == 0L is a SENTINEL meaning "the period has not
+     * a period start of 0 is a SENTINEL meaning "the period has not
      * started", not a real timestamp. usedAt() short-circuits on it and returns
      * raw usage with no leak-back.
      *
@@ -45,31 +52,31 @@ class BudgetCharacterizationTest {
      * non-zero start.
      */
     @Test fun `zero period start is a sentinel meaning not started`() {
-        val q = QuotaBudget(quotaSeconds = 3600L, periodSeconds = 86_400L, periodStartEpochSeconds = 0L, usedSeconds = 600L)
+        val q = Quota(3600L, 0L, 600L)
         assertEquals("no leak-back when the period has not started", 600L, q.usedAt(999_999L))
     }
 
     @Test fun `quota leaks back over the period`() {
         // 3600s quota over an 86400s period; half a period elapsed replenishes 1800s.
-        val q = QuotaBudget(quotaSeconds = 3600L, periodSeconds = 86_400L, periodStartEpochSeconds = START, usedSeconds = 3600L)
+        val q = Quota(3600L, START, 3600L)
         assertEquals(1800L, q.usedAt(START + 43_200L))
         assertEquals(1800L, q.remainingAt(START + 43_200L))
     }
 
     @Test fun `quota usage floors at zero after a full period`() {
-        val q = QuotaBudget(quotaSeconds = 3600L, periodSeconds = 86_400L, periodStartEpochSeconds = START, usedSeconds = 3600L)
+        val q = Quota(3600L, START, 3600L)
         assertEquals(0L, q.usedAt(START + 200_000L))
         assertEquals(3600L, q.remainingAt(START + 200_000L))
     }
 
     @Test fun `quota exceeded exactly at the limit`() {
         // now == start, so nothing has replenished yet.
-        val q = QuotaBudget(quotaSeconds = 100L, periodSeconds = 86_400L, periodStartEpochSeconds = START, usedSeconds = 100L)
+        val q = Quota(100L, START, 100L)
         assertTrue(q.isExceededAt(START))
     }
 
     @Test fun `quota is not exceeded once enough has leaked back`() {
-        val q = QuotaBudget(quotaSeconds = 100L, periodSeconds = 86_400L, periodStartEpochSeconds = START, usedSeconds = 100L)
+        val q = Quota(100L, START, 100L)
         // 864s elapsed replenishes 1s of a 100s quota -> 99 used, under the limit.
         assertTrue(!q.isExceededAt(START + 864L))
     }
@@ -87,7 +94,7 @@ class BudgetCharacterizationTest {
         assertEquals(500L, DlBudget(runtimeSeconds = 100L, deadlineSeconds = 200L, periodSeconds = 500L).effectivePeriodSeconds)
     }
 
-    /** Same sentinel as QuotaBudget: 0L start means never started -> full budget. */
+    /** Same sentinel as the quota: 0L start means never started -> full budget. */
     @Test fun `dl zero period start means the budget is untouched`() {
         val dl = DlBudget(
             runtimeSeconds = 100L, deadlineSeconds = 200L, periodSeconds = 200L,

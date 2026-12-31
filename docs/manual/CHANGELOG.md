@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.95.1 — quota and deadline rules live in task-scheduling
+
+`versionName` 7.95.0 → 7.95.1, `versionCode` untouched. No database change, no change in behaviour. Two files moved: `scripts/apply-7.95.1-deletions.sh`. Not compiled for Android here; there is no new compile message. Old and new code gave the same ten answers for each of 500,000 random tasks, and the account test of 7.95.0 passes as before.
+
+- `QuotaRule` and `DeadlineRule` in `task-scheduling` are the only place of these two rules. `Task` had its own copy, the account of 7.95.0 another one, and `QuotaBudget` a third that only tests used; it is gone, and its tests check the rule itself.
+- `task-storage` keeps the runs and writes the numbers; how much a run uses up is asked from `task-scheduling`, as a direct call.
+- First step of a clear split: `task-storage` remembers, `task-scheduling` decides. Next: one "next task" and one order.
+
 ## 7.95.0 — one account for total time, quota and deadline budget
 
 `versionName` 7.94.6 → 7.95.0, `versionCode` untouched. No database change, nothing is deleted. Install it on every device. Not compiled for Android here; the only new compile messages are names of Android and Room. The real ledger, account and task table code ran on a real SQLite: 1,680 random runs (stopped, run out, app closed), with old copies of the rows written back and numbers damaged on purpose; 6,720 comparisons with a separate copy of the old way, none different. Two phones that got the same presses in another order end with the same numbers. 25 tests of the arithmetic (10 new) and 91 of the sync.

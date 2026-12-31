@@ -3,6 +3,9 @@ package com.eevdf.capabilities.taskstorage
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.eevdf.capabilities.taskscheduling.DeadlineRule
+import com.eevdf.capabilities.taskscheduling.QuotaRule
+import com.eevdf.capabilities.taskscheduling.Usage
 import java.util.UUID
 
 @Entity(tableName = "tasks")
@@ -300,7 +303,7 @@ data class Task(
     /** Effective EEVDF weight. Uses auto-calc value when available, else falls back to priority. */
     val weight: Double get() = internalWeight ?: priority.toDouble()
 
-    // ── Quota helpers ─────────────────────────────────────────────────────────
+    // ── Quota helpers: the rule is task-scheduling's (QuotaRule) ─────────────────────────────────────────────────────────
 
     /** True when this task has an active quota configured (quotaSeconds > 0). */
     val isQuotaEnabled: Boolean get() = quotaSeconds > 0L
@@ -327,23 +330,16 @@ data class Task(
      * scheduling decision computed in the same pass can never disagree about
      * how much quota is left.
      */
-    fun currentQuotaUsed(nowMs: Long): Long {
-        if (!isQuotaEnabled || quotaPeriodStartEpoch == 0L) return quotaUsedSeconds.coerceAtLeast(0L)
-        val elapsedSeconds = (nowMs - quotaPeriodStartEpoch) / 1_000L
-        val replenished    = elapsedSeconds * quotaSeconds / quotaPeriodSeconds
-        return (quotaUsedSeconds - replenished).coerceAtLeast(0L)
-    }
+    fun currentQuotaUsed(nowMs: Long): Long =
+        QuotaRule.used(Usage(quotaPeriodStartEpoch, quotaUsedSeconds), quotaSeconds, quotaPeriodSeconds, nowMs)
 
     /** True when the task has consumed ≥ its quota for the current period. */
-    fun isQuotaExceeded(nowMs: Long): Boolean = isQuotaEnabled && currentQuotaUsed(nowMs) >= quotaSeconds
+    fun isQuotaExceeded(nowMs: Long): Boolean = QuotaRule.isOver(currentQuotaUsed(nowMs), quotaSeconds)
 
     /**
      * True when quota usage is in the warning zone (≥ 80 % but not yet exceeded).
      */
-    fun isQuotaWarning(nowMs: Long): Boolean {
-        val used = currentQuotaUsed(nowMs)
-        return isQuotaEnabled && used >= (quotaSeconds * 0.8).toLong() && used < quotaSeconds
-    }
+    fun isQuotaWarning(nowMs: Long): Boolean = QuotaRule.isNearly(currentQuotaUsed(nowMs), quotaSeconds)
 
     /**
      * Remaining quota seconds relative to the current decayed used value.
@@ -351,16 +347,12 @@ data class Task(
      *   0  → exceeded or exactly at limit
      *  > 0 → time left
      */
-    fun quotaRemainingSeconds(nowMs: Long): Long = when {
-        !isQuotaEnabled -> -1L
-        else            -> (quotaSeconds - currentQuotaUsed(nowMs)).coerceAtLeast(0L)
-    }
+    fun quotaRemainingSeconds(nowMs: Long): Long = QuotaRule.left(currentQuotaUsed(nowMs), quotaSeconds)
 
     /**
      * Overflow seconds beyond quota (positive when exceeded, else 0).
      */
-    fun quotaOverflowSeconds(nowMs: Long): Long =
-        if (isQuotaEnabled) (currentQuotaUsed(nowMs) - quotaSeconds).coerceAtLeast(0L) else 0L
+    fun quotaOverflowSeconds(nowMs: Long): Long = QuotaRule.beyond(currentQuotaUsed(nowMs), quotaSeconds)
 
     /**
      * 0–100 bar progress.
@@ -424,36 +416,22 @@ data class Task(
      *    (budget automatically replenished → new period is imminent)
      *  - [isDlConfigured] and used runtime < allocated runtime within the period
      */
-    fun isDlBudgetActive(nowMs: Long): Boolean {
-        if (!isDlConfigured) return false
-        if (dlPeriodStartEpoch == 0L) return true   // never started → full budget
-        val elapsedSec = (nowMs - dlPeriodStartEpoch) / 1_000L
-        if (elapsedSec >= dlEffectivePeriodSeconds) return true  // new period elapsed
-        return dlRuntimeUsedSeconds < dlRuntimeSeconds
-    }
+    fun isDlBudgetActive(nowMs: Long): Boolean = dlRuntimeRemainingSeconds(nowMs) > 0L
 
     /**
      * Seconds of runtime budget remaining in the current DL period.
      * Returns [dlRuntimeSeconds] when no period has started or the period has
      * elapsed (full replenishment), and 0 when the budget is exhausted.
      */
-    fun dlRuntimeRemainingSeconds(nowMs: Long): Long {
-        if (!isDlConfigured) return 0L
-        if (dlPeriodStartEpoch == 0L) return dlRuntimeSeconds
-        val elapsedSec = (nowMs - dlPeriodStartEpoch) / 1_000L
-        if (elapsedSec >= dlEffectivePeriodSeconds) return dlRuntimeSeconds
-        return (dlRuntimeSeconds - dlRuntimeUsedSeconds).coerceAtLeast(0L)
-    }
+    fun dlRuntimeRemainingSeconds(nowMs: Long): Long = if (!isDlConfigured) 0L else
+        DeadlineRule.left(Usage(dlPeriodStartEpoch, dlRuntimeUsedSeconds), dlEffectivePeriodSeconds, dlRuntimeSeconds, nowMs)
 
     /**
      * Seconds remaining until the current DL period resets.
      * 0 when no period has started or the period has already elapsed.
      */
-    fun dlPeriodRemainingSeconds(nowMs: Long): Long {
-        if (!isDlConfigured || dlPeriodStartEpoch == 0L) return 0L
-        val elapsedSec = (nowMs - dlPeriodStartEpoch) / 1_000L
-        return (dlEffectivePeriodSeconds - elapsedSec).coerceAtLeast(0L)
-    }
+    fun dlPeriodRemainingSeconds(nowMs: Long): Long =
+        if (!isDlConfigured) 0L else DeadlineRule.untilNewPeriod(dlPeriodStartEpoch, dlEffectivePeriodSeconds, nowMs)
 
     val timeSliceDisplay: String get() {
         val h = timeSliceSeconds / 3600

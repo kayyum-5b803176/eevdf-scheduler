@@ -3,6 +3,10 @@ package com.eevdf.capabilities.taskstorage
 import android.util.Log
 import androidx.room.withTransaction
 import com.eevdf.capabilities.runhistory.TimelineRun
+import com.eevdf.capabilities.taskscheduling.DeadlineRule
+import com.eevdf.capabilities.taskscheduling.QuotaRule
+import com.eevdf.capabilities.taskscheduling.RunEnd
+import com.eevdf.capabilities.taskscheduling.Usage
 
 /**
  * Keeps the counted numbers of the tasks (7.95.0): total time and run count, used quota, used deadline budget. One job, one writer.
@@ -10,6 +14,8 @@ import com.eevdf.capabilities.runhistory.TimelineRun
  * The truth is the runs, which come from the Start and Stop presses ([TimelineLedger]); a number here is only their result. So it does not
  * matter who caused a change (a timer, a notice, the closed app, another device, the edit page, a restore), nobody has to report a run,
  * and a number that was damaged is put right the next time the table changes.
+ *
+ * How much a run uses up is not decided here: those rules are task-scheduling's ([QuotaRule], [DeadlineRule]).
  *
  * Called by [PressResponder] only, one call at a time.
  */
@@ -36,10 +42,10 @@ internal class RunAccount(private val db: TaskDatabase) {
     }
 
     private suspend fun settle(row: AccountRow, lastChanged: TimelineRun?): AccountRow {
-        val runs = dao.runsOf(row.id).map { RunUsage.Ended(it.endAt, it.seconds) }
+        val runs = dao.runsOf(row.id).map { RunEnd(it.endAt, it.seconds) }
         var now = row
         if (row.quotaSeconds > 0) {
-            val used = RunUsage.quota(runs, row.quotaSeconds, row.quotaPeriodSeconds)
+            val used = QuotaRule.after(runs, row.quotaSeconds, row.quotaPeriodSeconds)
             now = now.copy(quotaPeriodStartEpoch = used.at, quotaUsedSeconds = used.seconds)
             if (now != row) dao.setQuota(row.id, used.at, used.seconds)
         }
@@ -48,7 +54,7 @@ internal class RunAccount(private val db: TaskDatabase) {
             // The first run after the budget was set opens the first period; until then it is full and has no period.
             val start = if (row.dlPeriodStartEpoch > 0) row.dlPeriodStartEpoch else lastChanged?.startEpoch ?: 0L
             val period = if (row.dlPeriodSeconds > 0) row.dlPeriodSeconds else row.dlDeadlineSeconds
-            val used = if (start == 0L) RunUsage.Used(0, 0) else RunUsage.deadline(runs, start, period, row.dlRuntimeSeconds)
+            val used = if (start == 0L) Usage(0L, 0L) else DeadlineRule.after(runs, start, period, row.dlRuntimeSeconds)
             now = now.copy(dlPeriodStartEpoch = used.at, dlRuntimeUsedSeconds = used.seconds)
             if (now != withQuota) dao.setDeadline(row.id, used.at, used.seconds)
         }

@@ -89,35 +89,7 @@ data class DlBudget(
     /** period defaults to deadline when unset, matching Linux sched_period default. */
     val effectivePeriodSeconds: Long get() = if (periodSeconds > 0L) periodSeconds else deadlineSeconds
 
-    fun isBudgetActiveAt(nowEpochSeconds: Long): Boolean {
-        if (!isConfigured) return false
-        if (periodStartEpochSeconds == 0L) return true            // never started → full budget
-        val elapsed = nowEpochSeconds - periodStartEpochSeconds
-        if (elapsed >= effectivePeriodSeconds) return true        // period elapsed → replenished
-        return runtimeUsedSeconds < runtimeSeconds
-    }
-}
-
-/**
- * Leaky-bucket quota. Ported from the reference `Task` quota getters with "now"
- * made explicit. The decayed-usage formula is unchanged.
- */
-data class QuotaBudget(
-    val quotaSeconds: Long = 0L,
-    val periodSeconds: Long = 86_400L,
-    val periodStartEpochSeconds: Long = 0L,
-    val usedSeconds: Long = 0L,
-) {
-    val isEnabled: Boolean get() = quotaSeconds > 0L
-
-    fun usedAt(nowEpochSeconds: Long): Long {
-        if (!isEnabled || periodStartEpochSeconds == 0L) return usedSeconds.coerceAtLeast(0L)
-        val elapsed = nowEpochSeconds - periodStartEpochSeconds
-        val replenished = elapsed * quotaSeconds / periodSeconds
-        return (usedSeconds - replenished).coerceAtLeast(0L)
-    }
-
-    fun isExceededAt(nowEpochSeconds: Long): Boolean = isEnabled && usedAt(nowEpochSeconds) >= quotaSeconds
-    fun remainingAt(nowEpochSeconds: Long): Long =
-        if (!isEnabled) -1L else (quotaSeconds - usedAt(nowEpochSeconds)).coerceAtLeast(0L)
+    /** The rule is [DeadlineRule]'s. */
+    fun isBudgetActiveAt(nowEpochSeconds: Long): Boolean = isConfigured &&
+        DeadlineRule.left(Usage(periodStartEpochSeconds * 1_000L, runtimeUsedSeconds), effectivePeriodSeconds, runtimeSeconds, nowEpochSeconds * 1_000L) > 0L
 }

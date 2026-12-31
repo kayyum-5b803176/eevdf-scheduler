@@ -17,7 +17,7 @@ import com.eevdf.kernel.eventbus.Topics
  * The fix restores the layering the original :core / :data split already had:
  *
  *   task-scheduling  = PURE domain. SchedTask, SchedConfig, EevdfScheduler,
- *                      CpuShares, RtPolicy, rank-tasks. Knows nothing about
+ *                      CpuShares, RtPolicy, QuotaRule, DeadlineRule, rank-tasks. Knows nothing about
  *                      Task, RunLog, Room or Android. Depends on no capability.
  *                      (This is what lived in :core/scheduler.)
  *

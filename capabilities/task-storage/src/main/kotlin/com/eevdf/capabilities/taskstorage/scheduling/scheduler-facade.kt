@@ -5,7 +5,6 @@ import com.eevdf.capabilities.taskscheduling.EevdfScheduler
 import com.eevdf.capabilities.taskscheduling.CpuShares
 
 import com.eevdf.capabilities.taskscheduling.DlBudget
-import com.eevdf.capabilities.taskscheduling.QuotaBudget
 import com.eevdf.capabilities.taskscheduling.RtConfig
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskMembership
@@ -39,10 +38,6 @@ internal fun Task.toSched(): SchedTask = SchedTask(
         runtimeSeconds = dlRuntimeSeconds, deadlineSeconds = dlDeadlineSeconds,
         periodSeconds = dlPeriodSeconds, periodStartEpochSeconds = dlPeriodStartEpoch / 1000L,
         runtimeUsedSeconds = dlRuntimeUsedSeconds,
-    ) else null,
-    quota = if (quotaSeconds > 0L) QuotaBudget(
-        quotaSeconds = quotaSeconds, periodSeconds = quotaPeriodSeconds,
-        periodStartEpochSeconds = quotaPeriodStartEpoch / 1000L, usedSeconds = quotaUsedSeconds,
     ) else null,
 )
 
