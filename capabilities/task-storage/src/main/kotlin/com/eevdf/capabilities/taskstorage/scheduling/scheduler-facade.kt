@@ -157,10 +157,6 @@ object EEVDFScheduler {
     fun wakeVruntime(task: Task, savedLag: Double, awakeSiblings: List<Task>): Double =
         EevdfScheduler.wakeVruntime(task.toSched(), savedLag, awakeSiblings.map { it.toSched() })
 
-    fun updateVruntime(task: Task, secondsRan: Long) {
-        task.vruntime = EevdfScheduler.advanceVruntime(task.toSched(), secondsRan)
-    }
-
     fun computeShares(tasks: List<Task>, groupsEnabled: Boolean = false): Map<String, Double> =
         CpuShares.computeShares(tasks.map { it.toSched() }, groupsEnabled)
 

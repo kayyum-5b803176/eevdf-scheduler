@@ -26,6 +26,7 @@ internal object DeviceTables {
         copy(source, db, "call_switch_mode", replace, result, { true }) { it }
         restoreNumbers(source, db, replace)
         restoreTotals(source, db, replace, result)
+        restoreVrt(source, db, replace)
     }
 
     /** A wake whose time has passed, or whose card was up, comes back switched off with its profile kept: a restore never rings for the past. */
@@ -90,6 +91,20 @@ internal object DeviceTables {
         if (!replace || SyncSchema.describe(db, "timeline_run") == null) return
         if (calculated) copy(source, db, "timeline_run", true, result, { true }) { it }
         else for (sql in listOf("DELETE FROM presses WHERE action = 'BEGIN'", "DELETE FROM total_base", "DELETE FROM timeline_run")) db.exec(sql)
+    }
+
+    /**
+     * VRT (7.97.0). A backup made since then holds what it is calculated from. An older one only has the VRT itself: after a Replace all
+     * places begin again from it, and after Add missing the ones it brought begin with theirs. The account writes the first move of each.
+     */
+    private fun restoreVrt(source: SyncDb, db: SyncDb, replace: Boolean) {
+        if (SyncSchema.describe(source, "vrt_move") != null || SyncSchema.describe(db, "vrt_move") == null) return
+        if (replace) db.exec("DELETE FROM vrt_move")
+        for (table in listOf("tasks", "task_memberships")) {
+            if (SyncSchema.describe(source, table)?.column("vruntime") == null || SyncSchema.describe(db, table)?.column("vruntime") == null) continue
+            for (row in source.queryRows("SELECT id, vruntime FROM $table"))
+                db.exec("UPDATE $table SET vruntime = ? WHERE id = ? AND id NOT IN (SELECT place FROM vrt_move)", listOf(row["vruntime"], row["id"]))
+        }
     }
 
     private fun isNumbered(identity: String) = identity.substringAfter(':', "").trim().toIntOrNull() != null

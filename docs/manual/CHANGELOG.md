@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.97.0 — the fairness number (VRT) follows from the runs
+
+`versionName` 7.96.3 → 7.97.0, `versionCode` untouched. **The database changes** (40 → 41, new table `vrt_move`): make a backup first, and update all devices together. One file is no longer used: `scripts/apply-7.97.0-deletions.sh`. Not compiled for Android here; the new compile messages are Android names. 260 tests of the rules, 93 of the sync, and on a real database with the real network: 15,120 comparisons with the old way of adding (runs, wakes, slots, other weights, hardlinks, old copies, damaged numbers) without a difference, and 40 rounds with three unconnected phones whose data arrived in another order, all with the same VRT in the end.
+
+- **One rule.** VRT = the seconds run, divided by the weight at that time, plus the moves: new, woke up, got a slot, a hardlink became the home, another weight. A move is saved as how far the VRT moved, so a run that arrives late still counts. `VrtRule` in `task-scheduling/fair`.
+- **One writer.** The `account/` folder writes the VRT of tasks and hardlinks. The code that added it by hand after a run is gone from the timer, the notice tasks, the start-up recovery and the repository, so a notice that ends with the app closed and a run that another device ended count too. The build check stops a second writer.
+- **Nothing old comes back.** A whole-row save keeps the stored VRT, lag and virtual deadline, as it already kept the quota. The Android test for that old bug tested the removed function and is gone.
+- **Switches.** `account/` and `fair/` are the first folders of these capabilities with a switch: they are reached by packets only (`task.figures.write`, `task.vrt.write`, `task.vrt-move.create`, `task.press.wait`, `task.order.write`, `scheduler.vrt.read`). One packet carries a whole job.
+- **Sync and backup.** The VRT is worked out on every device and no longer sent; the moves are. A backup from before this version brings its VRTs, and the counting begins again from them.
+
 ## 7.96.3 — sleep and waiting slots have their own folders
 
 `versionName` 7.96.2 → 7.96.3, `versionCode` untouched. No database change, no change in behaviour. Moved files: `scripts/apply-7.96.3-deletions.sh`. Not compiled for Android here; the new compile messages come only from the missing Android list type. On 60,000 random task trees the old and the new rules give the same 716,559 answers; 253 tests of the scheduling, storage and wake rules and 91 of the sync pass.

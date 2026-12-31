@@ -28,9 +28,8 @@ import java.util.UUID
  * fairness is only meaningful relative to a specific set of siblings, and
  * `Work`'s children and `Personal`'s children are a completely different
  * population. So this placement gets its own vruntime, seeded like a fresh
- * arrival in [groupId] (see [TaskRepository.createHardlink]) and advanced
- * independently every time a run session is credited here (see
- * [TaskRepository.creditMembershipRun]).
+ * arrival in [groupId] (see [TaskRepository.createHardlink]); from then on the
+ * account works it out from the task's runs and the placement's own moves.
  *
  * `virtualDeadline`/`eligibleTime`/`lag` deliberately have NO field here at
  * all — they are pure functions of vruntime plus the task's own (shared)
@@ -82,12 +81,6 @@ interface TaskMembershipDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(membership: TaskMembership)
-
-    /** The only mutable scheduling state a placement has — see class doc
-     *  comment for why virtualDeadline/eligibleTime/lag need no field, let
-     *  alone an update query, of their own. */
-    @Query("UPDATE task_memberships SET vruntime = :vruntime WHERE id = :id")
-    suspend fun updateVruntime(id: String, vruntime: Double)
 
     /** Default visibility for children of this placement that have no explicit [MembershipAcl] row. */
     @Query("UPDATE task_memberships SET newChildrenHidden = :hidden WHERE id = :id")

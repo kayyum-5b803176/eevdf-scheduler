@@ -313,6 +313,15 @@ if [ -n "$SECOND" ]; then
 else
   pass "the counted numbers have one writer"
 fi
+# The same for the VRT of tasks and hardlinks (v7.97.0): it follows from the runs and the moves. Whoever places a task asks `moveVrt`.
+SECOND=$(grep -rnE "UPDATE (tasks|task_memberships) SET[^\"]*vruntime *=|vrtDao\(\)|\.(setTask|setHardlink)\(|INTO vrt_move" --include=*.kt capabilities/*/src/main app/src/main composition/src/main 2>/dev/null \
+  | grep -vE "taskstorage/account/|taskstorage/task-database.kt:|engine/restore-device-tables.kt:")
+if [ -n "$SECOND" ]; then
+  echo "$SECOND" | head -10
+  fail "a VRT is written outside capabilities/task-storage/.../account/. Ask the account for a move (moveVrt) instead"
+else
+  pass "the VRT has one writer"
+fi
 
 echo
 if [ "$FAIL" -eq 0 ]; then

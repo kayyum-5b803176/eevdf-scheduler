@@ -5,7 +5,6 @@ import android.os.CountDownTimer
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
-import com.eevdf.capabilities.runhistory.RunSession
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskTimerState
 import com.eevdf.capabilities.taskstorage.timerState
@@ -55,17 +54,7 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
     private val _waitSecondsRemaining = MutableLiveData<Long>(0L)
     val waitSecondsRemaining: LiveData<Long> = _waitSecondsRemaining
 
-    // ── Session-level accumulators ─────────────────────────────────────────────
-
-    /** Running total of every second consumed across all phases this session. */
-    private var noticeSessionSeconds: Long = 0L
-
-    /**
-     * Wall-clock epoch ms when the current notice cycle started (before delay).
-     * Used as RunSession.NoticeSession.startEpochMs so the RunLog always has the
-     * correct start time regardless of how many phase transitions occurred.
-     */
-    private var noticeSessionStartEpochMs: Long = 0L
+    // ── Where the session is ──────────────────────────────────────────────────
 
     /** Tracks completed repeat cycles for the current Notice task session. */
     private var currentRepeatIteration: Int = 0
@@ -150,20 +139,10 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
                 currentRepeatIteration = lastExecuteIteration
             }
         }
-        noticeSessionSeconds      = 0L
-        noticeSessionStartEpochMs = vm.clock.nowEpochMillis()
     }
 
     /** True when the user cancelled mid-wait and Start should resolve the pending wait. */
     fun hasPendingWait(): Boolean = pendingWaitIteration >= 0
-
-    /**
-     * Accumulates [seconds] from the engine's execute run into the session total.
-     * Called from [TaskViewModel.onTimerFinished] for NOTIFICATION tasks.
-     */
-    fun accumulateSessionSeconds(seconds: Long) {
-        noticeSessionSeconds += seconds
-    }
 
     /**
      * Decides what happens when the execute timer expires inside a NOTIFICATION task.
@@ -200,33 +179,19 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
     }
 
     /**
-     * Resets all notice state without posting any vruntime update.
+     * Resets all notice state.
      * Called from [TaskViewModel.resetTimer].
      */
     fun resetState() {
         currentRepeatIteration  = 0
         lastExecuteIteration    = 0
-        noticeSessionSeconds    = 0L
         _noticePhase.value      = NoticePhase.Idle
         clearPendingWait()
     }
 
-    /**
-     * Applies accumulated notice session time to vruntime when the timer is paused
-     * while in Execute phase.  Called from [TaskViewModel.pauseTimer].
-     */
-    fun handlePause(taskId: String, sessionWallClockSeconds: Long, nowMs: Long) {
-        val totalConsumed    = noticeSessionSeconds + sessionWallClockSeconds
-        noticeSessionSeconds = 0L
-        _noticePhase.value   = NoticePhase.Idle
-        if (totalConsumed > 0) {
-            vm.applyVruntimeUpdate(RunSession.NoticeSession(
-                taskId         = taskId,
-                startEpochMs   = noticeSessionStartEpochMs,
-                endEpochMs     = nowMs,
-                totalPhaseSecs = totalConsumed
-            ))
-        }
+    /** The timer was paused in the Execute phase. Called from [TaskViewModel.pauseTimer]. */
+    fun handlePause() {
+        _noticePhase.value = NoticePhase.Idle
     }
 
     /**
@@ -246,7 +211,6 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
         _delayRunning.value          = true
         _delaySecondsRemaining.value = delaySecs
         _noticePhase.value           = NoticePhase.Delay(delaySecs)
-        val delayStart = vm.clock.nowEpochMillis()
         delayTimer?.cancel()
         delayTimer = object : CountDownTimer(delaySecs * 1000L, 1000L) {
             override fun onTick(millisUntilFinished: Long) {
@@ -262,9 +226,6 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
                 // ran and we must not advance to Execute (which would schedule a
                 // background alarm the user already dismissed).
                 if (_noticePhase.value !is NoticePhase.Delay) return
-                val delayElapsedSeconds = ((vm.clock.nowEpochMillis() - delayStart) / 1000L)
-                    .coerceAtLeast(0L)
-                noticeSessionSeconds += delayElapsedSeconds
                 _delayRunning.postValue(false)
                 _delaySecondsRemaining.postValue(0L)
                 delayTimer = null
@@ -304,7 +265,6 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
         _waitRunning.value          = true
         _waitSecondsRemaining.value = waitSecs
         _noticePhase.value          = NoticePhase.Wait(waitSecs, currentRepeatIteration)
-        val waitStart = vm.clock.nowEpochMillis()
         // sound.cue-requested (rule 3): replaces the old direct
         // SoundManager.playWaitSound() call.
         vm.viewModelScope.launch { vm.bus.publish(Topics.SOUND_CUE_REQUESTED, SoundCue.WAIT, "task-list-screen") }
@@ -323,9 +283,6 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
                 // _noticePhase to Idle synchronously; if it fired before this
                 // callback the user already cancelled — do not advance to Execute.
                 if (_noticePhase.value !is NoticePhase.Wait) return
-                val waitElapsedSeconds = ((vm.clock.nowEpochMillis() - waitStart) / 1000L)
-                    .coerceAtLeast(0L)
-                noticeSessionSeconds += waitElapsedSeconds
                 _waitRunning.postValue(false)
                 _waitSecondsRemaining.postValue(0L)
                 waitTimer = null
@@ -345,32 +302,18 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
     // ── Phase cancellations ───────────────────────────────────────────────────
 
     fun cancelDelayPhase() {
-        val elapsed = _delaySecondsRemaining.value
-            ?.let { (delaySecs() - it).coerceAtLeast(0L) } ?: 0L
         delayTimer?.cancel(); delayTimer = null
         _delayRunning.value          = false
         _delaySecondsRemaining.value = 0L
         currentRepeatIteration       = 0
         lastExecuteIteration         = 0
-        noticeSessionSeconds         = 0L
         _noticePhase.value           = NoticePhase.Idle
-        if (elapsed > 0) {
-            val nowMs = vm.clock.nowEpochMillis()
-            vm.applyVruntimeUpdate(RunSession.NoticeSession(
-                taskId         = vm.currentTask.value?.id ?: "",
-                startEpochMs   = noticeSessionStartEpochMs,
-                endEpochMs     = nowMs,
-                totalPhaseSecs = elapsed
-            ))
-        }
         vm.viewModelScope.launch { alarm.pause() }
     }
 
     fun cancelWaitPhase() {
         val remainingMs = (_waitSecondsRemaining.value ?: 0L) * 1000L
         val task        = vm.currentTask.value
-        val waitSecs    = task?.notificationRestSeconds ?: 0L
-        val waitElapsedSeconds = ((waitSecs * 1000L - remainingMs) / 1000L).coerceAtLeast(0L)
 
         waitTimer?.cancel(); waitTimer = null
         _waitRunning.value          = false
@@ -385,17 +328,6 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
         waitCancelledEpochMs    = vm.clock.nowEpochMillis()
         waitRemainingAtCancelMs = remainingMs
 
-        val totalConsumed    = noticeSessionSeconds + waitElapsedSeconds
-        noticeSessionSeconds = 0L
-        if (totalConsumed > 0) {
-            val nowMs = vm.clock.nowEpochMillis()
-            vm.applyVruntimeUpdate(RunSession.NoticeSession(
-                taskId         = task?.id ?: "",
-                startEpochMs   = noticeSessionStartEpochMs,
-                endEpochMs     = nowMs,
-                totalPhaseSecs = totalConsumed
-            ))
-        }
         // Show the full execute slice on the timer card while idle so the user
         // can see what duration will run on the next Start tap.
         val sliceSecs = task?.timeSliceSeconds ?: 0L
@@ -434,28 +366,8 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
         // service rings normally.  No conflict in that path.
         vm.viewModelScope.launch { alarm.cancelScheduled() }
 
-        val sessionSecs  = noticeSessionSeconds
-        noticeSessionSeconds = 0L
-
         vm.viewModelScope.launch {
-            // freshTask, not task — updateVruntimeAfterRun recalculates
-            // virtualDeadline on a separately-queried object; persisting from
-            // `task` afterward would revert it back to stale. See
-            // TaskRepository.updateVruntimeAfterRun's doc comment for the
-            // full history — this exact bug shipped and was found via a real
-            // user report.
-            val freshTask = if (sessionSecs > 0) {
-                val nowMs = vm.clock.nowEpochMillis()
-                vm.repository.updateVruntimeAfterRun(task, RunSession.NoticeSession(
-                    taskId         = task.id,
-                    startEpochMs   = noticeSessionStartEpochMs,
-                    endEpochMs     = nowMs,
-                    totalPhaseSecs = sessionSecs
-                ))
-            } else {
-                task
-            }
-            vm.repository.update(freshTask.withTimerState(TaskTimerState.reset(), vm.clock.nowEpochMillis()))
+            vm.repository.update(task.withTimerState(TaskTimerState.reset(), vm.clock.nowEpochMillis()))
             vm.refreshSchedule()
         }
 
@@ -521,10 +433,6 @@ internal class NoticeStateMachine(private val vm: TaskViewModel) {
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
-
-    private fun delaySecs(): Long =
-        if (vm.currentTask.value?.taskType == "NOTIFICATION")
-            vm.currentTask.value?.notificationDelaySeconds ?: 0L else 0L
 
     /**
      * Computes the total AlarmManager trigger time (in seconds from now) for a

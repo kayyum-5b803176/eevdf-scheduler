@@ -5,7 +5,7 @@ import androidx.room.*
 import com.eevdf.capabilities.taskstorage.Task
 
 private const val COUNTED = "id, totalRunTime, runCount, quotaPeriodStartEpoch, quotaUsedSeconds, dlPeriodStartEpoch, dlRuntimeUsedSeconds, " +
-    "loadAverage, loadLastUpdateEpoch, loadAvgCognitive, loadLastUpdateCognitive, loadAvgPhysical, loadLastUpdatePhysical, loadAvgEmotional, loadLastUpdateEmotional"
+    "vruntime, eligibleTime, virtualDeadline, lag, loadAverage, loadLastUpdateEpoch, loadAvgCognitive, loadLastUpdateCognitive, loadAvgPhysical, loadLastUpdatePhysical, loadAvgEmotional, loadLastUpdateEmotional"
 
 @Dao
 abstract class TaskDao {
@@ -64,7 +64,7 @@ abstract class TaskDao {
      * write (and stamped onto [task], so the caller's own object is current too). The identity is
      * changed only by the dedicated column writes — [setIdentity], and an insert.
      *
-     * The counted numbers are kept the same way (totals 7.73.0, used quota and deadline budget 7.95.0, load 7.96.1): only [RunAccount] writes them, so
+     * The counted numbers are kept the same way (totals 7.73.0, used quota and deadline budget 7.95.0, load 7.96.1, VRT 7.97.0): only the `account/` folder writes them, and [OrderKeeper] what follows from the VRT, so
      * neither an old copy of the row nor a new feature can change them. The start of the deadline period is the person's to set too
      * (Sync on the edit page), and that is always later than the stored one: a new period, with nothing used yet.
      */
@@ -163,12 +163,9 @@ abstract class TaskDao {
     @Query("UPDATE tasks SET sleepUntilEpoch = :untilEpochMs, sleepLag = :lag WHERE id = :id")
     abstract suspend fun setSleep(id: String, untilEpochMs: Long, lag: Double)
 
-    /** Wakes [id]: clears the sleep state and writes the re-placed EEVDF state. */
-    @Query(
-        "UPDATE tasks SET sleepUntilEpoch = 0, sleepLag = 0.0, vruntime = :vruntime, " +
-        "eligibleTime = :eligibleTime, virtualDeadline = :virtualDeadline, lag = :lag WHERE id = :id"
-    )
-    abstract suspend fun wake(id: String, vruntime: Double, eligibleTime: Double, virtualDeadline: Double, lag: Double)
+    /** Wakes [id]: clears the sleep state. Where it stands in line is the account's ([moveVrt]). */
+    @Query("UPDATE tasks SET sleepUntilEpoch = 0, sleepLag = 0.0 WHERE id = :id")
+    abstract suspend fun wake(id: String)
 
     // ── Semaphore ─────────────────────────────────────────────────────────────
     //
@@ -178,10 +175,6 @@ abstract class TaskDao {
     /** Sets [id]'s slot state: held or waiting, with its arrival stamp (0 = none). */
     @Query("UPDATE tasks SET semaphoreHeld = :held, semaphoreQueuedAt = :queuedAt WHERE id = :id")
     abstract suspend fun setSemaphoreSlot(id: String, held: Boolean, queuedAt: Long)
-
-    /** Admits a waiter from the queue: takes the slot and is re-placed at [vruntime] like a new arrival. */
-    @Query("UPDATE tasks SET semaphoreHeld = 1, semaphoreQueuedAt = :queuedAt, vruntime = :vruntime WHERE id = :id")
-    abstract suspend fun admitFromQueue(id: String, queuedAt: Long, vruntime: Double)
 
     /** Forgets every slot of [parentId]'s children — the semaphore was switched off. */
     @Query("UPDATE tasks SET semaphoreHeld = 0, semaphoreQueuedAt = 0 WHERE parentId = :parentId")
@@ -227,6 +220,7 @@ abstract class TaskDao {
 data class TaskCounted(
     val id: String, val totalRunTime: Long, val runCount: Int, val quotaPeriodStartEpoch: Long, val quotaUsedSeconds: Long,
     val dlPeriodStartEpoch: Long, val dlRuntimeUsedSeconds: Long,
+    val vruntime: Double, val eligibleTime: Double, val virtualDeadline: Double, val lag: Double,
     val loadAverage: Double, val loadLastUpdateEpoch: Long, val loadAvgCognitive: Double, val loadLastUpdateCognitive: Long,
     val loadAvgPhysical: Double, val loadLastUpdatePhysical: Long, val loadAvgEmotional: Double, val loadLastUpdateEmotional: Long,
 ) {
@@ -236,6 +230,10 @@ data class TaskCounted(
         task.runCount = runCount
         task.quotaPeriodStartEpoch = quotaPeriodStartEpoch
         task.quotaUsedSeconds = quotaUsedSeconds
+        task.vruntime = vruntime
+        task.eligibleTime = eligibleTime
+        task.virtualDeadline = virtualDeadline
+        task.lag = lag
         task.loadAverage = loadAverage
         task.loadLastUpdateEpoch = loadLastUpdateEpoch
         task.loadAvgCognitive = loadAvgCognitive

@@ -29,6 +29,7 @@ import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.TaskForkDao
 import com.eevdf.capabilities.taskstorage.CallSwitchModeDao
 import com.eevdf.capabilities.settingsstorage.SettingKeeper
+import com.eevdf.capabilities.taskscheduling.SchedulerStart
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
 import com.eevdf.capabilities.taskstorage.PressResponder
@@ -267,6 +268,11 @@ object CapabilityBindings {
     @Singleton
     fun provideCallSwitchModeResponder(dao: CallSwitchModeDao, net: CoreRouter): CallSwitchModeResponder =
         CallSwitchModeResponder(dao, net)
+
+    /** task-scheduling: its folders answer on the packet network. Built at process start, before task-storage asks them. */
+    @Provides
+    @Singleton
+    fun provideSchedulerStart(net: CoreRouter): SchedulerStart = SchedulerStart(net)
 
     /** task-storage: saves every Start / Stop press. Built at process start. */
     @Provides

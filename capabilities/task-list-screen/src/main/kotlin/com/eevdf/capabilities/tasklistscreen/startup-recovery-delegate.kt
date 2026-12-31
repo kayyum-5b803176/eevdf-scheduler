@@ -37,26 +37,11 @@ internal class StartupRecoveryDelegate(private val vm: TaskViewModel) {
         val ringing = vm.alarmQuery.ringingAlarm()
         if (ringing != null) {
             // The alarm fired via AlarmManager (e.g. in Doze / background), so the
-            // in-app onTimerFinished() never ran: the run was never credited and the
-            // task is still flagged running in the DB. Finalize it exactly once here.
-            // Idempotent — getRunningTask() only matches isRunning=1 & startTimeEpoch>0,
-            // so after the reset() below a later reopen will not double-credit.
+            // in-app onTimerFinished() never ran and the task is still flagged running
+            // in the DB. The run is counted from the presses; only the flag is left.
             val orphan = vm.repository.getRunningTask()
-            val runState = orphan?.timerState as? TaskTimerState.Running
-            if (orphan != null && runState != null) {
-                val sliceMs       = orphan.timeSliceSeconds * 1000L
-                val expiryEpochMs = runState.startTimeEpoch + sliceMs - runState.accumulatedMs
-                val session = RunSession.Recovered(orphan.id, runState.startTimeEpoch, expiryEpochMs)
-                // freshOrphan, not orphan — updateVruntimeAfterRun recalculates
-                // virtualDeadline on a separately-queried object; continuing to
-                // persist from `orphan` here would revert it back to stale. See
-                // TaskRepository.updateVruntimeAfterRun's doc comment.
-                val freshOrphan = if (orphan.taskType != "NOTIFICATION") {
-                    vm.repository.updateVruntimeAfterRun(orphan, session)
-                } else {
-                    orphan
-                }
-                vm.repository.update(freshOrphan.withTimerState(TaskTimerState.reset(), vm.clock.nowEpochMillis()))
+            if (orphan != null) {
+                vm.repository.update(orphan.withTimerState(TaskTimerState.reset(), vm.clock.nowEpochMillis()))
                 vm.refreshSchedule()
             }
 

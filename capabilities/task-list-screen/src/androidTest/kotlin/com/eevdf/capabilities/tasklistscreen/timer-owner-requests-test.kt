@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.eevdf.capabilities.runhistory.RunLogRepository
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDatabase
 import com.eevdf.capabilities.taskstorage.TaskNews
@@ -66,7 +65,6 @@ class TimerOwnerRequestsTest {
         bus = EventBus(Supervisor())
         repository = TaskRepository(
             dao = db.taskDao(),
-            runLog = RunLogRepository(db.runLogDao(), context, SystemClock()),
             interruptReturnDao = db.interruptReturnDao(),
             loadFactorDao = db.taskLoadFactorDao(),
             taskLinkDao = db.taskLinkDao(),
@@ -75,6 +73,7 @@ class TimerOwnerRequestsTest {
             bus = bus,
             news = TaskNews(CoreRouter(Supervisor(), BusLog())),   // nobody listens here
             clock = SystemClock(),
+            net = CoreRouter(Supervisor(), BusLog()),   // no account here: a new task keeps the VRT it was saved with
         )
         val prefs = context.getSharedPreferences("timer_owner_test_prefs", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()

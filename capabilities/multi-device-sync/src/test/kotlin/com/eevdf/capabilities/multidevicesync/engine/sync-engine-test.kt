@@ -339,9 +339,10 @@ class SyncEngineTest {
         assertEquals(0L, a.count("_sync_dirty"))                          // not even marked as changed
         assertEquals(0L, a.sync().bytesWritten)
         // ...while a real change in the same rows still travels.
-        a.db.exec("UPDATE tasks SET vruntime = 9.5, lag = 77 WHERE id = 't1'")
+        a.db.exec("UPDATE tasks SET accumulatedMs = 95, vruntime = 9.5, lag = 77 WHERE id = 't1'")
         a.sync(); b.sync()
-        assertEquals(9.5, b.field("t1", "vruntime"))
+        assertEquals(95L, b.field("t1", "accumulatedMs"))
+        assertEquals(0.0, b.field("t1", "vruntime"))                     // nor its VRT (7.97.0)
         assertEquals(0.0, b.field("t1", "lag"))                         // B works its own lag out
     }
 
@@ -489,10 +490,10 @@ class SyncEngineTest {
         val b = user("B", SCHEMA + SLEEP_MIGRATION); b.join(); a.sync(); b.sync()
         tick(); a.db.exec("UPDATE tasks SET sleepUntilEpoch = 1800000000000, sleepLag = -1.0 WHERE id = 't1'"); a.sync(); b.sync()
         // The wake time passes: each user's wake pass writes the task back on its own.
-        tick(); a.db.exec("UPDATE tasks SET sleepUntilEpoch = 0, sleepLag = 0.0, vruntime = 7.5 WHERE id = 't1'")
-        tick(); b.db.exec("UPDATE tasks SET sleepUntilEpoch = 0, sleepLag = 0.0, vruntime = 7.6 WHERE id = 't1'")
+        tick(); a.db.exec("UPDATE tasks SET sleepUntilEpoch = 0, sleepLag = 7.5 WHERE id = 't1'")
+        tick(); b.db.exec("UPDATE tasks SET sleepUntilEpoch = 0, sleepLag = 7.6 WHERE id = 't1'")
         repeat(2) { a.sync(); b.sync() }
-        assertEquals(a.field("t1", "vruntime"), b.field("t1", "vruntime"))
+        assertEquals(a.field("t1", "sleepLag"), b.field("t1", "sleepLag"))
         assertEquals(0L, a.field("t1", "sleepUntilEpoch")); assertEquals(0L, b.field("t1", "sleepUntilEpoch"))
         assertEquals("nothing left to say", 0L, a.sync().bytesWritten + b.sync().bytesWritten)
     }

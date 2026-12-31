@@ -667,12 +667,6 @@ class TaskViewModel @Inject constructor(
     fun restartAfterExpire(fallbackName: String? = null) = alarmOverrun.restartAfterExpire(fallbackName)
 
     // =========================================================================
-    // Vruntime helper
-    // =========================================================================
-
-    internal fun applyVruntimeUpdate(session: RunSession) = timerLifecycle.applyVruntimeUpdate(session)
-
-    // =========================================================================
     // Scheduler facade
     // =========================================================================
 

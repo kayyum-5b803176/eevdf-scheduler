@@ -32,9 +32,6 @@ class EevdfSchedulerService @Inject constructor() {
     fun placeNewTask(task: Task, existingTasks: List<Task>) =
         EEVDFScheduler.placeNewTask(task, existingTasks)
 
-    fun updateVruntime(task: Task, secondsRan: Long) =
-        EEVDFScheduler.updateVruntime(task, secondsRan)
-
     fun computeShares(tasks: List<Task>, groupsEnabled: Boolean = false): Map<String, Double> =
         EEVDFScheduler.computeShares(tasks, groupsEnabled)
 

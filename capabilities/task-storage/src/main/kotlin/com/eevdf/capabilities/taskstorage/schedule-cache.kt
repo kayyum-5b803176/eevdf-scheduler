@@ -1,5 +1,8 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.taskscheduling.SleepRules
+import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
+
 /**
  * The three columns of `tasks` that are a CACHE of what the EEVDF scheduler
  * works out from the others (`lag`, `eligibleTime`, `virtualDeadline`).
@@ -8,7 +11,7 @@ package com.eevdf.capabilities.taskstorage
  * any other column of the row — see [TaskDao.updateScheduleCache]. Multi-user
  * sync deliberately does not share these columns (they would otherwise be
  * rewritten on every pause for every task); each user recomputes its own after
- * a sync via [TaskRepository.recalculateScheduleCache].
+ * a sync via [OrderKeeper].
  */
 data class ScheduleCache(
     val id: String,
@@ -16,3 +19,24 @@ data class ScheduleCache(
     val eligibleTime: Double,
     val virtualDeadline: Double,
 )
+
+/**
+ * Recomputes the three columns and stores the ones that changed: only those, all in ONE save. The only way they are written (7.78.1): one
+ * full-row save per task told the lists "tasks changed" once for every task, about a second of work after each Stop with 341 tasks.
+ */
+internal class OrderKeeper(private val dao: TaskDao) {
+
+    /** All tasks that are awake and not finished. A sleeping one is not in the pool and would skew the average. */
+    suspend fun settle(): Int = settle(SleepRules.awake(dao.getActiveTasksSync()))
+
+    /** The columns of [tasks], in the objects too. Returns how many changed. */
+    suspend fun settle(tasks: List<Task>): Int {
+        val before = tasks.associate { it.id to Triple(it.lag, it.eligibleTime, it.virtualDeadline) }
+        EEVDFScheduler.recalculate(tasks)
+        val changed = tasks
+            .filter { before[it.id] != Triple(it.lag, it.eligibleTime, it.virtualDeadline) }
+            .map { ScheduleCache(it.id, it.lag, it.eligibleTime, it.virtualDeadline) }
+        if (changed.isNotEmpty()) dao.updateScheduleCache(changed)
+        return changed.size
+    }
+}

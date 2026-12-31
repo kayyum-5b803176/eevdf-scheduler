@@ -227,6 +227,17 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Fairness number, VRT (by hand; 7.97.0)
+
+1. Before the update write down the VRT of three tasks. After the update they are the same.
+2. Run a task for one minute and stop it: its VRT goes up by 60 divided by its weight, once, and so does its group's.
+3. The same with the app closed: let it ring, open the app: the VRT has gone up, once.
+4. A notice task, app closed, until its end: its VRT has gone up.
+5. Two devices, connected: run a task on one; both show the same VRT.
+6. Run a task, put it to sleep, wake it: its lag is about the one it slept with.
+7. A task with a hardlink: run it from either place; both VRTs go up.
+8. Restore a backup from before 7.97.0 (Replace): the VRTs of the backup are back.
+
 ## Load in the status bar (by hand; 7.96.1)
 
 1. Look at the load, then start a task that you did not run for days: the load does not jump. It climbs slowly while the timer runs.

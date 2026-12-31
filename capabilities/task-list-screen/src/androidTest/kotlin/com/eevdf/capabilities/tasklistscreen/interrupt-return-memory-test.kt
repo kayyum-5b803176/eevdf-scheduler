@@ -7,7 +7,6 @@ import androidx.lifecycle.Observer
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.eevdf.capabilities.runhistory.RunLogRepository
 import com.eevdf.capabilities.taskstorage.InterruptReturnEntry
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDatabase
@@ -78,7 +77,6 @@ class InterruptReturnMemoryTest {
         bus = EventBus(Supervisor())
         repository = TaskRepository(
             dao = db.taskDao(),
-            runLog = RunLogRepository(db.runLogDao(), context, SystemClock()),
             interruptReturnDao = db.interruptReturnDao(),
             loadFactorDao = db.taskLoadFactorDao(),
             taskLinkDao = db.taskLinkDao(),
@@ -87,6 +85,7 @@ class InterruptReturnMemoryTest {
             bus = bus,
             news = TaskNews(CoreRouter(Supervisor(), BusLog())),   // nobody listens here
             clock = SystemClock(),
+            net = CoreRouter(Supervisor(), BusLog()),   // no account here: a new task keeps the VRT it was saved with
         )
         vm = newViewModel()
 

@@ -22,7 +22,7 @@ enum class ArrivedVia { REAL, SYMLINK, HARDLINK }
  * frame (and every frame pushed below it, until a nested door overrides it)
  * should be credited through when run — see
  * TaskDisplayItem.entryMembershipId and
- * [TaskRepository.updateVruntimeAfterRun]'s door parameter for why this must
+ * `Press.door` for why this must
  * be threaded all the way down to whichever leaf actually runs, not just
  * applied to this frame's own top row. Set when [arrivedVia] is HARDLINK
  * (this frame's own boundary), inherited unchanged from the frame below when

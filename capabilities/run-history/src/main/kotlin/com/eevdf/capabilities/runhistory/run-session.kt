@@ -4,34 +4,8 @@ package com.eevdf.capabilities.runhistory
 /**
  * Sealed class representing one completed wall-clock run session.
  *
- * WHY THIS EXISTS — the two bugs it fixes:
- *
- *  Bug 1 — "full slice credited instead of actual elapsed":
- *    Task with 10s slice: user runs 7s → pauses (7s credited ✓), runs 3s → expires.
- *    OLD: onTimerFinished called updateVruntimeAfterRun(task, task.timeSliceSeconds = 10).
- *         Total credited: 7 + 10 = 17s. WRONG.
- *    NEW: RunSession.Expired(startEpochMs, endEpochMs).wallClockSeconds = 3s.
- *         Total credited: 7 + 3 = 10s. CORRECT.
- *
- *  Bug 2 — "RunLog start epoch is an approximation":
- *    OLD: startEpoch = System.currentTimeMillis() - secondsRan * 1_000L
- *         If updateVruntimeAfterRun is called 2s after expiry, startEpoch is off by 2s.
- *    NEW: session.startEpochMs = the real wall-clock ms when Start was tapped.
- *         RunLog always gets the exact epoch.
- *
- * RULES:
- *  1. wallClockSeconds is the ONLY permitted source for the value passed to
- *     EEVDFScheduler.updateVruntime and Task.totalRunTime. Never use timeSliceSeconds.
- *
- *  2. startEpochMs is the ONLY permitted source for RunLog.recordRun(startEpoch).
- *
- *  3. Creating a RunSession requires real wall-clock timestamps — never compute
- *     them from timeSliceSeconds or other config values.
- *
- *  4. For Notice tasks, the session covers the full cycle (delay + execute + wait).
- *     wallClockSeconds is overridden by totalPhaseSecs — the accumulated counter
- *     that the ViewModel maintains per phase — because the notice state machine
- *     has multiple phase timers, not a single engine epoch.
+ * It says when a run began and ended, from real clock times and never from a setting such as the time slice. It credits nothing: history,
+ * totals and VRT are worked out from the presses, by task-storage.
  */
 sealed class RunSession {
 
@@ -41,7 +15,6 @@ sealed class RunSession {
     /**
      * Wall-clock epoch ms when this run session started.
      * For execute-phase sessions: the epoch when startActualTimer() called TimerState.resume().
-     * For notice sessions: the epoch when the full notice cycle started (before delay).
      * For recovery sessions: TimerState.Running.startTimeEpoch read from DB.
      */
     abstract val startEpochMs: Long
@@ -54,7 +27,7 @@ sealed class RunSession {
     abstract val endEpochMs: Long
 
     /**
-     * Actual wall-clock seconds consumed — THE value credited to vruntime and totalRunTime.
+     * Actual wall-clock seconds consumed — what this one session lasted.
      *
      * Derived from timestamps, never from timeSliceSeconds.
      * Clamped to ≥ 0 so callers never need to guard against negative values.
@@ -98,23 +71,4 @@ sealed class RunSession {
         override val startEpochMs: Long,
         override val endEpochMs:   Long
     ) : RunSession()
-
-    /**
-     * Notice task: entire notice cycle (delay + one or more execute+wait rounds).
-     *
-     * wallClockSeconds is overridden by [totalPhaseSecs] — the ViewModel's accumulated
-     * counter — because the notice state machine spans multiple CountDownTimer instances
-     * with no single continuous epoch.
-     *
-     * startEpochMs is the real epoch when the notice cycle started (for RunLog accuracy).
-     */
-    data class NoticeSession(
-        override val taskId:       String,
-        override val startEpochMs: Long,
-        override val endEpochMs:   Long,
-        /** Total seconds accumulated across all notice phases (delay + execute + wait). */
-        val totalPhaseSecs: Long
-    ) : RunSession() {
-        override val wallClockSeconds: Long get() = totalPhaseSecs.coerceAtLeast(0L)
-    }
 }

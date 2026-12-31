@@ -195,6 +195,10 @@ Reports: `timer.changed`
 
 CORRECTED IN v6.10.2 — the Phase 2 split created a dependency CYCLE.
 
+| Name | In the code | What it does | Called by |
+|---|---|---|---|
+| `scheduler.vrt.read` | `Address("task-scheduling", "fair", "vrt.read")` | the fairness number of many tasks, from their runs and moves | task-storage |
+
 ### task-storage
 
 | Name | In the code | What it does | Called by |
@@ -202,6 +206,8 @@ CORRECTED IN v6.10.2 — the Phase 2 split created a dependency CYCLE.
 | `task.call-mode.read` | `Address("task-storage", "call-mode.read")` | the saved mode of the call switch | call-autoswitch |
 | `task.call-mode.write` | `Address("task-storage", "call-mode.write")` | saves the mode of the call switch | call-autoswitch |
 | `task.press.create` | `Address("task-storage", "press.create")` | saves one press on Start or Stop | task-list-screen |
+| `task.press.wait` | `Address("task-storage", "press.wait")` | answers when every press so far is counted | - |
+| `task.order.write` | `Address("task-storage", "order.write")` | works out lag and virtual deadlines again | - |
 | `task.clock-match.write` | `Address("task-storage", "clock-match.write")` | which device this is, and how two devices' clocks compared | multi-device-sync |
 | `task.timeline.read` | `Address("task-storage", "timeline.read")` | the timeline between two times, worked out from the presses | timeline-screen |
 | `task.backup-copy.create` | `Address("task-storage", "backup-copy.create")` | one checked copy of the database, for a backup | backup-restore |

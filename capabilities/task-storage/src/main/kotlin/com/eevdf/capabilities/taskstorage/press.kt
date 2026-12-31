@@ -23,6 +23,7 @@ import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.EndpointHandler
 import com.eevdf.kernel.network.Fields
 import com.eevdf.kernel.network.Multicasts
+import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.network.toSyncRemoteApplied
 import java.io.File
 import java.util.UUID
@@ -189,21 +190,23 @@ interface PressDao {
 
 /**
  * Serves `task.press.create` (7.71.0): saves one press, numbered in the order it arrives, and brings history and the counted
- * numbers in line with it ([TimelineLedger], 7.73.0; [RunAccount], 7.95.0). The reply comes after the press is saved; the figures follow in the same breath and can never fail it.
+ * numbers in line with it ([TimelineLedger], 7.73.0; the `account/` folder, 7.95.0). The reply comes after the press is saved; the figures follow in the same breath and can never fail it.
  *
  * The figures are also worked out when the app starts, when a slice runs out, and when sync or a restored backup brought presses.
  */
 class PressResponder(private val appContext: Context, private val db: TaskDatabase, private val clock: Clock, @Suppress("UNUSED_PARAMETER") bus: EventBus, net: CoreRouter) {
 
     private val dao = db.pressDao()
-    private val account = RunAccount(db)
-    private val ledger = TimelineLedger(db, account)
+    private val port = net.port(Node("task-storage", "press.kt"))
+    private val ledger = TimelineLedger(db, port)
+    private val order = OrderKeeper(db.taskDao())
     private val news = TaskNews(net)
     private val oneAtATime = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var sliceEnd: Job? = null
 
     init {
+        startAccount(db, net, clock)   // first: the figures of every look at the presses go there
         net.serve(PRESS, "press.kt", EndpointHandler<Fields, Unit> { fields ->
             withContext(Dispatchers.IO) { oneAtATime.withLock { save(fields) } }
             later(everything = false, why = "press")
@@ -226,12 +229,10 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
         })
         net.subscribe(Multicasts.MERGED_DATA_CHANGED, MERGED)
         later(everything = true, why = "start")
-        // Quotas, deadline budgets and the tree can change from anywhere, so nobody has to tell: the table itself is watched (7.95.0).
-        scope.launch { account.watch().collect { oneAtATime.withLock { settle() } } }
-    }
-
-    private suspend fun settle() {
-        try { account.settle() } catch (e: Exception) { Log.e(TAG, "the account could not be worked out; the next change tries again", e) }
+        // Answers when every press so far is counted (7.97.0): whoever needs the fairness number of a task that just stopped asks first.
+        net.serve(COUNTED, "press.kt", EndpointHandler<Fields, Unit> { _ -> oneAtATime.withLock { refresh(everything = false, why = "asked", restored = false) } })
+        // The VRTs changed: lag and virtual deadlines follow.
+        net.serve(AccountCalls.ORDER, "press.kt", EndpointHandler<Fields, Unit> { _ -> withContext(Dispatchers.IO) { order.settle() }; Unit })
     }
 
     /** On its own: a long calculation must not hold up whoever told us. */
@@ -247,6 +248,7 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
                 add(Press.BEGIN, "", 0, at, SystemClock.elapsedRealtime(), "")
             }
             Log.i(TAG, "$why: ${done.changedRuns} runs changed")
+            if (done.everything || done.changedRuns > 0) port.writeVrt(done.ran, done.everything)
             if (done.changedRuns > 0) news.saved(done.tasks)   // the numbers of these tasks followed
             sliceEnd?.cancel()
             sliceEnd = done.endsIn?.let { left ->
@@ -329,8 +331,9 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
         const val UIDS_PER_USER = 100_000
         const val PLACE_LENGTH = 13
         /** Tables whose arrival can change history or totals. */
-        val SHARED = setOf("clock_match", "place_device", "presses", "total_base", "tasks", "run_log")
+        val SHARED = setOf("clock_match", "place_device", "presses", "total_base", "tasks", "run_log", "vrt_move")
         val PRESS = Address("task-storage", "press.create")
+        val COUNTED = Address("task-storage", "press.wait")
         val TIMELINE = Address("task-storage", "timeline.read")
         val MERGED = Address("task-storage", "merged-data.changed")
         val CLOCK_MATCH = Address("task-storage", "clock-match.write")

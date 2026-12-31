@@ -19,7 +19,7 @@ import com.eevdf.capabilities.taskscheduling.Usage
  *
  * How much a run uses up is not decided here: those rules are task-scheduling's ([QuotaRule], [DeadlineRule], [LoadRule]).
  *
- * Called by [PressResponder] only, one call at a time.
+ * All of it happens inside a save, and those come one after the other, so [settled] needs no lock.
  */
 internal class RunAccount(private val db: TaskDatabase) {
 
@@ -30,7 +30,12 @@ internal class RunAccount(private val db: TaskDatabase) {
 
     fun watch() = dao.watch()
 
-    suspend fun totals(id: String, total: TimelineBook.Totals) = dao.setTotals(id, total.seconds, total.runs)
+    /** Everything that follows from a look at the presses, in one save. */
+    suspend fun write(work: FiguresWork) = db.withTransaction {
+        for ((id, total) in work.totals) dao.setTotals(id, total.seconds, total.runs)
+        settle(work.changed, work.everything)
+        if (work.everything || work.changed.isNotEmpty()) settleLoads()
+    }
 
     /** Works out every task whose row is not as it was left, and those of the [changed] runs. [everything]: all of them. */
     suspend fun settle(changed: Collection<TimelineRun> = emptyList(), everything: Boolean = false) = db.withTransaction {
@@ -44,7 +49,7 @@ internal class RunAccount(private val db: TaskDatabase) {
     }
 
     /** The load of a task is the one at the end of its last run. A task without a calculated run keeps what it has. */
-    suspend fun settleLoads() = db.withTransaction {
+    private suspend fun settleLoads() = db.withTransaction {
         val stored = dao.storedLoads().associateBy { it.taskId }
         for (last in dao.lastLoads()) if (stored[last.taskId] != last) {
             dao.setLoad(last.taskId, last.endAt, last.cognitive, last.physical, last.emotional, LoadRule.shown(Effort(last.cognitive, last.physical, last.emotional)))

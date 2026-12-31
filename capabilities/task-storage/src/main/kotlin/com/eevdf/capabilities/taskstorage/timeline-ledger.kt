@@ -5,6 +5,7 @@ import com.eevdf.capabilities.taskscheduling.Load
 import androidx.room.Entity
 import androidx.room.withTransaction
 import com.eevdf.capabilities.runhistory.TimelineRun
+import com.eevdf.kernel.network.Port
 
 /** A task's total at the shared beginning ([Press.BEGIN]); the runs since then are added to it. Shared by sync. */
 @Entity(tableName = "total_base", primaryKeys = ["beginId", "taskId"])
@@ -17,12 +18,12 @@ data class TaskTotals(val id: String, val totalRunTime: Long, val runCount: Int)
 data class TaskParent(val id: String, val parentId: String?)
 
 /**
- * The only writer of the history after 7.73.0, which is worked out from the presses. The numbers that follow from it go to the [account].
+ * The only writer of the history after 7.73.0, which is worked out from the presses. The numbers that follow from it are `account/`'s: [port] tells it.
  *
  * The beginning is one BEGIN press. When several devices made one before they met, the earliest counts everywhere; its starting totals
  * travel with it. Called by [PressResponder] only, one call at a time.
  */
-internal class TimelineLedger(private val db: TaskDatabase, private val account: RunAccount) {
+internal class TimelineLedger(private val db: TaskDatabase, private val port: Port) {
 
     private val presses = db.pressDao()
     private val tasks = db.taskDao()
@@ -32,8 +33,8 @@ internal class TimelineLedger(private val db: TaskDatabase, private val account:
     private var frozenAt = 0L
     private var frozenCount = -1L
 
-    /** [endsIn]: ms until the running slice is used up, or null. */
-    class Result(val changedRuns: Int, val tasks: List<String>, val endsIn: Long?)
+    /** [ran]: the tasks and groups whose runs changed. [everything]: all was worked out again. [endsIn]: ms until the running slice is used up, or null. */
+    class Result(val changedRuns: Int, val tasks: List<String>, val ran: Set<String>, val everything: Boolean, val endsIn: Long?)
 
     private var clock: SharedClock? = null
     private var clockState = ""
@@ -123,16 +124,14 @@ internal class TimelineLedger(private val db: TaskDatabase, private val account:
             }
             TimelineBook.all(current, bases, counted, TimelineBook.sums(after))
         } else TimelineBook.changed(current, TimelineBook.sums(before), TimelineBook.sums(after))
-        for ((id, total) in target) if (current[id] != total) account.totals(id, total)
-
-        account.settle(gone + fresh, everything = full)
-        if (full || gone.isNotEmpty() || fresh.isNotEmpty()) account.settleLoads()
+        port.writeFigures(FiguresWork(target.filter { (id, total) -> current[id] != total }, gone + fresh, everything = full))
 
         beginId = start.id
         frozenAt = maxOf(start.at, now - WINDOW_MS)
         frozenCount = presses.countBefore(frozenAt)
         val open = all.lastOrNull()?.takeIf { it.end == null }?.startedBy
-        Result(gone.size + fresh.size, (gone + fresh).map { it.taskId }.distinct(), open?.takeIf { it.limitMs > 0 }?.let { it.at + it.limitMs - now })
+        val ran = (gone + fresh).flatMapTo(HashSet()) { it.groupIds + it.taskId }
+        Result(gone.size + fresh.size, (gone + fresh).map { it.taskId }.distinct(), ran, full, open?.takeIf { it.limitMs > 0 }?.let { it.at + it.limitMs - now })
     }
 
     private companion object { const val WINDOW_MS = 48 * 3_600_000L }

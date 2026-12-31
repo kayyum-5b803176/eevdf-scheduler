@@ -3,12 +3,10 @@ package com.eevdf.capabilities.taskstorage
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.SemaphoreRules
 import com.eevdf.capabilities.taskscheduling.SleepRules
-import com.eevdf.capabilities.runhistory.RunLogRepository
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MediatorLiveData
-import com.eevdf.capabilities.runhistory.RunSession
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
@@ -17,6 +15,10 @@ import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.ClassWake
 import com.eevdf.kernel.eventbus.ClassWakeCause
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Fields
+import com.eevdf.kernel.network.Node
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,7 +29,6 @@ import javax.inject.Singleton
 @Singleton
 class TaskRepository @Inject constructor(
     private val dao: TaskDao,
-    private val runLog: RunLogRepository,
     private val interruptReturnDao: InterruptReturnDao,
     private val loadFactorDao: TaskLoadFactorDao,
     private val taskLinkDao: TaskLinkDao,               // ← new: symlinks
@@ -40,7 +41,10 @@ class TaskRepository @Inject constructor(
     /** Single source of "now" for every scheduling decision (kernel rule 1) —
      *  never `System.currentTimeMillis()` inline. See kernel/clock/Clock's KDoc. */
     private val clock: Clock,
+    net: CoreRouter,
 ) {
+    private val port = net.port(Node("task-storage", "task-repository.kt"))
+    private val order = OrderKeeper(dao)
 
     val allTasks: LiveData<List<Task>> = dao.getAllTasks()
 
@@ -138,6 +142,7 @@ class TaskRepository @Inject constructor(
         val avgVruntime = (realSiblingVruntimes + membershipSiblingVruntimes)
             .average().takeIf { !it.isNaN() } ?: 0.0
         taskMembershipDao.insert(membership.copy(vruntime = avgVruntime))
+        port.moveVrt(membership.id, avgVruntime, MoveReason.BEGIN)
     }
 
     suspend fun deleteHardlink(membershipId: String) = withContext(Dispatchers.IO) {
@@ -304,8 +309,10 @@ class TaskRepository @Inject constructor(
         val waitsForSlot = SemaphoreRules.isWaiting(
             task, task.parentId?.let { pid -> rawActive.firstOrNull { it.id == pid } })
         if (!parentAsleep && !waitsForSlot) existing.add(task)
+        val vrt = task.vruntime
         dao.insert(task)
-        recalculateAndSave(existing)
+        port.moveVrt(task.id, vrt, MoveReason.BEGIN)
+        order.settle(existing)
         // Lets any capability react to a new task: task-list-screen refreshes its EEVDF stats even when the write came
         // from a capability that never touches TaskViewModel (group-picker, links-screen, backup-restore).
         news.saved(task.id)
@@ -525,9 +532,10 @@ class TaskRepository @Inject constructor(
             // the placement, so a hidden child doesn't pop back into view.
             val carried = membershipAclDao.getForChildKey(MembershipAclKeys.membership(promoted.id))
             // The promoted placement is a new home for the task: an arrival there.
-            val moved = task.copy(parentId = promoted.groupId, vruntime = promoted.vruntime)
+            val moved = task.copy(parentId = promoted.groupId)
             takeSlot(moved, dao.getActiveTasksSync(), clock.nowEpochMillis())
             dao.update(moved)
+            port.moveVrt(task.id, promoted.vruntime, MoveReason.HOME, promoted.createdAt)
             taskMembershipDao.deleteById(promoted.id)
             removeMembershipAcl(promoted.id)
             if (carried.isNotEmpty()) {
@@ -638,268 +646,10 @@ class TaskRepository @Inject constructor(
         }
 
     /**
-     * cgroup-aware vruntime update.
-     * Updates the leaf task, then propagates elapsed time upward through all
-     * ancestor groups — exactly like Linux cgroups crediting the task's CPU
-     * time to every cgroup it belongs to.
-     *
-     * Total time, used quota and used deadline budget are not counted here: [RunAccount] works them out from the presses (7.95.0).
-     *
-     * [session] is the authoritative source for both:
-     *   • seconds to credit → session.wallClockSeconds  (timestamp diff, never a config value)
-     *   • RunLog start time → session.startEpochMs      (real wall-clock, never approximated)
-     *
-     * This fixes two compounding bugs in the old Long-based API:
-     *   1. Caller passed task.timeSliceSeconds instead of actual elapsed → vruntime over-credited.
-     *   2. RunLog start was approximated as (now - secondsRan*1000) → off by any pause delay.
-     */
-    /**
-     * Accounts a completed run (vruntime) and propagates
-     * runtime credit up the ancestor chain.
-     *
-     * Returns the authoritative, fully up-to-date [Task] — callers MUST use
-     * this returned value for anything persisted afterward, not their own
-     * [task] parameter. This is not a style preference: [task].vruntime is
-     * mutated in place by [EEVDFScheduler.updateVruntime] above (so it
-     * happens to stay correct on the caller's own reference), but
-     * `virtualDeadline`/`eligibleTime`/`lag` are only recalculated on the
-     * freshly-queried [allActive] list a few lines below — a *different*
-     * set of object instances. A caller that keeps using its own [task]
-     * reference after this function returns is holding a permanently stale
-     * `virtualDeadline`, and the next time it persists anything derived from
-     * that reference, it silently reverts the DB's correct value back to
-     * stale. This exact bug shipped and was found via a real user report —
-     * see ARCHITECTURE.md for the full trace. The return value exists
-     * specifically so this can't happen again by a future caller forgetting
-     * to know that history: the correct object is handed over explicitly.
-     */
-    /**
-     * @param membershipId The "door" this run was credited through — a
-     *   [TaskMembership] the task was reached via, whether that membership IS
-     *   the task itself (the classic case: tapping run on a hardlink's own
-     *   row) or an ANCESTOR further up (running a real leaf nested inside a
-     *   hardlinked group's subtree, viewed through that group's placement).
-     *   Either way there is exactly ONE substitution boundary per run: the
-     *   node whose id equals [TaskMembership.taskId]. Below that boundary,
-     *   accounting is always the plain, real-chain kind (a leaf's own fields
-     *   are never door-dependent); AT that boundary, vruntime advances on
-     *   BOTH the placement AND the real row's own field, by the same
-     *   per-second-of-work delta computed independently for each — real work
-     *   through either placement must keep both fair relative to their own
-     *   respective siblings; ABOVE it, propagation continues from
-     *   [TaskMembership.groupId] instead of the boundary's real `parentId`.
-     *   See [creditAncestors] for the shared walk that applies this
-     *   uniformly at whichever level the boundary actually falls.
-     */
-    suspend fun updateVruntimeAfterRun(
-        task: Task,
-        session: RunSession,
-        membershipId: String? = null,
-    ): Task = withContext(Dispatchers.IO) {
-        val secondsRan = session.wallClockSeconds
-        // A door that now hides this task (hardlink ACL) no longer owns the run:
-        // credit the real placement instead, exactly as if no door was given.
-        val door = membershipId?.let { taskMembershipDao.getById(it) }
-            ?.takeUnless { isHiddenThroughDoor(task, it) }
-
-        if (door != null && door.taskId == task.id) {
-            // Direction: task run via its OWN membership placement `door`.
-            val doorScratch = task.copy(vruntime = door.vruntime)
-            EEVDFScheduler.updateVruntime(doorScratch, secondsRan)
-            taskMembershipDao.updateVruntime(door.id, doorScratch.vruntime)
-
-            // Independent advance from the SAME original `task`; using
-            // this directly (not chaining off doorScratch) is what keeps the
-            // shared fields advancing exactly once rather than twice.
-            val realTaskUpdate = task.copy()
-            EEVDFScheduler.updateVruntime(realTaskUpdate, secondsRan)
-            applySharedRunAccounting(realTaskUpdate, secondsRan)
-
-            // Unconditional symmetric fix: if `task` has YET OTHER placements
-            // beyond `door` (a third, fourth, …), keep THOSE fair too — this
-            // is a fresh database lookup done on every single run, never
-            // gated behind whether the caller happened to supply a door
-            // matching one specific placement.
-            touchSiblingPlacements(task.id, task.weight, secondsRan, excludeMembershipId = door.id)
-
-            creditAncestors(door.groupId, secondsRan, door = null)
-            return@withContext refreshAllAndReturn(task.id) ?: task
-        }
-
-        // Plain run, or the door's boundary is an ancestor further up. Task's
-        // own accounting is always the plain kind either way — a leaf
-        // several levels inside a hardlinked group's subtree is never itself
-        // door-dependent.
-        EEVDFScheduler.updateVruntime(task, secondsRan)
-        applySharedRunAccounting(task, secondsRan)
-
-        // Unconditional symmetric fix: even on a run with NO door at all
-        // (running from task's real, primary location), if `task` itself
-        // separately has other placements, keep them fair too. This is the
-        // exact case that was broken before this fix — a plain run supplied
-        // no door, so nothing ever looked up whether placements existed at
-        // all; now every run always checks, regardless of direction.
-        touchSiblingPlacements(task.id, task.weight, secondsRan, excludeMembershipId = null)
-
-        creditAncestors(task.parentId, secondsRan, door = door)
-        refreshAllAndReturn(task.id) ?: task
-    }
-
-    /** True when [door]'s ACL hides [task] (or the direct child of the door's group it sits under). */
-    private suspend fun isHiddenThroughDoor(task: Task, door: TaskMembership): Boolean {
-        val rows = membershipAclDao.getForMembership(door.id)
-        if (rows.none { it.hidden } && !door.newChildrenHidden) return false
-        val parents = HashMap<String, String?>()
-        parents[task.id] = task.parentId
-        var id = task.parentId
-        var hops = 0
-        while (id != null && id !in parents && hops++ < 64) {
-            val parent = dao.getTaskById(id)?.parentId
-            parents[id] = parent
-            id = parent
-        }
-        return MembershipAclRules.isTaskHiddenThroughDoor(task.id, door, rows) { parents[it] }
-    }
-
-    /**
-     * The unconditional half of the fix: advances every OTHER real
-     * placement's ([TaskMembership]) vrt for the node identified by [nodeId]
-     * — by the same per-second-of-work delta every other vrt advance in this
-     * file uses — regardless of which specific placement (if any) was
-     * actually used to run it. Called on EVERY node touched during
-     * accounting (the task itself, and every ancestor [creditAncestors]
-     * visits), via a fresh [TaskMembershipDao.getForTask] lookup each time —
-     * never inferred from, or gated behind, the door supplied for a
-     * particular run.
-     *
-     * This is the fix in this pass: real work through ANY one placement of a
-     * multi-placement node must keep EVERY placement of that node fair to
-     * its own siblings, not just whichever one or two paths a given call
-     * happened to know about. Previously this only fired for the ONE
-     * placement matching an explicitly-supplied door, so running from a
-     * node's real, primary location (no door at all) silently left every
-     * OTHER placement's vrt stale — exactly the reported bug.
-     *
-     * [excludeMembershipId] skips the one placement whose advance is already
-     * being handled by the caller through its own (differently-sourced, but
-     * identical-formula) code path, so it's never double-credited.
-     */
-    private suspend fun touchSiblingPlacements(
-        nodeId: String, weight: Double, secondsRan: Long, excludeMembershipId: String?,
-    ) {
-        if (weight <= 0) return
-        val delta = secondsRan.toDouble() / weight
-        taskMembershipDao.getForTask(nodeId).forEach { m ->
-            if (m.id != excludeMembershipId) {
-                taskMembershipDao.updateVruntime(m.id, m.vruntime + delta)
-            }
-        }
-    }
-
-    /**
-     * Recomputes eligibleTime/virtualDeadline/lag for every active task from
-     * its own (possibly just-advanced) vruntime and persists them — the one
-     * place both the primary path and every door-credited path converge so
-     * their derived-field freshness can never silently diverge from each other.
-     */
-    private suspend fun refreshAllAndReturn(taskId: String): Task? {
-        val allActive = awakeActiveSync()
-        recalculateAndSave(allActive)
-        return allActive.find { it.id == taskId }
-    }
-
-    /** Saves [task] with its new vruntime. The caller has advanced that one; it is what differs when a door applies. */
-    private suspend fun applySharedRunAccounting(task: Task, secondsRan: Long) {
-        dao.update(task)
-
-        // The run itself (7.73.0) and every counted number (7.95.0) come from the presses, never from here: see RunAccount.
-        if (secondsRan > 0 && !task.isGroup) runLog.compactIfDue()
-    }
-
-    /**
-     * Walks the ancestor chain crediting each group exactly once — the single
-     * shared implementation used whether or not a [door] applies partway up,
-     * so the "plain chain" and "hardlink-aware chain" behaviors can never
-     * silently drift apart from each other.
-     *
-     * Starts at [startParentId] and normally just follows each ancestor's
-     * real `parentId` upward, crediting vruntime on every real group exactly like it always has.
-     *
-     * If [door] is non-null, the walk watches for the one ancestor whose id
-     * equals [door.taskId] — the group [door] is a placement OF. At exactly
-     * that ancestor: vruntime advances on BOTH the real row's own field AND
-     * the [door] row — by the same per-second-of-work delta, computed
-     * independently for each. Propagation then continues from [door.groupId]
-     * instead of that ancestor's real `parentId`. Above that point the walk
-     * is purely the plain kind again, all the way to the top — [door] only
-     * ever redirects the chain once; a second hardlink boundary further up
-     * would need its own explicit door to redirect again, which this
-     * function does not attempt (stacked/nested hardlink doors are out of
-     * scope for now).
-     *
-     * CRITICALLY, [touchSiblingPlacements] is called for EVERY ancestor
-     * visited — not just the one matching [door] — via a fresh database
-     * lookup each time. This is what makes vrt symmetric regardless of
-     * which direction this specific run is walking: an ancestor might have
-     * its OWN separate placement(s) unrelated to [door] entirely, and those
-     * must stay fair too, on every single run through this chain, whether or
-     * not [door] happens to be null this time.
-     */
-    private suspend fun creditAncestors(
-        startParentId: String?,
-        secondsRan: Long,
-        door: TaskMembership?,
-    ) {
-        var parentId = startParentId
-        while (parentId != null) {
-            val parent = dao.getTaskById(parentId) ?: break
-            if (parent.weight > 0) {
-                parent.vruntime += secondsRan.toDouble() / parent.weight
-            }
-
-            if (door != null && parent.id == door.taskId) {
-                // This IS the door's boundary: advance the door's OWN vrt
-                // too (parent's real vrt already advanced, unconditionally,
-                // above), then continue climbing from its host instead of
-                // parent's real parent.
-                val delta = if (parent.weight > 0) secondsRan.toDouble() / parent.weight else 0.0
-                taskMembershipDao.updateVruntime(door.id, door.vruntime + delta)
-                touchSiblingPlacements(parent.id, parent.weight, secondsRan, excludeMembershipId = door.id)
-                dao.update(parent)
-                parentId = door.groupId
-            } else {
-                // Unconditional symmetric fix: `parent` might have its OWN
-                // placement(s) entirely unrelated to `door` (or door may be
-                // null altogether, as on a plain run) — keep them fair too,
-                // every time, via a fresh lookup rather than only when a
-                // door happens to be supplied.
-                touchSiblingPlacements(parent.id, parent.weight, secondsRan, excludeMembershipId = null)
-                dao.update(parent)
-                parentId = parent.parentId
-            }
-        }
-    }
-
-    /**
-     * Recomputes `lag` / `eligibleTime` / `virtualDeadline` of [tasks], in place, and stores the ones that changed: only those three
-     * columns, all in ONE save. The only way they are written (7.78.1): one full-row save per task told the lists "tasks changed" once
-     * for every task, about a second of work after each Stop with 341 tasks. Returns how many changed.
-     */
-    private suspend fun recalculateAndSave(tasks: List<Task>): Int {
-        val before = tasks.associate { it.id to Triple(it.lag, it.eligibleTime, it.virtualDeadline) }
-        EEVDFScheduler.recalculate(tasks)
-        val changed = tasks
-            .filter { before[it.id] != Triple(it.lag, it.eligibleTime, it.virtualDeadline) }
-            .map { ScheduleCache(it.id, it.lag, it.eligibleTime, it.virtualDeadline) }
-        if (changed.isNotEmpty()) dao.updateScheduleCache(changed)
-        return changed.size
-    }
-
-    /**
      * Called after changes made elsewhere were merged in (multi-user sync, a restore): the lists sort by the stored copy, and the other
      * user never sends these columns. Awake tasks only: a sleeping one is not in the pool and would skew the average.
      */
-    suspend fun recalculateScheduleCache(): Int = withContext(Dispatchers.IO) { recalculateAndSave(awakeActiveSync()) }
+    suspend fun recalculateScheduleCache(): Int = withContext(Dispatchers.IO) { order.settle() }
 
     // ── Sleep / wake ──────────────────────────────────────────────────────────
 
@@ -919,6 +669,9 @@ class TaskRepository @Inject constructor(
      * The caller is responsible for stopping the timer first.
      */
     suspend fun sleepTask(taskId: String, untilEpochMs: Long) = withContext(Dispatchers.IO) {
+        // The lag it keeps must have its last run in it.
+        val counted = port.call<Fields, Unit>(PRESSES_COUNTED, Fields.EMPTY, COUNT_MS)
+        if (counted.orNull() == null) android.util.Log.w("TaskRepository", "$PRESSES_COUNTED did not get through: $counted")
         val all  = dao.getActiveTasksSync()
         val task = all.find { it.id == taskId } ?: return@withContext
         if (task.isAsleep) return@withContext
@@ -937,7 +690,7 @@ class TaskRepository @Inject constructor(
             task.semaphoreHeld = false
             task.semaphoreQueuedAt = 0L
         }
-        recalculateAndSave(SleepRules.awake(all))
+        order.settle(SleepRules.awake(all))
         task.parentId?.let { reconcileSemaphores(setOf(it)) }
         news.saved(taskId)
     }
@@ -975,9 +728,8 @@ class TaskRepository @Inject constructor(
     }
 
     /**
-     * Places [targets] (taken from [all], mutated in place) and persists: the woken
-     * tasks via the column-targeted [TaskDao.wake], everything else awake with its
-     * refreshed derived state.
+     * Places [targets] (taken from [all], mutated in place) and persists: the sleep
+     * state here, the VRT by the account, and the derived state of everything awake.
      */
     private suspend fun wakeAndPlace(all: List<Task>, targets: List<Task>, nowMs: Long) {
         // What was hidden before this pass, so a deadline / realtime task that this wake makes runnable
@@ -996,10 +748,12 @@ class TaskRepository @Inject constructor(
             // its old slot back. (Under a group without a semaphore this clears both.)
             takeSlot(t, all, nowMs)
         }
-        // The woken ones are saved in full just after this; for the rest only the derived columns moved.
-        recalculateAndSave(SleepRules.awake(all))
+        for (t in targets) {
+            dao.wake(t.id)
+            port.moveVrt(t.id, t.vruntime, MoveReason.WAKE, dueAt.getValue(t.id))
+        }
+        order.settle(SleepRules.awake(all))
         targets.forEach { t ->
-            dao.wake(t.id, t.vruntime, t.eligibleTime, t.virtualDeadline, t.lag)
             dao.setSemaphoreSlot(t.id, t.semaphoreHeld, t.semaphoreQueuedAt)
         }
         news.saved(targets.map { it.id })
@@ -1066,10 +820,9 @@ class TaskRepository @Inject constructor(
                 val awake    = SleepRules.awake(all)   // t counts as awake now that it holds the slot
                 val siblings = awake.filter { it.parentId == t.parentId && it.id != t.id }
                 t.vruntime = EEVDFScheduler.wakeVruntime(t, 0.0, siblings)
-                dao.admitFromQueue(t.id, c.queuedAt, t.vruntime)
-            } else {
-                dao.setSemaphoreSlot(t.id, c.held, c.queuedAt)
+                port.moveVrt(t.id, t.vruntime, MoveReason.SLOT, c.queuedAt)
             }
+            dao.setSemaphoreSlot(t.id, c.held, c.queuedAt)
         }
         recalculateScheduleCache()
         news.saved(changes.map { it.id })
@@ -1152,5 +905,10 @@ class TaskRepository @Inject constructor(
         // and one from elsewhere may hold reserved or duplicate numbers. Fix them up.
         repairIdentities()
         reconcileSemaphores()
+    }
+
+    private companion object {
+        val PRESSES_COUNTED = Address("task-storage", "press.wait")
+        const val COUNT_MS = 10_000L
     }
 }

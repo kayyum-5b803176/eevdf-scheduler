@@ -7,6 +7,7 @@ import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
 import com.eevdf.capabilities.settingsstorage.SettingKeeper
 import com.eevdf.capabilities.taskstorage.BackupCopyResponder
 import com.eevdf.capabilities.taskstorage.CallSwitchModeResponder
+import com.eevdf.capabilities.taskscheduling.SchedulerStart
 import com.eevdf.capabilities.taskstorage.PressResponder
 import com.eevdf.capabilities.featuretoggles.LogcatCrashReporter
 import com.eevdf.capabilities.multidevicesync.SyncCoordinator
@@ -60,6 +61,7 @@ class ApplicationEntry : Application() {
      */
     @Inject lateinit var backupCheckpointHandler: BackupCheckpointHandler
     @Inject lateinit var backupCopyResponder: BackupCopyResponder   // serves task.backup-copy.create
+    @Inject lateinit var schedulerStart: SchedulerStart             // answers scheduler.*; before pressResponder, which asks it at once
     @Inject lateinit var pressResponder: PressResponder             // serves task.press.create
     @Inject lateinit var alarmCommandHandler: AlarmCommandHandler
     @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task.call-mode.read and .write on the packet network

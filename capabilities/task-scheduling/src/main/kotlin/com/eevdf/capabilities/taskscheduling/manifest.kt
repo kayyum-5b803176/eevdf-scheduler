@@ -3,6 +3,7 @@ package com.eevdf.capabilities.taskscheduling
 import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
+import com.eevdf.kernel.network.Address
 
 /**
  * The brain of the app: every rule about who may run, when and how much. Pure math; `task-storage` keeps the tasks and writes the numbers.
@@ -52,8 +53,12 @@ import com.eevdf.kernel.eventbus.Topics
  */
 object TaskSchedulingManifest : CapabilityManifest {
     override val capabilityId = "task-scheduling"
+    override val shortName = "scheduler"
     override val publishes = setOf(Topics.REALTIME_WINDOW_EXPIRED)
     override val subscribes: Set<Topic<*>> = emptySet()
+    override val serves: Set<Address> = setOf(
+        Address("task-scheduling", "fair", "vrt.read"),   // the fairness number of many tasks, from their runs and moves
+    )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // FLAGGED, same debt class as task-storage: reached by direct import

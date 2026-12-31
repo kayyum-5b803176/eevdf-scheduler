@@ -42,8 +42,7 @@ internal fun TaskViewModel.reseatIfDoorHidesCurrent() {
     val ref  = currentInstanceRef.value ?: return
     val safe = visibleRefOrReal(ref) ?: return
     if (safe == ref) return
-    // The run is credited to the real chain from here on (see
-    // TaskRepository.updateVruntimeAfterRun, which also re-checks).
+    // The next run goes to the real chain.
     activeRunMembershipId = null
     currentTaskOwner.set(task, safe)
 }

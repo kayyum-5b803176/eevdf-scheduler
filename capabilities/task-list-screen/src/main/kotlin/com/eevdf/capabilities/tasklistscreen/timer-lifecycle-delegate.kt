@@ -150,7 +150,6 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
 
         val nowMs   = vm.clock.nowEpochMillis()
         val result  = vm.timerEngine.pause(nowMs)
-        val session = result?.second   // RunSession.Paused; null if engine was idle
         vm._timerRunning.value = false
 
         val task = vm.currentTask.value
@@ -168,9 +167,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
         }
 
         if (task != null && task.taskType == "NOTIFICATION") {
-            vm.notice.handlePause(task.id, session?.wallClockSeconds ?: 0L, nowMs)
-        } else if (session != null && session.wallClockSeconds > 0) {
-            applyVruntimeUpdate(session)
+            vm.notice.handlePause()
         }
         vm.viewModelScope.launch { alarm.pause() }
     }
@@ -327,7 +324,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
      * [taskOverride] is supplied by the app-killed recovery path in `init{}`
      * (via [StartupRecoveryDelegate]) where currentTask hasn't been set yet
      * (postValue is asynchronous).
-     * [session] == null means vruntime was already applied by the caller.
+     * [session] says when it ran out; null means now.
      */
     fun onTimerFinished(
         taskOverride: Task?       = null,
@@ -357,27 +354,9 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
             // That race is handled in triggerAlarmExpire(), which cancels the
             // AlarmManager entry synchronously before starting the in-app expire
             // path, so onAlarmFired() finds AlarmState==Idle and returns false.
-            // `freshTask` is what actually gets persisted/passed onward from here —
-            // NOT `task`. updateVruntimeAfterRun recalculates virtualDeadline/
-            // eligibleTime/lag on a separately-queried object, not on `task`
-            // itself; continuing to use `task` after this call would silently
-            // revert those fields back to stale values on the next write. See
-            // TaskRepository.updateVruntimeAfterRun's doc comment and
-            // ARCHITECTURE.md for the full history — this exact bug shipped
-            // and was found via a real user report.
-            val freshTask = if (session != null) {
-                if (task.taskType != "NOTIFICATION") {
-                    val membershipId = vm.activeRunMembershipId
-                    vm.activeRunMembershipId = null   // one-shot: this session is now credited
-                    vm.repository.updateVruntimeAfterRun(task, session, membershipId)
-                } else {
-                    vm.notice.accumulateSessionSeconds(session.wallClockSeconds)
-                    task
-                }
-            } else {
-                task
-            }
-            vm.repository.update(freshTask.withTimerState(TaskTimerState.reset(), vm.clock.nowEpochMillis()))
+            // The run itself is counted from the presses, by task-storage; the row keeps its counted numbers whatever is written here.
+            if (session != null && task.taskType != "NOTIFICATION") vm.activeRunMembershipId = null   // one-shot: this run is over
+            vm.repository.update(task.withTimerState(TaskTimerState.reset(), vm.clock.nowEpochMillis()))
             vm._toastMessage.postValue("Time slice done for \"${task.name}\"")
             vm.refreshSchedule()
 
@@ -387,7 +366,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
             // triggered only by tapping the Next/Auto button while it's
             // armed to "Auto" — never automatically on timer expiry.
             if (task.taskType == "NOTIFICATION") {
-                vm.notice.handleExpiredNotificationTask(freshTask)
+                vm.notice.handleExpiredNotificationTask(task)
             } else {
                 vm.viewModelScope.launch {
                     alarm.expire(AlarmTimerExpireRequest(task.name, task.taskType))
@@ -395,11 +374,7 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
                 vm._alarmTaskName.postValue(task.name)
                 vm._alarmElapsedSeconds.postValue(elapsedSinceExpiry)
                 vm.startInAppOverrunCounter(task.name, elapsedSinceExpiry)
-                // freshTask, not task — this is exactly what gets persisted the
-                // next time the user restarts (via AlarmOverrunDelegate), so it
-                // must carry the correct post-run virtualDeadline forward, not
-                // the stale pre-run one. See the comment on `freshTask` above.
-                vm.taskToRestoreAfterExpire = freshTask.withTimerState(TaskTimerState.reset(), vm.clock.nowEpochMillis())
+                vm.taskToRestoreAfterExpire = task.withTimerState(TaskTimerState.reset(), vm.clock.nowEpochMillis())
                 vm.taskToRestoreAfterExpireRef = vm.currentInstanceRef.value
                 // Requirement #3: do NOT clear the persisted selection on expiry.
                 // The merged card stays seated on the just-expired task (showing the
@@ -408,38 +383,6 @@ internal class TimerLifecycleDelegate(private val vm: TaskViewModel) {
                 vm.settings.saveSelectedTaskId(vm.currentInstanceRef.value)
                 vm.currentTaskOwner.setAsync(null)
             }
-        }
-    }
-
-    fun applyVruntimeUpdate(session: RunSession) {
-        val task = vm.currentTask.value ?: return
-        // Intentionally NOT cleared here (unlike the full-expiry path): a
-        // pause is not a context switch. The same still-selected task can be
-        // resumed and paused again any number of times and every one of
-        // those sessions must keep crediting the same hardlink placement
-        // until the user genuinely selects something else via setCurrentTask.
-        val membershipId = vm.activeRunMembershipId
-        vm.viewModelScope.launch {
-            val freshTask = vm.repository.updateVruntimeAfterRun(task, session, membershipId)
-            // Reassign the dispatched task to the authoritative post-run object —
-            // otherwise it keeps holding a stale virtualDeadline forever, and
-            // the next time the user taps Start, the code persists that stale
-            // value right back over the DB's correct one. See
-            // TaskRepository.updateVruntimeAfterRun's doc comment for the full
-            // history — this exact bug shipped and was found via a real user
-            // report. Guarded on the id still matching: if the user has
-            // already switched to a different task while this write was in
-            // flight, don't stomp on their current selection with this one's
-            // stale-by-comparison data.
-            if (vm.currentTask.value?.id == freshTask.id) {
-                // Same reasoning as startActualTimer/pauseTimer — this is the
-                // post-run accounting refresh on the SAME task, never an
-                // identity switch. Without the explicit ref, this silently
-                // reset the placement to real right after every run —
-                // exactly the "accounting reverts to the real task" bug.
-                vm.currentTaskOwner.setAsync(freshTask, vm.currentInstanceRef.value)
-            }
-            vm.refreshSchedule()
         }
     }
 }

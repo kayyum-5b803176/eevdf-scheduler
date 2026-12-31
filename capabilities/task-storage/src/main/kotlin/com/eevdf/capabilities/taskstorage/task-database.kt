@@ -37,8 +37,9 @@ import com.eevdf.capabilities.taskstorage.Task
         PlaceDevice::class,             // ← new: which device a place lives on
         TotalBase::class,               // ← new: each task's total at the shared beginning
         Setting::class,                 // ← new: the settings, one row each (owned by settings-storage)
+        VrtMoveRow::class,              // ← new: the moves of a VRT that are not runs (owned by account/)
     ],
-    version  = 40,                      // ← bumped from 39 (setting)
+    version  = 41,                      // ← bumped from 40 (vrt_move)
     exportSchema = true
 )
 abstract class TaskDatabase : RoomDatabase() {
@@ -56,6 +57,7 @@ abstract class TaskDatabase : RoomDatabase() {
     abstract fun pressDao(): PressDao                   // ← new: Start / Stop presses
     abstract fun accountDao(): AccountDao               // ← new: the counted numbers of a task
     abstract fun settingDao(): SettingDao               // ← new: settings
+    abstract fun vrtDao(): VrtDao                       // ← new: the VRT and its moves
 
     companion object {
         @Volatile
@@ -656,6 +658,25 @@ abstract class TaskDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * version 40 → 41 — adds `vrt_move` (see [VrtMoveRow]). Every task and hardlink begins with the VRT it has, so no number changes. The
+         * same row has the same id on every device; after the first sync all have one of them, and count the runs since then.
+         */
+        private val MIGRATION_40_41 = object : Migration(40, 41) {
+            override fun migrate(db: SupportSQLiteDatabase) = VRT_MOVE_SQL.forEach { db.execSQL(it) }
+        }
+
+        internal val VRT_MOVE_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS `vrt_move` (`id` TEXT NOT NULL, `place` TEXT NOT NULL, `at` INTEGER NOT NULL, " +
+                "`shift` REAL NOT NULL, `weight` REAL NOT NULL, `reason` TEXT NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_vrt_move_place` ON `vrt_move` (`place`)",
+            "INSERT INTO vrt_move (id, place, at, shift, weight, reason) SELECT 'begin:' || id, id, " +
+                "CAST((julianday('now') - 2440587.5) * 86400000.0 AS INTEGER), vruntime, COALESCE(internalWeight, priority), 'begin' FROM tasks",
+            "INSERT INTO vrt_move (id, place, at, shift, weight, reason) SELECT 'begin:' || m.id, m.id, " +
+                "CAST((julianday('now') - 2440587.5) * 86400000.0 AS INTEGER), m.vruntime, COALESCE(t.internalWeight, t.priority), 'begin' " +
+                "FROM task_memberships AS m JOIN tasks AS t ON t.id = m.taskId",
+        )
+
         /** version 39 → 40 — adds `setting` (see [Setting]). Empty at first; `SettingKeeper` fills it at the next start. Nothing existing changes. */
         private val MIGRATION_39_40 = object : Migration(39, 40) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -876,7 +897,7 @@ abstract class TaskDatabase : RoomDatabase() {
                         MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25,
                         MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
                         MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33,
-                        MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40,
+                        MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41,
                     )
                     .build()
                 INSTANCE = instance

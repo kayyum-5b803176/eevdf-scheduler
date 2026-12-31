@@ -18,11 +18,28 @@ object TaskStorageManifest : CapabilityManifest {
         Address("task-storage", "call-mode.read"),   // the saved mode of the call switch
         Address("task-storage", "call-mode.write"),   // saves the mode of the call switch
         Address("task-storage", "press.create"),   // saves one press on Start or Stop
+        Address("task-storage", "press.wait"),   // answers when every press so far is counted
+        Address("task-storage", "order.write"),   // works out lag and virtual deadlines again
+        // 7.97.0: served by `account/account-endpoints.kt`, the one writer of every counted number.
+        Address("task-storage", "account", "figures.write"),   // total time, runs, quota, budget and load follow from the presses
+        Address("task-storage", "account", "vrt.write"),   // the VRT of tasks and hardlinks follows from the runs
+        Address("task-storage", "account", "vrt-move.create"),   // moves a VRT: new, woke up, got a slot, a new home
         Address("task-storage", "clock-match.write"),   // which device this is, and how two devices' clocks compared
         Address("task-storage", "timeline.read"),   // the timeline between two times, worked out from the presses
         Address("task-storage", "backup-copy.create"),   // one checked copy of the database, for a backup
         // Presses came from another device or a backup: history and totals follow (7.73.0; bus v2 since 7.80.2).
         Address("task-storage", "merged-data.changed"),
+    )
+
+    override val calls: Set<Address> = setOf(
+        Address("task-scheduling", "fair", "vrt.read"),
+    )
+    // A folder's packet leaves by its own switch file first, so each folder lists what it sends.
+    override val switchCalls: Map<String, Set<Address>> = mapOf(
+        "account" to setOf(
+            Address("task-scheduling", "fair", "vrt.read"),
+            Address("task-storage", "order.write"),
+        ),
     )
 
     override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.MERGED_DATA_CHANGED)
@@ -49,10 +66,6 @@ object TaskStorageManifest : CapabilityManifest {
  * module's build.gradle.kts, not routed through the bus. This is the one
  * sanctioned capability-to-capability import in the whole system.
  *
- * ALSO FLAGGED: `vruntime-staleness-regression-test.kt` (androidTest) imports
- * run-history's `RunLogRepository`/`RunSession` directly to test an
- * interaction between the two capabilities. This is test-only and doesn't
- * violate rule 3 in production code, but it's a direct cross-capability
- * class reference in a test, not a FakeBus-mediated one — worth revisiting
- * when run-history's bus wiring (task.changed) is fully in place.
+ * 7.97.0: the VRT math is asked over the network (`scheduler.vrt.read`), as the first rule folder with its own switch. The other rule
+ * folders are still called directly and follow one by one.
  */
