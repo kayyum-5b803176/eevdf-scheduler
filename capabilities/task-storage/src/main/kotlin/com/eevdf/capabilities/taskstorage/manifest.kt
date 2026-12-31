@@ -33,11 +33,13 @@ object TaskStorageManifest : CapabilityManifest {
 
     override val calls: Set<Address> = setOf(
         Address("task-scheduling", "fair", "vrt.read"),
+        Address("task-scheduling", "quota", "quota-use.read"),   // a socket
     )
     // A folder's packet leaves by its own switch file first, so each folder lists what it sends.
     override val switchCalls: Map<String, Set<Address>> = mapOf(
         "account" to setOf(
             Address("task-scheduling", "fair", "vrt.read"),
+            Address("task-scheduling", "quota", "quota-use.read"),
             Address("task-storage", "order.write"),
         ),
     )

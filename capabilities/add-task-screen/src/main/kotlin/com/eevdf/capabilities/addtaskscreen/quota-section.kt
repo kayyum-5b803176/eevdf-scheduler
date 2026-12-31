@@ -44,7 +44,7 @@ internal fun AddTaskActivity.openQuotaSheet() = sheet {
 }
 
 internal fun AddTaskActivity.populateQuotaSection(task: Task) {
-    if (!task.isQuotaEnabled) return
+    if (task.quotaSeconds <= 0L) return
     draft.quota = formatQuotaDuration(task.quotaSeconds)
     draft.period = formatQuotaDuration(task.quotaPeriodSeconds)
 }

@@ -52,14 +52,14 @@ class HoistRanker(
     /** Rank of [entry] (a real task or a hardlink placement) in the list at [listDepth], reached through [inheritedDoor]. */
     fun rank(entry: Task, inheritedDoor: String?, listDepth: Int): Rank = rank(entry, inheritedDoor, reachAt(listDepth), 0)
 
-    /** One list in the app's order ([OrderRule]). [overQuotaLast]: fair entries over their own quota go to the end. */
-    fun order(entries: List<Task>, inheritedDoor: String?, listDepth: Int, overQuotaLast: Boolean): List<Task> = OrderRule.order(entries) { entry ->
+    /** One list in the app's order ([OrderRule]). [toTheEnd]: which fair entries go to the end, those over their quota when that is chosen. */
+    fun order(entries: List<Task>, inheritedDoor: String?, listDepth: Int, toTheEnd: (Task) -> Boolean): List<Task> = OrderRule.order(entries) { entry ->
         val rank = rank(entry, inheritedDoor, listDepth)
         val tier = when {
-            rank.tier == TIER_DL                                -> Tier.DEADLINE
-            rank.tier == TIER_RT                                -> Tier.REALTIME
-            overQuotaLast && entry.isQuotaExceeded(nowMs)       -> Tier.OVER_QUOTA
-            else                                                -> Tier.FAIR
+            rank.tier == TIER_DL -> Tier.DEADLINE
+            rank.tier == TIER_RT -> Tier.REALTIME
+            toTheEnd(entry)      -> Tier.OVER_QUOTA
+            else                 -> Tier.FAIR
         }
         Standing(tier, rank.urgency, entry.vruntime, entry.weight, entry.timeSliceSeconds)
     }

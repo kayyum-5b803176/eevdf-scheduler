@@ -227,6 +227,15 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Closed quota box (by hand; 7.98.1)
+
+1. Task list: quota text, bar and card color as before, also for a task inside a group that is over its quota.
+2. Settings > core > system config > over quota: b. A task over its quota is at the end of its list and comes back by itself. Back to a.
+3. Statistics, overview, the card with quotas that are over or nearly: the same tasks and numbers as in the list.
+4. Choose a task that is over its quota: the strip on the timer card shows the quota color.
+5. Run a task with a quota for a minute and stop: the used time goes up by a minute, once.
+6. Bus log > Map: two sockets, `scheduler.quota.read` (asked by the list, and by the statistics after you opened them) and `scheduler.quota-use.read` (asked by the account).
+
 ## Socket and the quota of a row (by hand; 7.98.0)
 
 1. The task list looks as before: quota text, bar and color of a normal task, one above 80 %, one over its quota, one without a quota.

@@ -2,6 +2,7 @@ package com.eevdf.capabilities.taskstorage
 
 import android.util.Log
 import com.eevdf.capabilities.runhistory.TimelineRun
+import com.eevdf.capabilities.taskscheduling.QuotaPlug
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.CoreRouter
@@ -53,7 +54,7 @@ enum class MoveReason {
 
 /** Builds this folder's part. Called once, when the app starts. */
 internal fun startAccount(db: TaskDatabase, net: CoreRouter, clock: Clock) =
-    AccountEndpoints(net, RunAccount(db), VrtAccount(db, net.port(Node("task-storage", "account", "vrt-account.kt")), clock)).serve()
+    AccountEndpoints(net, RunAccount(db, net.port(Node("task-storage", "account", "run-account.kt")).connect(QuotaPlug.USE)), VrtAccount(db, net.port(Node("task-storage", "account", "vrt-account.kt")), clock)).serve()
 
 /**
  * Total time, run count, used quota, used deadline budget and load follow. Sent inside the save that changed the runs, so all is saved or

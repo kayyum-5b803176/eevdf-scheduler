@@ -5,9 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.eevdf.capabilities.taskscheduling.QuotaAnswer
-import com.eevdf.capabilities.taskscheduling.QuotaQuestion
-import com.eevdf.kernel.network.Line
+import com.eevdf.capabilities.tasklistscreen.QuotaAsker
 import com.eevdf.capabilities.tasklistscreen.NoticePhase
 import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.tasklistscreen.R
@@ -72,7 +70,7 @@ class TaskAdapter(
     /** Returns the expanded state for a group task id — used for rotation icon. */
     private val expandStateProvider: (String) -> Boolean = { true },
     /** Every row asks here for its quota numbers. */
-    internal val quotaLine: Line<QuotaQuestion, QuotaAnswer>,
+    internal val quota: QuotaAsker,
 ) : ListAdapter<TaskDisplayItem, TaskViewHolder>(DiffCallback()) {
 
     // ── Wake icon ─────────────────────────────────────────────────────────────

@@ -4,7 +4,10 @@ import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.runhistory.RunLogDao
+import com.eevdf.capabilities.taskscheduling.QuotaPlug
 import com.eevdf.capabilities.taskstorage.TaskDao
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Node
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -18,11 +21,12 @@ class StatsActivity : ScreenActivity() {
     @Inject lateinit var taskDao: TaskDao
     @Inject lateinit var runLogDao: RunLogDao
     @Inject lateinit var clock: com.eevdf.kernel.clock.Clock
+    @Inject lateinit var net: CoreRouter
 
     override val screenName = "stats"
 
     override fun onScreen(screen: ScreenHandle) {
-        StatsOverviewTab(this, lifecycleScope, screen, taskDao, runLogDao, clock)
+        StatsOverviewTab(this, lifecycleScope, screen, taskDao, runLogDao, clock, net.port(Node("stats-screens", "stats-activity.kt")).connect(QuotaPlug.READ))
         StatsChartsTab(this, lifecycleScope, screen, taskDao, runLogDao, clock)
         StatsCalendarTab(this, lifecycleScope, screen, taskDao, runLogDao, clock)
     }

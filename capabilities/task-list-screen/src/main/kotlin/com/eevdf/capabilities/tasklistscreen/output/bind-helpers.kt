@@ -118,13 +118,13 @@ internal fun TaskAdapter.setQuotaBarTopMargin(holder: TaskViewHolder, bothBarsVi
 internal fun TaskAdapter.bindLiveValues(holder: TaskViewHolder, item: TaskDisplayItem, nowMs: Long) {
     val task = item.task
 
-    val quota            = quotaLine.ask(task.quotaQuestion(nowMs))
+    val quota            = this.quota.of(task, nowMs)
     val ownQuotaExceeded = quota.state == QuotaState.OVER
     val ownQuotaWarning  = quota.state == QuotaState.NEARLY
     val isRunning        = item.matchesInstance(runningInstance)
     val isDlActive       = task.isDlBudgetActive(nowMs)
 
-    if (task.isQuotaEnabled) {
+    if (task.quotaSeconds > 0L) {
         holder.tvQuotaRemaining.visibility = View.VISIBLE
         holder.progressQuota.visibility    = View.VISIBLE
 

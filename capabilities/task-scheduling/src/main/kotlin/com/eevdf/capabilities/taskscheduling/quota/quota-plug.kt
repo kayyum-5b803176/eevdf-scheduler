@@ -5,7 +5,11 @@ import com.eevdf.kernel.network.Socket
 
 /** What others may ask about a quota (7.98.0), and the only file of the `quota/` folder that they may use. Asked for each row that is drawn. */
 object QuotaPlug {
+    /** What is used and left now. */
     val READ = Socket<QuotaQuestion, QuotaAnswer>(Address("task-scheduling", "quota", "quota.read"), ifBroken = QuotaAnswer(QuotaState.UNKNOWN))
+
+    /** What is used after the last of many runs. For who stores it. */
+    val USE = Socket<QuotaRuns, QuotaUse>(Address("task-scheduling", "quota", "quota-use.read"), ifBroken = QuotaUse(known = false, at = 0L, seconds = 0L))
 }
 
 /** [limitSeconds] of run time per [periodSeconds]; 0 for no quota. [usedSeconds] were used as it was at [usedAt], 0 when nothing ran. */
@@ -25,4 +29,14 @@ class QuotaAnswer(
         QuotaState.OVER -> "over by $beyondSeconds s, back in ${backInMs / 1_000L} s"
         else -> "${state.name.lowercase()}, $leftSeconds s left, $percent %"
     }
+}
+
+/** [runs]: oldest first. */
+class QuotaRuns(val task: String, val runs: List<RunEnd>, val limitSeconds: Long, val periodSeconds: Long) {
+    override fun toString() = "$task: ${runs.size} runs, $limitSeconds s per $periodSeconds s"
+}
+
+/** [seconds] used, as it was at [at]. Not [known]: the box did not answer, so nothing may be stored. */
+class QuotaUse(val known: Boolean, val at: Long, val seconds: Long) {
+    override fun toString() = if (known) "$seconds s used" else "unknown"
 }

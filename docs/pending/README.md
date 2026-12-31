@@ -1,0 +1,11 @@
+# Pending
+
+What the owner of the app put off, one file each, so that nothing is lost. Each file says what was seen, what was measured, what is only a
+guess, and what the next step is. When it is done, the file goes and the changelog says so.
+
+| File | What | Put off |
+|---|---|---|
+| [scroll-speed.md](scroll-speed.md) | scrolling the task list feels a little slow | 2026-12-31, "ui can be tuned later" |
+| [box-watchdog.md](box-watchdog.md) | an endless loop in a box still freezes who asks it | 2026-12-31, a later step of the rocket plan |
+
+Older ones are in the project notes: `claude/improvement-bucket.md` (speed, bus, open items) and `claude/bus-design-later.md`.

@@ -6,9 +6,11 @@ import com.eevdf.capabilities.runhistory.TimelineRun
 import com.eevdf.capabilities.taskscheduling.DeadlineRule
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.LoadRule
-import com.eevdf.capabilities.taskscheduling.QuotaRule
+import com.eevdf.capabilities.taskscheduling.QuotaRuns
+import com.eevdf.capabilities.taskscheduling.QuotaUse
 import com.eevdf.capabilities.taskscheduling.RunEnd
 import com.eevdf.capabilities.taskscheduling.Usage
+import com.eevdf.kernel.network.Line
 
 /**
  * Keeps the counted numbers of the tasks (7.95.0): total time and run count, used quota, used deadline budget, load. One job, one writer.
@@ -17,11 +19,11 @@ import com.eevdf.capabilities.taskscheduling.Usage
  * matter who caused a change (a timer, a notice, the closed app, another device, the edit page, a restore), nobody has to report a run,
  * and a number that was damaged is put right the next time the table changes.
  *
- * How much a run uses up is not decided here: those rules are task-scheduling's ([QuotaRule], [DeadlineRule], [LoadRule]).
+ * How much a run uses up is not decided here: those rules are task-scheduling's (the quota box, [DeadlineRule], [LoadRule]).
  *
  * All of it happens inside a save, and those come one after the other, so [settled] needs no lock.
  */
-internal class RunAccount(private val db: TaskDatabase) {
+internal class RunAccount(private val db: TaskDatabase, private val quota: Line<QuotaRuns, QuotaUse>) {
 
     private val dao = db.accountDao()
 
@@ -43,7 +45,10 @@ internal class RunAccount(private val db: TaskDatabase) {
         for (run in changed.sortedBy { it.endEpoch }) for (id in run.groupIds + run.taskId) touched[id] = run
         val rows = dao.rows()
         for (row in rows) {
-            if (everything || row.id in touched || settled[row.id] != row) settled[row.id] = settle(row, touched[row.id])
+            if (everything || row.id in touched || settled[row.id] != row) {
+                val now = settle(row, touched[row.id])
+                if (now != null) settled[row.id] = now else settled.remove(row.id)
+            }
         }
         settled.keys.retainAll(rows.mapTo(HashSet()) { it.id })
     }
@@ -56,12 +61,15 @@ internal class RunAccount(private val db: TaskDatabase) {
         }
     }
 
-    private suspend fun settle(row: AccountRow, lastChanged: TimelineRun?): AccountRow {
+    /** The row with its right numbers, stored; null when the quota box did not answer: the stored use stays, and the next look asks again. */
+    private suspend fun settle(row: AccountRow, lastChanged: TimelineRun?): AccountRow? {
+        var known = true
         val runs = dao.runsOf(row.id).map { RunEnd(it.endAt, it.seconds) }
         var now = row
         if (row.quotaSeconds > 0) {
-            val used = QuotaRule.after(runs, row.quotaSeconds, row.quotaPeriodSeconds)
-            now = now.copy(quotaPeriodStartEpoch = used.at, quotaUsedSeconds = used.seconds)
+            val used = quota.ask(QuotaRuns(row.id, runs, row.quotaSeconds, row.quotaPeriodSeconds))
+            known = used.known
+            if (known) now = now.copy(quotaPeriodStartEpoch = used.at, quotaUsedSeconds = used.seconds)
             if (now != row) dao.setQuota(row.id, used.at, used.seconds)
         }
         val withQuota = now
@@ -74,6 +82,6 @@ internal class RunAccount(private val db: TaskDatabase) {
             if (now != withQuota) dao.setDeadline(row.id, used.at, used.seconds)
         }
         if (now != row) Log.i("Timeline", "account ${row.id}: quota ${row.quotaUsedSeconds} -> ${now.quotaUsedSeconds} s, budget ${row.dlRuntimeUsedSeconds} -> ${now.dlRuntimeUsedSeconds} s")
-        return now
+        return if (known) now else null
     }
 }

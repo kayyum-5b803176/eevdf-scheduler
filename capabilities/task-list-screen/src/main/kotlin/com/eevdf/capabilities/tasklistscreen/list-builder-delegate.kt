@@ -98,9 +98,12 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
     /** Settings → core → system config → over quota: at the end of its list, or only marked. */
     private fun overQuotaLast(): Boolean = OverQuotaPrefs.get(appContext) == OverQuota.TO_THE_END
 
+    /** Which tasks go to the end of their list: with that setting, those over their own quota. */
+    private fun toTheEnd(nowMs: Long): (Task) -> Boolean = if (overQuotaLast()) { task -> vm.quota.isOver(task, nowMs) } else { _ -> false }
+
     /** One list in the app's order; the rule is task-scheduling's (`OrderRule`). */
     private fun inOrder(children: List<Task>, door: String?, listDepth: Int, ranker: HoistRanker, nowMs: Long): List<Task> =
-        ranker.order(children.filter { isScheduleEligible(it, nowMs) }, door, listDepth, overQuotaLast())
+        ranker.order(children.filter { isScheduleEligible(it, nowMs) }, door, listDepth, toTheEnd(nowMs))
 
     // ── DL period-expiry auto-resort ──────────────────────────────────────────
     //
@@ -145,7 +148,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 val remaining = task.dlPeriodRemainingSeconds(nowMs)
                 if (remaining > 0L) remaining * 1_000L else null
             }
-            .plus(if (overQuotaLast()) tasks.mapNotNull { it.quotaBackInMs(nowMs) } else emptyList())   // back from the end of its list
+            .plus(if (overQuotaLast()) tasks.mapNotNull { vm.quota.backInMs(it, nowMs) } else emptyList())   // back from the end of its list
             .minOrNull() ?: return   // no future expiry — nothing to schedule
         dlResortHandler.postDelayed(dlResortRunnable, soonestMs + 100L)
     }
@@ -573,7 +576,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // One level's children in display order; keys computed once per child, not per comparison.
         val fairRanker = HoistRanker(effectiveTasks, memberships, acl, nowMs, { 0 })
         fun ordered(entries: List<Task>, door: String?, listDepth: Int): List<Task> {
-            if (filter == ScheduleClassFilter.FAIR) return fairRanker.order(entries, door, listDepth, overQuotaLast())   // as on the Schedule tab
+            if (filter == ScheduleClassFilter.FAIR) return fairRanker.order(entries, door, listDepth, toTheEnd(nowMs))   // as on the Schedule tab
             val reach = hoist.reachAt(listDepth)
             return entries.map { Triple(it, if (reach > 0 && !hasActive(it, door, reach)) 1 else 0, urgencyRank(it, door)) }
                 .sortedWith(compareBy({ it.second }, { it.third }))
@@ -740,8 +743,8 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             cpuShare           = cpuShare,
             childGroupCount    = descGroups,
             childTaskCount     = descTasks,
-            effectiveQuotaExceeded = task.isQuotaExceeded(nowMs),
-            effectiveQuotaWarning  = task.isQuotaWarning(nowMs),
+            effectiveQuotaExceeded = vm.quota.isOver(task, nowMs),
+            effectiveQuotaWarning  = vm.quota.isNearly(task, nowMs),
         )
 
     /**
@@ -814,8 +817,8 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         childGroupCount        = descGroups,
                         childTaskCount         = descTasks,
                         cpuShare               = shares[it.id] ?: 0.0,
-                        effectiveQuotaExceeded = it.isQuotaExceeded(nowMs),
-                        effectiveQuotaWarning  = it.isQuotaWarning(nowMs),
+                        effectiveQuotaExceeded = vm.quota.isOver(it, nowMs),
+                        effectiveQuotaWarning  = vm.quota.isNearly(it, nowMs),
                         queueNumber            = "${index + 1}",
                         isLinkedElsewhere      = isLinkedElsewhere(it.id, links, memberships))
                 }
@@ -857,8 +860,8 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 // runtime rollup (empty for a plain row / when nothing is hidden).
                 val hiddenKids     = acl.hiddenRealIds(membership?.id ?: inheritedDoor, tasks)
                 val dc             = tasks.filter { it.parentId == realTask.id && it.id !in hiddenKids }
-                val quotaExceeded  = parentQuotaExceeded || realTask.isQuotaExceeded(nowMs)
-                val quotaWarning   = !quotaExceeded && (parentQuotaWarning || realTask.isQuotaWarning(nowMs))
+                val quotaExceeded  = parentQuotaExceeded || vm.quota.isOver(realTask, nowMs)
+                val quotaWarning   = !quotaExceeded && (parentQuotaWarning || vm.quota.isNearly(realTask, nowMs))
                 counter[0]++
                 val number = if (parentNumber.isEmpty()) "${counter[0]}" else "$parentNumber.${counter[0]}"
                 val (descGroups, descTasks) = countDescendants(realTask.id, tasks, hiddenKids)
@@ -975,8 +978,8 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     childGroupCount        = descGroups,
                     childTaskCount         = descTasks,
                     cpuShare               = shares[it.id] ?: 0.0,
-                    effectiveQuotaExceeded = it.isQuotaExceeded(nowMs),
-                    effectiveQuotaWarning  = it.isQuotaWarning(nowMs),
+                    effectiveQuotaExceeded = vm.quota.isOver(it, nowMs),
+                    effectiveQuotaWarning  = vm.quota.isNearly(it, nowMs),
                     queueNumber            = "${index + 1}",
                     isDlActive             = it.isDlBudgetActive(nowMs),
                     isRtActive             = RtScheduler.isRtWindowActive(it, nowMs))
@@ -1032,8 +1035,8 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 // runtime rollup (empty for a plain row / when nothing is hidden).
                 val hiddenKids      = acl.hiddenRealIds(membership?.id ?: inheritedDoor, tasks)
                 val dc              = tasks.filter { it.parentId == task.id && it.id !in hiddenKids }
-                val quotaExceeded   = parentQuotaExceeded || task.isQuotaExceeded(nowMs)
-                val quotaWarning    = !quotaExceeded && (parentQuotaWarning || task.isQuotaWarning(nowMs))
+                val quotaExceeded   = parentQuotaExceeded || vm.quota.isOver(task, nowMs)
+                val quotaWarning    = !quotaExceeded && (parentQuotaWarning || vm.quota.isNearly(task, nowMs))
                 val isTaskDlActive  = task.isDlBudgetActive(nowMs)
                 val isTaskRtActive  = RtScheduler.isRtWindowActive(task, nowMs)
                 counter[0]++

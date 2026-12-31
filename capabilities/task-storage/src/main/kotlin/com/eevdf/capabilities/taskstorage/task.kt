@@ -9,7 +9,6 @@ import com.eevdf.capabilities.taskscheduling.Load
 import com.eevdf.capabilities.taskscheduling.LoadRule
 import com.eevdf.capabilities.taskscheduling.QueueEntry
 import com.eevdf.capabilities.taskscheduling.QuotaQuestion
-import com.eevdf.capabilities.taskscheduling.QuotaRule
 import com.eevdf.capabilities.taskscheduling.SemaphoreRules
 import com.eevdf.capabilities.taskscheduling.Usage
 import java.util.UUID
@@ -309,78 +308,8 @@ data class Task(
     /** Effective EEVDF weight. Uses auto-calc value when available, else falls back to priority. */
     val weight: Double get() = internalWeight ?: priority.toDouble()
 
-    // ── Quota helpers: the rule is task-scheduling's (QuotaRule) ─────────────────────────────────────────────────────────
-
     /** What the quota box needs to know of this task (`QuotaPlug.READ`). */
     fun quotaQuestion(nowMs: Long) = QuotaQuestion(name, quotaSeconds, quotaPeriodSeconds, quotaPeriodStartEpoch, quotaUsedSeconds, nowMs)
-
-    /** True when this task has an active quota configured (quotaSeconds > 0). */
-    val isQuotaEnabled: Boolean get() = quotaSeconds > 0L
-
-    /**
-     * Current effective quota used, decayed continuously by wall-clock time.
-     *
-     * Budget replenishes at a constant rate of (quotaSeconds / quotaPeriodSeconds)
-     * seconds per second — a linear drain that produces a smooth reverse-clock effect.
-     *
-     * At the end of every run RunAccount stores this value, with that time as
-     * quotaPeriodStartEpoch, so the decay always restarts cleanly from the new baseline.
-     *
-     * Example: quota=5min=300s, period=10min=600s, used=20min=1200s
-     *   rate = 300/600 = 0.5 s/s
-     *   t+0min  → 1200 − 0   = 1200s (−15m)
-     *   t+5min  → 1200 − 150 = 1050s (−12m 30s)
-     *   t+10min → 1200 − 300 =  900s (−10m)
-     *   t+30min → 1200 − 900 =  300s (0  — at quota)
-     *   t+40min → 1200 −1200 =    0s (+5m — full budget)
-     *
-     * @param nowMs the caller's own single sampled "now" (kernel rule 1) —
-     * never read from `System.currentTimeMillis()` here, so a display and a
-     * scheduling decision computed in the same pass can never disagree about
-     * how much quota is left.
-     */
-    fun currentQuotaUsed(nowMs: Long): Long =
-        QuotaRule.used(Usage(quotaPeriodStartEpoch, quotaUsedSeconds), quotaSeconds, quotaPeriodSeconds, nowMs)
-
-    /** True when the task has consumed ≥ its quota for the current period. */
-    fun isQuotaExceeded(nowMs: Long): Boolean = QuotaRule.isOver(currentQuotaUsed(nowMs), quotaSeconds)
-
-    /** Milliseconds until it is no longer over its quota; null when it is not. */
-    fun quotaBackInMs(nowMs: Long): Long? =
-        QuotaRule.backInMs(Usage(quotaPeriodStartEpoch, quotaUsedSeconds), quotaSeconds, quotaPeriodSeconds, nowMs)
-
-    /**
-     * True when quota usage is in the warning zone (≥ 80 % but not yet exceeded).
-     */
-    fun isQuotaWarning(nowMs: Long): Boolean = QuotaRule.isNearly(currentQuotaUsed(nowMs), quotaSeconds)
-
-    /**
-     * Remaining quota seconds relative to the current decayed used value.
-     *  -1  → quota not enabled
-     *   0  → exceeded or exactly at limit
-     *  > 0 → time left
-     */
-    fun quotaRemainingSeconds(nowMs: Long): Long = QuotaRule.left(currentQuotaUsed(nowMs), quotaSeconds)
-
-    /**
-     * Overflow seconds beyond quota (positive when exceeded, else 0).
-     */
-    fun quotaOverflowSeconds(nowMs: Long): Long = QuotaRule.beyond(currentQuotaUsed(nowMs), quotaSeconds)
-
-    /**
-     * 0–100 bar progress.
-     *
-     * Normal  (not exceeded): usage fraction, 0→100 as budget fills.
-     * Exceeded               : overflow fraction, drains from >0 back to 0 as debt
-     *                          replenishes — gives a reverse-clock feel on the bar.
-     */
-    fun quotaProgressPercent(nowMs: Long): Int {
-        if (!isQuotaEnabled || quotaSeconds == 0L) return 0
-        return if (isQuotaExceeded(nowMs))
-            (quotaOverflowSeconds(nowMs) * 100L / quotaSeconds).toInt().coerceIn(0, 100)
-        else
-            (currentQuotaUsed(nowMs) * 100L / quotaSeconds).toInt().coerceIn(0, 100)
-    }
 
     /** The load at [nowMs]. [effort]: what it climbs towards since its start, when it is running; null: it rests. */
     fun loadAt(nowMs: Long, effort: Effort?): Effort {

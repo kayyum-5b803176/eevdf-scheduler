@@ -5,6 +5,10 @@ import android.graphics.Color
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.eevdf.capabilities.taskscheduling.QuotaAnswer
+import com.eevdf.capabilities.taskscheduling.QuotaQuestion
+import com.eevdf.capabilities.taskscheduling.QuotaState
+import com.eevdf.kernel.network.Line
 import com.eevdf.capabilities.designsystem.entities.Tone
 import com.eevdf.capabilities.designsystem.output.StatRows
 import com.eevdf.capabilities.designsystem.screens.PanelHandle
@@ -35,6 +39,7 @@ class StatsOverviewTab(
     private val taskDao: TaskDao,
     private val runLogDao: RunLogDao,
     private val clock: com.eevdf.kernel.clock.Clock,
+    private val quota: Line<QuotaQuestion, QuotaAnswer>,
 ) {
     private val colors = StatRows.colors(ctx)
     private val window         = screen.menu("window")
@@ -261,17 +266,18 @@ class StatsOverviewTab(
 
     private fun renderQuotaViolators(rows: Rows, d: Loaded) {
         val nowMs = clock.nowEpochMillis()
-        val over  = d.tasks.filter { it.isQuotaEnabled && it.isQuotaExceeded(nowMs) }.sortedByDescending { it.quotaOverflowSeconds(nowMs) }
-        val near  = d.tasks.filter { it.isQuotaEnabled && it.isQuotaWarning(nowMs) }.sortedByDescending { it.quotaProgressPercent(nowMs) }
+        val quotas = d.tasks.filter { it.quotaSeconds > 0L }.associateWith { quota.ask(it.quotaQuestion(nowMs)) }
+        val over  = quotas.filterValues { it.state == QuotaState.OVER }.entries.sortedByDescending { it.value.beyondSeconds }.map { it.key }
+        val near  = quotas.filterValues { it.state == QuotaState.NEARLY }.entries.sortedByDescending { it.value.percent }.map { it.key }
         fun here(t: Task) = d.tree.rowOf(t.id, rows.level) == t.id
         /** How many of [list] are deeper inside each group of this level. */
         fun inside(list: List<Task>): Map<String, Int> =
             list.mapNotNull { t -> d.tree.rowOf(t.id, rows.level)?.takeIf { it != t.id } }.groupingBy { it }.eachCount()
 
         over.filter(::here).forEach { t ->
-            val pct = if (t.quotaSeconds > 0) (t.quotaOverflowSeconds(nowMs) * 100L / t.quotaSeconds).toInt() else 0
-            rows.stat(t.id, t.name, "-${formatDur(t.quotaOverflowSeconds(nowMs))} over",
-                "+$pct% over limit  (${formatDur(t.quotaSeconds)})", Tone.OVER)
+            val beyond = quotas.getValue(t).beyondSeconds
+            rows.stat(t.id, t.name, "-${formatDur(beyond)} over",
+                "+${beyond * 100L / t.quotaSeconds}% over limit  (${formatDur(t.quotaSeconds)})", Tone.OVER)
         }
         val overInside = inside(over)
         val nearInside = inside(near)
@@ -281,8 +287,8 @@ class StatsOverviewTab(
             rows.stat(id, d.nameOf(id), "${o + n} inside", "$o over limit  |  $n near limit", if (o > 0) Tone.OVER else Tone.WARN)
         }
         near.filter(::here).forEach { t ->
-            rows.stat(t.id, t.name, "${t.quotaProgressPercent(nowMs)}% used",
-                "${formatDur(t.quotaRemainingSeconds(nowMs))} left  (${formatDur(t.quotaSeconds)})", Tone.WARN)
+            rows.stat(t.id, t.name, "${quotas.getValue(t).percent}% used",
+                "${formatDur(quotas.getValue(t).leftSeconds)} left  (${formatDur(t.quotaSeconds)})", Tone.WARN)
         }
         if (rows.isEmpty) rows.empty("No quota violations")
     }

@@ -2,9 +2,9 @@ package com.eevdf.capabilities.taskscheduling
 
 /**
  * The quota: a task may use [quotaSeconds] per [periodSeconds], and what it used comes back evenly over the period. The only place of this
- * rule (7.95.1); the screen, the lists and the account all ask here. Pure: "now" is always given.
+ * rule (7.95.1), and nobody outside this folder can use it (7.98.1): they ask [QuotaPlug]. Pure: "now" is always given.
  */
-object QuotaRule {
+internal object QuotaRule {
 
     /** What is still used at [nowMs] of a [usage] stored earlier. */
     fun used(usage: Usage, quotaSeconds: Long, periodSeconds: Long, nowMs: Long): Long {

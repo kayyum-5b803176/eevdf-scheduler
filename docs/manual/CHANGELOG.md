@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.1 — the quota box is closed
+
+`versionName` 7.98.0 → 7.98.1, `versionCode` untouched. No database change; going back is installing 7.98.0. Not compiled for Android here; the one new compile message is an Android name. 187 tests of the rules and storage, 205 of the kernel; 500,000 random tasks get the same answers from the plug as from the old functions, and the account's 15,120 comparisons with the old way of counting show no difference.
+
+- **One door.** The rule is `internal` in `task-scheduling/quota`: nobody else can call it. The rows, the lists, the order "over quota at the end", the strip on the timer card, the statistics and the account ask `QuotaPlug`. The nine quota functions of `Task` are gone.
+- **Never a wrong number stored.** The account asks a second socket, `scheduler.quota-use.read`. When the box does not answer it says "not known", the stored use stays as it is, and the next look asks again.
+- `HoistRanker` no longer knows what a quota is; whoever orders a list says which tasks go to the end.
+- In the task list screen one small file, `quota-asker.kt`, is connected to the box.
+- Imports between capabilities: 652 → 651.
+- `docs/pending/` is new: what is put off, with its numbers. First: the speed of scrolling, and a watchdog for boxes.
+
 ## 7.98.0 — the socket: an answer at once, still seen by the bus
 
 `versionName` 7.97.0 → 7.98.0, `versionCode` untouched. No database change; going back is installing 7.97.0. Not compiled for Android here; the new compile messages are Android names. 205 tests of the kernel (11 new), 67 of the bus log (3 new) and 170 of the rules and storage (5 new); 500,000 random tasks get the same quota through the socket as from the old functions.

@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen
 
+import com.eevdf.capabilities.taskscheduling.QuotaState
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLink
 import com.eevdf.capabilities.taskstorage.TaskMembership
@@ -97,17 +98,16 @@ internal fun findAncestorChain(
  * True when any task in [chain] (already resolved root-to-self — see
  * [findAncestorChain]) has its own quota exhausted.
  */
-internal fun isQuotaChainExhausted(chain: List<Task>, nowMs: Long): Boolean =
-    chain.any { it.isQuotaEnabled && it.isQuotaExceeded(nowMs) }
+internal fun isQuotaChainExhausted(chain: List<Task>, nowMs: Long, quota: QuotaAsker): Boolean = chain.any { quota.isOver(it, nowMs) }
 
 /**
  * How many multiples over quota [task] currently is, at [nowMs]. 0 when
  * quota is disabled or not exceeded — only a genuinely exceeded task
  * contributes anything to the blink-severity comparison.
  */
-private fun quotaOverageRatio(task: Task, nowMs: Long): Double {
-    if (!task.isQuotaEnabled || task.quotaSeconds <= 0L || !task.isQuotaExceeded(nowMs)) return 0.0
-    return task.currentQuotaUsed(nowMs).toDouble() / task.quotaSeconds
+private fun quotaOverageRatio(task: Task, nowMs: Long, quota: QuotaAsker): Double {
+    val answer = quota.of(task, nowMs)
+    return if (answer.state == QuotaState.OVER) answer.usedSeconds.toDouble() / task.quotaSeconds else 0.0
 }
 
 /**
@@ -137,11 +137,11 @@ private fun quotaOverageRatio(task: Task, nowMs: Long): Double {
 internal data class QuotaBlink(val segmentIndex: Int, val fast: Boolean)
 
 internal fun quotaBlinkSegment(
-    activeStates: List<PhaseStatusState>, chain: List<Task>, nowMs: Long,
+    activeStates: List<PhaseStatusState>, chain: List<Task>, nowMs: Long, quota: QuotaAsker,
 ): QuotaBlink? {
     if (activeStates != listOf(PhaseStatusState.QUOTA)) return null   // the gate
 
-    val worstRatio = chain.maxOfOrNull { quotaOverageRatio(it, nowMs) } ?: 0.0
+    val worstRatio = chain.maxOfOrNull { quotaOverageRatio(it, nowMs, quota) } ?: 0.0
     if (worstRatio < 1.0) return null   // nothing in the chain is actually exceeded
 
     val level = kotlin.math.floor(kotlin.math.ln(worstRatio) / kotlin.math.ln(2.0)).toInt()

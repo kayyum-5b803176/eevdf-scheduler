@@ -100,6 +100,8 @@ class TaskViewModel @Inject constructor(
     internal val net: CoreRouter,
 ) : AndroidViewModel(application) {
 
+    internal val quota = QuotaAsker(net)
+
     // ── Shared preferences (internal so delegates can access prefs directly) ──
     //
     // Injected from PlatformModule (@AppPreferences → "eevdf_prefs"); previously
