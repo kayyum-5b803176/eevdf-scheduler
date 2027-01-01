@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.12 — the rules of hardlinks and symlinks, and a test that looks for bugs
+
+`versionName` 7.98.11 → 7.98.12, `versionCode` untouched. The app itself is the same: only a page, a test and the test's two libraries in `task-storage/build.gradle.kts` (both were in the version list already). Step 1 of 6 to a box for hardlinks and symlinks. Not compiled for Android here; the test ran here on the real `TaskRepository` and a real SQLite, with small stand-ins for Room and Robolectric.
+
+- **One page of rules.** `docs/manual/LINK-RULES.md`: 15 short rules. Each place of a task follows its own group; a symlink is only an arrow and shows the time of its target.
+- **14 bugs found**, with what you see, why, and the step that fixes it. Worst: choosing a group's own subgroup as its parent in the edit page makes both disappear and the save never ends.
+- **A test without a phone.** `HardlinkRulesTest` takes random steps and looks at the rules after each one. It knows which rules are broken today and fails when another one breaks, and when one is repaired but still on its list.
+
 ## 7.98.11 — sleep, wake and slots count the hardlinks too
 
 `versionName` 7.98.10 → 7.98.11, `versionCode` untouched. No database change; going back is installing 7.98.10. Not compiled for Android here; no new compile message. On the real `TaskRepository` with a real database: 400 random lists with hardlinks, every task comes back with the lag it left with (before: 92 did not); the 5,400 random steps without hardlinks as before.

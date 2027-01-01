@@ -4,7 +4,7 @@
 
 The scheduling policy is modeled on Linux: the normal **EEVDF** scheduler (earliest eligible virtual deadline first) for everyday tasks, and the **deadline**, **realtime** and **idle** classes for tasks that must run at a fixed time or within a time budget.
 
-- Package: `com.eevdf.scheduler`, app name "Scheduler", version 7.98.11
+- Package: `com.eevdf.scheduler`, app name "Scheduler", version 7.98.12
 - Android 12 or newer (`minSdk` 31), built against Android 14 (`targetSdk` and `compileSdk` 34)
 - Kotlin, Gradle (multi-module), Hilt, Room, coroutines
 
@@ -90,6 +90,7 @@ docs/           manual/, handoff/, reference/, module/
 | [`docs/manual/ADDING_A_FEATURE.md`](docs/manual/ADDING_A_FEATURE.md) | Adding a capability in four steps |
 | [`docs/manual/CAPABILITIES.md`](docs/manual/CAPABILITIES.md) | Every command and slot (written by the build) |
 | [`docs/manual/NAMES.md`](docs/manual/NAMES.md) | How a bus name is made |
+| [`docs/manual/LINK-RULES.md`](docs/manual/LINK-RULES.md) | The rules of hardlinks and symlinks, and where the code breaks them |
 | [`docs/manual/SCREENS.md`](docs/manual/SCREENS.md) | How screens are defined |
 | [`docs/manual/SYNC-ARCHITECTURE.md`](docs/manual/SYNC-ARCHITECTURE.md) | How sync and restore work |
 | [`docs/manual/DEVICE_TESTS.md`](docs/manual/DEVICE_TESTS.md) | Tests that need a device |

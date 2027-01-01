@@ -44,6 +44,9 @@ dependencies {
     // already used by sibling modules (task-scheduling, backup-restore).
     testImplementation(libs.junit)
     testImplementation(kotlin("reflect"))
+    // HardlinkRulesTest: the real repository on a real database, without a phone.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.room.testing)
