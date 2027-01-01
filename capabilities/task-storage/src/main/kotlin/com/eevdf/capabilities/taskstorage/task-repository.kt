@@ -292,6 +292,12 @@ class TaskRepository @Inject constructor(
     private suspend fun withHardlinks(pool: List<Task>, groupId: String?): List<Task> =
         if (groupId == null) pool else EEVDFScheduler.withMemberships(pool, taskMembershipDao.getForGroup(groupId))
 
+    /** What the list [groupId] shows: its tasks that are not [hidden] or done, and its hardlinks. The same for who goes to sleep, wakes up or gets a slot (7.98.11). */
+    private suspend fun listed(all: List<Task>, hidden: Set<String>, groupId: String?): List<Task> {
+        val shown = all.filter { !it.isCompleted && it.id !in hidden }
+        return (if (groupId in hidden) shown else withHardlinks(shown, groupId)).filter { it.parentId == groupId }
+    }
+
     private suspend fun insertResolved(task: Task) {
         val rawActive = dao.getActiveTasksSync()
         // A task created in a semaphore group ARRIVES: back of the queue, and it
@@ -694,7 +700,7 @@ class TaskRepository @Inject constructor(
         val waiting = slots.waiting(all) ?: return@withContext false
         if (taskId in waiting) return@withContext true
         val hidden   = sleep.hidden(all) ?: return@withContext false
-        val siblings = all.filter { it.parentId == task.parentId && !it.isCompleted && it.id !in hidden }
+        val siblings = listed(all, hidden, task.parentId)
         val lag = fair.lagOf(task, siblings) ?: return@withContext false
         dao.setSleep(taskId, untilEpochMs.coerceAtLeast(1L), lag)
         task.sleepUntilEpoch = untilEpochMs.coerceAtLeast(1L)
@@ -754,9 +760,7 @@ class TaskRepository @Inject constructor(
         val dueAt = targets.associate { it.id to it.sleepUntilEpoch }       // the wake times, before the loop below clears them
         for (t in targets) {
             val hidden = sleep.hidden(all) ?: return false
-            val siblings = all.filter {
-                it.parentId == t.parentId && it.id != t.id && !it.isCompleted && it.id !in hidden
-            }
+            val siblings = listed(all, hidden, t.parentId).filter { it.id != t.id }
             t.vruntime       = fair.wakeOf(t, t.sleepLag, siblings) ?: return false
             t.sleepUntilEpoch = 0L
             t.sleepLag        = 0.0
@@ -841,8 +845,8 @@ class TaskRepository @Inject constructor(
             t.semaphoreHeld     = c.held
             t.semaphoreQueuedAt = c.queuedAt
             if (c.held && c.fromQueue) {
-                val awake    = sleep.awake(all) ?: break   // t counts as awake now that it holds the slot
-                val siblings = awake.filter { it.parentId == t.parentId && it.id != t.id }
+                val hidden   = sleep.hidden(all) ?: break   // t counts as awake now that it holds the slot
+                val siblings = listed(all, hidden, t.parentId).filter { it.id != t.id }
                 t.vruntime = fair.wakeOf(t, 0.0, siblings) ?: break
                 port.moveVrt(t.id, t.vruntime, MoveReason.SLOT, c.queuedAt)
             }

@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.11 — sleep, wake and slots count the hardlinks too
+
+`versionName` 7.98.10 → 7.98.11, `versionCode` untouched. No database change; going back is installing 7.98.10. Not compiled for Android here; no new compile message. On the real `TaskRepository` with a real database: 400 random lists with hardlinks, every task comes back with the lag it left with (before: 92 did not); the 5,400 random steps without hardlinks as before.
+
+- **One list for all.** Who goes to sleep, wakes up or gets a slot is measured against what the list shows: its tasks and its hardlinks, without what is hidden. New tasks and new hardlinks do that since 7.98.10.
+- A task that got its slot started at the average of the real tasks only; with one at 10 and a hardlink at 50 at 10, now at 30.
+- A task that sleeps during the update took its lag along by the old rule; it may come back a little off, once.
+- Nothing changes in the top list and in groups without hardlinks.
+
 ## 7.98.10 — a new task counts the hardlinks of its list
 
 `versionName` 7.98.9 → 7.98.10, `versionCode` untouched. No database change; going back is installing 7.98.9. Not compiled for Android here; no new compile message. Seven cases of the real `TaskRepository` on a real database, and the 5,400 random steps without hardlinks as before.

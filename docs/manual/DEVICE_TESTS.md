@@ -227,6 +227,12 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Sleep, wake and slots among hardlinks (by hand; 7.98.11)
+
+1. A group with two own tasks and a hardlink. Note the place of one own task, put it to sleep for 1 minute: it comes back at the same place.
+2. A group with 1 slot, one task that waits and a hardlink with a high VRT. Raise the slots to 2: the waiting one starts between the others, not far in front.
+3. A group without hardlinks, and the top list: sleep, wake and slots as before.
+
 ## Start of a new task among hardlinks (by hand; 7.98.10)
 
 1. A group with one own task at a low VRT and a hardlink at a high one. Add a new task there: it starts between the two.
