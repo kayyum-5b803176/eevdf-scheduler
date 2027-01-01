@@ -9,6 +9,7 @@ Put a `Plug("<slot>", …)` into `plugs` of your manifest. The owner of the slot
 | Slot | What a plug does there | Offered by | Used by |
 |---|---|---|---|
 | `backup.after-restore` | a box to tick in the restore window; its command is sent when the restored data is in | backup-restore | shutdown |
+| `gate.hidden` | a reason why tasks are hidden | logic-gate | task-links, task-scheduling |
 | `sync.connection` | a way to reach other devices, for the list Other devices; needs the commands `radio.read`, `devices.read`, `listening.start`, `listening.stop`, `connection.start`, `connection.stop` | multi-device-sync | bluetooth |
 | `settings.toolbar` | a button in the toolbar of Settings, with an icon, that has to be held for 3 seconds; a tap shows its label | settings-screens | shutdown |
 | `settings.menu` | an entry of the overflow menu of Settings | settings-screens | shutdown |
@@ -116,6 +117,14 @@ Reports: `service-claim.changed`
 
 ### links-screen
 
+### logic-gate
+
+Joins what many features say about one thing into one answer. It knows none of the features.
+
+| Name | In the code | What it does | Called by |
+|---|---|---|---|
+| `gate.hidden.read` | `Address("logic-gate", "hidden.read")` | a socket: which tasks are hidden, and who says so | task-storage |
+
 ### multi-device-sync
 
 | Name | In the code | What it does | Called by |
@@ -190,6 +199,8 @@ The rules of hardlinks and symlinks (7.98.13); the page with all of them is docs
 | `link.place.check` | `Address("task-links", "place", "place.check")` | a socket: may a task be in these groups | task-storage |
 | `link.home.select` | `Address("task-links", "place", "home.select")` | a socket: which tasks must go to the top list, because they are inside themselves | task-storage |
 
+Plugs in: "Group" into `gate.hidden`
+
 ### task-list-screen
 
 | Name | In the code | What it does | Called by |
@@ -229,8 +240,9 @@ CORRECTED IN v6.10.2 — the Phase 2 split created a dependency CYCLE.
 | `scheduler.slot.read` | `Address("task-scheduling", "slots", "slot.read")` | a socket: who waits for a slot, and at which place | task-list-screen, task-storage |
 | `scheduler.slot.check` | `Address("task-scheduling", "slots", "slot.check")` | a socket: does a task that arrives get a slot at once | task-list-screen, task-storage |
 | `scheduler.slot.select` | `Address("task-scheduling", "slots", "slot.select")` | a socket: who gets the free slots | task-storage |
-| `scheduler.sleep.read` | `Address("task-scheduling", "sleep", "sleep.read")` | a socket: who is asleep or waiting for a slot | task-storage |
 | `scheduler.wake.read` | `Address("task-scheduling", "sleep", "wake.read")` | a socket: who must wake now, and who still sleeps | task-list-screen, task-storage |
+
+Plugs in: "Sleep" into `gate.hidden`, "Slots" into `gate.hidden`
 
 ### task-storage
 
@@ -245,7 +257,7 @@ CORRECTED IN v6.10.2 — the Phase 2 split created a dependency CYCLE.
 | `task.timeline.read` | `Address("task-storage", "timeline.read")` | the timeline between two times, worked out from the presses | timeline-screen |
 | `task.backup-copy.create` | `Address("task-storage", "backup-copy.create")` | one checked copy of the database, for a backup | backup-restore |
 
-Hears: `merged-data.changed`
+Hears: `merged-data.changed`, `hidden.changed`
 
 Reports: `task.changed`
 

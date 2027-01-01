@@ -1,10 +1,14 @@
 package com.eevdf.capabilities.taskscheduling
 
+import com.eevdf.capabilities.logicgate.GatePlug
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.Socket
 
 /** What others may ask about the waiting slots of a group (7.98.5), and the only file of the `slots/` folder that they may use. */
 object SlotsPlug {
+    /** Its reason why tasks are hidden: they wait for a slot. */
+    val GIVE = GatePlug.input(Address("task-scheduling", "slots", "slot.give"))
+
     /** Who waits for a slot. */
     val READ = Socket<SlotQuestion, SlotAnswer>(Address("task-scheduling", "slots", "slot.read"), ifBroken = SlotAnswer(false, emptyMap(), emptyMap(), emptyList()))
 

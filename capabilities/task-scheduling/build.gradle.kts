@@ -12,6 +12,7 @@ android {
 // Task-aware adapters moved out.
 dependencies {
     implementation(project(":kernel"))
+    implementation(project(":capabilities:decision"))
     implementation(libs.androidx.core.ktx)
 
     testImplementation(libs.junit)

@@ -1,6 +1,7 @@
 package com.eevdf.app.boot
 
 import android.app.Application
+import com.eevdf.capabilities.logicgate.LogicGateStart
 import com.eevdf.capabilities.alarmringer.AlarmCommandHandler
 import com.eevdf.capabilities.alarmringer.TimerExpiryHandler
 import com.eevdf.capabilities.callautoswitch.OverlayCommandHandler
@@ -64,6 +65,7 @@ class ApplicationEntry : Application() {
     @Inject lateinit var backupCopyResponder: BackupCopyResponder   // serves task.backup-copy.create
     @Inject lateinit var schedulerStart: SchedulerStart             // answers scheduler.*; before pressResponder, which asks it at once
     @Inject lateinit var linksStart: LinksStart                     // answers task-links.*; before pressResponder, which asks it at once
+    @Inject lateinit var gateStart: LogicGateStart                     // answers gate.*: who is hidden; the lists ask it at once
     @Inject lateinit var pressResponder: PressResponder             // serves task.press.create
     @Inject lateinit var alarmCommandHandler: AlarmCommandHandler
     @Inject lateinit var callSwitchModeResponder: CallSwitchModeResponder   // serves task.call-mode.read and .write on the packet network

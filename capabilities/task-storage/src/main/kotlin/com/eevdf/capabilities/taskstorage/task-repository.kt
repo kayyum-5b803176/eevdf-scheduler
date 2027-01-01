@@ -44,7 +44,7 @@ class TaskRepository @Inject constructor(
     net: CoreRouter,
 ) {
     private val port = net.port(Node("task-storage", "task-repository.kt"))
-    private val sleep = SleepAsker(port)
+    private val sleep = SleepAsker(port, clock::nowEpochMillis)
     private val slots = SlotAsker(port)
     private val fair = FairAsker(port)
     private val placed = PlacedTasks(port)
@@ -70,13 +70,11 @@ class TaskRepository @Inject constructor(
      * answer, all are shown. The home of a task in this list can still be hidden: then its `parentId` is not in the list.
      * A hidden task behaves as if it did not exist; because
      * this is derived from the same Room LiveData, it updates the moment a task
-     * is put to sleep or woken.
+     * is put to sleep or woken. [hiddenOn]: who is hidden only on one tab.
      */
-    val activeTasks: LiveData<List<Task>> = MediatorLiveData<List<Task>>().apply {
-        fun rebuild() { value = (activeTasksIncludingSleeping.value ?: return).let { all -> sleep.awake(all, links.value ?: return) ?: all } }
-        addSource(activeTasksIncludingSleeping) { rebuild() }
-        addSource(links)                        { rebuild() }
-    }
+    private val shown = ShownTasks(activeTasksIncludingSleeping, links, sleep, net, clock::nowEpochMillis)
+    val activeTasks: LiveData<List<Task>> = shown.list
+    val hiddenOn: LiveData<Map<String, Set<String>>> = shown.hiddenOn
     val completedTasks: LiveData<List<Task>> = dao.getCompletedTasks()
     val activeGroups: LiveData<List<Task>> = dao.getActiveGroups()
 
@@ -718,12 +716,12 @@ class TaskRepository @Inject constructor(
     private suspend fun hiddenOf(all: List<Task>): Set<String>? = sleep.hidden(all, placeStore.links())
 
     /** The tasks that are shown somewhere — one place defines "the scheduling pool". */
-    private suspend fun awakeActiveSync(): List<Task> = dao.getActiveTasksSync().let { sleep.awake(it, placeStore.links()) ?: it }
+    private suspend fun awakeActiveSync(): List<Task> = dao.getActiveTasksSync().let { sleep.shown(it, placeStore.links()) }
 
     /** The same as if [taskId] slept too: what a sleep is about to hide (7.98.22). */
     suspend fun getActiveTasksWithout(taskId: String): List<Task> = withContext(Dispatchers.IO) {
         val all = dao.getActiveTasksSync().onEach { if (it.id == taskId && !it.isAsleep) it.sleepUntilEpoch = Long.MAX_VALUE }
-        sleep.awake(all, placeStore.links()) ?: all
+        sleep.shown(all, placeStore.links())
     }
 
     /** For who asks something about places with the links as they are saved now. */

@@ -17,6 +17,7 @@ android {
 }
 dependencies {
     implementation(project(":kernel"))
+    implementation(project(":capabilities:decision"))
     // One-way as of v6.10.2: task-storage -> task-scheduling. The reverse edge
     // is gone; task-scheduling no longer knows Task at all.
     // `api`: Task is a QueueEntry, so whoever uses Task must see that type.

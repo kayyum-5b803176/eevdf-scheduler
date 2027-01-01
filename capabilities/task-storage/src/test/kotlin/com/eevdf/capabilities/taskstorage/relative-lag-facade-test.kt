@@ -3,11 +3,16 @@ package com.eevdf.capabilities.taskstorage
 import com.eevdf.capabilities.taskscheduling.FairPlug
 import com.eevdf.capabilities.taskscheduling.RankQuestion
 import com.eevdf.capabilities.taskstorage.scheduling.toSched
+import com.eevdf.capabilities.logicgate.LogicGateManifest
+import com.eevdf.capabilities.logicgate.LogicGateStart
 import com.eevdf.capabilities.tasklinks.LinksStart
+import com.eevdf.capabilities.tasklinks.TaskLinksManifest
 import com.eevdf.capabilities.taskscheduling.SchedulerStart
+import com.eevdf.capabilities.taskscheduling.TaskSchedulingManifest
 import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.SlotBoard
 import com.eevdf.kernel.supervisor.Supervisor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,7 +62,7 @@ class RelativeLagFacadeTest {
             t("sg", group = true, vr = 500.0, until = 9_000L),         // asleep
             t("kid", "sg", vr = 700.0),                                 // asleep with its group
         )
-        val net = CoreRouter(Supervisor(), BusLog()).also { SchedulerStart(it); LinksStart(it) }
+        val net = CoreRouter(Supervisor(), BusLog()).also { SchedulerStart(it); LinksStart(it); LogicGateStart(it, SlotBoard(listOf(LogicGateManifest, TaskSchedulingManifest, TaskLinksManifest))) }
         val awake = SleepAsker(net.port(Node("task-storage", "test.kt"))).awake(all, emptyList())!!   // exactly what the builders receive
         val numbers = ranks(awake.filter { it.parentId == null })
         // two awake groups → +1 / −1; had the sleeping one been counted there would be three numbers

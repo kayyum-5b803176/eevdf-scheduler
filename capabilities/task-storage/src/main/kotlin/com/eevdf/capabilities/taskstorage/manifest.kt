@@ -29,6 +29,7 @@ object TaskStorageManifest : CapabilityManifest {
         Address("task-storage", "backup-copy.create"),   // one checked copy of the database, for a backup
         // Presses came from another device or a backup: history and totals follow (7.73.0; bus v2 since 7.80.2).
         Address("task-storage", "merged-data.changed"),
+        Address("task-storage", "hidden.changed"),   // a feature hides other tasks than before
     )
 
     override val calls: Set<Address> = setOf(
@@ -48,7 +49,7 @@ object TaskStorageManifest : CapabilityManifest {
         Address("task-scheduling", "slots", "slot.read"),   // a socket: a waiting task cannot be put to sleep
         Address("task-scheduling", "slots", "slot.check"),   // a socket: a task arrives in a group
         Address("task-scheduling", "slots", "slot.select"),   // a socket: who gets the free slots
-        Address("task-scheduling", "sleep", "sleep.read"),   // a socket: who is not in the lists and averages
+        Address("logic-gate", "hidden.read"),   // a socket: which tasks are hidden
         Address("task-scheduling", "sleep", "wake.read"),   // a socket: the wake pass
     )
     // A folder's packet leaves by its own switch file first, so each folder lists what it sends.
@@ -62,7 +63,7 @@ object TaskStorageManifest : CapabilityManifest {
         ),
     )
 
-    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.MERGED_DATA_CHANGED)
+    override val multicastSubscribes: Set<Multicast> = setOf(Multicasts.MERGED_DATA_CHANGED, Multicasts.HIDDEN_CHANGED)
     override val multicastPublishes: Set<Multicast> = setOf(Multicasts.TASK_CHANGED)   // tasks were saved (task-news.kt, 7.78.6)
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

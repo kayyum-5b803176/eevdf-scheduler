@@ -1,13 +1,18 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.logicgate.LogicGateManifest
+import com.eevdf.capabilities.logicgate.LogicGateStart
 import com.eevdf.capabilities.tasklinks.LinksStart
+import com.eevdf.capabilities.tasklinks.TaskLinksManifest
 import com.eevdf.capabilities.taskscheduling.SchedulerStart
+import com.eevdf.capabilities.taskscheduling.TaskSchedulingManifest
 import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.network.SlotBoard
 import com.eevdf.kernel.supervisor.Supervisor
 import java.util.Random
 
@@ -79,6 +84,7 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random) {
     init {
         SchedulerStart(net)
         LinksStart(net)
+        LogicGateStart(net, SlotBoard(listOf(LogicGateManifest, TaskSchedulingManifest, TaskLinksManifest)))
         startAccount(db, net, clock)
         repo = TaskRepository(db.taskDao(), db.interruptReturnDao(), db.taskLoadFactorDao(), db.taskLinkDao(), db.taskMembershipDao(), db.membershipAclDao(),
             EventBus(Supervisor(), BusLog()), TaskNews(net), clock, net)

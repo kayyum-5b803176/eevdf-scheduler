@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskscheduling
 
+import com.eevdf.capabilities.logicgate.GateQuestion
 import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.network.AccessRules
 import com.eevdf.kernel.network.CoreRouter
@@ -74,12 +75,13 @@ class SleepRulesTest {
     @Test fun `it answers through its sockets, and without the box says that it does not know`() {
         val net = CoreRouter(Supervisor(), BusLog(), AccessRules.fromManifests(listOf(TaskSchedulingManifest)))
         val port = net.port(Node("task-scheduling", "x.kt"))
-        val sleep = port.connect(SleepPlug.SLEEP)
+        val sleep = port.connect(SleepPlug.GIVE)
         val wake = port.connect(SleepPlug.WAKE)
         val all = listOf(t("a"), t("g", until = 3_000L), t("c", parent = "g", until = 1_000L), t("b", until = 9_000L))
-        assertEquals(false to false, sleep.ask(SleepQuestion(all)).known to wake.ask(WakeQuestion(all, setOf("c"), 5_000L)).known)
+        val asked = GateQuestion(all.map { it.id }, emptyList(), all, 5_000L)
+        assertEquals(false to false, sleep.ask(asked).known to wake.ask(WakeQuestion(all, setOf("c"), 5_000L)).known)
         SchedulerStart(net)
-        assertEquals(setOf("g", "c", "b"), sleep.ask(SleepQuestion(all)).away)
+        assertEquals(setOf("g", "c", "b"), sleep.ask(asked).yes)
         val answer = wake.ask(WakeQuestion(all, setOf("c"), 5_000L))
         assertEquals(listOf("g") to listOf("g", "b"), answer.due to answer.sleepers)
         assertEquals(emptyList<String>(), wake.ask(WakeQuestion(listOf(t("a")), emptySet(), 5_000L)).sleepers)

@@ -36,6 +36,17 @@ It plugs into the sync with `Plug("sync.connection", "Cable", answers = "cable")
 
 The sync does not encrypt and does not ask who is calling: it trusts that only devices the person paired can connect. Whoever plugs in has to make sure of that, as Bluetooth pairing does.
 
+## A feature that hides tasks
+
+Do not touch a list, the repository or the scheduler. Plug into the gate (`capabilities/logic-gate/`, 7.98.28): one yes is enough, and no feature knows the others.
+
+1. Manifest: `serves` your address, for example `Address("my-feature", "time.give")`, and `plugs = listOf(Plug("gate.hidden", "My feature", call = that address))`.
+2. Answer it: `net.answer(GatePlug.input(that address), "my-file.kt") { q -> GateInput(true, idsToHide) }`. `TaskPlug.tasks(q.rows)` are the tasks, `q.items` their places, `q.said` who is hidden so far.
+3. Only on one tab: `yesOn = mapOf("schedule" to ids)`. Changes by the clock: `until` = when to look again.
+4. Your setting was changed: send `Multicasts.HIDDEN_CHANGED`, and the lists look again.
+
+While your feature crashes it hides nothing, the others go on, and no order is stored.
+
 ## When a slot is missing
 
 Then the page or service that should offer it needs one change, once: it names the slot in its `slots` and reads it with `SlotBoard.plugs("its.slot")`. Everything after that plugs in without touching it. Do not add your capability's name there.

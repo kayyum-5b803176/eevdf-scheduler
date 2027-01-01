@@ -1,29 +1,34 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.logicgate.GateOutput
+import com.eevdf.capabilities.logicgate.HiddenPlug
+import com.eevdf.capabilities.logicgate.GateQuestion
+import com.eevdf.capabilities.logicgate.Item
 import com.eevdf.capabilities.taskscheduling.SleepPlug
-import com.eevdf.capabilities.taskscheduling.SleepQuestion
 import com.eevdf.capabilities.taskscheduling.WakeQuestion
 import com.eevdf.capabilities.taskstorage.scheduling.PlacedTasks
 import com.eevdf.kernel.network.Port
 
-/**
- * Who is hidden: the sleep box says who is away itself, the place box who is hidden with its groups (7.98.22). Null: one of them did not
- * answer. Then the lists show every task, and nothing that follows from it is stored.
- */
-internal class SleepAsker(port: Port) {
-    private val sleep = port.connect(SleepPlug.SLEEP)
+/** Asks who is hidden and who must wake. Why a task is hidden is not known here: every feature that hides tasks tells the gate (7.98.28). */
+internal class SleepAsker(port: Port, private val now: () -> Long = System::currentTimeMillis) {
+    private val gate = port.connect(HiddenPlug.READ)
     private val wake = port.connect(SleepPlug.WAKE)
     private val placed = PlacedTasks(port)
 
-    /** Who has no place that is shown: asleep, waiting for a slot, or only in groups that are hidden. */
-    fun hidden(all: List<Task>, links: List<LinkRow>): Set<String>? {
-        val away = sleep.ask(SleepQuestion(all)).takeIf { it.known }?.away ?: return null
-        return placed.held(all, links, away)?.let { away + it }
+    /** The whole answer. Null: the box or the places did not answer, then every task is shown. */
+    fun look(all: List<Task>, links: List<LinkRow>): GateOutput? {
+        val items = placed.places(all, links)?.map { Item(it.task, it.group, it.link, it.holds) } ?: return null
+        return gate.ask(GateQuestion(all.map { it.id }, items, all, now())).takeIf { it.known }
     }
 
-    /** [all] without the hidden ones: what every list and every average sees. */
-    fun awake(all: List<Task>, links: List<LinkRow>): List<Task>? =
-        hidden(all, links)?.let { ids -> if (ids.isEmpty()) all else all.filter { it.id !in ids } }
+    /** To show: [all] without the hidden ones. A feature that did not answer hides nothing. */
+    fun shown(all: List<Task>, links: List<LinkRow>): List<Task> = look(all, links)?.let { seen -> all.filter { it.id !in seen.by } } ?: all
+
+    /** To store something that follows from it: who is hidden, or null when one feature did not answer. Then nothing may be stored. */
+    fun hidden(all: List<Task>, links: List<LinkRow>): Set<String>? = look(all, links)?.takeIf { it.missing.isEmpty() }?.by?.keys
+
+    /** To store: [all] without the hidden ones, or null as in [hidden]. */
+    fun awake(all: List<Task>, links: List<LinkRow>): List<Task>? = hidden(all, links)?.let { ids -> all.filter { it.id !in ids } }
 
     /** Who must wake now, groups first. */
     fun due(all: List<Task>, links: List<LinkRow>, nowMs: Long): List<Task>? {

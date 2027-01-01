@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.tasklinks
 
+import com.eevdf.capabilities.logicgate.GatePlug
 import com.eevdf.kernel.network.Address
 import com.eevdf.kernel.network.Socket
 
@@ -8,6 +9,9 @@ import com.eevdf.kernel.network.Socket
  * it is a home, a hardlink or a symlink: who asks does not need to know the types, so a new type changes nothing for it.
  */
 object PlacePlug {
+    /** Its reason why tasks are hidden: every group they are in is hidden. */
+    val GIVE = GatePlug.input(Address("task-links", "place", "group.give"))
+
     /** Where is each task shown? One question for a whole list. */
     val READ = Socket<PlaceTree, PlaceAnswer>(Address("task-links", "place", "place.read"), ifBroken = PlaceAnswer(false, emptyList()))
 

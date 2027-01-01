@@ -19,9 +19,11 @@ enum class Action {
     /** Put values from another device or a backup in use. */
     APPLY,
 
-    // Question
+    // GateQuestion
     /** Answer yes or no, change nothing. */
     CHECK,
+    /** Give your reason for a decision that many features make together; the gate joins them (7.98.28). */
+    GIVE,
     /** Work out a number from many things, change nothing (7.98.2). */
     COUNT,
 
@@ -523,6 +525,9 @@ object Multicasts {
      * (empty otherwise). One change that saves many tasks is one message. A hint: the truth is the task table.
      */
     val TASK_CHANGED = Multicast("task", "changed")
+
+    /** A feature that hides tasks has other reasons than before, for example its setting was changed (7.98.28). Look again who is hidden. */
+    val HIDDEN_CHANGED = Multicast("hidden", "changed")
 
     /**
      * The radio of a capability went on or off, or it stopped listening by itself (7.80.0). [Fields.sender] says whose. Fields: `available`, `permitted`,

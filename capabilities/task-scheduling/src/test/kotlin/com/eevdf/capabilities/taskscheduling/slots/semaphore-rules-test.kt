@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskscheduling
 
+import com.eevdf.capabilities.logicgate.GateQuestion
 import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.network.AccessRules
 import com.eevdf.kernel.network.CoreRouter
@@ -238,19 +239,18 @@ class SemaphoreRulesTest {
         assertEquals(4, SlotLimit.DEFAULT)
     }
 
-    @Test fun `it answers through its sockets, the sleep box asks it too, and without it nobody claims to know`() {
+    @Test fun `it answers through its sockets, says who is hidden, and without it nobody claims to know`() {
         val all = listOf(t("g", sem = true, limit = 1), t("a", parent = "g", held = true), t("w", parent = "g", queuedAt = 9L), t("new", parent = "g"))
         val net = CoreRouter(Supervisor(), BusLog(), AccessRules.fromManifests(listOf(TaskSchedulingManifest)))
         val port = net.port(Node("task-scheduling", "x.kt"))
-        val read = port.connect(SlotsPlug.READ); val check = port.connect(SlotsPlug.CHECK); val select = port.connect(SlotsPlug.SELECT); val sleep = port.connect(SleepPlug.SLEEP)
-        startSleep(net)
-        assertEquals(listOf(false, false, false, false), listOf(read.ask(SlotQuestion(all)).known, check.ask(SlotArrival("n", "g", all, 1L)).known, select.ask(SlotRound(all, null)).known, sleep.ask(SleepQuestion(all)).known))
-        assertTrue("a list without slots needs no slots box", sleep.ask(SleepQuestion(listOf(t("x")))).known)
+        val read = port.connect(SlotsPlug.READ); val check = port.connect(SlotsPlug.CHECK); val select = port.connect(SlotsPlug.SELECT); val give = port.connect(SlotsPlug.GIVE)
+        val asked = GateQuestion(all.map { it.id }, emptyList(), all, 1L)
+        assertEquals(listOf(false, false, false, false), listOf(read.ask(SlotQuestion(all)).known, check.ask(SlotArrival("n", "g", all, 1L)).known, select.ask(SlotRound(all, null)).known, give.ask(asked).known))
         startSlots(net)
         assertEquals(mapOf("new" to 1, "w" to 2), read.ask(SlotQuestion(all)).place)
         assertEquals(true to 10L, check.ask(SlotArrival("n", "g", all, 1L)).let { it.waits to it.queuedAt })
         assertEquals(listOf(false, false), listOf("free", null).map { check.ask(SlotArrival("n", it, all + t("free"), 1L)).waits })
         assertEquals(emptyList<SlotChange>(), select.ask(SlotRound(all, null)).changes)
-        assertEquals(setOf("w", "new"), sleep.ask(SleepQuestion(all)).away)
+        assertEquals(setOf("w", "new"), give.ask(asked).yes)
     }
 }

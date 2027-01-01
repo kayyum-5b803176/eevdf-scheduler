@@ -4,6 +4,7 @@ import com.eevdf.kernel.eventbus.CapabilityManifest
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.network.Address
+import com.eevdf.kernel.network.Plug
 
 /**
  * The brain of the app: every rule about who may run, when and how much. Pure math; `task-storage` keeps the tasks and writes the numbers.
@@ -55,6 +56,8 @@ object TaskSchedulingManifest : CapabilityManifest {
     override val publishes = setOf(Topics.REALTIME_WINDOW_EXPIRED)
     override val subscribes: Set<Topic<*>> = emptySet()
     override val serves: Set<Address> = setOf(
+        Address("task-scheduling", "sleep", "sleep.give"),   // a socket: its reason why tasks are hidden
+        Address("task-scheduling", "slots", "slot.give"),   // a socket: its reason why tasks are hidden
         Address("task-scheduling", "fair", "vrt.read"),   // the fairness number of many tasks, from their runs and moves
         Address("task-scheduling", "fair", "lag.count"),   // a socket: how far each task is behind, and its virtual deadline
         Address("task-scheduling", "fair", "lag.read"),   // a socket: the lag that a task takes along to sleep
@@ -74,11 +77,15 @@ object TaskSchedulingManifest : CapabilityManifest {
         Address("task-scheduling", "slots", "slot.read"),   // a socket: who waits for a slot, and at which place
         Address("task-scheduling", "slots", "slot.check"),   // a socket: does a task that arrives get a slot at once
         Address("task-scheduling", "slots", "slot.select"),   // a socket: who gets the free slots
-        Address("task-scheduling", "sleep", "sleep.read"),   // a socket: who is asleep or waiting for a slot
         Address("task-scheduling", "sleep", "wake.read"),   // a socket: who must wake now, and who still sleeps
     )
     // Hidden is asleep or waiting: the sleep box asks the slots box.
-    override val switchCalls: Map<String, Set<Address>> = mapOf("sleep" to setOf(Address("task-scheduling", "slots", "slot.read")))
+
+    /** Why tasks are hidden (7.98.28): each folder gives its own reason. */
+    override val plugs: List<Plug> = listOf(
+        Plug("gate.hidden", "Sleep", call = Address("task-scheduling", "sleep", "sleep.give")),
+        Plug("gate.hidden", "Slots", call = Address("task-scheduling", "slots", "slot.give")),
+    )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {
         // FLAGGED, same debt class as task-storage: reached by direct import

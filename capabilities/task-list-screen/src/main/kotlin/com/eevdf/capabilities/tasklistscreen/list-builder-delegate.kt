@@ -216,6 +216,9 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
      * delegate instances are ready.  Initialising here (rather than eagerly) avoids
      * accessing uninitialized delegates during property initialisation order.
      */
+    private val scheduleTasks by lazy { TabRows("schedule", vm.activeTasks, vm.repository.hiddenOn) { it.id } }
+    private val scheduleArrows by lazy { TabRows("schedule", vm.allTaskLinks, vm.repository.hiddenOn) { it.targetTaskId } }
+
     /** Data changes build each list once, a tap builds at once (7.78.3). A list made from another one is added after it. */
     private val once = RebuildOnce { build -> android.os.Handler(android.os.Looper.getMainLooper()).post(build) }
 
@@ -245,9 +248,9 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
 
         flatScheduleOrder = MediatorLiveData<List<TaskDisplayItem>>().apply {
             fun rebuild() {
-                val tasks       = vm.activeTasks.value        ?: emptyList()
+                val tasks       = scheduleTasks.now()
                 val enabled     = vm.settings.groupsEnabled.value ?: false
-                val links       = vm.allTaskLinks.value        ?: emptyList()
+                val links       = scheduleArrows.now()
                 val memberships = vm.allTaskMemberships.value  ?: emptyList()
                 val acl         = vm.allMembershipAcl.value    ?: emptyList()
                 value = buildScheduleList(tasks, enabled, links, memberships, acl)
@@ -312,15 +315,15 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 val filter = vm.scheduleClassFilter.value ?: ScheduleClassFilter.SCHEDULE
                 value = vm.withQuota(withWaitingCounts(when {
                     vm.settings.scheduleListStyle.value == TaskListStyle.DRILL_DOWN -> {
-                        val tasks       = vm.activeTasks.value       ?: emptyList()
-                        val links       = vm.allTaskLinks.value       ?: emptyList()
+                        val tasks       = scheduleTasks.now()
+                        val links       = scheduleArrows.now()
                         val memberships = vm.allTaskMemberships.value ?: emptyList()
                         val acl         = vm.allMembershipAcl.value   ?: emptyList()
                         val drill       = vm.scheduleDrillState.value
                         buildScheduleDrillLevel(drill?.currentFrameId, tasks, links, memberships, drill?.currentHighlightTaskId, drill?.currentDoorMembershipId, acl)
                     }
                     filter != ScheduleClassFilter.SCHEDULE ->
-                        buildFilteredScheduleList(vm.activeTasks.value ?: emptyList(), filter, vm.allTaskLinks.value ?: emptyList(), vm.allTaskMemberships.value ?: emptyList(), vm.allMembershipAcl.value ?: emptyList())
+                        buildFilteredScheduleList(scheduleTasks.now(), filter, scheduleArrows.now(), vm.allTaskMemberships.value ?: emptyList(), vm.allMembershipAcl.value ?: emptyList())
                     else -> flatScheduleOrder.value ?: emptyList()
                 }))
             }

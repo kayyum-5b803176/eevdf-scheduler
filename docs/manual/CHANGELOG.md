@@ -3,6 +3,18 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.28 — one logic gate decides who is hidden
+
+`versionName` 7.98.27 → 7.98.28, `versionCode` untouched. No database change, nothing looks different; going back is installing 7.98.27. The core only: no new feature uses it yet.
+
+- **New capability `logic-gate`**, an OR gate: many features give a yes, one yes is enough, and it is known who said it. Sleep, slots and "every group it is in is hidden" each give their own reason (`scheduler.sleep.give`, `scheduler.slot.give`, `link.group.give`); the task storage asks one question, `gate.hidden.read`, and knows none of them.
+- **A new feature that hides tasks** is one new folder that plugs into `gate.hidden`. It can hide on one tab only, say when to look again, and report a changed setting with `hidden.changed`. How: `ADDING_A_FEATURE.md`.
+- **New action word `give`:** a feature gives its reason for a decision that many make together.
+- **Gone: `scheduler.sleep.read`.** Nobody asks it any more; the sleep box no longer asks the slots box.
+- **One reason does not answer:** it hides nothing, the others still count, and nothing that follows from it is stored. Before, all tasks were shown.
+- **Files:** `hidden-plug.kt` is the only file of the gate that belongs to this app. `shown-tasks.kt`, `look-again.kt` and `task-plug.kt` in task-storage, `tab-tasks.kt` in the list.
+- **Checked:** the real repository, 78 788 lines of random steps, and the real lists on 3 000 random trees (62 253 rows), the same as 7.98.27. Not built for Android here.
+
 ## 7.98.27 — found where it is shown, also while the home is hidden
 
 `versionName` 7.98.26 → 7.98.27, `versionCode` untouched. No database change; going back is installing 7.98.26. Step 4 of the places layer, bug 18.

@@ -290,7 +290,7 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. Put a group to sleep: everything in it is hidden too, also hardlinks. "Wake now" brings all back.
 4. A deadline or realtime task that wakes asks to preempt, as before, also with the app closed.
 5. A group with waiting slots: the waiting tasks stay hidden; finish one, the next one comes.
-6. Bus log > Map: `scheduler.sleep.read` (asked by the task storage) and `scheduler.wake.read` (asked by the task storage and the list).
+6. Bus log > Map: `gate.hidden.read` (asked by the task storage; since 7.98.28, before it was `scheduler.sleep.read`) and `scheduler.wake.read` (asked by the task storage and the list).
 
 ## Closed load box (by hand; 7.98.3)
 
@@ -527,3 +527,13 @@ Give a group a small quota and use it up. Have a task in it that has no quota of
 1. Queue, filter by the kind of Read: it is listed once, under Evening. Wake Work: once, under Work.
 2. Tap the symlink: Evening opens and the list goes to Read. In drill-down: the level Evening, Read is marked.
 3. A realtime or deadline task with its home in a group that sleeps long, and a hardlink in one that sleeps a minute: with the app closed, its wake comes after the minute.
+
+## The logic gate (by hand, 7.98.28)
+
+Nothing may look different from 7.98.27.
+
+1. Start the app: Queue and Schedule show the same tasks as before.
+2. Let a task sleep for a minute: it leaves the lists and comes back by itself.
+3. Let a group sleep: everything in it is hidden; a task with a hardlink in another group stays there. Wake it: all is back.
+4. A group with slots: the waiting tasks are hidden; finish one, the next one comes.
+5. Bus log > Map: `logic-gate` is there, and `gate.hidden.read`, `scheduler.sleep.give`, `scheduler.slot.give` and `link.group.give` have answers and no failures.
