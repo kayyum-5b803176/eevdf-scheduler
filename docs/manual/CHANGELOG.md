@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.25 — class tabs with real numbers, arrows to finished tasks
+
+`versionName` 7.98.24 → 7.98.25, `versionCode` untouched. No database change; going back is installing 7.98.24. Step 3 of the places layer.
+
+- **Deadline, Realtime and Fair tabs:** every row has its real share (`RS`), and every group its `G:` and `T:`. They were 0. The numbers are those of the Schedule tab, not of the rows that the tab leaves over. Bug 14.
+- **A symlink to a finished task** keeps the name and is dimmed; "Broken link" is only for a deleted one. Bug 10.
+- **When a home is deleted,** the oldest hardlink becomes the home, and with the same age the lowest id, so every device takes the same one. Bug 13.
+- **Bug 11 was no bug:** the card of a symlink shows the time of its target already.
+- **Checked** on 3 000 random trees: 11 164 rows on the class tabs, all as on the Schedule tab; 2 184 arrows, all right.
+
 ## 7.98.24 — a group counts what is seen in it
 
 `versionName` 7.98.23 → 7.98.24, `versionCode` untouched. No database change; going back is installing 7.98.23. Step 2 of the places layer.

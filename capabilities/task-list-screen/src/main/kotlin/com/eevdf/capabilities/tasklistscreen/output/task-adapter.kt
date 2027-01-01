@@ -388,7 +388,7 @@ class TaskAdapter(
         // Broken link (target deleted — see TaskLink doc comment): dim the
         // whole row so it visually reads as inert. Reset for every other row
         // since views are recycled.
-        holder.itemView.alpha = if (item.isBrokenLink) 0.5f else 1f
+        holder.itemView.alpha = if (item.isBrokenLink || (task.isCompleted && !isCompletedTab)) 0.5f else 1f   // an arrow to a finished task
         bindPriorityLabel(holder.tvPriority, task, priorityColor(holder, task))
         // Membership (hardlink) rows show THIS placement's own vrt/vdl — see
         // TaskDisplayItem.displayVruntime's doc comment for why these live as

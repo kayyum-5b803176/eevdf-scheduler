@@ -237,6 +237,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             addSource(vm.settings.groupsEnabled)             { list.tap() }
             addSource(vm.groupExpand.queueExpandTrigger)     { list.tap() }
             addSource(vm.allTaskLinks)                       { list.data() }
+            addSource(vm.completedTasks)                     { list.data() }   // an arrow to a finished task
             addSource(vm.allTaskMemberships)                 { list.data() }
             // Hardlink ACL: flipping a "visible" switch must refresh the list at once.
             addSource(vm.allMembershipAcl)                   { list.data() }
@@ -265,6 +266,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             // Fifth source: fires when an RT window opens or closes (wall-clock trigger).
             addSource(_rtResortTick)                         { list.data() }
             addSource(vm.allTaskLinks)                       { list.data() }
+            addSource(vm.completedTasks)                     { list.data() }   // an arrow to a finished task
             addSource(vm.allTaskMemberships)                 { list.data() }
             addSource(vm.allMembershipAcl)                   { list.data() }
             // Hoist level changed in Settings: re-order at once.
@@ -330,6 +332,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             addSource(vm.scheduleClassFilter)        { list.tap() }
             // The class-filtered branch reads the links directly, not through flatScheduleOrder.
             addSource(vm.allTaskLinks)               { list.data() }
+            addSource(vm.completedTasks)                     { list.data() }   // an arrow to a finished task
             addSource(vm.allTaskMemberships)         { list.data() }
             // The drill and class-filtered branches read the ACL directly too.
             addSource(vm.allMembershipAcl)           { list.data() }
@@ -461,6 +464,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // it make its ancestors "relevant" to the filter.
         val acl = DoorAcl(memberships, aclRows)
         val inside = vm.placed.contents(active, rows, acl.hiddenPlaces(effectiveTasks))
+        val effectiveShares = vm.shares.of(effectiveTasks, grouped = true)
 
         fun realIdOf(entry: Task): String =
             if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX))
@@ -592,12 +596,14 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         fun itemFor(entry: Task, realTask: Task, depth: Int, contextOnly: Boolean, inheritedDoor: String?): TaskDisplayItem {
             val membership = if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX))
                 membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
+            // Share and counts are the real ones, as on the Schedule tab, not those of the rows that this tab leaves over.
+            val list = entry.parentId
+            val share = acl.sharesFor(inheritedDoor, list, effectiveTasks, effectiveShares, vm.shares::of).of(entry.id)
+            val (descGroups, descTasks) = inside[PathStart(realTask.id, doorOf(entry, inheritedDoor))] ?: EMPTY
             val base = if (membership != null) {
                 val (vrt, vdl) = membershipDisplayVrtVdl(realTask, membership)
-                // Children hidden through THIS placement don't count toward its row.
-                val (descGroups, descTasks) = inside[PathStart(realTask.id, membership.id)] ?: EMPTY
                 membershipDisplayItem(membership, realTask, depth, "",
-                    cpuShare = 0.0, descGroups = descGroups, descTasks = descTasks, nowMs = nowMs,
+                    cpuShare = share, descGroups = descGroups, descTasks = descTasks, nowMs = nowMs,
                 ).copy(displayVruntime = vrt, displayVirtualDeadline = vdl)
             } else {
                 // entryMembershipId — NOT this row's own membership (it has
@@ -610,14 +616,14 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 // fixed earlier: this builder simply never threaded the door
                 // down at all, on any path.
                 TaskDisplayItem(
-                    realTask, depth,
+                    realTask, depth, childGroupCount = descGroups, childTaskCount = descTasks, cpuShare = share,
                     isLinkedElsewhere = isLinkedElsewhere(realTask.id, links, memberships),
                     entryMembershipId = inheritedDoor,
                 )
             }
             return base.copy(
                 // RL needs the REAL sibling pool at this row's level, not the class-filtered view.
-                relativeLag = if (entry.isGroup) rlRanksAt(entry.parentId, inheritedDoor)[entry.id] else null,
+                relativeLag = if (entry.isGroup) rlRanksAt(list, inheritedDoor)[entry.id] else null,
                 isDlActive = realTask.ownScheduleClass() == ScheduleClassFilter.DEADLINE,
                 isRtActive = realTask.ownScheduleClass() == ScheduleClassFilter.REALTIME,
                 isExpanded = if (realTask.isGroup) (vm.groupExpand.scheduleExpandState[realTask.id] ?: true) else true,
@@ -718,6 +724,9 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             cpuShare     = 0.0,
             isBrokenLink = target == null,
         )
+
+    /** A finished task is in no list, but it is not deleted: an arrow to it keeps its name (rule 14). */
+    private fun finished(taskId: String): Task? = vm.completedTasks.value?.find { it.id == taskId }
 
     /**
      * Builds a hardlink's display row. [task] must be pre-substituted with
@@ -903,7 +912,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             // after the real/hardlinked children so they never disturb numbering
             // parity with how many "real" siblings exist.
             if (kindFilter == null) acl.visibleLinks(links.filter { it.hostGroupId == parentId }, inheritedDoor, parentId).forEach { link ->
-                val target = tasksById[link.targetTaskId]  // null = broken link, rendered not skipped
+                val target = tasksById[link.targetTaskId] ?: finished(link.targetTaskId)  // null = broken link, rendered not skipped
                 counter[0]++
                 val number = if (parentNumber.isEmpty()) "${counter[0]}" else "$parentNumber.${counter[0]}"
                 result.add(linkDisplayItem(link, target, depth, number))
@@ -1079,7 +1088,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             // Symlinks hosted at this level: display-only, zero weight, never
             // part of the DL/RT/fair bucket ordering above.
             acl.visibleLinks(links.filter { it.hostGroupId == parentId }, inheritedDoor, parentId).forEach { link ->
-                val target = tasksById[link.targetTaskId]  // null = broken link, rendered not skipped
+                val target = tasksById[link.targetTaskId] ?: finished(link.targetTaskId)  // null = broken link, rendered not skipped
                 counter[0]++
                 val number = if (parentNumber.isEmpty()) "${counter[0]}" else "$parentNumber.${counter[0]}"
                 result.add(linkDisplayItem(link, target, depth, number))
@@ -1157,7 +1166,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             }
 
         acl.visibleLinks(links.filter { it.hostGroupId == frameId }, inheritedDoor, frameId).forEach { link ->
-            val target = tasksById[link.targetTaskId]  // null = broken link, rendered not skipped
+            val target = tasksById[link.targetTaskId] ?: finished(link.targetTaskId)  // null = broken link, rendered not skipped
             counter++
             result.add(linkDisplayItem(link, target, 0, "$counter"))
         }
@@ -1227,7 +1236,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         }
 
         acl.visibleLinks(links.filter { it.hostGroupId == frameId }, inheritedDoor, frameId).forEach { link ->
-            val target = tasksById[link.targetTaskId]  // null = broken link, rendered not skipped
+            val target = tasksById[link.targetTaskId] ?: finished(link.targetTaskId)  // null = broken link, rendered not skipped
             counter++
             result.add(linkDisplayItem(link, target, 0, "$counter"))
         }

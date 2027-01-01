@@ -584,7 +584,7 @@ class TaskRepository @Inject constructor(
         // A place in a group that is going too is no home to move to.
         val remaining = taskMembershipDao.getForTask(task.id).filter { it.groupId !in going }
         if (remaining.isNotEmpty()) {
-            val promoted = remaining.first()
+            val promoted = remaining.minWith(compareBy({ it.createdAt }, { it.id }))   // the oldest; then by id, so that every device takes the same
             // The old real placement is gone: forget every rule keyed by this task,
             // under any door and at any depth (it has exactly one real parent).
             membershipAclDao.deleteByChildKey(MembershipAclKeys.real(task.id))

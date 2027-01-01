@@ -503,3 +503,9 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 2. Put a hardlink of a group into a group: `G:` and `T:` go up by what is inside it.
 3. Hide a child through a hardlink (Visible tab on the edit page of the hardlink): the count goes down on that hardlink only, not at the home.
 4. A symlink changes no count. Groups without links show the same numbers as before, and `TRT` is the same everywhere.
+
+## Class tabs and arrows (by hand, 7.98.25)
+
+1. Schedule, tabs Deadline, Realtime and Fair: `RS`, `G:` and `T:` of a row are the same as on the Schedule tab.
+2. Make a symlink to a task and finish the task: the arrow keeps the name and is dimmed. Delete the task: now it says "Broken link".
+3. A task with two hardlinks, its home is deleted: it lives where the older hardlink was.

@@ -143,6 +143,12 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random) {
                 val right = before.reachable(setOf(task.id))
                 val left = places().tasks.mapTo(HashSet()) { it.id }
                 if (left != right) broken[LinkRule.R9_DELETE] = "lost ${(right - left).map { before.byId[it]?.name }}, left over ${(left - right).map { before.byId[it]?.name }}"
+                // Who lost its home lives now where its oldest hardlink was.
+                val after = places()
+                for (now in after.tasks) before.byId[now.id]?.takeIf { it.parentId != now.parentId }?.let {
+                    val oldest = before.hardlinks.filter { h -> h.taskId == now.id && h.groupId in left }.minWithOrNull(compareBy({ h -> h.createdAt }, { h -> h.id }))
+                    if (oldest?.groupId != now.parentId) broken[LinkRule.R9_DELETE] = "${now.name} went to ${before.byId[now.parentId]?.name}, not to its oldest hardlink"
+                }
                 "delete ${task.name}"
             }
             8 -> {
