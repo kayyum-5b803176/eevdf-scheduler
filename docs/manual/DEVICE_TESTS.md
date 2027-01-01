@@ -448,7 +448,7 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 2. A hardlink of task T in group G, T's home somewhere else. Edit T, open the picker: G is not in the list. Links page, hardlink of T into G again: "Already in this group".
 3. Links page, hardlink of A into B: "That would nest the group inside itself". A symlink of T into T's own group still works.
 4. New task: the picker shows every group.
-5. Bus log, Sockets: `link.hardlink.check`, `task-storage → task-links`, open.
+5. Bus log, Sockets: `link.place.check`, `task-storage → task-links`, open.
 
 ## Moving, deleting, lost groups (by hand, 7.98.14)
 
@@ -469,7 +469,7 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 
 1. Queue and Schedule look as before with hardlinks, also in drill-down: same rows, numbers, shares and order.
 2. Start a task through its hardlink, pause it, press Next: as before. The quota warning of a group above it still shows.
-3. Bus log, Map: `task-links`, switch hardlink, `hardlink.read` has a number that grows when the list changes.
+3. Bus log, Map: `task-links`, switch place, `place.read` has a number that grows when the list changes.
 
 ## The groups above a task (by hand, 7.98.21)
 
@@ -489,3 +489,10 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 4. Start Read in Work, then let Work sleep: it pauses. Start it again in Evening: it runs, and the time goes to Evening.
 5. Tasks without a hardlink: sleep and wake as before, also the Sleep and Wait tabs.
 6. Bus log, Map, `task-links`, hardlink: `shown.read` has a number once something sleeps, 0 failed.
+
+## The place box (by hand, 7.98.23)
+
+1. Hardlinks, symlinks, drill-down, sleep, Next and Locate look and work as in 7.98.22.
+2. Make a hardlink, move a task into a group, try to put a group into itself: allowed and refused as before.
+3. Bus log, Map, `task-links`: four switches (place, home, hardlink, symlink). Scroll a list: all four have numbers, 0 failed.
+4. Book is a hardlink in Evening. Start a task inside Book in Evening, then let Book itself sleep: the timer pauses.

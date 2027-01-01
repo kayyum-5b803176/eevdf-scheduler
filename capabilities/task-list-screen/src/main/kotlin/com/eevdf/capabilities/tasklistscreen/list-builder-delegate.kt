@@ -448,7 +448,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // hardlink placement (id prefixed with MEMBERSHIP_SYNTHETIC_PREFIX,
         // parentId = wherever that placement is hosted) — same mechanism
         // buildQueueList/buildScheduleList already use.
-        val effectiveTasks = vm.placed.of(active, memberships)
+        val effectiveTasks = vm.placed.of(active, vm.placed.rows(memberships, links))
         val byParentEff     = effectiveTasks.groupBy { it.parentId }
 
         // Hardlink ACL — see DoorAcl's KDoc. Every place below that lists a
@@ -818,7 +818,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         isLinkedElsewhere      = isLinkedElsewhere(it.id, links, memberships))
                 }
         }
-        val effectiveTasks = vm.placed.of(tasks, memberships)
+        val effectiveTasks = vm.placed.of(tasks, vm.placed.rows(memberships, links))
         val effectiveShares = vm.shares.of(effectiveTasks, groupsEnabled)
         val membershipsById = memberships.associateBy { it.id }
         val tasksById = tasks.associateBy { it.id }
@@ -990,7 +990,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // (dlUrgency, etc. below) still only walks real
         // `tasks` — a hardlinked/symlinked DL descendant does not yet promote
         // an ancestor group through those helpers. Acceptable v1 limitation.
-        val effectiveTasks   = vm.placed.of(tasks, memberships)
+        val effectiveTasks   = vm.placed.of(tasks, vm.placed.rows(memberships, links))
         val effectiveShares  = vm.shares.of(effectiveTasks, groupsEnabled)
         val membershipsById  = memberships.associateBy { it.id }
         val tasksById        = tasks.associateBy { it.id }
@@ -1116,7 +1116,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
     ): List<TaskDisplayItem> {
         // Sampled ONCE for this level rebuild (kernel rule 1).
         val nowMs = vm.clock.nowEpochMillis()
-        val effectiveTasks  = vm.placed.of(tasks, memberships)
+        val effectiveTasks  = vm.placed.of(tasks, vm.placed.rows(memberships, links))
         val effectiveShares = vm.shares.of(effectiveTasks, grouped = true)
         val membershipsById = memberships.associateBy { it.id }
         val tasksById       = tasks.associateBy { it.id }
@@ -1181,7 +1181,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         highlightTaskId: String? = null, inheritedDoor: String? = null,
         aclRows: List<MembershipAcl> = emptyList(),
     ): List<TaskDisplayItem> {
-        val effectiveTasks  = vm.placed.of(tasks, memberships)
+        val effectiveTasks  = vm.placed.of(tasks, vm.placed.rows(memberships, links))
         val effectiveShares = vm.shares.of(effectiveTasks, grouped = true)
         val membershipsById = memberships.associateBy { it.id }
         val tasksById       = tasks.associateBy { it.id }

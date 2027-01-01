@@ -3,6 +3,20 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.23 — the place box: a feature no longer knows the types of links
+
+`versionName` 7.98.22 → 7.98.23, `versionCode` untouched. No database change; going back is installing 7.98.22. Run `scripts/apply-7.98.23-deletions.sh` once after unzipping: files moved. Not compiled for Android here.
+
+- **`task-links/place/`** has the rules for every type of place (shown, path, hidden with its groups, allowed, loops). It asks each type through its switch: `home/`, `hardlink/`, `symlink/`. Other capabilities ask only `place/`.
+- **What a type must answer** is in `kind-plug.kt`, without defaults: where its places are, whether the task is really there, whether the place has its own VRT. A type that does not answer does not build.
+- **`KindsTest`** takes every type through the rules, and one more that only the tests know: "fuse", places found by a rule and saved nowhere. Sleep, wake, the pause, a new start and Locate work with it and have no line about it.
+- **`place-store.kt`** in `task-storage` is the one place that reads the links of every table. Sleep, history, order and the screen pass on what it gives, instead of the hardlinks.
+- **New check in the build guard:** lines that read the home or a type of link directly may only get less. 195 and 514 lines before, 190 and 444 now.
+- **Names:** `link.place.read` is new, `link.place.check` replaces `link.hardlink.check`; `link.hardlink.read` now gives only the places of hardlinks, for `place/`.
+- **Repaired on the way,** a mistake of 7.98.22: a task started inside a hardlinked group went on when that group itself went to sleep and the task had another place. It pauses now.
+- **Box or one type missing:** nobody says "these are all places", so nothing that follows from it is stored, as before.
+- The same as 7.98.22 on 3 000 random trees in the real lists, with and without sleepers, and in the random sleep, wake and slot steps. A list of 341 tasks with 20 hardlinks costs 0.05 ms, as before.
+
 ## 7.98.22 — each place follows its own group
 
 `versionName` 7.98.21 → 7.98.22, `versionCode` untouched. No database change; going back is installing 7.98.21. Not compiled for Android here. Step 3 of 6, third part; rule R6, decided by the owner of the app. Bug 3 of LINK-RULES.md is repaired.

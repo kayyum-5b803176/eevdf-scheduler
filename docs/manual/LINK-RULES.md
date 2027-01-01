@@ -10,6 +10,21 @@ R6 and R15 were decided by the owner of the app on 2027-01-01. The others say ho
 |---|---|---|
 | | name, slice, weight, quota, class, total time, load, done, its own sleep | VRT, lag, and for a hardlink what it hides |
 
+## Every type answers the same questions
+
+Decided by the owner of the app on 2027-01-01: a feature (sleep, timer, counting) never knows the types. It asks the place box (`task-links/place/`), and that asks every type, each in its own folder with its own rules. So a new type works with every feature that is on this layer.
+
+| | home | hardlink | symlink |
+|---|---|---|---|
+| Where are its places | its group or the top list | one for each saved link | one for each saved link |
+| `holds`: the task is really there, and this place alone keeps it on screen | yes | yes | no |
+| `ownVrt`: its own VRT, so a turn and a share in that list | yes | yes | no |
+
+- **No default.** A new question must be answered by every type, or the app does not build (`kind-plug.kt`).
+- **A new type** is a folder with its answers and its switch, one line in `kinds.kt` and in `links-start.kt`, and its name in `serves` and `switchCalls` of the manifest. `KindsTest` says which is missing and takes the type through the rules on 20 000 random trees. One with a table of its own is read in `place-store.kt`.
+- **A rule of one type** (what a hardlink hides) stays in its folder. When features must know the result, it becomes a question.
+- **On the layer:** sleep and wake, the path of a run, the pause, Next, Locate. **Not yet:** counts and time on a group, what a symlink shows, the kind filter, the wake alarm of a sleeping group. `scripts/home-baseline.txt` counts what still looks at the home or at one type by itself; it may only get less.
+
 ## Places
 
 | Rule | | Holds |
@@ -70,4 +85,4 @@ The rules of the list (R11, R12, R14, R15) get their test in the project when th
 
 ## The steps
 
-1. This page and the test. 2. `hardlink.check`: may this task go there (7.98.13). 2b. Bugs 8, 9 and 15 (7.98.14). 3. `hardlink.read`: the box answers where a task is shown (7.98.20, nothing looks different); `path.read`: which groups are above a place (7.98.21); `shown.read`: each place follows its own group (7.98.22); then bugs 4, 5, 13 and 14. Who only carries the id of a place (wake, call, card, timer) asks nothing. 4. `hide.read`. 5. `symlink.read`. 6. Lag and path saved for each place.
+1. This page and the test. 2. `hardlink.check`: may this task go there (7.98.13). 2b. Bugs 8, 9 and 15 (7.98.14). 3. `hardlink.read`: the box answers where a task is shown (7.98.20, nothing looks different); `path.read`: which groups are above a place (7.98.21); `shown.read`: each place follows its own group (7.98.22); the place box for every type (7.98.23); then counts and time on a group (4, 5, 13), the class tabs (14), alarm, kind filter and Locate (18), each by asking the place box. Who only carries the id of a place (wake, call, card, timer) asks nothing. 4. `hide.read`. 5. `symlink.read`. 6. Lag and path saved for each place.

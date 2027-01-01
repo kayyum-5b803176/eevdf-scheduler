@@ -1,7 +1,7 @@
 package com.eevdf.capabilities.taskstorage
 
 import com.eevdf.capabilities.tasklinks.PathStart
-import com.eevdf.capabilities.tasklinks.TaskPlace
+import com.eevdf.capabilities.tasklinks.TaskHome
 import com.eevdf.capabilities.taskscheduling.LoadPlug
 import com.eevdf.capabilities.taskscheduling.LoadRuns
 import com.eevdf.capabilities.taskscheduling.LoadUse
@@ -22,7 +22,7 @@ private val box: (LoadRuns) -> LoadUse = CoreRouter(Supervisor(), BusLog()).let 
 class TimelineBookTest {
     private fun press(n: Long, at: Long, action: String, task: String, limit: Long = 0) = Press("p:$n", "p", n, at, at, 1, action, task, limit, "p", 0)
     private fun rows(vararg p: Press, begin: Long = 0, parents: Map<String, String?> = mapOf("t" to "g", "g" to "top")) =
-        TimelineBook.rows(Timeline.runs(p.toList(), 10_000_000), begin, emptyMap(), null, { press -> placedTasks.above(parents.map { TaskPlace(it.key, it.value) }, emptyList(), listOf(PathStart(press.taskId, null)))!!.single().groups }, emptyMap(), { Effort(1.0, 1.0, 1.0) }, box)
+        TimelineBook.rows(Timeline.runs(p.toList(), 10_000_000), begin, emptyMap(), null, { press -> placedTasks.aboveHomes(parents.map { TaskHome(it.key, it.value) }, emptyList(), listOf(PathStart(press.taskId, null)))!!.single().groups }, emptyMap(), { Effort(1.0, 1.0, 1.0) }, box)
 
     @Test fun `a run counts once for the task and once for every group above it`() {
         val sums = TimelineBook.sums(rows(press(1, 1_000, "START", "t", 60_000), press(2, 11_900, "STOP", "t")))

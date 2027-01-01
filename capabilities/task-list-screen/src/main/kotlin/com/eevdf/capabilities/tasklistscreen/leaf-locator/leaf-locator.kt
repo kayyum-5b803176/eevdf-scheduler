@@ -74,7 +74,7 @@ internal class LeafLocator(private val vm: TaskViewModel) {
         val snapshotId = vm.screenSnapshot.capture(tab)
         val byId = tasks.associateBy { it.id }
         val below = if (target.isGroup) vm.groupExpand.collectDescendantGroupIds(target.id, tasks) else emptyList()
-        val toOpen = LeafPick.groupsToOpen(target.id, target.isGroup, vm.placed.shownPlaces(tasks, vm.activeTasksIncludingSleeping.value.orEmpty(), vm.allTaskMemberships.value.orEmpty()).groupsAbove(target.id), below)
+        val toOpen = LeafPick.groupsToOpen(target.id, target.isGroup, vm.placed.shownPlaces(tasks, vm.activeTasksIncludingSleeping.value.orEmpty(), vm.repository.links.value.orEmpty()).groupsAbove(target.id), below)
         vm.groupExpand.setGroupsExpanded(tab, toOpen.filter { byId[it]?.isGroup == true }.associateWith { true })
 
         val pick = if (target.isGroup) pickLeafUnder(tab, target.id, tasks) else pickLeafItself(tab, target)

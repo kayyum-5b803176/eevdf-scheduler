@@ -22,8 +22,8 @@ import com.eevdf.capabilities.taskstorage.MembershipAclRules
 internal fun TaskViewModel.visibleRefOrReal(ref: TaskInstanceRef?): TaskInstanceRef? {
     val wanted = withoutHidingDoor(ref) ?: return null
     if (wanted.symlinkId != null) return wanted
-    val places = placed.shownPlaces(activeTasks.value ?: return wanted, activeTasksIncludingSleeping.value.orEmpty(), allTaskMemberships.value ?: return wanted)
-    return wanted.copy(membershipId = places.shownOr(PathStart(wanted.taskId, wanted.membershipId)).hardlink)
+    val places = placed.shownPlaces(activeTasks.value ?: return wanted, activeTasksIncludingSleeping.value.orEmpty(), repository.links.value ?: return wanted)
+    return wanted.copy(membershipId = places.shownOr(PathStart(wanted.taskId, wanted.membershipId)).link)
 }
 
 /** [ref] itself when its door still shows the task (or it has no door, or it is a symlink ref); otherwise the task's REAL placement. */

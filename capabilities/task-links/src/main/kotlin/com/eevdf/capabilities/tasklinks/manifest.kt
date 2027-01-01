@@ -8,7 +8,12 @@ import com.eevdf.kernel.network.Address
  * The rules of hardlinks and symlinks (7.98.13); the page with all of them is docs/manual/LINK-RULES.md. Pure rules: it gets the places of the
  * tasks with each question, and `task-storage` keeps them.
  *
- *   hardlink/   where a task may be shown, as home or as hardlink
+ *   place/      the rules for every type of place; the only folder that other capabilities ask (7.98.23)
+ *   home/       the home of a task
+ *   hardlink/   one more real place
+ *   symlink/    an arrow to a task
+ *
+ * What every type must answer is in `place/kind-plug.kt`, and how to add one too.
  */
 object TaskLinksManifest : CapabilityManifest {
     override val capabilityId = "task-links"
@@ -16,11 +21,19 @@ object TaskLinksManifest : CapabilityManifest {
     override val publishes: Set<Topic<*>> = emptySet()
     override val subscribes: Set<Topic<*>> = emptySet()
     override val serves: Set<Address> = setOf(
-        Address("task-links", "hardlink", "hardlink.read"),   // a socket: where each task of a list is shown
-        Address("task-links", "hardlink", "path.read"),   // a socket: the groups above many places
-        Address("task-links", "hardlink", "shown.read"),   // a socket: which tasks are hidden with their groups
-        Address("task-links", "hardlink", "hardlink.check"),   // a socket: may a task be in these groups
-        Address("task-links", "hardlink", "home.select"),   // a socket: which tasks must go to the top list, because they are inside themselves
+        Address("task-links", "place", "place.read"),   // a socket: where each task of a list is shown
+        Address("task-links", "place", "path.read"),   // a socket: the groups above many places
+        Address("task-links", "place", "shown.read"),   // a socket: which tasks are hidden with their groups
+        Address("task-links", "place", "place.check"),   // a socket: may a task be in these groups
+        Address("task-links", "place", "home.select"),   // a socket: which tasks must go to the top list, because they are inside themselves
+        Address("task-links", "home", "home.read"),   // a socket for place/: the homes
+        Address("task-links", "hardlink", "hardlink.read"),   // a socket for place/: the places that hardlinks make
+        Address("task-links", "symlink", "symlink.read"),   // a socket for place/: the places that symlinks make
+    )
+
+    /** `place/` asks every type. */
+    override val switchCalls: Map<String, Set<Address>> = mapOf(
+        "place" to setOf(Address("task-links", "home", "home.read"), Address("task-links", "hardlink", "hardlink.read"), Address("task-links", "symlink", "symlink.read")),
     )
 
     override fun fallbackWhenUnavailable(topic: Topic<*>) {

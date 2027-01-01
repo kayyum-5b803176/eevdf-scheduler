@@ -5,7 +5,7 @@ package com.eevdf.capabilities.taskscheduling
  *
  * A group's sleep hides what is in it without ever writing to the children, so each child keeps its own sleep state separate from the group's (a
  * child's own timer is never shortened or extended by the group sleeping). Who is hidden with a group is not worked out here: a task can be
- * in several groups, so the hardlink box answers it (7.98.22).
+ * in several groups, so the place box answers it (7.98.22).
  *
  * "Asleep" is the DATABASE state (`sleepUntilEpoch > 0`), not a comparison with
  * the clock: the wake pass ([dueForWake] → TaskRepository.wakeExpired) is what

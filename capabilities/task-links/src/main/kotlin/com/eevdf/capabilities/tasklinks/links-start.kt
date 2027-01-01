@@ -5,5 +5,10 @@ import com.eevdf.kernel.network.CoreRouter
 
 /** Makes the folders of this capability answer on the network. Made at process start. */
 class LinksStart(net: CoreRouter) : CapabilityStart {
-    init { startHardlink(net) }
+    init {
+        startHome(net)
+        startHardlink(net)
+        startSymlink(net)
+        startPlace(net)
+    }
 }

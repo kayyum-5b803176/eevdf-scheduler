@@ -1,7 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen
 
 import com.eevdf.capabilities.tasklinks.PathStart
-import com.eevdf.capabilities.tasklinks.TaskPlace
 import com.eevdf.capabilities.taskscheduling.QuotaState
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLink
@@ -21,7 +20,7 @@ internal enum class PhaseStatusState { QUOTA, DELAY, WAIT }
 
 /**
  * The tasks from the top list down to [ref] itself, the groups by the path of this place, whatever is collapsed on the screen. Which groups
- * those are is the hardlink box's answer (7.98.21).
+ * those are is the place box's answer (7.98.21).
  *
  * Empty when [ref] leads nowhere now (its task or link was deleted, a group above it is hidden) or the box does not answer: a quiet "not
  * exceeded" rather than a guess.
@@ -34,7 +33,7 @@ internal fun findAncestorChain(
     val task   = byId[ref.taskId] ?: return emptyList()
     // A symlink is shown in its host group, so the way up begins there.
     val host   = ref.symlinkId?.let { id -> links.find { it.id == id && it.targetTaskId == ref.taskId }?.hostGroupId ?: return emptyList() }
-    val path   = placed.above(active.map { TaskPlace(it.id, it.parentId) }, memberships, listOf(PathStart(host ?: ref.taskId, ref.membershipId)))?.single()
+    val path   = placed.above(active, placed.rows(memberships, links), listOf(PathStart(host ?: ref.taskId, ref.membershipId)))?.single()
     if (path == null || !path.toTop || (ref.membershipId != null && host == null && !path.through)) return emptyList()
     return path.groups.reversed().plus(listOfNotNull(host)).map { byId[it] ?: return emptyList() } + task
 }

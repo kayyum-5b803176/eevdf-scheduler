@@ -48,8 +48,9 @@ class TaskRepository @Inject constructor(
     private val slots = SlotAsker(port)
     private val fair = FairAsker(port)
     private val placed = PlacedTasks(port)
-    private val order = OrderKeeper(dao, taskMembershipDao, placed, sleep, fair)
-    private val hardlink = HardlinkAsker(port, dao, taskMembershipDao)
+    private val placeStore = PlaceStore(taskMembershipDao, taskLinkDao)
+    private val order = OrderKeeper(dao, placeStore, placed, sleep, fair)
+    private val place = PlaceAsker(port, dao, placeStore)
 
     val allTasks: LiveData<List<Task>> = dao.getAllTasks()
 
@@ -60,6 +61,9 @@ class TaskRepository @Inject constructor(
      */
     val activeTasksIncludingSleeping: LiveData<List<Task>> = dao.getActiveTasks()
 
+    /** Every link of every type. For who asks where tasks are shown; who draws one type has the list of that type below. */
+    val links: LiveData<List<LinkRow>> = placeStore.live()
+
     /**
      * The tasks every list, scheduler and share computation sees: non-completed
      * and shown at one place at least ([SleepAsker]): not asleep, not waiting for a slot, and not only in hidden groups. When a box does not
@@ -69,10 +73,9 @@ class TaskRepository @Inject constructor(
      * is put to sleep or woken.
      */
     val activeTasks: LiveData<List<Task>> = MediatorLiveData<List<Task>>().apply {
-        val hardlinks = taskMembershipDao.getAll()
-        fun rebuild() { value = (activeTasksIncludingSleeping.value ?: return).let { all -> sleep.awake(all, hardlinks.value ?: return) ?: all } }
+        fun rebuild() { value = (activeTasksIncludingSleeping.value ?: return).let { all -> sleep.awake(all, links.value ?: return) ?: all } }
         addSource(activeTasksIncludingSleeping) { rebuild() }
-        addSource(hardlinks)                    { rebuild() }
+        addSource(links)                        { rebuild() }
     }
     val completedTasks: LiveData<List<Task>> = dao.getCompletedTasks()
     val activeGroups: LiveData<List<Task>> = dao.getActiveGroups()
@@ -106,7 +109,7 @@ class TaskRepository @Inject constructor(
 
     /** Which of [groups] the task may not go to, and why. [moves]: its home goes there; otherwise it gets a hardlink there. */
     suspend fun refusedGroups(taskId: String, groups: Collection<String>, moves: Boolean): Map<String, Refusal> =
-        withContext(Dispatchers.IO) { hardlink.refused(taskId, groups, moves) }
+        withContext(Dispatchers.IO) { place.refused(taskId, groups, moves) }
 
     /** Creates a symlink: [hostGroupId] shows [targetTaskId] as a live pointer. */
     suspend fun createSymlink(targetTaskId: String, hostGroupId: String) = withContext(Dispatchers.IO) {
@@ -136,7 +139,7 @@ class TaskRepository @Inject constructor(
     suspend fun createHardlink(
         taskId: String, hostGroupId: String, newChildrenHidden: Boolean = false,
     ): Refusal? = withContext(Dispatchers.IO) {
-        hardlink.refused(taskId, listOf(hostGroupId), moves = false)[hostGroupId]?.let { return@withContext it }
+        place.refused(taskId, listOf(hostGroupId), moves = false)[hostGroupId]?.let { return@withContext it }
         val membership = TaskMembership(taskId = taskId, groupId = hostGroupId, newChildrenHidden = newChildrenHidden)
         val active    = dao.getActiveTasksSync()
         val listed    = listed(active, hiddenOf(active), hostGroupId)
@@ -290,7 +293,7 @@ class TaskRepository @Inject constructor(
 
     /** [pool] with the hardlinks that are placed in [groupId]; the top list has none. */
     private suspend fun withHardlinks(pool: List<Task>, groupId: String?): List<Task> =
-        if (groupId == null) pool else placed.of(pool, taskMembershipDao.getForGroup(groupId))
+        if (groupId == null) pool else placed.of(pool, placeStore.links().filter { it.group == groupId })
 
     /**
      * What the list [groupId] shows: its tasks that are not [hidden] or done, and its hardlinks. The same for who comes in, goes to sleep, wakes up or
@@ -316,7 +319,7 @@ class TaskRepository @Inject constructor(
         // takes a slot only if one is free and nobody waits ahead of it. Stamped
         // in place so the caller's object carries the result.
         val slot      = takeSlot(task, rawActive, clock.nowEpochMillis())
-        val pool      = sleep.awake(rawActive, taskMembershipDao.getAllSync())
+        val pool      = sleep.awake(rawActive, placeStore.links())
         // The sleep box does not answer: the new task is saved all the same, placed among those that do not sleep themselves.
         val existing  = (pool ?: rawActive.filter { !it.isAsleep }).toMutableList()
         // A task added INTO a sleeping group is hidden with it, so it is placed
@@ -354,7 +357,7 @@ class TaskRepository @Inject constructor(
     /** [moveEvent]: tells this move of the VRT from others, see [MoveReason.id]. */
     private suspend fun save(wanted: Task, moveEvent: Long) = withContext(Dispatchers.IO) {
         val prev = dao.getTaskById(wanted.id)
-        val refusal = wanted.parentId?.takeIf { prev != null && prev.parentId != it }?.let { hardlink.refused(wanted.id, listOf(it), moves = true)[it] }
+        val refusal = wanted.parentId?.takeIf { prev != null && prev.parentId != it }?.let { place.refused(wanted.id, listOf(it), moves = true)[it] }
         if (refusal != null) android.util.Log.w("TaskRepository", "${wanted.id} stays in its group: $refusal")
         val task = if (refusal == null) wanted else wanted.copy(parentId = prev?.parentId)
         val toWrite: Task = if (prev == null) task else {
@@ -396,7 +399,7 @@ class TaskRepository @Inject constructor(
      * the same event, makes the same move of its VRT.
      */
     suspend fun openLoops(): Int = withContext(Dispatchers.IO) {
-        val out = hardlink.loops().mapNotNull { dao.getTaskById(it) }
+        val out = place.loops().mapNotNull { dao.getTaskById(it) }
         for (task in out) {
             android.util.Log.w("TaskRepository", "${task.id} was inside itself; it goes to the top list")
             save(task.copy(parentId = null), moveEvent = 0L)
@@ -712,19 +715,19 @@ class TaskRepository @Inject constructor(
 
     // ── Sleep / wake ──────────────────────────────────────────────────────────
 
-    private suspend fun hiddenOf(all: List<Task>): Set<String>? = sleep.hidden(all, taskMembershipDao.getAllSync())
+    private suspend fun hiddenOf(all: List<Task>): Set<String>? = sleep.hidden(all, placeStore.links())
 
     /** The tasks that are shown somewhere — one place defines "the scheduling pool". */
-    private suspend fun awakeActiveSync(): List<Task> = dao.getActiveTasksSync().let { sleep.awake(it, taskMembershipDao.getAllSync()) ?: it }
+    private suspend fun awakeActiveSync(): List<Task> = dao.getActiveTasksSync().let { sleep.awake(it, placeStore.links()) ?: it }
 
     /** The same as if [taskId] slept too: what a sleep is about to hide (7.98.22). */
     suspend fun getActiveTasksWithout(taskId: String): List<Task> = withContext(Dispatchers.IO) {
         val all = dao.getActiveTasksSync().onEach { if (it.id == taskId && !it.isAsleep) it.sleepUntilEpoch = Long.MAX_VALUE }
-        sleep.awake(all, taskMembershipDao.getAllSync()) ?: all
+        sleep.awake(all, placeStore.links()) ?: all
     }
 
     /** Who stays hidden while groups sleep, whatever its own sleep does. None when it is not known. */
-    suspend fun heldBySleepingGroups(tasks: List<Task>): Set<String> = withContext(Dispatchers.IO) { placed.heldBySleep(tasks, taskMembershipDao.getAllSync()).orEmpty() }
+    suspend fun heldBySleepingGroups(tasks: List<Task>): Set<String> = withContext(Dispatchers.IO) { placed.heldBySleep(tasks, placeStore.links()).orEmpty() }
 
     /**
      * Puts [taskId] (a task or a whole group) to sleep until [untilEpochMs].
@@ -763,7 +766,7 @@ class TaskRepository @Inject constructor(
             task.semaphoreHeld = false
             task.semaphoreQueuedAt = 0L
         }
-        sleep.awake(all, taskMembershipDao.getAllSync())?.let { order.settle(it) }
+        sleep.awake(all, placeStore.links())?.let { order.settle(it) }
         task.parentId?.let { reconcileSemaphores(setOf(it)) }
         news.saved(taskId)
         true
@@ -791,10 +794,10 @@ class TaskRepository @Inject constructor(
      */
     suspend fun wakeExpired(nowMs: Long): Int = withContext(Dispatchers.IO) {
         val all = dao.getActiveTasksSync().toMutableList()
-        val hardlinks = taskMembershipDao.getAllSync()
+        val links = placeStore.links()
         var total = 0
         while (true) {
-            val due = sleep.due(all, hardlinks, nowMs)
+            val due = sleep.due(all, links, nowMs)
             if (due.isNullOrEmpty() || !wakeAndPlace(all, due, nowMs)) break      // no answer: the next pass tries again
             total += due.size
         }

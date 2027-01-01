@@ -7,7 +7,7 @@ package com.eevdf.capabilities.tasklinks
 internal object Loops {
 
     /** One task of each loop: the one with the lowest id, so that every device takes the same. */
-    fun toTopList(homes: List<TaskPlace>): List<String> {
+    fun toTopList(homes: List<TaskHome>): List<String> {
         val homeOf = homes.associate { it.task to it.group }
         val done = HashSet<String>()
         val out = ArrayList<String>()

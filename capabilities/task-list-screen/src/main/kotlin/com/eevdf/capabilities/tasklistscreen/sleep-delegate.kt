@@ -58,7 +58,7 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
      */
     fun tick() {
         val all = vm.activeTasksIncludingSleeping.value ?: return
-        val held = vm.placed.heldBySleep(all, vm.allTaskMemberships.value.orEmpty()) ?: return     // no answer: the next look tries again
+        val held = vm.placed.heldBySleep(all, vm.repository.links.value.orEmpty()) ?: return     // no answer: the next look tries again
         if (!vm.sleepers.isAnyoneDue(all, held, vm.clock.nowEpochMillis())) return
         if (!waking.compareAndSet(false, true)) return
         vm.viewModelScope.launch {
@@ -98,7 +98,7 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
     fun isHiddenAmong(active: List<Task>, taskId: String): Boolean {
         val ref = vm.currentInstanceRef.value?.takeIf { it.taskId == taskId }
         if (ref?.symlinkId != null) return active.none { it.id == taskId }
-        return !vm.placed.shownPlaces(active, vm.activeTasksIncludingSleeping.value.orEmpty(), vm.allTaskMemberships.value.orEmpty()).isShown(PathStart(taskId, ref?.membershipId))
+        return !vm.placed.shownPlaces(active, vm.activeTasksIncludingSleeping.value.orEmpty(), vm.repository.links.value.orEmpty()).isShown(PathStart(taskId, ref?.membershipId))
     }
 
     /**
@@ -162,7 +162,7 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
     /** Pinned shares are a pool per level — re-derive them after a sleep/wake changes who is in it. */
     private suspend fun afterChange() {
         val tasks   = vm.repository.getActiveTasksSync()
-        val changed = vm.shares.toSave(vm.placed.atHome(tasks, vm.allTaskMemberships.value.orEmpty()))
+        val changed = vm.shares.toSave(vm.placed.atHome(tasks, vm.repository.links.value.orEmpty()))
         if (changed.isNotEmpty()) vm.repository.updateBatch(changed)
         vm.refreshSchedule()
         // (No sync call here: sleepTask / wakeExpired publish task.saved, which

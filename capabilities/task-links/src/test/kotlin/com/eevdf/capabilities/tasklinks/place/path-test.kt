@@ -6,10 +6,10 @@ import org.junit.Test
 class PathTest {
 
     /** study > book; life > evening > math > x; evening is a hardlink in weekend, math one in study. */
-    private val homes = listOf("study" to null, "life" to null, "weekend" to null, "book" to "study", "evening" to "life", "math" to "evening", "x" to "math", "lost" to "gone").map { TaskPlace(it.first, it.second) }
-    private val links = listOf(Hardlink("b", "book", "evening"), Hardlink("e", "evening", "weekend"), Hardlink("m", "math", "study"))
+    private val homes = listOf("study" to null, "life" to null, "weekend" to null, "book" to "study", "evening" to "life", "math" to "evening", "x" to "math", "lost" to "gone").map { TaskHome(it.first, it.second) }
+    private val links = listOf(hardlink("b", "book", "evening"), hardlink("e", "evening", "weekend"), hardlink("m", "math", "study"))
 
-    private fun above(task: String, hardlink: String? = null, homes: List<TaskPlace> = this.homes) = Path.above(homes, links, listOf(PathStart(task, hardlink))).single()
+    private fun above(task: String, hardlink: String? = null, homes: List<TaskHome> = this.homes) = Path.above(placesOf(homes, links), listOf(PathStart(task, hardlink))).single()
 
     @Test fun `by the home`() = assertEquals(listOf("math", "evening", "life"), above("x").groups)
 
@@ -21,6 +21,7 @@ class PathTest {
     @Test fun `through the hardlink of a group above it, and by the home above that`() {
         assertEquals(listOf("math", "study"), above("x", "m").groups)
         assertEquals(listOf("math", "evening", "weekend"), above("x", "e").groups)
+        assertEquals("up to the group of the link", listOf(1, 2, 3, 0), listOf(above("book", "b"), above("x", "m"), above("x", "e"), above("x")).map { it.toLink })
     }
 
     @Test fun `a hardlink that does not lead there, or is gone, changes nothing`() {
@@ -34,5 +35,5 @@ class PathTest {
         assertEquals(emptyList<String>() to true, above("study").let { it.groups to it.toTop })
     }
 
-    @Test fun `a loop ends`() = assertEquals(listOf("b") to false, above("a", homes = listOf(TaskPlace("a", "b"), TaskPlace("b", "a"))).let { it.groups to it.toTop })
+    @Test fun `a loop ends`() = assertEquals(listOf("b") to false, above("a", homes = listOf(TaskHome("a", "b"), TaskHome("b", "a"))).let { it.groups to it.toTop })
 }

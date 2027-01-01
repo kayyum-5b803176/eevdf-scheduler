@@ -12,7 +12,7 @@ class ShownPlacesTest {
     /** work > book > page, evening; book is a hardlink in evening. */
     private val all = listOf(task("work", null), task("evening", null), task("book", "work"), task("page", "book"))
     private val link = TaskMembership(id = "h", taskId = "book", groupId = "evening")
-    private fun without(vararg hidden: String) = placedTasks.shownPlaces(all.filter { it.id !in hidden }, all, listOf(link))
+    private fun without(vararg hidden: String) = placedTasks.shownPlaces(all.filter { it.id !in hidden }, all, placedTasks.rows(listOf(link), emptyList()))
 
     private val home = PathStart("page", null)
     private val inEvening = PathStart("page", "h")
@@ -36,6 +36,14 @@ class ShownPlacesTest {
         assertEquals(listOf("book", "evening"), without("work").groupsAbove("page"))
     }
 
+    @Test fun `the group in the hardlink sleeps itself, and the task has another home`() {
+        val more = all + task("note", "book")
+        val note = TaskMembership(id = "n", taskId = "note", groupId = "work")
+        val shown = placedTasks.shownPlaces(more.filter { it.id != "book" && it.id != "page" }, more, placedTasks.rows(listOf(link, note), emptyList()))
+        assertEquals("started in Evening, inside Book", false, shown.isShown(PathStart("note", "h")))
+        assertEquals(PathStart("note", "n"), shown.shownOr(PathStart("note", "h")))
+    }
+
     @Test fun `a finished group hides nothing`() {
         val finished = all.filter { it.id != "work" }
         assertEquals(true, placedTasks.shownPlaces(finished, finished, emptyList()).isShown(home))
@@ -44,7 +52,7 @@ class ShownPlacesTest {
     @Test fun `a hardlink inside a hardlink`() {
         val more = all + task("line", "other") + task("other", "work")
         val links = listOf(link, TaskMembership(id = "h2", taskId = "line", groupId = "book"))
-        val shown = placedTasks.shownPlaces(more.filter { it.id != "work" && it.id != "other" }, more, links)
+        val shown = placedTasks.shownPlaces(more.filter { it.id != "work" && it.id != "other" }, more, placedTasks.rows(links, emptyList()))
         assertEquals(PathStart("line", "h2"), shown.shownOr(PathStart("line", null)))
         assertEquals(listOf("book", "evening"), shown.groupsAbove("line"))
     }

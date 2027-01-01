@@ -29,7 +29,7 @@ internal class TaskCrudDelegate(private val vm: TaskViewModel) {
      */
     private suspend fun syncPinnedWeights() {
         val tasks   = vm.repository.getActiveTasksSync()
-        val changed = vm.shares.toSave(vm.placed.atHome(tasks, vm.allTaskMemberships.value.orEmpty()))
+        val changed = vm.shares.toSave(vm.placed.atHome(tasks, vm.repository.links.value.orEmpty()))
         if (changed.isNotEmpty()) vm.repository.updateBatch(changed)
     }
 

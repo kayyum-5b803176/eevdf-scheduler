@@ -5,7 +5,7 @@ import org.junit.Test
 
 class LoopsTest {
 
-    private fun found(vararg homes: Pair<String, String?>) = Loops.toTopList(homes.map { TaskPlace(it.first, it.second) })
+    private fun found(vararg homes: Pair<String, String?>) = Loops.toTopList(homes.map { TaskHome(it.first, it.second) })
 
     @Test fun `a normal tree has none`() = assertEquals(emptyList<String>(), found("a" to null, "b" to "a", "x" to "b", "y" to "gone"))
 

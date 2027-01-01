@@ -183,11 +183,11 @@ The rules of hardlinks and symlinks (7.98.13); the page with all of them is docs
 
 | Name | In the code | What it does | Called by |
 |---|---|---|---|
-| `link.hardlink.read` | `Address("task-links", "hardlink", "hardlink.read")` | a socket: where each task of a list is shown | task-list-screen, task-storage |
-| `link.path.read` | `Address("task-links", "hardlink", "path.read")` | a socket: the groups above many places | task-list-screen, task-storage |
-| `link.shown.read` | `Address("task-links", "hardlink", "shown.read")` | a socket: which tasks are hidden with their groups | task-list-screen, task-storage |
-| `link.hardlink.check` | `Address("task-links", "hardlink", "hardlink.check")` | a socket: may a task be in these groups | task-storage |
-| `link.home.select` | `Address("task-links", "hardlink", "home.select")` | a socket: which tasks must go to the top list, because they are inside themselves | task-storage |
+| `link.place.read` | `Address("task-links", "place", "place.read")` | a socket: where each task of a list is shown | task-list-screen, task-storage |
+| `link.path.read` | `Address("task-links", "place", "path.read")` | a socket: the groups above many places | task-list-screen, task-storage |
+| `link.shown.read` | `Address("task-links", "place", "shown.read")` | a socket: which tasks are hidden with their groups | task-list-screen, task-storage |
+| `link.place.check` | `Address("task-links", "place", "place.check")` | a socket: may a task be in these groups | task-storage |
+| `link.home.select` | `Address("task-links", "place", "home.select")` | a socket: which tasks must go to the top list, because they are inside themselves | task-storage |
 
 ### task-list-screen
 

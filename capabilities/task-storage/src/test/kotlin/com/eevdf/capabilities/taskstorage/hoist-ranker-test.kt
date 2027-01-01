@@ -41,7 +41,7 @@ class HoistRankerTest {
             rtActivationHour = 0, rtActivationMinute = 0, rtActivationSecond = 0, rtSliceTimeoutSeconds = 604_800)
 
     private fun ranker(tasks: List<Task>, memberships: List<TaskMembership> = emptyList(), reachAt: (Int) -> Int = { Int.MAX_VALUE }) = HoistRanker(
-        placedTasks.of(tasks, memberships), memberships, DoorAcl(memberships, emptyList()), reachAt, { deadline.ask(it.deadlineQuestion(now)) }, { realtime.ask(it.realtimeQuestion(now)).state == RealtimeState.OPEN })
+        placedTasks.of(tasks, linkRows(memberships, emptyList())), memberships, DoorAcl(memberships, emptyList()), reachAt, { deadline.ask(it.deadlineQuestion(now)) }, { realtime.ask(it.realtimeQuestion(now)).state == RealtimeState.OPEN })
 
     private val boxes = CoreRouter(Supervisor(), BusLog()).let { SchedulerStart(it); it.port(Node("task-storage", "test.kt")) }
     private val deadline = boxes.connect(DeadlinePlug.READ)
@@ -196,7 +196,7 @@ class HoistRankerTest {
         val shared = ran("shared", 10.0, 60); val x = ran("x", 100.0, 60).copy(parentId = "g"); val y = ran("y", 300.0, 60).copy(parentId = "g")
         val link = TaskMembership(id = "m", taskId = "shared", groupId = "g", vruntime = 200.0)
         val r = ranker(listOf(group, shared, x, y), listOf(link))
-        val level = placedTasks.of(listOf(group, shared, x, y), listOf(link)).filter { it.parentId == "g" }
+        val level = placedTasks.of(listOf(group, shared, x, y), linkRows(listOf(link), emptyList())).filter { it.parentId == "g" }
         assertEquals(listOf("x", "shared", "y"), r.order(level, null, 1, toTheEnd = { false }).map { it.name })
     }
 }

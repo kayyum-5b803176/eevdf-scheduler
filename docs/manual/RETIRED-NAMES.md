@@ -15,3 +15,7 @@ A name of a command between capabilities is never used again (`NAMES.md`, rule 1
 | `sync.full-sync.stop` | 7.93.0 | `sync.stop` |
 | `adb.users.check` | 7.93.0 | `adb.speed-test.start` |
 | `scheduler.quota-use.read` | 7.98.2 | `scheduler.quota.count` |
+| `link.hardlink.check` | 7.98.23 | `link.place.check` |
+| `link.hardlink.read` | 7.98.23 | `link.place.read` |
+
+`link.hardlink.read` is still used inside `task-links` (approved by the owner of the app): `place/` asks it for the places that hardlinks make. No other capability may ask it.

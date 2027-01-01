@@ -22,7 +22,7 @@ class PlacedTasksTest {
     private val link = TaskMembership(id = "h1", taskId = "book", groupId = "evening", vruntime = 50.0)
 
     @Test fun `a hardlink is the same task in the other group, with the VRT of that place`() {
-        val all = placedTasks.of(tasks, listOf(link))
+        val all = placedTasks.of(tasks, placedTasks.rows(listOf(link), emptyList()))
         assertEquals(tasks, all.take(3))
         assertEquals(tasks[2].copy(id = "membership:h1", parentId = "evening", vruntime = 50.0), all[3])
         assertEquals(4, all.size)
@@ -30,6 +30,6 @@ class PlacedTasksTest {
 
     @Test fun `nothing is asked without hardlinks, and without the box each task is at its home`() {
         assertSame(tasks, placedTasks.of(tasks, emptyList()))
-        assertSame(tasks, placed(box = false).of(tasks, listOf(link)))
+        assertSame(tasks, placed(box = false).of(tasks, placedTasks.rows(listOf(link), emptyList())))
     }
 }

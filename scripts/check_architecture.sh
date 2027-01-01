@@ -340,6 +340,21 @@ else
   pass "$WELDS imports between capabilities (ceiling $WELD_CEILING, lower scripts/weld-baseline.txt as it falls)"
 fi
 
+echo "== 19. who looks at the home or at one type of link can only get less (v7.98.23) =="
+# A feature that asks "where is this task" must see every type of place, or it works for the home and is wrong for a hardlink. So it asks the place
+# box (task-links/place/place-plug.kt, for tasks: PlacedTasks) and never reads `parentId` or the name of a type itself. Two numbers are in
+# scripts/home-baseline.txt: lines that name parentId, and lines that name a type. Lower them when they fall, never raise them. Not counted:
+# comments, the types themselves (task-links) and the tables (task-database.kt, *-dao.kt, place-store.kt).
+LOOKED=$(find capabilities/*/src/main app/src/main -name '*.kt' ! -path 'capabilities/task-links/*' ! -name 'task-database.kt' ! -name '*-dao.kt' ! -name 'place-store.kt' -exec cat {} + | grep -vE '^[[:space:]]*(\*|//|/\*|import )')
+HOME_LINES=$(grep -cE '\bparentId\b' <<< "$LOOKED")
+TYPE_LINES=$(grep -ciE 'symlink|hardlink|membership|TaskLink\b' <<< "$LOOKED")
+HOME_CEILING=$(sed -nE 's/^parentId ([0-9]+)$/\1/p' scripts/home-baseline.txt 2>/dev/null); TYPE_CEILING=$(sed -nE 's/^types ([0-9]+)$/\1/p' scripts/home-baseline.txt 2>/dev/null)
+if [ "$HOME_LINES" -gt "${HOME_CEILING:-0}" ] || [ "$TYPE_LINES" -gt "${TYPE_CEILING:-0}" ]; then
+  fail "parentId is in $HOME_LINES lines (ceiling ${HOME_CEILING:-0}), a type of link in $TYPE_LINES (ceiling ${TYPE_CEILING:-0}). Ask the place box instead, then every type works: see PlacedTasks"
+else
+  pass "parentId in $HOME_LINES lines, a type of link in $TYPE_LINES (lower scripts/home-baseline.txt as they fall)"
+fi
+
 echo
 if [ "$FAIL" -eq 0 ]; then
   echo "Architecture guard: PASS"

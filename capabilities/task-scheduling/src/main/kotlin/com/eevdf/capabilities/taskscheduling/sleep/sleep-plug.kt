@@ -5,7 +5,7 @@ import com.eevdf.kernel.network.Socket
 
 /** What others may ask about sleeping tasks (7.98.4), and the only file of the `sleep/` folder that they may use. */
 object SleepPlug {
-    /** Who is away: asleep, or waiting for a slot. What is hidden with a group is the hardlink box's answer (`link.shown.read`). */
+    /** Who is away: asleep, or waiting for a slot. What is hidden with a group is the place box's answer (`link.shown.read`). */
     val SLEEP = Socket<SleepQuestion, SleepAnswer>(Address("task-scheduling", "sleep", "sleep.read"), ifBroken = SleepAnswer(false, emptySet()))
 
     /** Who must wake now, and who still sleeps. */

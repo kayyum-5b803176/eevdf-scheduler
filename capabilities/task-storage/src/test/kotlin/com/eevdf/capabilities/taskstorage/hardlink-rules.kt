@@ -91,7 +91,7 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random) {
     /** How far each place of [task] is behind (+) the average of its list, by hardlink id, "" for the home. Only places whose list has others. */
     private suspend fun lags(task: String): Map<String, Double> {
         val p = places()
-        val shown = placedTasks.of(p.tasks.filter { !it.isCompleted && !it.isAsleep }, p.hardlinks)
+        val shown = placedTasks.of(p.tasks.filter { !it.isCompleted && !it.isAsleep }, placedTasks.rows(p.hardlinks, p.symlinks))
         return shown.filter { it.id == task || (it.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX) && p.hardlinks.any { m -> MEMBERSHIP_SYNTHETIC_PREFIX + m.id == it.id && m.taskId == task }) }
             .mapNotNull { place ->
                 val list = shown.filter { it.parentId == place.parentId }

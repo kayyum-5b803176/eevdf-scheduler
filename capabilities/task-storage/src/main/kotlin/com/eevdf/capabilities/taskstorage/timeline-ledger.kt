@@ -1,7 +1,7 @@
 package com.eevdf.capabilities.taskstorage
 
 import com.eevdf.capabilities.tasklinks.PathStart
-import com.eevdf.capabilities.tasklinks.TaskPlace
+import com.eevdf.capabilities.tasklinks.TaskHome
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.Load
 import com.eevdf.capabilities.taskscheduling.LoadPlug
@@ -33,8 +33,9 @@ internal class TimelineLedger(private val db: TaskDatabase, private val port: Po
     private val tasks = db.taskDao()
     private val loads = port.connect(LoadPlug.COUNT)
     private val placed = PlacedTasks(port)
+    private val places = PlaceStore(db.taskMembershipDao(), db.taskLinkDao())
 
-    /** The load or the hardlink box did not answer the last time: the next look works out everything again. (The first look after a start always does.) */
+    /** The load or the place box did not answer the last time: the next look works out everything again. (The first look after a start always does.) */
     private var boxMissing = false
 
     /** What the last [refresh] was based on; a difference means an older press arrived, and everything is worked out again. */
@@ -156,8 +157,8 @@ internal class TimelineLedger(private val db: TaskDatabase, private val port: Po
     private suspend fun groupsAbove(starts: List<PathStart>, parents: Map<String, String?>): Map<PathStart, List<String>> {
         val asked = starts.distinct()
         if (asked.isEmpty()) return emptyMap()
-        val paths = placed.above(parents.map { TaskPlace(it.key, it.value) }, db.taskMembershipDao().getAllSync(), asked)
-        if (paths == null) { boxMissing = true; error("the hardlink box does not answer") }
+        val paths = placed.aboveHomes(parents.map { TaskHome(it.key, it.value) }, places.links(), asked)
+        if (paths == null) { boxMissing = true; error("the place box does not answer") }
         return asked.indices.associate { asked[it] to paths[it].groups }
     }
 
