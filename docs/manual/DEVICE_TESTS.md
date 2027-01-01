@@ -227,6 +227,13 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Start of a hardlink (by hand; 7.98.9)
+
+1. A group with a light task that has run long (high VRT) and a heavy one with a low VRT. Make a hardlink of a task from elsewhere into it: its VRT is near the one of the heavy task, not in the middle.
+2. A hardlink into an empty group starts at 0.
+3. A group where one task sleeps with a very high VRT: a new hardlink does not start near that one.
+4. Hardlinks that were there before the update keep their VRT.
+
 ## Closed fair box (by hand; 7.98.8)
 
 1. The order of the Schedule tab is the same as before the update, with the same VRT and VDL on the rows.

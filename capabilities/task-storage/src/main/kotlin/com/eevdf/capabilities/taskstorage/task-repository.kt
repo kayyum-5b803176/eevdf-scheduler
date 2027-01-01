@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.SlotChange
 import com.eevdf.capabilities.taskscheduling.SlotPlace
@@ -121,13 +122,10 @@ class TaskRepository @Inject constructor(
 
     /**
      * Creates a hardlink: an extra real placement of [taskId] inside [hostGroupId],
-     * seeded at the sibling-average vruntime of that group (same anti-starvation
-     * placement new tasks get — see [FairAsker.startOf]) so it doesn't
-     * unfairly jump the queue on arrival. The average includes BOTH real
-     * children AND any other hardlink placements already hosted there — using
-     * only real children would under-seed (or over-seed) the new placement's
-     * starting vruntime whenever the group's siblings are themselves mostly
-     * hardlinks, letting it unfairly dominate or starve relative to them.
+     * started by the same rule as a new task ([FairAsker.startOf], since 7.98.9): at the
+     * average of that list by weight, so it doesn't unfairly jump the queue on
+     * arrival. The list is what is shown there: real children AND the other
+     * hardlink placements, without what sleeps, waits for a slot or is done.
      *
      * [newChildrenHidden] is the placement's default visibility for the
      * children of [taskId] when it is a group (see [TaskMembership.newChildrenHidden]).
@@ -138,12 +136,15 @@ class TaskRepository @Inject constructor(
         taskId: String, hostGroupId: String, newChildrenHidden: Boolean = false,
     ) = withContext(Dispatchers.IO) {
         val membership = TaskMembership(taskId = taskId, groupId = hostGroupId, newChildrenHidden = newChildrenHidden)
-        val realSiblingVruntimes       = dao.getChildrenOf(hostGroupId).filter { !it.isAsleep }.map { it.vruntime }
-        val membershipSiblingVruntimes = taskMembershipDao.getForGroup(hostGroupId).map { it.vruntime }
-        val avgVruntime = (realSiblingVruntimes + membershipSiblingVruntimes)
-            .average().takeIf { !it.isNaN() } ?: 0.0
-        taskMembershipDao.insert(membership.copy(vruntime = avgVruntime))
-        port.moveVrt(membership.id, avgVruntime, MoveReason.BEGIN)
+        val active    = dao.getActiveTasksSync()
+        val awake     = sleep.awake(active)
+        // In a hidden group: among its own children that do not sleep themselves, as for a new task.
+        val pool      = if (awake != null && awake.any { it.id == hostGroupId }) awake else active.filter { !it.isAsleep }
+        val listed    = EEVDFScheduler.withMemberships(pool, taskMembershipDao.getForGroup(hostGroupId)).filter { it.parentId == hostGroupId }
+        val placement = Task(id = membership.id, name = "", parentId = hostGroupId, priority = 1, timeSliceSeconds = 0L)
+        val start     = startAmong(placement, listed)
+        taskMembershipDao.insert(membership.copy(vruntime = start))
+        port.moveVrt(membership.id, start, MoveReason.BEGIN)
     }
 
     suspend fun deleteHardlink(membershipId: String) = withContext(Dispatchers.IO) {
@@ -283,6 +284,10 @@ class TaskRepository @Inject constructor(
         }
     }
 
+    /** Where [task], new in its list, starts. The fair box does not answer: as the last of its list, so that it takes nothing from the [others]. */
+    private fun startAmong(task: Task, others: List<Task>): Double =
+        fair.startOf(task, others) ?: others.filter { it.parentId == task.parentId }.maxOfOrNull { it.vruntime } ?: 0.0
+
     private suspend fun insertResolved(task: Task) {
         val rawActive = dao.getActiveTasksSync()
         // A task created in a semaphore group ARRIVES: back of the queue, and it
@@ -307,8 +312,7 @@ class TaskRepository @Inject constructor(
         // for a never-run task → vruntime = avg_vruntime → lag = 0 → eligible
         // immediately but with no scheduling advantage over existing tasks.
         val others = if (parentAsleep) rawActive.filter { !it.isAsleep } else existing
-        // The fair box does not answer: the task is saved all the same, as the last of its list, so that it takes nothing from the others.
-        task.vruntime = fair.startOf(task, others) ?: others.filter { it.parentId == task.parentId }.maxOfOrNull { it.vruntime } ?: 0.0
+        task.vruntime = startAmong(task, others)
 
         // A task that has to wait is hidden: it must not distort anyone's average.
         val waitsForSlot = slot?.waits == true && !task.isCompleted && !task.isAsleep

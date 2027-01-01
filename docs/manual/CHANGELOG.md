@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.9 — a hardlink starts like a new task
+
+`versionName` 7.98.8 → 7.98.9, `versionCode` untouched. No database change; going back is installing 7.98.8. Not compiled for Android here; no new compile message. Seven cases of the real `TaskRepository` on a real database, and the 5,400 random steps without hardlinks as before.
+
+- **One rule.** A new hardlink started at the plain average of its list, a new task at the average by weight. Both ask the fair box now (`scheduler.place.read`). With a task of weight 1 at 0 and one of weight 9 at 100 a hardlink starts at 90, before at 50.
+- **Only what is in the list counts.** Hardlinks of sleeping or finished tasks and tasks that wait for a slot were in the old average too; one task that waited at 800 pulled the start from 20 to 410.
+- When the fair box does not answer, the hardlink is saved as the last of its list, as a new task is.
+- Hardlinks that exist keep their VRT.
+
 ## 7.98.8 — the fair box is closed
 
 `versionName` 7.98.7 → 7.98.8, `versionCode` untouched. No database change; going back is installing 7.98.7. Not compiled for Android here; no new compile message. 327 tests of the rules, storage and wakes, 205 of the kernel, 93 of the sync. Old against new: 200,000 random lists (lag, virtual deadline, start, wake, sleep lag, RL numbers), 5,400 random steps of the real `TaskRepository` on a real database, and the account's 15,120 comparisons: no difference.
