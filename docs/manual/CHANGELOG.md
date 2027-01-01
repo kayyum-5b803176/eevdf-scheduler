@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.15 — the bus log speaks the words of a network
+
+`versionName` 7.98.14 → 7.98.15, `versionCode` untouched. No database change; going back is installing 7.98.14. Only the bus log page changes, the bus itself does not. Not compiled for Android here; no new compile message. 70 tests of the page.
+
+- **Map: every capability has its router.** One that answers only through sockets, as `task-links`, had no row, and 22 socket rows stood between the core and the routers. A socket is now on the router and switch that answer it: "1 switch · 0 nodes · 2 sockets". Show its sockets on the router's sheet opens them, with Watch every question as before.
+- **A socket with a problem** marks its router, which comes first and says which socket and why.
+- **Traffic says what each row is.** The second line starts with Unicast, Multicast or Socket.
+- **A socket that works is no longer in Traffic**, because it sends no packets. It shows when it fails, and while it is watched. The first row counts packets only, and the problems of both.
+- **Layers button:** v1 Events, v2 Unicast, v2 Multicast, v2 Sockets.
+
 ## 7.98.14 — moved tasks start fair, lost groups come back
 
 `versionName` 7.98.13 → 7.98.14, `versionCode` untouched. No database change; going back is installing 7.98.13. Not compiled for Android here; the new compile messages are Android names only. 10 tests of the box, 55,000 random steps on the real `TaskRepository` and a real SQLite, and the 5,400 older random steps with the same result as before.

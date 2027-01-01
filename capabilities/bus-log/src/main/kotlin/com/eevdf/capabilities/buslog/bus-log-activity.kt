@@ -68,13 +68,16 @@ class BusLogActivity : ScreenActivity() {
     private var problemsOnly = false
     private var showInside = false
 
-    /** The bus versions the toolbar's layers button narrows to (7.56.0); empty means both, as the topics do. */
-    private val selectedVersions = mutableSetOf<TrafficFilter.Version>()
+    /** The kinds the toolbar's layers button narrows to (7.56.0, kinds since 7.98.15); empty means all, as the topics do. */
+    private val selectedKinds = mutableSetOf<TrafficFilter.Kind>()
 
     /** The order of the Traffic rows (7.77.3); newest first until the sort button changes it. */
     private var sort = TrafficSort.Choice()
 
-    private fun choice() = TrafficFilter.Choice(selectedTopics.toSet(), problemsOnly, showInside, selectedVersions.toSet())
+    private fun choice() = TrafficFilter.Choice(selectedTopics.toSet(), problemsOnly, showInside, selectedKinds.toSet(), watchedSockets())
+
+    /** As the log names them. */
+    private fun watchedSockets() = net.sockets().filter { it.watched }.map { "net:${it.address}" }.toSet()
 
     private var currentTab = 0
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -83,7 +86,7 @@ class BusLogActivity : ScreenActivity() {
     override fun onScreen(screen: ScreenHandle) {
         this.screen = screen
         MessageName.owners = bus.shortNames()
-        screen.action("versions").onClick { showVersionSheet() }
+        screen.action("versions").onClick { showKindSheet() }
         screen.action("filter").onClick { showFilterSheet() }
         screen.action("sort").onClick { showSortSheet() }
         screen.menuItem("clear").onClick { confirmClearLog() }
@@ -148,8 +151,8 @@ class BusLogActivity : ScreenActivity() {
         showParts(PacketSheet.parts(record, receiverCount, sentAt), record.payload)
     }
 
-    /** One sheet from a list of parts, with Copy for [copyText] and, when given, one more button ([extra]: its label and what it does). */
-    private fun showParts(parts: List<PacketSheet.Part>, copyText: String, extra: Pair<String, () -> Unit>? = null) {
+    /** One sheet from a list of parts, with Copy for [copyText] and the [extras] before it: a button's label and what it does. */
+    private fun showParts(parts: List<PacketSheet.Part>, copyText: String, vararg extras: Pair<String, () -> Unit>) {
         var sheet: FormSheet.Handle? = null
         sheet = FormSheet.show(this) {
             for (part in parts) {
@@ -161,7 +164,7 @@ class BusLogActivity : ScreenActivity() {
                     PacketSheet.Part.Rule -> hairline()
                 }
             }
-            extra?.let { (label, action) -> button(label) { sheet?.dismiss(); action() } }
+            for ((label, action) in extras) button(label) { sheet?.dismiss(); action() }
             button("Copy") { copyToClipboard(copyText) }
         }
     }
@@ -186,17 +189,18 @@ class BusLogActivity : ScreenActivity() {
      * come first (7.48.0): "Only problems" keeps what did not go through, and "Show packets inside one capability" brings back the
      * routine packets inside one capability, which are hidden by default ([TrafficFilter]).
      */
-    private fun showVersionSheet() {
-        OptionSheet.showMany(this, TrafficFilter.versionOptions, TrafficFilter.versionsMarked(selectedVersions)) { now ->
-            selectedVersions.clear()
-            selectedVersions.addAll(TrafficFilter.versionsOf(now))
+    private fun showKindSheet() {
+        OptionSheet.showMany(this, TrafficFilter.kindOptions, TrafficFilter.kindsMarked(selectedKinds)) { now ->
+            selectedKinds.clear()
+            selectedKinds.addAll(TrafficFilter.kindsOf(now))
             refresh()
         }
     }
 
     private fun showFilterSheet() {
         // Shown and searched by the same names as the titles; kept as the log's own.
-        val known = allRecords.map { it.topicName }.distinct()
+        val watched = watchedSockets()
+        val known = allRecords.filterNot { TrafficFilter.isQuietSocket(it, watched) }.map { it.topicName }.distinct()
         val names = known.map(MessageName::of).distinct().sorted()
         val shown = TrafficFilter.Choice(selectedTopics.map(MessageName::of).toSet(), problemsOnly, showInside)
         OptionSheet.showManySearchable(this, TrafficFilter.options(names), TrafficFilter.marked(shown), hint = "Search topics") { now ->
@@ -229,17 +233,18 @@ class BusLogActivity : ScreenActivity() {
 
     private fun showTraffic(routes: List<BusRoute>) {
         val receivers = routes.associate { it.topicName to it.receivers.size }
-        val visible = TrafficSort.sorted(TrafficFilter.visible(allRecords, choice()), sort)
-        val summary = TrafficFilter.summary(allRecords.filter { selectedVersions.isEmpty() || TrafficFilter.versionOf(it) in selectedVersions }, System.currentTimeMillis())
+        val choice = choice()
+        val visible = TrafficSort.sorted(TrafficFilter.visible(allRecords, choice), sort)
+        val summary = TrafficFilter.summary(allRecords.filter { selectedKinds.isEmpty() || TrafficFilter.kindOf(it) in selectedKinds }, System.currentTimeMillis())
         val summaryText = TrafficFilter.summaryText(summary, showInside)
         val rows = visible.map { record -> trafficRow(record, receivers[record.topicName]) }
         screen.list("traffic").rows(
             if (summaryText.isEmpty()) rows else listOf(summaryRow(summary, summaryText)) + rows,
-            if (allRecords.isEmpty()) "No events yet" else "Nothing matches the filter",
+            TrafficFilter.emptyText(allRecords.any { !TrafficFilter.isQuietSocket(it, choice.watched) }, selectedKinds),
         )
 
-        screen.action("versions").count = TrafficFilter.versionBadge(selectedVersions)
-        screen.action("filter").count = TrafficFilter.badge(choice(), allRecords.map { it.topicName }.toHashSet())
+        screen.action("versions").count = TrafficFilter.kindBadge(selectedKinds)
+        screen.action("filter").count = TrafficFilter.badge(choice, allRecords.map { it.topicName }.toHashSet())
     }
 
     /** The first row: how the last five minutes went, so one look says whether something needs attention. */
@@ -267,7 +272,7 @@ class BusLogActivity : ScreenActivity() {
 
     /** The Map tab (7.50.0): the core and each capability's router as a row; a tap opens its sheet. */
     private fun showMap() {
-        val model = NetworkMap.build(net.levels(), net.stats(), net::profileOf, bus.health())
+        val model = NetworkMap.build(net.levels(), net.stats(), net::profileOf, bus.health(), net.sockets())
         val rows = NetworkMap.rows(model).map { row ->
             ListRow(
                 key = row.title, title = row.title, trailing = row.kind, subtitle = row.metric, body = row.info, note = row.note,
@@ -275,30 +280,37 @@ class BusLogActivity : ScreenActivity() {
                 onClick = {
                     val router = model.routers.firstOrNull { it.service == row.service }
                     if (router == null) showParts(NetworkMap.coreSheet(model), NetworkMap.text(NetworkMap.coreSheet(model)))
-                    else showParts(NetworkMap.routerSheet(router), NetworkMap.text(NetworkMap.routerSheet(router)), "Show its traffic" to { showTrafficOf(router.service) })
+                    else showRouter(router)
                 },
             )
         }
-        val sockets = net.sockets()
-        val socketRows = NetworkMap.socketRows(sockets).map { row ->
-            ListRow(
-                key = row.title, title = row.title, trailing = row.kind, subtitle = row.metric, body = row.info, note = row.note, tone = NetworkMap.toneOf(row.level),
-                onClick = { showSocket(row.service) },
-            )
-        }
-        screen.list("map").rows(rows.take(1) + socketRows + rows.drop(1))
+        screen.list("map").rows(rows)
+    }
+
+    /** A router's sheet, with a button to its sockets when it has some. */
+    private fun showRouter(router: NetworkMap.RouterStat) {
+        val parts = NetworkMap.routerSheet(router)
+        val sockets = listOf("Show its sockets" to { showSocketsOf(router) }).filter { router.sockets.isNotEmpty() }
+        showParts(parts, NetworkMap.text(parts), *sockets.toTypedArray(), "Show its traffic" to { showTrafficOf(router.service) })
+    }
+
+    /** The sockets a capability answers, those with a problem first; a tap opens the socket's sheet. */
+    private fun showSocketsOf(router: NetworkMap.RouterStat) {
+        val rows = NetworkMap.socketRows(router.sockets).associateBy { it.title }
+        OptionSheet.show(this, rows.keys.toList(), null, onPick = { picked -> rows[picked]?.let { showSocket(it.service) } })
     }
 
     /** A socket's sheet (7.98.0): who asks and what, with a button that keeps every question from now on, or stops that. */
     private fun showSocket(address: String) {
         val socket = net.sockets().firstOrNull { it.address == address } ?: return
         val parts = NetworkMap.socketSheet(socket) { timeFormat.format(Date(it)) }
-        showParts(parts, NetworkMap.text(parts), (if (socket.watched) "Stop watching" else "Watch every question") to { net.watch(address, !socket.watched); showMap() })
+        showParts(parts, NetworkMap.text(parts), (if (socket.watched) "Stop watching" else "Watch every question") to { net.watch(address, !socket.watched); refresh() })
     }
 
     /** Switches to Traffic with only the packets this capability sent or received (and the routine ones inside it), as the filter would. */
     private fun showTrafficOf(service: String) {
-        val topics = allRecords.filter { it.packet?.let { p -> p.fromService == service || p.toService == service } == true }.map { it.topicName }.toSet()
+        val watched = watchedSockets()
+        val topics = allRecords.filter { !TrafficFilter.isQuietSocket(it, watched) && it.packet?.let { p -> p.fromService == service || p.toService == service } == true }.map { it.topicName }.toSet()
         if (topics.isEmpty()) {
             Toast.makeText(this, "No packets from or to $service yet", Toast.LENGTH_SHORT).show()
             return
@@ -307,7 +319,7 @@ class BusLogActivity : ScreenActivity() {
         selectedTopics.addAll(topics)
         problemsOnly = false
         showInside = true
-        selectedVersions.clear()
+        selectedKinds.clear()
         screen.tabs.select(0)
         refresh()
     }

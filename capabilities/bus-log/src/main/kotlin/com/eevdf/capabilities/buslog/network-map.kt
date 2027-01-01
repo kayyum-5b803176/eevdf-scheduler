@@ -13,7 +13,7 @@ import com.eevdf.capabilities.designsystem.screens.RowTone
 
 /**
  * The Map tab as a network monitor (7.50.0): the core and each capability's router as a three-line row, and for each router a sheet
- * with its switches and nodes and their counters. Pure: counters in, rows and parts out. Counters run from the start of the app.
+ * with its switches, nodes and sockets and their counters. A socket is on the router and switch that answer it (7.98.15). Pure: counters in, rows and parts out. Counters run from the start of the app.
  */
 object NetworkMap {
 
@@ -26,7 +26,7 @@ object NetworkMap {
         val troubled: Boolean get() = failed + lost + malformed > 0
     }
 
-    class SwitchStat(val name: String, val received: Long, val dropped: Long, val nodes: List<NodeStat>)
+    class SwitchStat(val name: String, val received: Long, val dropped: Long, val nodes: List<NodeStat>, val sockets: List<SocketStats> = emptyList())
 
     /** Everything one capability's router knows, joined from the kernel's counters. */
     class RouterStat(
@@ -34,6 +34,7 @@ object NetworkMap {
         val switches: List<SwitchStat>, val profile: ResourceProfile, val quarantined: Boolean, val failuresInARow: Int,
     ) {
         val nodes: Int get() = switches.sumOf { it.nodes.size }
+        val sockets: List<SocketStats> get() = switches.flatMap { it.sockets }
         val namedSwitches: Int get() = switches.count { it.name.isNotEmpty() }
         val nodeFailed: Long get() = switches.sumOf { s -> s.nodes.sumOf { it.failed } }
         val nodeLost: Long get() = switches.sumOf { s -> s.nodes.sumOf { it.lost } }
@@ -45,8 +46,13 @@ object NetworkMap {
                 "$nodeFailed failed".takeIf { nodeFailed > 0 },
                 "$nodeLost never answered".takeIf { nodeLost > 0 },
                 "$nodeMalformed bad requests".takeIf { nodeMalformed > 0 },
-            )
-        val level: Level get() = if (quarantined) Level.PROBLEM else if (reasons.isNotEmpty()) Level.ATTENTION else Level.OK
+            ) + socketRows(sockets).filter { it.note.isNotEmpty() }.map { "${it.title.removePrefix("$DOT ")}: ${it.note}" }
+        val level: Level
+            get() = when {
+                quarantined || sockets.any { it.state != SocketState.READY } -> Level.PROBLEM
+                reasons.isNotEmpty() -> Level.ATTENTION
+                else -> Level.OK
+            }
     }
 
     class CoreStat(val passed: Long, val refused: Long, val routers: List<RouterStat>)
@@ -54,10 +60,11 @@ object NetworkMap {
     /** Joins the kernel's hop counters, node counters, manifest profiles and health into one model. */
     fun build(
         levels: List<LevelStats>, nodes: List<RouteStats>, profile: (String) -> ResourceProfile, health: Map<String, HealthMonitor.Status>,
+        sockets: List<SocketStats> = emptyList(),
     ): CoreStat {
         val core = levels.firstOrNull { it.name == "core" }
         val services = (levels.mapNotNull { it.name.substringBefore("/", "").takeIf { s -> s.isNotEmpty() && it.name != "core" } } +
-            nodes.map { it.address.substringBefore('.') }).toSortedSet()
+            nodes.map { it.address.substringBefore('.') } + sockets.map { it.service }).toSortedSet()
         val routers = services.map { service ->
             val router = levels.firstOrNull { it.name == "$service/manifest.kt" }
             val switchLevels = levels.filter { it.name.startsWith("$service/") && it.name.endsWith("-switch.kt") }
@@ -65,12 +72,13 @@ object NetworkMap {
             val mine = nodes.filter { it.address.substringBefore('.') == service }.map { stat ->
                 stat.folder to NodeStat(stat.address.substringAfter('.'), stat.received, stat.failed, stat.lost, stat.malformed)
             }
-            val switchNames = (switchLevels.keys + mine.map { it.first }).toSortedSet()
+            val plugged = sockets.filter { it.service == service }.groupBy { it.folder }
+            val switchNames = (switchLevels.keys + mine.map { it.first } + plugged.keys).toSortedSet()
             val status = health[service]
             RouterStat(
                 service = service, received = router?.received ?: 0, refused = router?.dropped ?: 0, busy = router?.busy ?: 0, queued = router?.queued ?: 0,
                 switches = switchNames.map { name ->
-                    SwitchStat(name, switchLevels[name]?.received ?: 0, switchLevels[name]?.dropped ?: 0, mine.filter { it.first == name }.map { it.second }.sortedBy { it.name })
+                    SwitchStat(name, switchLevels[name]?.received ?: 0, switchLevels[name]?.dropped ?: 0, mine.filter { it.first == name }.map { it.second }.sortedBy { it.name }, plugged[name].orEmpty())
                 },
                 profile = profile(service),
                 quarantined = status?.health == CapabilityHealth.UNAVAILABLE,
@@ -88,7 +96,7 @@ object NetworkMap {
         val switches = model.routers.sumOf { it.namedSwitches }
         val coreRow = Row(
             "", "$DOT core", "core", "${model.passed} passed · ${model.refused} refused",
-            "${plural(model.routers.size, "router")} · ${plural(switches, "switch", "switches")} · ${plural(model.routers.sumOf { it.nodes }, "node")}", "",
+            "${plural(model.routers.size, "router")} · ${plural(switches, "switch", "switches")} · ${plural(model.routers.sumOf { it.nodes }, "node")}${sockets(model.routers.sumOf { it.sockets.size })}", "",
             if (model.refused > 0) Level.ATTENTION else Level.OK,
         )
         return listOf(coreRow) + routers.map { router ->
@@ -101,7 +109,7 @@ object NetworkMap {
             }
             Row(
                 router.service, "$DOT ${router.service}", "router", metric,
-                "${plural(router.namedSwitches, "switch", "switches")} · ${plural(router.nodes, "node")}$priority",
+                "${plural(router.namedSwitches, "switch", "switches")} · ${plural(router.nodes, "node")}${sockets(router.sockets.size)}$priority",
                 when {
                     router.quarantined -> "Quarantined after ${router.failuresInARow} failures in a row: the core refuses its packets"
                     else -> router.reasons.joinToString(" · ")
@@ -138,6 +146,14 @@ object NetworkMap {
                     (if (node.troubled) "$DOT " else "") + node.name,
                     "${node.received} got · ${node.failed} failed · ${node.lost} lost" + if (node.malformed > 0) " · ${node.malformed} bad" else "",
                     if (node.troubled) RowTone.ATTENTION else RowTone.NONE,
+                )
+            }
+            for (socket in switch.sockets) {
+                val row = socketRows(listOf(socket)).single()
+                out += Part.Line(
+                    (if (row.level != Level.OK) "$DOT " else "") + socket.address.substringAfter('.'),
+                    "socket · ${number(socket.lines.sumOf { it.asked })} asked · ${number(socket.lines.sumOf { it.failed })} failed",
+                    if (row.level != Level.OK) toneOf(row.level) else RowTone.NONE,
                 )
             }
         }
@@ -222,6 +238,8 @@ object NetworkMap {
     private const val DOT = "●"
 
     fun toneOf(level: Level): RowTone = when (level) { Level.OK -> RowTone.OK; Level.ATTENTION -> RowTone.ATTENTION; Level.PROBLEM -> RowTone.PROBLEM }
+
+    private fun sockets(n: Int) = if (n == 0) "" else " · ${plural(n, "socket")}"
 
     private fun plural(n: Int, one: String, many: String = "${one}s") = if (n == 1) "1 $one" else "$n $many"
 }

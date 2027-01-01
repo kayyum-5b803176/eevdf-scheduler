@@ -28,7 +28,7 @@ class TrafficRowTest {
     fun `an answered packet reads as title, metric and the fields, with no note`() {
         val row = TrafficRowText.of(packet(PacketResult.OK), null)
         assertEquals("● v2 foreground-service.claim.start", row.title)
-        assertEquals("Ok · 12 ms · alarm-ringer → foreground-service", row.metric)
+        assertEquals("Unicast · Ok · 12 ms · alarm-ringer → foreground-service", row.metric)
         assertEquals("{task=Tea, secs=300}", row.info)
         assertEquals("", row.note)
     }
@@ -36,7 +36,7 @@ class TrafficRowTest {
     @Test
     fun `a packet inside one capability says so`() {
         val row = TrafficRowText.of(packet(PacketResult.OK, local = true, from = "alarm-ringer", to = "alarm-ringer", ms = 3), null)
-        assertEquals("Ok · 3 ms · inside alarm-ringer", row.metric)
+        assertEquals("Unicast · Ok · 3 ms · inside alarm-ringer", row.metric)
     }
 
     @Test
@@ -50,7 +50,7 @@ class TrafficRowTest {
     fun `no answer names the capability and folder where the packet was last seen, never a file`() {
         val row = TrafficRowText.of(packet(PacketResult.NO_ANSWER, "(timed out after 1000 ms)", "multi-device-sync/logic/alarm-sync.kt", to = "multi-device-sync", ms = 1000), null)
         assertEquals("● v2 multi-device-sync.claim.start", row.title)
-        assertEquals("No answer · 1000 ms · alarm-ringer → multi-device-sync", row.metric)
+        assertEquals("Unicast · No answer · 1000 ms · alarm-ringer → multi-device-sync", row.metric)
         assertEquals("Lost at multi-device-sync › logic: entered, never answered", row.note)
     }
 
@@ -58,7 +58,7 @@ class TrafficRowTest {
     fun `an unrecognized request says what the service does answer`() {
         val row = TrafficRowText.of(packet(PacketResult.UNRECOGNIZED, "(unrecognized: 'storage' does not know 'mode-v2'; it answers: mode)", "storage/call-switch/call-switch-switch.kt"), null)
         assertEquals("● v2 foreground-service.claim.start", row.title)
-        assertEquals("Not recognized · 12 ms · alarm-ringer → foreground-service", row.metric)
+        assertEquals("Unicast · Not recognized · 12 ms · alarm-ringer → foreground-service", row.metric)
         assertEquals("'storage' does not know 'mode-v2'; it answers: mode", row.note)
     }
 

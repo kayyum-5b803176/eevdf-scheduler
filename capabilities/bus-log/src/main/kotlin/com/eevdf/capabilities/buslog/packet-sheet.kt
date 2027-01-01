@@ -36,7 +36,7 @@ object PacketSheet {
         out += Part.Line("To", packet.toService)
         out += Part.Line("Sent", sentAt)
         out += Part.Line("Took", "${packet.elapsedMillis} ms")
-        out += Part.Line("Kind", if (packet.local) "inside one capability" else "between capabilities")
+        out += Part.Line("Kind", if (packet.local) "unicast, inside one capability" else "unicast, between capabilities")
         for ((label, value) in header(packet)) out += Part.Line(label, value)
         if (packet.busVersion > 0) out += Part.Line("Size", size(packet))
         if (packet.attempts > 1) out += Part.Line("Attempt", "${packet.attempt} of ${packet.attempts}")

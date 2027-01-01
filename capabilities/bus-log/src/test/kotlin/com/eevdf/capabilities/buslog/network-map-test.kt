@@ -127,6 +127,28 @@ class NetworkMapTest {
             if (watched) listOf(SeenQuestion(1, "first", "a"), SeenQuestion(2, "second", "b")) else emptyList())),
     )
 
+    private fun withSockets(vararg sockets: SocketStats) = NetworkMap.build(levels, nodes, { profiles[it] ?: ResourceProfile() }, health, sockets.toList())
+
+    @Test
+    fun `a capability with only sockets has its router, and a socket is on its switch`() {
+        val model = withSockets(socket())
+        val row = NetworkMap.rows(model).first { it.service == "task-scheduling" }
+        assertEquals("0 in · 0 refused · 0 waiting" to "1 switch · 0 nodes · 1 socket", row.metric to row.info)
+        assertEquals("4 routers · 4 switches · 4 nodes · 1 socket", NetworkMap.rows(model).first().info)
+        val sheet = NetworkMap.routerSheet(model.routers.first { it.service == "task-scheduling" })
+        assertEquals(listOf("Switch quota · 0 in · 0 dropped"), sheet.filterIsInstance<Part.Label>().map { it.text })
+        assertTrue(sheet.filterIsInstance<Part.Line>().any { it.label == "quota.read" && it.value == "socket · 12,480 asked · 0 failed" })
+    }
+
+    @Test
+    fun `a socket with a problem marks its router, and the router says which and why`() {
+        val closed = NetworkMap.rows(withSockets(socket(SocketState.MISSING)))[1]
+        assertEquals("● storage", closed.title)   // quarantined and missing are both problems: by name
+        val row = NetworkMap.rows(withSockets(socket(SocketState.MISSING))).first { it.service == "task-scheduling" }
+        assertEquals(NetworkMap.Level.PROBLEM to "task-scheduling.quota.read: Nothing answers: the box was not started", row.level to row.note)
+        assertEquals(NetworkMap.Level.ATTENTION, withSockets(socket(failed = 2)).routers.first { it.service == "task-scheduling" }.level)
+    }
+
     @Test
     fun `a socket's row says how often it was asked and by whom`() {
         val row = NetworkMap.socketRows(listOf(socket())).single()

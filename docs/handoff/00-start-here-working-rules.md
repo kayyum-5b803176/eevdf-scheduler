@@ -3,7 +3,7 @@
 Written 2026-12-25 at versionName 7.70.1. The architecture and history are in `network-architecture-decisions.md`; this file is the working agreement.
 
 ## The project
-Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kernel with the event bus (bus v1) and the packet network (bus v2). Goal: a change limited to one behaviour should not touch other files; capabilities talk only through the bus, the packet network or `AppRoutes` Intent routes, never directly. Latest working copy: version 7.98.14. Source tree is delivered to the user as zips; ask the user for the full source zip if the workspace copy is gone (it is kept at most 30 days).
+Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kernel with the event bus (bus v1) and the packet network (bus v2). Goal: a change limited to one behaviour should not touch other files; capabilities talk only through the bus, the packet network or `AppRoutes` Intent routes, never directly. Latest working copy: version 7.98.15. Source tree is delivered to the user as zips; ask the user for the full source zip if the workspace copy is gone (it is kept at most 30 days).
 
 ## Building and testing
 - Android code CANNOT be compiled in the workspace (no SDK). Only the kernel and the bus-log pure code run in a JVM harness; the flow tests of a capability can be added to a harness run by listing the pure files. The user builds every zip in Android Studio and pastes compile errors, crash logs or screenshots back.
@@ -38,6 +38,8 @@ Android EEVDF scheduler app: Kotlin, Gradle multi-module "capabilities", a kerne
 "bus v1" = the event bus, "bus v2" = the packet network, the page is the "bus log" (tabs Traffic, Map, Rules). Retire the labels "net", "network", "event" as bus names, and retire "group": use "unicast" and "multicast".
 
 Hardlinks and symlinks follow `docs/manual/LINK-RULES.md` (7.98.12): 15 rules, the bugs that are known, and the six steps to their own box. A fix takes its bug out of that page and its line out of `HardlinkRulesTest`.
+
+The bus is a network and is there to show where data goes and where it stops. Use the words of a network and no others (user, 2027-01-01): node, switch, router, core; a packet is **unicast** (one receiver, which replies) or **multicast** (everyone who joined the group); a **socket** is a connection, opened once and then asked directly. "Event" is only the old bus v1. The Map shows who is there and how they are connected, Traffic what was sent and what failed.
 
 A bus v2 message is called `owner.thing.action`, or `owner.action` when the thing would repeat the owner: `wake.card.show`, `sync.start`. The 11 rules are in `docs/manual/NAMES.md` (7.93.0) and the build checks them. In short: only dots, a `/` is always a file and never a bus name, also in comments, docs and chat; the owner is the `shortName` of the manifest; the action is a word of `enum class Action`, a new one needs the user's approval first; a report is `thing.changed`, shown as `alarm.changed → vibration`; every name has its explanation in the manifest; a name between capabilities is permanent (`docs/manual/RETIRED-NAMES.md`). In code the address still has the capability's id and folder, `Address("multi-device-sync", "alarm", "wake.check")`; the folder is no part of the name.
 

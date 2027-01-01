@@ -16,22 +16,36 @@ object TrafficFilter {
     const val PROBLEMS_ONLY = "Only problems"
     const val SHOW_INSIDE = "Show packets inside one capability"
 
-    /** The two buses, told apart in the log (7.56.0): v1 is the events (published facts), v2 is the packets (a request with a reply). */
-    enum class Version(val tag: String, val option: String) {
-        V1("v1", "v1 · Events"),
-        V2("v2", "v2 · Packets"),
+    /** The bus's version as the row shows it: v1 is the old bus with its events, v2 is the network. */
+    const val V1 = "v1"
+    const val V2 = "v2"
+
+    /** What a row is (7.98.15), in the words of a network: a packet to one receiver, a packet to a group, or a connection. An event is the old bus. */
+    enum class Kind(val option: String) {
+        EVENT("$V1 · Events"),
+        UNICAST("$V2 · Unicast"),
+        MULTICAST("$V2 · Multicast"),
+        SOCKET("$V2 · Sockets"),
     }
 
-    /** Which bus a row belongs to: a row with a packet is v2, any other is a v1 event. */
-    fun versionOf(record: BusRecord): Version = if (record.packet != null || record.multicast != null) Version.V2 else Version.V1
+    fun kindOf(record: BusRecord): Kind = when {
+        record.multicast != null -> Kind.MULTICAST
+        record.packet == null -> Kind.EVENT
+        record.packet?.let { it.socketCount > 0 } == true -> Kind.SOCKET
+        else -> Kind.UNICAST
+    }
 
-    /** What the filter sheet has chosen: [topics] empty means every topic; [versions] empty means both buses. */
+    /** A socket that works: no message was sent, so it is in the Map and not here, unless the person watches it ([watched], as the log names it). */
+    fun isQuietSocket(record: BusRecord, watched: Set<String>): Boolean =
+        kindOf(record) == Kind.SOCKET && !isProblem(record) && record.topicName !in watched
+
+    /** What the filter sheet has chosen: [topics] empty means every topic; [kinds] empty means all of them; [watched]: the sockets that are watched. */
     class Choice(
         val topics: Set<String> = emptySet(), val problemsOnly: Boolean = false, val showInside: Boolean = false,
-        val versions: Set<Version> = emptySet(),
+        val kinds: Set<Kind> = emptySet(), val watched: Set<String> = emptySet(),
     )
 
-    /** The packet counts of a time window: all packets, those that did not go through, and routine local ones left out of the list. */
+    /** The counts of a time window: all packets, the packets and sockets with a problem, and routine local ones left out of the list. */
     class Summary(val packets: Int, val problems: Int, val hiddenInside: Int)
 
     private const val WINDOW_MILLIS = 5 * 60 * 1000L
@@ -45,7 +59,8 @@ object TrafficFilter {
         record.packet?.let { it.local && it.result == PacketResult.OK } ?: false
 
     fun visible(records: List<BusRecord>, choice: Choice): List<BusRecord> = records.filter { record ->
-        (choice.versions.isEmpty() || versionOf(record) in choice.versions) &&
+        !isQuietSocket(record, choice.watched) &&
+            (choice.kinds.isEmpty() || kindOf(record) in choice.kinds) &&
             (choice.topics.isEmpty() || record.topicName in choice.topics) &&
             (!choice.problemsOnly || isProblem(record)) &&
             (choice.showInside || !isRoutineInside(record))
@@ -53,31 +68,39 @@ object TrafficFilter {
 
     /** The counts for the last five minutes up to [nowMs]. */
     fun summary(records: List<BusRecord>, nowMs: Long): Summary {
-        val packets = records.filter { (it.packet != null || it.multicast != null) && it.timestampMs >= nowMs - WINDOW_MILLIS }
-        return Summary(packets.size, packets.count { isProblem(it) }, packets.count { isRoutineInside(it) })
+        val recent = records.filter { kindOf(it) != Kind.EVENT && it.timestampMs >= nowMs - WINDOW_MILLIS }
+        val packets = recent.filter { kindOf(it) != Kind.SOCKET }
+        return Summary(packets.size, recent.count { isProblem(it) }, packets.count { isRoutineInside(it) })
     }
 
-    /** The summary row's second line, or empty when no packet was sent in the window. */
+    /** The summary row's second line, or empty when nothing was sent and nothing failed in the window. */
     fun summaryText(summary: Summary, showInside: Boolean): String {
-        if (summary.packets == 0) return ""
+        if (summary.packets == 0 && summary.problems == 0) return ""
         val parts = mutableListOf("${summary.packets} packet" + if (summary.packets == 1) "" else "s")
         parts += if (summary.problems == 0) "no problems" else "${summary.problems} with a problem"
         if (!showInside && summary.hiddenInside > 0) parts += "${summary.hiddenInside} inside one capability hidden"
         return parts.joinToString(" · ")
     }
 
-    /** The version sheet's rows, and what it has marked. */
-    val versionOptions: List<String> = Version.values().map { it.option }
-    fun versionsMarked(versions: Set<Version>): Set<String> = versions.map { it.option }.toSet()
+    /** The rows of the layers button's sheet, and what it has marked. */
+    val kindOptions: List<String> = Kind.values().map { it.option }
+    fun kindsMarked(kinds: Set<Kind>): Set<String> = kinds.map { it.option }.toSet()
 
-    /** The versions a marked set means; both marked is the same as none marked, so it is stored as none. */
-    fun versionsOf(marked: Set<String>): Set<Version> {
-        val chosen = Version.values().filter { it.option in marked }.toSet()
-        return if (chosen.size == Version.values().size) emptySet() else chosen
+    /** The kinds a marked set means; all marked is the same as none marked, so it is stored as none. */
+    fun kindsOf(marked: Set<String>): Set<Kind> {
+        val chosen = Kind.values().filter { it.option in marked }.toSet()
+        return if (chosen.size == Kind.values().size) emptySet() else chosen
     }
 
-    /** The number on the toolbar's version button: how many versions are narrowed to (zero when none or both). */
-    fun versionBadge(versions: Set<Version>): Int = if (versions.size == Version.values().size) 0 else versions.size
+    /** The number on the layers button: how many kinds are narrowed to (zero when none or all). */
+    fun kindBadge(kinds: Set<Kind>): Int = if (kinds.size == Kind.values().size) 0 else kinds.size
+
+    /** What an empty list says. */
+    fun emptyText(hasRecords: Boolean, kinds: Set<Kind>): String = when {
+        !hasRecords -> "No events yet"
+        kinds == setOf(Kind.SOCKET) -> "No socket has a problem. All sockets are in the Map."
+        else -> "Nothing matches the filter"
+    }
 
     /** The sheet's options: the two choices, then every topic the log holds. */
     fun options(topics: List<String>): List<String> = listOf(PROBLEMS_ONLY, SHOW_INSIDE) + topics
