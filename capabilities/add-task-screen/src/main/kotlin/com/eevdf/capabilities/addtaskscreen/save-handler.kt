@@ -4,7 +4,6 @@ import android.widget.Toast
 import com.eevdf.capabilities.taskstorage.IdentityRules
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 import com.eevdf.kernel.eventbus.Topics
 import com.eevdf.kernel.eventbus.WakeProfileSet
 import kotlinx.coroutines.CoroutineScope
@@ -160,8 +159,6 @@ internal fun AddTaskActivity.saveTask() {
         rtActivationHour = hh; rtActivationMinute = mm; rtActivationSecond = ss
         // Empty reads as the smallest timeout (1 s), as before.
         rtSliceTimeoutSeconds = parseQuotaInput(draft.rtTimeout).coerceIn(1L, 604_800L)
-
-        RtScheduler.clearRrState(prefs)
     }
 
     // ── Assemble and persist — Task ───────────────────────────────────────────

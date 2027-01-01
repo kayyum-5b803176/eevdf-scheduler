@@ -8,10 +8,10 @@ package com.eevdf.capabilities.taskscheduling
  * Dropped: the `Calendar`/`System.currentTimeMillis()` coupling — the current
  * wall-clock day/second are passed in explicitly (see WallClock).
  */
-data class RtConfig(
+internal data class RtConfig(
     val priority: Int = 50,
     val policy: Policy = Policy.RR,
-    /** Bit 0 = Sunday … bit 6 = Saturday. */
+    /** [RealtimeDays] added up. */
     val activeDaysMask: Int = 0,
     val activationHour: Int = 0,
     val activationMinute: Int = 0,
@@ -19,17 +19,6 @@ data class RtConfig(
     val sliceTimeoutSeconds: Long = 0L,
 ) {
     enum class Policy { FIFO, RR }
-
-    companion object {
-        const val DAY_SUN = 1 shl 0
-        const val DAY_MON = 1 shl 1
-        const val DAY_TUE = 1 shl 2
-        const val DAY_WED = 1 shl 3
-        const val DAY_THU = 1 shl 4
-        const val DAY_FRI = 1 shl 5
-        const val DAY_SAT = 1 shl 6
-        const val DAY_ALL = 0b1111111
-    }
 
     val isConfigured: Boolean get() = activeDaysMask != 0 && sliceTimeoutSeconds > 0L
 

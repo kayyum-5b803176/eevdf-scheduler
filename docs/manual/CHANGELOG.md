@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.6 — the realtime box is closed
+
+`versionName` 7.98.5 → 7.98.6, `versionCode` untouched. No database change; going back is installing 7.98.5. Two files are no longer used: `scripts/apply-7.98.6-deletions.sh`. Not compiled for Android here; no new compile message. 296 tests of the rules, storage and wakes, 205 of the kernel, 93 of the sync. Old against new: 500,000 random tasks and times of a year in four time zones (open or closed, when it closes, when it opens, the time of the alarm), no difference.
+
+- **One door.** The rules are `internal` in `task-scheduling/realtime`. The list, the badge, the order and the wakes ask `RealtimePlug`: `scheduler.realtime.read` says whether the window is open and when that changes. The days are `RealtimeDays` in the plug.
+- **One file for each job.** `rt-config.kt` (the window), `rt-policy.kt` (the rules), `rr-state.kt` (round robin), `rt-task.kt` (a task as these rules see it), `wall-clock.kt` (day and second, until now done in the task storage). The rules are the same lines as before; `SchedTask` no longer carries realtime settings.
+- **When the box does not answer.** The badge says `RT ?` and the task stays in the list. As for deadlines, the alarm that is set is not taken away or moved later, and waiting wakes and planned ends of that task are kept.
+- Removed because nothing used it: `RtSchedulerService`, and in `task-schedule-bridge.kt` a second copy of the round-robin choice. Saving a realtime task no longer clears a round-robin position that nobody ever wrote. The FIFO / RR choice of the edit page is saved as before and still has no effect; its rule is in the box, not connected.
+- Imports between capabilities: 618 → 598.
+
 ## 7.98.5 — the slots box is closed
 
 `versionName` 7.98.4 → 7.98.5, `versionCode` untouched. No database change; going back is installing 7.98.4. Not compiled for Android here; the new compile messages come only from the missing Android list type. 292 tests of the rules, storage and wakes, 205 of the kernel, 93 of the sync. Old against new: 200,000 random groups (who waits, at which place, who gets a slot, who is hidden) and 5,400 random steps of the real `TaskRepository` on a real database, no difference.

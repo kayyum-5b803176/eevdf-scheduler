@@ -1,5 +1,8 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.capabilities.taskscheduling.RealtimeAnswer
+import com.eevdf.capabilities.taskscheduling.RealtimePlug
+import com.eevdf.capabilities.taskscheduling.RealtimeState
 import com.eevdf.capabilities.taskscheduling.DeadlineAnswer
 import com.eevdf.capabilities.taskscheduling.DeadlinePlug
 import com.eevdf.capabilities.taskscheduling.DeadlineState
@@ -18,7 +21,6 @@ import com.eevdf.capabilities.taskstorage.timerState
 import com.eevdf.capabilities.taskstorage.TaskWake
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.capabilities.taskstorage.WakeReturn
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 import com.eevdf.kernel.eventbus.CardAction
 import com.eevdf.kernel.eventbus.CardButton
 import com.eevdf.kernel.eventbus.CardKind
@@ -101,11 +103,18 @@ internal class WakeState(
     private val deadlineLine = net.port(Node("task-wake", "wake-state.kt")).connect(DeadlinePlug.READ)
     fun deadlineOf(task: Task, now: Long): DeadlineAnswer = deadlineLine.ask(task.deadlineQuestion(now))
 
+    // ── The realtime box ──
+    private val realtimeLine = net.port(Node("task-wake", "wake-state.kt")).connect(RealtimePlug.READ)
+    fun realtimeOf(task: Task, now: Long): RealtimeAnswer = realtimeLine.ask(task.realtimeQuestion(now))
+    fun nextRtOpen(task: Task, after: Long): Long? = ClassWakePlanner.nextRtOpenAfter(task, after, ::realtimeOf)
+    fun nextRtClose(task: Task, after: Long): Long? = ClassWakePlanner.nextRtCloseAfter(task, after, ::realtimeOf)
+
     /**
-     * Did the box not answer for this deadline task? Then nothing of it is settled and its alarm is not taken away: without this a box that is
-     * missing would look like "no deadline". The other tasks are planned as always.
+     * Did the box not answer for this deadline or realtime task? Then nothing of it is settled and its alarm is not taken away: without this a
+     * box that is missing would look like "no deadline" or "no window". The other tasks are planned as always.
      */
-    fun deadlineUnknown(task: Task, now: Long): Boolean = task.isDlConfigured && deadlineOf(task, now).state == DeadlineState.UNKNOWN
+    fun classUnknown(task: Task, now: Long): Boolean =
+        (task.isDlConfigured && deadlineOf(task, now).state == DeadlineState.UNKNOWN) || (task.isRtConfigured && realtimeOf(task, now).state == RealtimeState.UNKNOWN)
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val lock = Mutex()

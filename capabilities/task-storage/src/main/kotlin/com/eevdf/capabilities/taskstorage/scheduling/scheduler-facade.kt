@@ -7,7 +7,6 @@ import com.eevdf.capabilities.taskscheduling.CpuShares
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.LoadAnswer
 import com.eevdf.capabilities.taskscheduling.LoadQuestion
-import com.eevdf.capabilities.taskscheduling.RtConfig
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskMembership
 
@@ -29,13 +28,6 @@ internal fun Task.toSched(): SchedTask = SchedTask(
     pinnedShare = pinnedShare, timeSliceSeconds = timeSliceSeconds, vruntime = vruntime,
     eligibleTime = eligibleTime, virtualDeadline = virtualDeadline, lag = lag,
     totalRunTime = totalRunTime, runCount = runCount, schedulerClass = schedulerClass,
-    rt = if (schedulerClass == SchedTask.RT) RtConfig(
-        priority = rtPriority,
-        policy = if (rtPolicy == "FIFO") RtConfig.Policy.FIFO else RtConfig.Policy.RR,
-        activeDaysMask = rtActiveDays, activationHour = rtActivationHour,
-        activationMinute = rtActivationMinute, activationSecond = rtActivationSecond,
-        sliceTimeoutSeconds = rtSliceTimeoutSeconds,
-    ) else null,
 )
 
 data class SchedulerStats(

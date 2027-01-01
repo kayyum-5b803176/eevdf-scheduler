@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen.output
 
+import com.eevdf.capabilities.taskscheduling.RealtimeState
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.SpannableString
@@ -16,7 +17,6 @@ import com.eevdf.capabilities.taskscheduling.DeadlineState
 import com.eevdf.capabilities.taskscheduling.QuotaState
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 
 /**
  * Per-card bind helpers for [TaskAdapter].
@@ -189,17 +189,21 @@ internal fun TaskAdapter.bindLiveValues(holder: TaskViewHolder, item: TaskDispla
     }
 
     // ── RT badge live refresh ──────────────────────────────────────────────
-    val isRtActive = RtScheduler.isRtWindowActive(task, nowMs)
+    val window = realtime.of(task, nowMs)
+    val isRtActive = window.state == RealtimeState.OPEN
     if (task.isRtConfigured) {
         holder.tvRtStatus.visibility = View.VISIBLE
         if (isRtActive) {
-            val secsLeft = RtScheduler.nextDeactivationMs(task, nowMs) / 1_000L
+            val secsLeft = window.closesInMs / 1_000L
             holder.tvRtStatus.text = "RT · ${formatDlDuration(secsLeft)}"
             applyPillColor(holder.tvRtStatus, holder.itemView.context, R.color.pillRtActive)
         } else {
-            val secsUntil = RtScheduler.nextActivationMs(task, nowMs) / 1_000L
-            holder.tvRtStatus.text = if (secsUntil < Long.MAX_VALUE / 1_000L)
-                "RT in ${formatDlDuration(secsUntil)}" else "RT · off"
+            val secsUntil = window.opensInMs / 1_000L
+            holder.tvRtStatus.text = when {
+                window.state == RealtimeState.UNKNOWN -> "RT ?"      // the realtime box did not answer
+                secsUntil < Long.MAX_VALUE / 1_000L   -> "RT in ${formatDlDuration(secsUntil)}"
+                else                                  -> "RT · off"
+            }
             applyPillColor(holder.tvRtStatus, holder.itemView.context, R.color.pillInactive)
         }
     } else if (item.isRtHoistedByDescendant) {

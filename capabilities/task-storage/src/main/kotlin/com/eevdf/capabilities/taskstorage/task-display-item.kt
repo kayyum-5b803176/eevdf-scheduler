@@ -64,7 +64,7 @@ data class TaskDisplayItem(
      * current wall-clock time falls inside its activation window.  These tasks
      * are hoisted to rank #2 on the Schedule tab (below dl_sched_class, above
      * all EEVDF-ordered tasks).  Stamped at list-build time from
-     * [RtScheduler.isRtWindowActive].
+     * the realtime box.
      */
     val isRtActive: Boolean = false,
 

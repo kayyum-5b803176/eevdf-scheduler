@@ -102,6 +102,7 @@ class TaskViewModel @Inject constructor(
 
     internal val quota = QuotaAsker(net)
     internal val deadline = DeadlineAsker(net)
+    internal val realtime = RealtimeAsker(net)
     internal val load = LoadAsker(net)
     internal val sleepers = SleepAsker(net)
     internal val slots = SlotAsker(net)

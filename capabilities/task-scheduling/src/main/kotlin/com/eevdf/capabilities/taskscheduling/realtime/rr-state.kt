@@ -7,7 +7,7 @@ import android.content.SharedPreferences
  * `SharedPreferences` read INSIDE the core RtScheduler — a platform import in
  * pure logic. Behind this port, core stays pure and platform decides storage.
  */
-interface RrStatePort {
+internal interface RrStatePort {
     fun currentIndex(cohortKey: String): Int
     fun setIndex(cohortKey: String, index: Int)
     fun clear(cohortKey: String)
@@ -19,7 +19,7 @@ interface RrStatePort {
  * core stays pure. Resets the index when the cohort membership changes (same
  * behaviour as the reference, expressed through the port contract).
  */
-class SharedPrefsRrStateStore(private val prefs: SharedPreferences) : RrStatePort {
+internal class SharedPrefsRrStateStore(private val prefs: SharedPreferences) : RrStatePort {
 
     override fun currentIndex(cohortKey: String): Int {
         val savedCohort = prefs.getString(KEY_COHORT, "") ?: ""

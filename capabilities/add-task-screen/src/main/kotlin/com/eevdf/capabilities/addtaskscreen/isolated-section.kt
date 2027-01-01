@@ -3,7 +3,7 @@ package com.eevdf.capabilities.addtaskscreen
 import com.eevdf.capabilities.taskstorage.IdentityKind
 import com.eevdf.capabilities.taskscheduling.SlotLimit
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
+import com.eevdf.capabilities.taskscheduling.RealtimeDays
 
 /**
  * The ISOLATED variant of the task editor (`task-edit-isolated.screen.yaml`): every setting is inline in its own card, as the
@@ -48,8 +48,8 @@ private const val DL = "dl_sched_class"
 private const val RT = "rt_sched_class"
 private val RT_DAY_NAMES = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 private val RT_DAY_FLAGS = listOf(
-    RtScheduler.DAY_SUN, RtScheduler.DAY_MON, RtScheduler.DAY_TUE, RtScheduler.DAY_WED,
-    RtScheduler.DAY_THU, RtScheduler.DAY_FRI, RtScheduler.DAY_SAT,
+    RealtimeDays.SUN, RealtimeDays.MON, RealtimeDays.TUE, RealtimeDays.WED,
+    RealtimeDays.THU, RealtimeDays.FRI, RealtimeDays.SAT,
 )
 
 private fun secsOf(text: String): Int = parseQuotaInput(text).toInt()

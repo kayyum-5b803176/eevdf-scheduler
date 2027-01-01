@@ -2,15 +2,15 @@ package com.eevdf.capabilities.taskscheduling
 
 /**
  * Pure SCHED_FIFO / SCHED_RR policy. Ported from the reference `RtScheduler`
- * onto [SchedTask].
+ * onto [RtTask]. Nobody outside this folder can use it (7.98.6): they ask [RealtimePlug].
  *
  * Kept: real window evaluation (incl. midnight crossing — lived in RtConfig),
  * FIFO/RR cohort selection, group hoisting, next-activation scan, Linux class
  * precedence. Dropped: `SharedPreferences` and `Calendar` from core — RR cursor
  * goes through [RrStatePort]; the current day/second are passed in by the
- * caller (computed via WallClock in platform/).
+ * switch (computed by [WallClock]).
  */
-object RtPolicy {
+internal object RtPolicy {
 
     /** Linux scheduler-class precedence: deadline > rt > fair. Lower = higher priority. */
     fun classRank(schedulerClass: String): Int = when (schedulerClass) {
@@ -19,7 +19,7 @@ object RtPolicy {
         else -> 2
     }
 
-    fun isWindowActive(task: SchedTask, dayIndex: Int, secondOfDay: Long, prevDayIndex: Int): Boolean =
+    fun isWindowActive(task: RtTask, dayIndex: Int, secondOfDay: Long, prevDayIndex: Int): Boolean =
         task.isRtConfigured && task.rt!!.isWindowActive(dayIndex, secondOfDay, prevDayIndex)
 
     /**
@@ -32,7 +32,7 @@ object RtPolicy {
      * original implementation always had this check.)
      */
     fun hasActiveRtDescendant(
-        task: SchedTask, all: List<SchedTask>, dayIndex: Int, secondOfDay: Long, prevDayIndex: Int,
+        task: RtTask, all: List<RtTask>, dayIndex: Int, secondOfDay: Long, prevDayIndex: Int,
     ): Boolean {
         if (!task.isGroup) return isWindowActive(task, dayIndex, secondOfDay, prevDayIndex)
         if (isWindowActive(task, dayIndex, secondOfDay, prevDayIndex)) return true
@@ -47,7 +47,7 @@ object RtPolicy {
      * FIFO: highest rtPriority (ties → smallest id). RR: round-robin within the
      * largest same-activation-time cohort, cursor persisted via [rrState].
      */
-    fun pickRr(activeRtTasks: List<SchedTask>, rrState: RrStatePort): SchedTask? {
+    fun pickRr(activeRtTasks: List<RtTask>, rrState: RrStatePort): RtTask? {
         if (activeRtTasks.isEmpty()) return null
         val cohortSecond = activeRtTasks
             .groupBy { it.rt!!.activationSecondOfDay }
@@ -55,7 +55,7 @@ object RtPolicy {
 
         val cohort = activeRtTasks
             .filter { it.rt!!.activationSecondOfDay == cohortSecond }
-            .sortedWith(compareByDescending<SchedTask> { it.rt!!.priority }.thenBy { it.id })
+            .sortedWith(compareByDescending<RtTask> { it.rt!!.priority }.thenBy { it.id })
 
         if (cohort.first().rt!!.policy == RtConfig.Policy.FIFO) return cohort.first()
 
@@ -74,7 +74,7 @@ object RtPolicy {
      * Seconds until [task]'s next activation, scanning up to 7 days ahead.
      * Long.MAX_VALUE when no days are enabled. 0 when already active.
      */
-    fun secondsUntilNextActivation(task: SchedTask, dayIndex: Int, secondOfDay: Long, prevDayIndex: Int): Long {
+    fun secondsUntilNextActivation(task: RtTask, dayIndex: Int, secondOfDay: Long, prevDayIndex: Int): Long {
         val cfg = task.rt ?: return Long.MAX_VALUE
         if (!cfg.isConfigured) return Long.MAX_VALUE
         if (isWindowActive(task, dayIndex, secondOfDay, prevDayIndex)) return 0L

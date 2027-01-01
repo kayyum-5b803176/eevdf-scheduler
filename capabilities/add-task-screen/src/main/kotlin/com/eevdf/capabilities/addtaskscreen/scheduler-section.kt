@@ -3,7 +3,7 @@ package com.eevdf.capabilities.addtaskscreen
 import com.eevdf.capabilities.designsystem.entities.SkeletonIcon
 import com.eevdf.capabilities.designsystem.output.FormSheet
 import com.eevdf.capabilities.taskstorage.Task
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
+import com.eevdf.capabilities.taskscheduling.RealtimeDays
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -42,8 +42,8 @@ internal val schedulerClassDescriptions = listOf(
 private val RT_POLICIES = listOf("RR — Round Robin", "FIFO — First In First Out")
 private val RT_DAY_NAMES = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 private val RT_DAY_FLAGS = listOf(
-    RtScheduler.DAY_SUN, RtScheduler.DAY_MON, RtScheduler.DAY_TUE, RtScheduler.DAY_WED,
-    RtScheduler.DAY_THU, RtScheduler.DAY_FRI, RtScheduler.DAY_SAT,
+    RealtimeDays.SUN, RealtimeDays.MON, RealtimeDays.TUE, RealtimeDays.WED,
+    RealtimeDays.THU, RealtimeDays.FRI, RealtimeDays.SAT,
 )
 
 private val RT_SYNC_FMT = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)

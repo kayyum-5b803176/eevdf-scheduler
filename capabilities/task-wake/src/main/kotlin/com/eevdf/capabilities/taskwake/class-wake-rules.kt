@@ -31,7 +31,7 @@ object ClassWakeRules {
 
     /**
      * The class a task is acting as RIGHT NOW. [dlHoldsBudget] is "the deadline box says ACTIVE" (false when it
-     * is not configured or its runtime is spent); [rtWindowOpen] is `RtScheduler.isRtWindowActive(task, now)`.
+     * is not configured or its runtime is spent); [rtWindowOpen] is "the realtime box says OPEN".
      * Stop and idle are returned as declared; an unknown class counts as fair.
      */
     fun effectiveClass(schedulerClass: String, dlHoldsBudget: Boolean, rtWindowOpen: Boolean): String =

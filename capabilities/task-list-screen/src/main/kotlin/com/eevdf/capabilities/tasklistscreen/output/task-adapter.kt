@@ -7,6 +7,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.eevdf.capabilities.tasklistscreen.DeadlineAsker
 import com.eevdf.capabilities.tasklistscreen.QuotaAsker
+import com.eevdf.capabilities.tasklistscreen.RealtimeAsker
 import com.eevdf.capabilities.tasklistscreen.NoticePhase
 import com.eevdf.capabilities.designsystem.output.TaskCardStyler
 import com.eevdf.capabilities.tasklistscreen.R
@@ -74,6 +75,8 @@ class TaskAdapter(
     internal val quota: QuotaAsker,
     /** And here for its deadline budget. */
     internal val deadline: DeadlineAsker,
+    /** And here for its realtime window. */
+    internal val realtime: RealtimeAsker,
 ) : ListAdapter<TaskDisplayItem, TaskViewHolder>(DiffCallback()) {
 
     // ── Wake icon ─────────────────────────────────────────────────────────────

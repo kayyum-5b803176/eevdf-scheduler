@@ -1,5 +1,7 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.capabilities.taskscheduling.RealtimeAnswer
+import com.eevdf.capabilities.taskscheduling.RealtimePlug
 import com.eevdf.capabilities.taskscheduling.DeadlineAnswer
 import com.eevdf.capabilities.taskscheduling.DeadlinePlug
 import com.eevdf.capabilities.taskscheduling.SchedulerStart
@@ -20,6 +22,10 @@ class ClassWakePlannerTest {
     /** The real deadline box. */
     private val line = CoreRouter(Supervisor(), BusLog()).let { SchedulerStart(it); it.port(Node("task-wake", "test.kt")).connect(DeadlinePlug.READ) }
     private val box: (Task, Long) -> DeadlineAnswer = { task, now -> line.ask(task.deadlineQuestion(now)) }
+
+    /** The real realtime box. */
+    private val windows = CoreRouter(Supervisor(), BusLog()).let { SchedulerStart(it); it.port(Node("task-wake", "test.kt")).connect(RealtimePlug.READ) }
+    private val rtBox: (Task, Long) -> RealtimeAnswer = { task, now -> windows.ask(task.realtimeQuestion(now)) }
 
     private fun t(
         id: String, cls: String = "fair_sched_class", parent: String? = null, group: Boolean = false,
@@ -43,6 +49,8 @@ class ClassWakePlannerTest {
     /** A stand-in for the wall clock: every realtime window opens on the next whole second. */
     private val rtOpensSoon: (Task, Long) -> Long? = { _, after -> (after / 1_000L + 1L) * 1_000L }
 
+    private val neverCloses: (Task, Long) -> Long? = { _, _ -> null }
+
     @Test fun `a deadline task transitions at its next period boundary`() {
         val got = ClassWakePlanner.transitionsAfter(listOf(t("d", dl, dlPeriodStart = 1_000L)), 1_000L, rtOpensSoon, deadlineOf = box)
         assertEquals(listOf(ClassWakePlanner.Transition(11_000L, "d", ClassWakeCause.DL_PERIOD_STARTED)), got)
@@ -58,7 +66,7 @@ class ClassWakePlannerTest {
     }
 
     @Test fun `a realtime opening is planned on its whole second, not up to a second late`() {
-        // RtScheduler counts whole seconds from "now", so it answers 1.7 s ahead for a window that opens at 3.000
+        // the realtime box counts whole seconds from "now", so it answers 1.7 s ahead for a window that opens at 3.000
         val late: (Task, Long) -> Long? = { _, after -> after + 1_700L }
         val got = ClassWakePlanner.transitionsAfter(listOf(t("r", rt)), 2_000L, late, deadlineOf = box)
         assertEquals(3_000L, got.single().atMs)
@@ -67,7 +75,7 @@ class ClassWakePlannerTest {
     @Test fun `the alarm for a realtime opening finds that same opening when it fires`() {
         // plan at 2.300 (opening at 3.000 reported as 3.300), then look up from 1 ms before the target as the fire does
         val skewed: (Task, Long) -> Long? = { _, after -> (after / 1_000L + 1L) * 1_000L + after % 1_000L }
-        val target = ClassWakePlanner.nextAlarmAt(listOf(t("r", rt)), 2_300L, skewed, deadlineOf = box)!!
+        val target = ClassWakePlanner.nextAlarmAt(listOf(t("r", rt)), 2_300L, skewed, nextRtClose = neverCloses, deadlineOf = box)!!
         assertEquals(3_000L, target)
         val due = ClassWakePlanner.due(listOf(t("r", rt)), target, target, skewed, deadlineOf = box)
         assertEquals(listOf("r"), due.map { it.taskId })
@@ -128,8 +136,8 @@ class ClassWakePlannerTest {
 
     @Test fun `the next alarm is the earliest transition, null when there is none`() {
         val tasks = listOf(t("late", dl, dlPeriodStart = 1_000L, dlPeriod = 100L), t("soon", dl, dlPeriodStart = 1_000L))
-        assertEquals(11_000L, ClassWakePlanner.nextAlarmAt(tasks, 2_000L, rtOpensSoon, deadlineOf = box))
-        assertNull(ClassWakePlanner.nextAlarmAt(listOf(t("f")), 2_000L, rtOpensSoon, deadlineOf = box))
+        assertEquals(11_000L, ClassWakePlanner.nextAlarmAt(tasks, 2_000L, rtOpensSoon, nextRtClose = neverCloses, deadlineOf = box))
+        assertNull(ClassWakePlanner.nextAlarmAt(listOf(t("f")), 2_000L, rtOpensSoon, nextRtClose = neverCloses, deadlineOf = box))
     }
 
     // ── Closing: a waiting wake's window ends ─────────────────────────────────
@@ -210,8 +218,19 @@ class ClassWakePlannerTest {
             Task(name = "d", priority = 1, timeSliceSeconds = 60, schedulerClass = "dl_sched_class", dlRuntimeSeconds = 60, dlDeadlineSeconds = 600, dlPeriodStartEpoch = 1_000L),
             Task(name = "s", priority = 1, timeSliceSeconds = 60, schedulerClass = "dl_sched_class", dlRuntimeSeconds = 60, dlDeadlineSeconds = 600, sleepUntilEpoch = 5_000_000L),
         )
-        fun causes(of: (Task, Long) -> DeadlineAnswer) = ClassWakePlanner.transitionsAfter(tasks, 2_000L, deadlineOf = of).map { it.cause }.toSet()
+        fun causes(of: (Task, Long) -> DeadlineAnswer) = ClassWakePlanner.transitionsAfter(tasks, 2_000L, rtOpensSoon, deadlineOf = of).map { it.cause }.toSet()
         assertEquals(setOf(ClassWakeCause.SLEEP_EXPIRED), causes { t, now -> dead.ask(t.deadlineQuestion(now)) })
         assertEquals(setOf(ClassWakeCause.SLEEP_EXPIRED, ClassWakeCause.DL_PERIOD_STARTED), causes(box))
+    }
+
+    @Test fun `the realtime box says when a window opens and closes`() {
+        val noon = java.util.Calendar.getInstance().apply { clear(); set(2027, 0, 4, 12, 0, 0) }.timeInMillis
+        val r = t("r", rt).copy(rtActivationHour = 11, rtSliceTimeoutSeconds = 7_200L)
+        assertEquals(noon + 3_600_000L, ClassWakePlanner.nextRtCloseAfter(r, noon, rtBox))
+        assertEquals("open now, so the opening of tomorrow", noon + 23 * 3_600_000L, ClassWakePlanner.nextRtOpenAfter(r, noon, rtBox))
+        assertNull(ClassWakePlanner.nextRtCloseAfter(r, noon + 2 * 3_600_000L, rtBox))
+        val dead = CoreRouter(Supervisor(), BusLog()).port(Node("task-wake", "test.kt")).connect(RealtimePlug.READ)
+        val unknown: (Task, Long) -> RealtimeAnswer = { task, now -> dead.ask(task.realtimeQuestion(now)) }
+        assertNull(ClassWakePlanner.nextRtOpenAfter(r, noon, unknown)); assertNull(ClassWakePlanner.nextRtCloseAfter(r, noon, unknown))
     }
 }

@@ -1,8 +1,9 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.capabilities.taskscheduling.RealtimeAnswer
+import com.eevdf.capabilities.taskscheduling.RealtimeState
 import com.eevdf.capabilities.taskscheduling.DeadlineAnswer
 import com.eevdf.capabilities.taskstorage.Task
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 import com.eevdf.kernel.eventbus.ClassWakeCause
 
 /**
@@ -32,7 +33,7 @@ internal object ClassWakePlanner {
     fun transitionsAfter(
         tasks: List<Task>,
         afterMs: Long,
-        nextRtOpen: (Task, Long) -> Long? = ::nextRtOpenAfter,
+        nextRtOpen: (Task, Long) -> Long?,
         deadlineOf: (Task, Long) -> DeadlineAnswer,
     ): List<Transition> {
         val live = tasks.filter { !it.isCompleted }
@@ -66,9 +67,9 @@ internal object ClassWakePlanner {
     fun nextAlarmAt(
         tasks: List<Task>,
         nowMs: Long,
-        nextRtOpen: (Task, Long) -> Long? = ::nextRtOpenAfter,
+        nextRtOpen: (Task, Long) -> Long?,
         closeWatch: Set<String> = emptySet(),
-        nextRtClose: (Task, Long) -> Long? = ::nextRtCloseAfter,
+        nextRtClose: (Task, Long) -> Long?,
         deadlineOf: (Task, Long) -> DeadlineAnswer,
     ): Long? = listOfNotNull(
         transitionsAfter(tasks, nowMs, nextRtOpen, deadlineOf).firstOrNull()?.atMs,
@@ -93,7 +94,7 @@ internal object ClassWakePlanner {
         tasks: List<Task>,
         afterMs: Long,
         closeWatch: Set<String>,
-        nextRtClose: (Task, Long) -> Long? = ::nextRtCloseAfter,
+        nextRtClose: (Task, Long) -> Long?,
     ): Long? = tasks.asSequence()
         .filter { it.id in closeWatch && !it.isCompleted && !it.isAsleep && it.schedulerClass == ClassWakeRules.RT && it.isRtConfigured }
         .mapNotNull { nextRtClose(it, afterMs) }
@@ -108,13 +109,13 @@ internal object ClassWakePlanner {
         tasks: List<Task>,
         targetMs: Long,
         nowMs: Long,
-        nextRtOpen: (Task, Long) -> Long? = ::nextRtOpenAfter,
+        nextRtOpen: (Task, Long) -> Long?,
         deadlineOf: (Task, Long) -> DeadlineAnswer,
     ): List<Transition> =
         transitionsAfter(tasks, targetMs - 1L, nextRtOpen, deadlineOf).filter { it.atMs <= nowMs }
 
     /**
-     * A window opens on a whole second of the wall clock, but [RtScheduler] counts whole seconds from "now", so
+     * A window opens on a whole second of the wall clock, but the realtime box counts whole seconds from "now", so
      * its answer lands up to 999 ms after the real opening. Planned like that, the alarm would fire late and the
      * lookup made 1 ms before its target would already find the window open and report nothing. Rounding down
      * to the second gives the real opening — kept only if it is still after [afterMs].
@@ -146,9 +147,10 @@ internal object ClassWakePlanner {
     }
 
     /** When [task]'s window, open at [afterMs], closes; null when it is not open then. */
-    fun nextRtCloseAfter(task: Task, afterMs: Long): Long? {
-        if (!RtScheduler.isRtWindowActive(task, afterMs)) return null
-        val wait = RtScheduler.nextDeactivationMs(task, afterMs)
+    fun nextRtCloseAfter(task: Task, afterMs: Long, realtimeOf: (Task, Long) -> RealtimeAnswer): Long? {
+        val window = realtimeOf(task, afterMs)
+        if (window.state != RealtimeState.OPEN) return null
+        val wait = window.closesInMs
         return if (wait == Long.MAX_VALUE || wait < 0L) null else afterMs + wait
     }
 
@@ -156,13 +158,14 @@ internal object ClassWakePlanner {
      * When [task]'s realtime window next OPENS after [afterMs]. While the window is open that is the first
      * opening after it closes, so an open window is not reported as a fresh transition.
      */
-    fun nextRtOpenAfter(task: Task, afterMs: Long): Long? {
-        val from = if (RtScheduler.isRtWindowActive(task, afterMs)) {
-            afterMs + RtScheduler.nextDeactivationMs(task, afterMs) + 1_000L
+    fun nextRtOpenAfter(task: Task, afterMs: Long, realtimeOf: (Task, Long) -> RealtimeAnswer): Long? {
+        val window = realtimeOf(task, afterMs)
+        val from = if (window.state == RealtimeState.OPEN) {
+            afterMs + window.closesInMs + 1_000L
         } else {
             afterMs
         }
-        val wait = RtScheduler.nextActivationMs(task, from)
+        val wait = realtimeOf(task, from).opensInMs
         return if (wait == Long.MAX_VALUE || wait < 0L) null else from + wait
     }
 }

@@ -9,9 +9,8 @@ package com.eevdf.capabilities.taskscheduling
  * cause of "a new feature breaks an old one".
  *
  * [SchedTask] carries ONLY what the scheduler reasons about, is immutable, and
- * has no Android/Room/time imports. Class-specific configuration lives in
- * cohesive value objects ([RtConfig]) that own their
- * own rules, so adding (say) a new quota behaviour can't perturb EEVDF logic.
+ * has no Android/Room/time imports. What belongs to one class (quota, deadline, realtime)
+ * is in that box and not here, so a change there can't perturb EEVDF logic.
  *
  * Scheduling outputs come back as new copies (see EevdfScheduler); inputs are
  * never mutated.
@@ -64,9 +63,6 @@ data class SchedTask(
 
     /** "fair_sched_class" | "rt_sched_class" | "dl_sched_class". */
     val schedulerClass: String = FAIR,
-
-    // ── Class-specific config (null unless that class is used) ──
-    val rt: RtConfig? = null,
 ) {
     /** Effective EEVDF weight: pinned-derived weight if present, else priority. */
     val weight: Double get() = internalWeight ?: priority.toDouble()
@@ -74,9 +70,6 @@ data class SchedTask(
     val isFair: Boolean get() = schedulerClass == FAIR
     val isRtClass: Boolean get() = schedulerClass == RT
     val isDlClass: Boolean get() = schedulerClass == DL
-
-    /** RT validly configured for this class. */
-    val isRtConfigured: Boolean get() = isRtClass && (rt?.isConfigured == true)
 
     companion object {
         const val FAIR = "fair_sched_class"

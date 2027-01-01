@@ -30,16 +30,16 @@ import com.eevdf.capabilities.taskscheduling.Tier
  *   (`EEVDFScheduler.withMemberships`)
  * @param reachAt how many lists beneath a row may hoist it, by the depth of the list the row is in (0 = the top
  *   list); `Int.MAX_VALUE` for no limit. See `Hoist.reachAt`
- * @param deadlineOf the deadline box's answer for a task at [nowMs]
- * @param nowMs sampled once by the caller (kernel rule 1)
+ * @param deadlineOf the deadline box's answer for a task now
+ * @param isRtOpen is its realtime window open now; from the realtime box
  */
 class HoistRanker(
     effectiveTasks: List<Task>,
     memberships: List<TaskMembership>,
     private val acl: DoorAcl,
-    private val nowMs: Long,
     private val reachAt: (listDepth: Int) -> Int,
     private val deadlineOf: (Task) -> DeadlineAnswer,
+    private val isRtOpen: (Task) -> Boolean,
     private val maxDepth: Int = 64,
 ) {
     data class Rank(val tier: Int, val urgency: Double) : Comparable<Rank> {
@@ -105,7 +105,7 @@ class HoistRanker(
         val deadline = deadlineOf(e)
         return when {
             deadline.state == DeadlineState.ACTIVE -> Rank(TIER_DL, deadline.newPeriodInSeconds.toDouble())
-            RtScheduler.isRtWindowActive(e, nowMs) -> Rank(TIER_RT, -e.rtPriority.toDouble())
+            isRtOpen(e)                            -> Rank(TIER_RT, -e.rtPriority.toDouble())
             else                                   -> Rank(TIER_FAIR, e.virtualDeadline)
         }
     }

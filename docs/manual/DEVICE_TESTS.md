@@ -227,6 +227,16 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Closed realtime box (by hand; 7.98.6)
+
+1. A realtime task whose window is open: the badge `RT · 12m` with the time that is left, above the fair tasks.
+2. One whose window opens later: it is not in the Schedule tab, in its class tab the badge says `RT in …`.
+3. Leave the list open while a window opens, and while it closes: the task comes and goes by itself.
+4. A window that opens in 3 minutes, app closed: the wake comes.
+5. A task runs in its window, "end" alert on: the card comes when the window closes.
+6. Edit page: the days and the time are saved as before.
+7. Bus log > Map: `scheduler.realtime.read`, asked by the list and by the wakes.
+
 ## Closed slots box (by hand; 7.98.5)
 
 1. A group with 2 slots and 4 tasks: 2 are in the list, 2 in the Wait tab with their places 1 and 2, the group row says `W: 2`.

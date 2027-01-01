@@ -1,5 +1,7 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.taskscheduling.RealtimePlug
+import com.eevdf.capabilities.taskscheduling.RealtimeState
 import com.eevdf.capabilities.taskscheduling.DeadlinePlug
 import com.eevdf.capabilities.taskscheduling.SchedulerStart
 import com.eevdf.kernel.eventbus.BusLog
@@ -40,9 +42,11 @@ class HoistRankerTest {
             rtActivationHour = 0, rtActivationMinute = 0, rtActivationSecond = 0, rtSliceTimeoutSeconds = 604_800)
 
     private fun ranker(tasks: List<Task>, memberships: List<TaskMembership> = emptyList(), reachAt: (Int) -> Int = { Int.MAX_VALUE }) = HoistRanker(
-        EEVDFScheduler.withMemberships(tasks, memberships), memberships, DoorAcl(memberships, emptyList()), now, reachAt, { deadline.ask(it.deadlineQuestion(now)) })
+        EEVDFScheduler.withMemberships(tasks, memberships), memberships, DoorAcl(memberships, emptyList()), reachAt, { deadline.ask(it.deadlineQuestion(now)) }, { realtime.ask(it.realtimeQuestion(now)).state == RealtimeState.OPEN })
 
-    private val deadline = CoreRouter(Supervisor(), BusLog()).let { SchedulerStart(it); it.port(Node("task-storage", "test.kt")).connect(DeadlinePlug.READ) }
+    private val boxes = CoreRouter(Supervisor(), BusLog()).let { SchedulerStart(it); it.port(Node("task-storage", "test.kt")) }
+    private val deadline = boxes.connect(DeadlinePlug.READ)
+    private val realtime = boxes.connect(RealtimePlug.READ)
 
     private fun order(r: HoistRanker, level: List<Task>) = level.sortedBy { r.rank(it, null, 0) }.map { it.id }
 

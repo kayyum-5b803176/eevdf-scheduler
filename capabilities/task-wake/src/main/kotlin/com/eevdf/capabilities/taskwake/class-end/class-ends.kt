@@ -15,7 +15,6 @@ import com.eevdf.capabilities.taskstorage.timerState
 import com.eevdf.capabilities.taskstorage.TaskWake
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.capabilities.taskstorage.WakeReturn
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 import com.eevdf.kernel.eventbus.CardAction
 import com.eevdf.kernel.eventbus.CardButton
 import com.eevdf.kernel.eventbus.CardKind
@@ -117,14 +116,14 @@ internal class ClassEnds(private val s: WakeState) : ClassEndSwitch {
             tasks, rs.taskId, rs.startMs, now,
             dlEnabled = WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.DL),
             rtEnabled = WakePrefs.isClassEndAlertEnabled(appContext, ClassWakeRules.RT),
-            deadlineOf = s::deadlineOf,
+            nextRtClose = s::nextRtClose, deadlineOf = s::deadlineOf, realtimeOf = s::realtimeOf,
         ).filter { it.atMs > now }
         Log.d(WakeIds.TAG_END, "plan: running=${rs.running} ends=${ends.map { it.kind.name + '@' + (it.atMs - now) + "ms" }}")
         return lock.withLock {
             val due = classStore.armedEnds().filter { it.atEpochMs <= now && !WakeRules.isMissed(it.atEpochMs, now) }   // not announced yet
-            // A budget whose box does not answer now: the end that was planned for it stays.
-            val unknown = if (!rs.running) emptySet() else tasks.filter { s.deadlineUnknown(it, now) }.mapTo(HashSet()) { it.id }
-            val kept = classStore.armedEnds().filter { it.atEpochMs > now && it.kind == ClassEndRules.Kind.DL_BUDGET_SPENT && it.taskId in unknown }
+            // A budget or window whose box does not answer now: the end that was planned for it stays.
+            val unknown = if (!rs.running) emptySet() else tasks.filter { s.classUnknown(it, now) }.mapTo(HashSet()) { it.id }
+            val kept = classStore.armedEnds().filter { it.atEpochMs > now && it.taskId in unknown }
             classStore.saveArmedEnds(due + kept + ends.map { PendingClassEnd(it.taskId, it.kind, it.atMs) })
             (kept.map { it.atEpochMs } + ends.map { it.atMs }).minOrNull()
         }

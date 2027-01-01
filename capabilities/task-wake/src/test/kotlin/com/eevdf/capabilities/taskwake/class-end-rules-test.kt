@@ -1,5 +1,7 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.capabilities.taskscheduling.RealtimeAnswer
+import com.eevdf.capabilities.taskscheduling.RealtimePlug
 import com.eevdf.capabilities.taskscheduling.DeadlineAnswer
 import com.eevdf.capabilities.taskscheduling.DeadlinePlug
 import com.eevdf.capabilities.taskscheduling.SchedulerStart
@@ -20,6 +22,10 @@ class ClassEndRulesTest {
     /** The real deadline box. */
     private val line = CoreRouter(Supervisor(), BusLog()).let { SchedulerStart(it); it.port(Node("task-wake", "test.kt")).connect(DeadlinePlug.READ) }
     private val box: (Task, Long) -> DeadlineAnswer = { task, now -> line.ask(task.deadlineQuestion(now)) }
+
+    /** The real realtime box. */
+    private val windows = CoreRouter(Supervisor(), BusLog()).let { SchedulerStart(it); it.port(Node("task-wake", "test.kt")).connect(RealtimePlug.READ) }
+    private val rtBox: (Task, Long) -> RealtimeAnswer = { task, now -> windows.ask(task.realtimeQuestion(now)) }
 
     private val dl = "dl_sched_class"
     private val rt = "rt_sched_class"
@@ -45,7 +51,7 @@ class ClassEndRulesTest {
     private fun ends(
         tasks: List<Task>, running: String?, dlOn: Boolean = true, rtOn: Boolean = true, at: Long = now,
         close: (Task, Long) -> Long? = { _, after -> after + 5_500L },
-    ) = ClassEndRules.endsFor(tasks, running, start, at, dlOn, rtOn, close, deadlineOf = box)
+    ) = ClassEndRules.endsFor(tasks, running, start, at, dlOn, rtOn, close, deadlineOf = box, realtimeOf = rtBox)
 
     // ── deadline ──────────────────────────────────────────────────────────────
 
@@ -114,7 +120,7 @@ class ClassEndRulesTest {
     }
 
     @Test fun `a run with no start time has no ends`() {
-        assertTrue(ClassEndRules.endsFor(listOf(t("d", dl)), "d", 0L, now, true, true, deadlineOf = box).isEmpty())
+        assertTrue(ClassEndRules.endsFor(listOf(t("d", dl)), "d", 0L, now, true, true, { _, _ -> null }, deadlineOf = box, realtimeOf = rtBox).isEmpty())
     }
 
     // ── text and storage ──────────────────────────────────────────────────────

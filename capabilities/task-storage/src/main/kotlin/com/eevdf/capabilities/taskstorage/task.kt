@@ -8,6 +8,7 @@ import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.Load
 import com.eevdf.capabilities.taskscheduling.LoadQuestion
 import com.eevdf.capabilities.taskscheduling.QueueEntry
+import com.eevdf.capabilities.taskscheduling.RealtimeQuestion
 import com.eevdf.capabilities.taskscheduling.QuotaQuestion
 import com.eevdf.capabilities.taskscheduling.SlotLimit
 import java.util.UUID
@@ -340,10 +341,13 @@ data class Task(
 
     /**
      * Activation time expressed as seconds-since-midnight for efficient window
-     * arithmetic inside RtScheduler.
+     * arithmetic in the realtime box.
      */
     val rtActivationSecondOfDay: Long
         get() = rtActivationHour * 3_600L + rtActivationMinute * 60L + rtActivationSecond
+
+    /** What the realtime box needs to know of this task (`RealtimePlug.READ`). Without the realtime class there is no window. */
+    fun realtimeQuestion(nowMs: Long) = RealtimeQuestion(name, if (isRtConfigured) rtActiveDays else 0, rtActivationSecondOfDay, rtSliceTimeoutSeconds, nowMs)
 
     /** What the deadline box needs to know of this task (`DeadlinePlug.READ`). Without the deadline class there is no budget. */
     fun deadlineQuestion(nowMs: Long) = DeadlineQuestion(

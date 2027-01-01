@@ -147,11 +147,7 @@ class RtWindowCharacterizationTest {
     // :data's original RtScheduler always had this self-check; :core's port
     // didn't, because nothing exercised this exact shape before.
 
-    private fun rtTask(id: String, parentId: String?, isGroup: Boolean, rt: RtConfig?) = SchedTask(
-        id = id, parentId = parentId, isGroup = isGroup, isCompleted = false, isRunning = false,
-        priority = 50, timeSliceSeconds = 600L,
-        schedulerClass = if (rt != null) SchedTask.RT else SchedTask.FAIR, rt = rt,
-    )
+    private fun rtTask(id: String, parentId: String?, isGroup: Boolean, rt: RtConfig?) = RtTask(id, parentId, isGroup, isCompleted = false, rt = rt)
 
     @Test fun `group with its own active RT window counts even with only fair children`() {
         val activeRt = cfg(day(MONDAY), 9, 0, 0, 3600L)

@@ -1,8 +1,9 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.capabilities.taskscheduling.RealtimeAnswer
+import com.eevdf.capabilities.taskscheduling.RealtimeState
 import com.eevdf.capabilities.taskscheduling.DeadlineAnswer
 import com.eevdf.capabilities.taskstorage.Task
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 
 /**
  * Pure rules of the class END alert: a deadline task whose runtime budget is spent, or a realtime task whose
@@ -38,8 +39,9 @@ internal object ClassEndRules {
         nowMs: Long,
         dlEnabled: Boolean,
         rtEnabled: Boolean,
-        nextRtClose: (Task, Long) -> Long? = ClassWakePlanner::nextRtCloseAfter,
+        nextRtClose: (Task, Long) -> Long?,
         deadlineOf: (Task, Long) -> DeadlineAnswer,
+        realtimeOf: (Task, Long) -> RealtimeAnswer,
     ): List<End> {
         if (runningTaskId == null || runStartMs <= 0L || (!dlEnabled && !rtEnabled)) return emptyList()
         val byId = tasks.associateBy { it.id }
@@ -48,7 +50,7 @@ internal object ClassEndRules {
         var x: Task? = byId[runningTaskId]
         while (x != null && seen.add(x.id)) {
             if (dlEnabled && x.schedulerClass == ClassWakeRules.DL && x.isDlConfigured) dlEnd(deadlineOf(x, runStartMs), runStartMs)?.let { out += End(x.id, Kind.DL_BUDGET_SPENT, it) }
-            if (rtEnabled && x.schedulerClass == ClassWakeRules.RT && x.isRtConfigured && RtScheduler.isRtWindowActive(x, nowMs)) {
+            if (rtEnabled && x.schedulerClass == ClassWakeRules.RT && x.isRtConfigured && realtimeOf(x, nowMs).state == RealtimeState.OPEN) {
                 nextRtClose(x, nowMs)?.let { at -> out += End(x.id, Kind.RT_WINDOW_CLOSED, onTheNextSecond(at, nowMs)) }
             }
             x = x.parentId?.let { byId[it] }

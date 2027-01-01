@@ -66,6 +66,7 @@ object TaskWakeManifest : CapabilityManifest {
     // What it sends: its ring-decision questions (7.37.0) and its claim on `foreground-service` while an alert is up with the app
     // closed (7.38.0). They all leave from `alert/` (7.43.0), so each goes out by that folder's switch file first (`switchCalls`).
     override val calls: Set<Address> = setOf(
+        Address("task-scheduling", "realtime", "realtime.read"),   // a socket: when a realtime window opens and closes (7.98.6)
         Address("task-scheduling", "deadline", "deadline.read"),   // a socket: when a budget is spent and when the next period starts (7.98.2)
         Address("multi-device-sync", "alarm", "wake.check"),
         Address("alarm-ringer", "excluded-app.check"),

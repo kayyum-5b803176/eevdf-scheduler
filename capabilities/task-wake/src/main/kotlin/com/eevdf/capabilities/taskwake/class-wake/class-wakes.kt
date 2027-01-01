@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskwake
 
+import com.eevdf.capabilities.taskscheduling.RealtimeState
 import com.eevdf.capabilities.taskscheduling.DeadlineState
 import com.eevdf.kernel.eventbus.ForegroundClaimResult
 import android.content.Context
@@ -16,7 +17,6 @@ import com.eevdf.capabilities.taskstorage.timerState
 import com.eevdf.capabilities.taskstorage.TaskWake
 import com.eevdf.capabilities.taskstorage.TaskWakeDao
 import com.eevdf.capabilities.taskstorage.WakeReturn
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 import com.eevdf.kernel.eventbus.CardAction
 import com.eevdf.kernel.eventbus.CardButton
 import com.eevdf.kernel.eventbus.CardKind
@@ -88,7 +88,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
      */
     override suspend fun onClassTransition(targetMs: Long) {
         val now = System.currentTimeMillis()
-        val due = ClassWakePlanner.due(repository.getNotCompletedTasksSync(), targetMs, now, deadlineOf = s::deadlineOf)
+        val due = ClassWakePlanner.due(repository.getNotCompletedTasksSync(), targetMs, now, nextRtOpen = s::nextRtOpen, deadlineOf = s::deadlineOf)
         if (due.any { it.cause == ClassWakeCause.SLEEP_EXPIRED }) repository.wakeExpired(now)
         for (t in due) {
             if (t.cause == ClassWakeCause.SLEEP_EXPIRED) continue       // announced by the repository, once it has woken them
@@ -124,11 +124,11 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         }
         val now = System.currentTimeMillis()
         val all = repository.getNotCompletedTasksSync()
-        val unknown = all.filter { s.deadlineUnknown(it, now) }
-        if (unknown.isNotEmpty()) Log.w("TaskWake", "deadline not known, the alarm that is set stays: ${unknown.map { it.name }}")
+        val unknown = all.filter { s.classUnknown(it, now) }
+        if (unknown.isNotEmpty()) Log.w("TaskWake", "deadline or window not known, the alarm that is set stays: ${unknown.map { it.name }}")
         // The tasks with a wake still waiting for an answer: their realtime window closing is worth an alarm too.
         val waiting = lock.withLock { classPending.values.mapTo(HashSet()) { it.taskId } }
-        val wakeAt = if (wakeOn) ClassWakePlanner.nextAlarmAt(all, now, closeWatch = waiting, deadlineOf = s::deadlineOf) else null
+        val wakeAt = if (wakeOn) ClassWakePlanner.nextAlarmAt(all, now, nextRtOpen = s::nextRtOpen, closeWatch = waiting, nextRtClose = s::nextRtClose, deadlineOf = s::deadlineOf) else null
         val endAt: Long? = if (endOn) port.askPlanEnds(now) else {
             lock.withLock { classStore.saveArmedEnds(emptyList()) }
             null
@@ -164,7 +164,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
                 !ClassWakeRules.isClassWakeClass(t.schedulerClass) ||
                 !WakePrefs.isClassWakeEnabled(appContext, t.schedulerClass) ||
                 classStore.isDismissed(p.episode) ||
-                (entityOf(t, now).effectiveClass != t.schedulerClass && !s.deadlineUnknown(t, now))     // not known: it keeps waiting
+                (entityOf(t, now).effectiveClass != t.schedulerClass && !s.classUnknown(t, now))     // not known: it keeps waiting
             val alreadyCurrent = t != null && cur != null && s.isInside(cur, t.id, visible)    // the current task is the woken task, or inside the woken group
             if (dead || alreadyCurrent) {
                 if (alert.holds(WakeCard.CLASS_WAKE, p.episode)) port.stopAlert()
@@ -180,7 +180,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
 
         // 3. A card that is up for another wake (the current task changed under it) is taken back; that wake keeps waiting.
         val up = shownEpisode()
-        val upUnknown = classPending[up]?.let { visible[it.taskId] }?.let { s.deadlineUnknown(it, now) } == true
+        val upUnknown = classPending[up]?.let { visible[it.taskId] }?.let { s.classUnknown(it, now) } == true
         if (up != null && pick?.first?.episode != up && !(pick == null && upUnknown)) giveUpCardLocked()
         if (pick != null) presentClass(pick.first, pick.second, pick.third, cur, curEntity)
     }
@@ -188,7 +188,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
     /** What class a task is acting as right now, with its priority and absolute deadline. */
     private fun entityOf(t: Task, now: Long): ClassWakeRules.Entity {
         val deadline = s.deadlineOf(t, now)
-        val effective = ClassWakeRules.effectiveClass(t.schedulerClass, deadline.state == DeadlineState.ACTIVE, RtScheduler.isRtWindowActive(t, now))
+        val effective = ClassWakeRules.effectiveClass(t.schedulerClass, deadline.state == DeadlineState.ACTIVE, s.realtimeOf(t, now).state == RealtimeState.OPEN)
         return ClassWakeRules.Entity(
             effectiveClass = effective,
             rtPriority = t.rtPriority,

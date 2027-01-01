@@ -36,7 +36,7 @@ import com.eevdf.kernel.network.Address
  * The fix restores the layering the original :core / :data split already had:
  *
  *   task-scheduling  = PURE domain. SchedTask, SchedConfig, EevdfScheduler,
- *                      CpuShares, RtPolicy, QuotaRule, DeadlineRule, OrderRule. Knows nothing about
+ *                      CpuShares, the realtime rules, QuotaRule, DeadlineRule, OrderRule. Knows nothing about
  *                      Task, RunLog, Room or Android. Depends on no capability.
  *                      (This is what lived in :core/scheduler.)
  *
@@ -64,6 +64,7 @@ object TaskSchedulingManifest : CapabilityManifest {
         Address("task-scheduling", "deadline", "deadline.count"),   // a socket: what is used of the budget after many runs
         Address("task-scheduling", "load", "load.read"),   // a socket: the load of a task at one moment
         Address("task-scheduling", "load", "load.count"),   // a socket: the load after each of many runs
+        Address("task-scheduling", "realtime", "realtime.read"),   // a socket: is a realtime window open, and when does that change
         Address("task-scheduling", "slots", "slot.read"),   // a socket: who waits for a slot, and at which place
         Address("task-scheduling", "slots", "slot.check"),   // a socket: does a task that arrives get a slot at once
         Address("task-scheduling", "slots", "slot.select"),   // a socket: who gets the free slots
@@ -94,17 +95,16 @@ object TaskSchedulingManifest : CapabilityManifest {
  * Android," "depends on no capability." Publishing to the kernel event bus
  * needs a live `EventBus` instance and a place to detect the actual
  * activation/deactivation TRANSITION, not just evaluate the current window
- * state — `RtPolicy.isWindowActive` here is a stateless, side-effect-free
+ * state — the realtime box here is a stateless, side-effect-free
  * function; it has no notion of "was active a moment ago" to compare
  * against. `ListBuilderDelegate` already has exactly that: a one-shot
- * `Handler` callback armed for the precise millisecond `RtScheduler`
- * (task-storage's Task-aware wrapper around this capability's `RtPolicy`)
- * computes as the next activation-or-deactivation boundary, plus the task
+ * `Handler` callback armed for the precise millisecond the realtime
+ * box works out as the next activation-or-deactivation boundary, plus the task
  * ids that were active when that callback was armed — the actual
  * transition-detection state this capability was never meant to hold.
  *
  * `publishes` above stays as declared: this capability's domain logic
- * (`RtPolicy.isWindowActive`) is still what task-list-screen's real-owner
+ * (the realtime box) is still what task-list-screen's real-owner
  * code calls to answer the question the publish depends on, even though the
  * `bus.publish()` call itself lives one layer up.
  */
@@ -116,8 +116,4 @@ object TaskSchedulingManifest : CapabilityManifest {
  *   like `RankFairShareTasks`). Renaming the class (not just the file)
  *   touches every call site across this capability; deferred to keep this
  *   already-large phase's blast radius bounded.
- * - `scheduler-facade.kt` (was SchedulerFacade.kt) and `task-schedule-bridge.kt`
- *   (was RtScheduler.kt) were moved as separate files, not merged into one
- *   bridge file as the Phase -1 table proposed — same reasoning, deferred as
- *   a pure internal reorganization with zero external API impact.
  */

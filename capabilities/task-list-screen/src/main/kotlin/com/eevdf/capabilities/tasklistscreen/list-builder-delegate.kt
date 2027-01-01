@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen
 
+import com.eevdf.capabilities.taskscheduling.RealtimeState
 import com.eevdf.capabilities.taskstorage.SortHelper
 import android.os.Handler
 import android.os.Looper
@@ -20,7 +21,6 @@ import com.eevdf.capabilities.settingsstorage.contract.OverQuotaPrefs
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskstorage.scheduling.HoistRanker
 import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
-import com.eevdf.capabilities.taskstorage.scheduling.RtScheduler
 import com.eevdf.kernel.eventbus.Topics
 import kotlinx.coroutines.launch
 
@@ -91,7 +91,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
 
     /** Rows the Schedule tab shows at all: an exhausted DL / closed RT LEAF is not listed, groups always are. */
     private fun isScheduleEligible(c: Task, nowMs: Long): Boolean =
-        vm.deadline.mayRun(c, nowMs) || RtScheduler.isRtWindowActive(c, nowMs) ||
+        vm.deadline.mayRun(c, nowMs) || vm.realtime.mayRun(c, nowMs) ||
             c.isGroup || c.schedulerClass == "fair_sched_class"
 
     /** Settings → core → system config → over quota: at the end of its list, or only marked. */
@@ -154,10 +154,10 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
 
     // ── RT window auto-resort ─────────────────────────────────────────────────
     //
-    // Same one-shot Handler pattern as DL resort.  RtScheduler.nextResortMs()
-    // returns the ms until the next activation or deactivation across all RT
+    // Same one-shot Handler pattern as DL resort.  the realtime box
+    // says the ms until the next activation or deactivation across all RT
     // tasks.  When the callback fires, _rtResortTick bumps and flatScheduleOrder
-    // rebuilds, re-evaluating isRtWindowActive for each task.
+    // rebuilds, asking again for each task.
 
     private val _rtResortTick = MutableLiveData<Unit>()
 
@@ -171,7 +171,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
     private val rtResortHandler  = Handler(Looper.getMainLooper())
     private val rtResortRunnable = Runnable {
         // Topics.REALTIME_WINDOW_EXPIRED (rule 3): this callback fires at the
-        // exact millisecond RtScheduler computed as the next activation OR
+        // exact millisecond the realtime box worked out as the next activation OR
         // deactivation boundary among the tasks captured at schedule time —
         // the one well-defined, non-polled instant a window transition
         // actually happens, rather than something inferred by comparing
@@ -181,7 +181,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // reported here.
         val justExpired = rtActiveTaskIdsAtSchedule.filter { taskId ->
             val task = vm.activeTasks.value?.find { it.id == taskId } ?: return@filter false
-            !RtScheduler.isRtWindowActive(task, vm.clock.nowEpochMillis())
+            vm.realtime.of(task, vm.clock.nowEpochMillis()).state.let { it == RealtimeState.CLOSED || it == RealtimeState.NONE }
         }
         if (justExpired.isNotEmpty()) {
             vm.viewModelScope.launch {
@@ -195,9 +195,9 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         rtResortHandler.removeCallbacks(rtResortRunnable)
         val nowMs = vm.clock.nowEpochMillis()
         rtActiveTaskIdsAtSchedule = tasks
-            .filter { it.isRtConfigured && !it.isCompleted && RtScheduler.isRtWindowActive(it, nowMs) }
+            .filter { it.isRtConfigured && !it.isCompleted && vm.realtime.isOpen(it, nowMs) }
             .map { it.id }
-        val nextMs = RtScheduler.nextResortMs(tasks, nowMs)
+        val nextMs = tasks.filter { it.isRtConfigured && !it.isCompleted }.minOfOrNull { vm.realtime.changesInMs(it, nowMs) } ?: Long.MAX_VALUE
         if (nextMs < Long.MAX_VALUE) {
             rtResortHandler.postDelayed(rtResortRunnable, nextMs + 100L)
         }
@@ -397,7 +397,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             val cls = t.ownScheduleClass()
             val isActiveNow = when (cls) {
                 ScheduleClassFilter.DEADLINE -> vm.deadline.isActive(t, nowMs)
-                ScheduleClassFilter.REALTIME -> RtScheduler.isRtWindowActive(t, nowMs)
+                ScheduleClassFilter.REALTIME -> vm.realtime.isOpen(t, nowMs)
                 else                         -> true
             }
             if (isActiveNow) counts[cls] = (counts[cls] ?: 0) + 1
@@ -533,10 +533,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         // closest to its next window transition sorts first —
                         // time-left-before-window-closes if it's active right
                         // now, time-left-until-it-opens if it isn't yet.
-                        if (RtScheduler.isRtWindowActive(t, nowMs))
-                            RtScheduler.nextDeactivationMs(t, nowMs).toDouble()
-                        else
-                            RtScheduler.nextActivationMs(t, nowMs).toDouble()
+                        vm.realtime.changesInMs(t, nowMs).toDouble()
                     else                          -> t.virtualDeadline
                 }
             }
@@ -560,7 +557,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
 
         fun ownActive(t: Task): Boolean = t.ownScheduleClass() == filter && when (filter) {
             ScheduleClassFilter.DEADLINE -> vm.deadline.isActive(t, nowMs)
-            ScheduleClassFilter.REALTIME -> RtScheduler.isRtWindowActive(t, nowMs)
+            ScheduleClassFilter.REALTIME -> vm.realtime.isOpen(t, nowMs)
             else                         -> true
         }
 
@@ -573,7 +570,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         }
 
         // One level's children in display order; keys computed once per child, not per comparison.
-        val fairRanker = HoistRanker(effectiveTasks, memberships, acl, nowMs, { 0 }, { vm.deadline.of(it, nowMs) })
+        val fairRanker = HoistRanker(effectiveTasks, memberships, acl, { 0 }, { vm.deadline.of(it, nowMs) }, { vm.realtime.isOpen(it, nowMs) })
         fun ordered(entries: List<Task>, door: String?, listDepth: Int): List<Task> {
             if (filter == ScheduleClassFilter.FAIR) return fairRanker.order(entries, door, listDepth, toTheEnd(nowMs))   // as on the Schedule tab
             val reach = hoist.reachAt(listDepth)
@@ -970,7 +967,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
 
         if (!groupsEnabled) {
             val leaves  = tasks.filter { !it.isGroup }
-            val ordered = inOrder(leaves, null, 0, HoistRanker(leaves, emptyList(), DoorAcl(emptyList(), emptyList()), nowMs, { 0 }, { vm.deadline.of(it, nowMs) }), nowMs)
+            val ordered = inOrder(leaves, null, 0, HoistRanker(leaves, emptyList(), DoorAcl(emptyList(), emptyList()), { 0 }, { vm.deadline.of(it, nowMs) }, { vm.realtime.isOpen(it, nowMs) }), nowMs)
             return ordered.mapIndexed { index, it ->
                 val (descGroups, descTasks) = countDescendants(it.id, tasks)
                 TaskDisplayItem(it, 0,
@@ -981,7 +978,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     effectiveQuotaWarning  = vm.quota.isNearly(it, nowMs),
                     queueNumber            = "${index + 1}",
                     isDlActive             = vm.deadline.isActive(it, nowMs),
-                    isRtActive             = RtScheduler.isRtWindowActive(it, nowMs))
+                    isRtActive             = vm.realtime.isOpen(it, nowMs))
             }
         }
 
@@ -1003,7 +1000,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
 
         // One ranker per rebuild (memoised bottom-up). It decides the order of every list; the drill level below uses the same one,
         // so both views show the same order.
-        val ranker = HoistRanker(effectiveTasks, memberships, acl, nowMs, hoistNow()::reachAt, { vm.deadline.of(it, nowMs) })
+        val ranker = HoistRanker(effectiveTasks, memberships, acl, hoistNow()::reachAt, { vm.deadline.of(it, nowMs) }, { vm.realtime.isOpen(it, nowMs) })
 
         fun addLevel(
             parentId: String?,
@@ -1037,7 +1034,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 val quotaExceeded   = parentQuotaExceeded || vm.quota.isOver(task, nowMs)
                 val quotaWarning    = !quotaExceeded && (parentQuotaWarning || vm.quota.isNearly(task, nowMs))
                 val isTaskDlActive  = vm.deadline.isActive(task, nowMs)
-                val isTaskRtActive  = RtScheduler.isRtWindowActive(task, nowMs)
+                val isTaskRtActive  = vm.realtime.isOpen(task, nowMs)
                 counter[0]++
                 val number = if (parentNumber.isEmpty()) "${counter[0]}" else "$parentNumber.${counter[0]}"
                 val (descGroups, descTasks) = countDescendants(task.id, tasks, hiddenKids)
@@ -1200,7 +1197,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         val children = acl.visibleChildren(effectiveTasks.filter { it.parentId == frameId }, inheritedDoor, frameId)
         val rlRanks = EEVDFScheduler.relativeLagRanks(children)   // relative-lag numbers for this level's groups
         // Same ranker and ordering as buildScheduleList's flat outline; the list's depth is counted from the real top list.
-        val ranker    = HoistRanker(effectiveTasks, memberships, acl, nowMs, hoistNow()::reachAt, { vm.deadline.of(it, nowMs) })
+        val ranker    = HoistRanker(effectiveTasks, memberships, acl, hoistNow()::reachAt, { vm.deadline.of(it, nowMs) }, { vm.realtime.isOpen(it, nowMs) })
         val listDepth = ranker.listDepth(frameId, inheritedDoor)
         inOrder(children, inheritedDoor, listDepth, ranker, nowMs).forEach { entry ->
             val isMembership = entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)
@@ -1234,11 +1231,11 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 queueNumber      = number,
                 isDlActive       = vm.deadline.isActive(task, nowMs),
                 isDlGroupHoisted = task.isGroup && vm.deadline.isActive(task, nowMs),
-                isRtActive       = RtScheduler.isRtWindowActive(task, nowMs),
-                isRtGroupHoisted = task.isGroup && RtScheduler.isRtWindowActive(task, nowMs),
+                isRtActive       = vm.realtime.isOpen(task, nowMs),
+                isRtGroupHoisted = task.isGroup && vm.realtime.isOpen(task, nowMs),
                 isDlHoistedByDescendant = task.isGroup && !vm.deadline.isActive(task, nowMs) &&
                     ranker.rank(entry, inheritedDoor, listDepth).tier == HoistRanker.TIER_DL,
-                isRtHoistedByDescendant = task.isGroup && !RtScheduler.isRtWindowActive(task, nowMs) &&
+                isRtHoistedByDescendant = task.isGroup && !vm.realtime.isOpen(task, nowMs) &&
                     ranker.rank(entry, inheritedDoor, listDepth).tier == HoistRanker.TIER_RT,
                 isJumpHighlighted = task.id == highlightTaskId,
                 relativeLag      = rlRanks[entry.id]))
