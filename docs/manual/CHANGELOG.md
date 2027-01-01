@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.14 — moved tasks start fair, lost groups come back
+
+`versionName` 7.98.13 → 7.98.14, `versionCode` untouched. No database change; going back is installing 7.98.13. Not compiled for Android here; the new compile messages are Android names only. 10 tests of the box, 55,000 random steps on the real `TaskRepository` and a real SQLite, and the 5,400 older random steps with the same result as before.
+
+- **A moved task starts at the average of its new list** (bug 8), as a new one does. It kept the VRT of its old list: moved from a list at 5 to one at 1000 to 1200 it was first for a long time; now it starts at 1100. A sleeping one is placed when it wakes. New reason `move` for a VRT change.
+- **Deleting a group takes its finished tasks too** (bug 9). They stayed behind in a group that was gone. A task that is also a hardlink outside that group stays, in that place.
+- Found by the random steps: a task with two places inside the same deleted group stayed behind without a group. Repaired.
+- **Groups inside each other are shown again** (bug 15). When the app starts and after a sync, one of each such loop goes back to the top list with everything in it; every phone takes the same one. New question `link.home.select` in the hardlink box.
+
 ## 7.98.13 — hardlink.check: where a task may go
 
 `versionName` 7.98.12 → 7.98.13, `versionCode` untouched. No database change; going back is installing 7.98.12. Not compiled for Android here; the new compile messages are Android names only. 6 tests of the box, the random steps on the real `TaskRepository` and a real SQLite (every step that is not allowed is refused, and no other), and the 5,400 random steps without hardlinks as before. Step 2 of 6.

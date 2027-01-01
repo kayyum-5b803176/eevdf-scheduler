@@ -122,6 +122,10 @@ abstract class TaskDao {
     @Query("SELECT * FROM tasks WHERE isCompleted = 0 AND parentId IS :parentId")
     abstract suspend fun getChildrenOf(parentId: String?): List<Task>
 
+    /** As [getChildrenOf], the finished ones too: what goes when the group is deleted. */
+    @Query("SELECT * FROM tasks WHERE parentId = :parentId")
+    abstract suspend fun getAllChildrenOf(parentId: String): List<Task>
+
     /** All group tasks (containers) that are not completed. */
     @Query("SELECT * FROM tasks WHERE isGroup = 1 AND isCompleted = 0 ORDER BY name ASC")
     abstract fun getActiveGroups(): LiveData<List<Task>>

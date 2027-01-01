@@ -45,6 +45,8 @@ enum class MoveReason {
     SLOT,
     /** A hardlink became the task's home. */
     HOME,
+    /** Its home is another group now (7.98.14). */
+    MOVE,
     /** Another weight; the VRT stays. */
     WEIGHT;
 

@@ -58,6 +58,8 @@ internal class SyncReconcileDelegate(private val vm: TaskViewModel) {
             // Sync does not carry identities either (each device numbers its own, like a
             // PID): a task that just arrived from another phone has none here yet.
             vm.repository.repairIdentities()
+            // Two phones can each move a group into the other; then neither is shown.
+            vm.repository.openLoops()
             // The ViewModel's LiveData setters and the timer engine's
             // CountDownTimer both belong to the main thread.
             withContext(Dispatchers.Main) { reconcile() }

@@ -184,6 +184,7 @@ The rules of hardlinks and symlinks (7.98.13); the page with all of them is docs
 | Name | In the code | What it does | Called by |
 |---|---|---|---|
 | `link.hardlink.check` | `Address("task-links", "hardlink", "hardlink.check")` | a socket: may a task be in these groups | task-storage |
+| `link.home.select` | `Address("task-links", "hardlink", "home.select")` | a socket: which tasks must go to the top list, because they are inside themselves | task-storage |
 
 ### task-list-screen
 

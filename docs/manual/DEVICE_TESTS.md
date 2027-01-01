@@ -449,3 +449,10 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 3. Links page, hardlink of A into B: "That would nest the group inside itself". A symlink of T into T's own group still works.
 4. New task: the picker shows every group.
 5. System config, Map: `link.hardlink.check` is asked by `task-storage`.
+
+## Moving, deleting, lost groups (by hand, 7.98.14)
+
+1. Move a task into a group whose tasks have run much more: it is not first there for a long time, its VRT is about the average.
+2. Delete a group with a finished task inside: the task is gone from the Completed tab too.
+3. Groups that disappeared before 7.98.13 because one was put into the other: after the start one of them is in the top list, with everything in it.
+4. Two phones, not connected: on one move group A into B, on the other B into A. Connect and sync: both phones show both groups, the same one in the top list.

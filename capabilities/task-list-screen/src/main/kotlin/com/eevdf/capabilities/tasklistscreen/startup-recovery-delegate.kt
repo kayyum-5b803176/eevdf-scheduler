@@ -1,9 +1,11 @@
 package com.eevdf.capabilities.tasklistscreen
 
+import androidx.lifecycle.viewModelScope
 import com.eevdf.capabilities.runhistory.RunSession
 import com.eevdf.capabilities.taskstorage.TaskTimerState
 import com.eevdf.capabilities.taskstorage.timerState
 import com.eevdf.capabilities.taskstorage.withTimerState
+import kotlinx.coroutines.launch
 
 /**
  * Three-step startup / app-kill recovery, run once from `init{}` inside a
@@ -30,6 +32,8 @@ import com.eevdf.capabilities.taskstorage.withTimerState
 internal class StartupRecoveryDelegate(private val vm: TaskViewModel) {
 
     suspend fun recover() {
+        // On its own, so that the alarm and the timer do not wait for it.
+        vm.viewModelScope.launch { vm.repository.openLoops() }
         vm.interrupt.postInterruptTask(vm.repository.getInterruptTask())
         vm.interrupt.postInterruptTaskB(vm.repository.getInterruptTaskB())
 

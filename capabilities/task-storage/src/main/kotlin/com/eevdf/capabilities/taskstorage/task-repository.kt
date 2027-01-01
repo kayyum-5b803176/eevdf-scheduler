@@ -146,10 +146,7 @@ class TaskRepository @Inject constructor(
         hardlink.refused(taskId, listOf(hostGroupId), moves = false)[hostGroupId]?.let { return@withContext it }
         val membership = TaskMembership(taskId = taskId, groupId = hostGroupId, newChildrenHidden = newChildrenHidden)
         val active    = dao.getActiveTasksSync()
-        val awake     = sleep.awake(active)
-        // In a hidden group: among its own children that do not sleep themselves, as for a new task.
-        val pool      = if (awake != null && awake.any { it.id == hostGroupId }) awake else active.filter { !it.isAsleep }
-        val listed    = withHardlinks(pool, hostGroupId).filter { it.parentId == hostGroupId }
+        val listed    = listForNew(active, hostGroupId)
         val placement = Task(id = membership.id, name = "", parentId = hostGroupId, priority = 1, timeSliceSeconds = 0L)
         val start     = startAmong(placement, listed)
         taskMembershipDao.insert(membership.copy(vruntime = start))
@@ -308,6 +305,21 @@ class TaskRepository @Inject constructor(
         return (if (groupId in hidden) shown else withHardlinks(shown, groupId)).filter { it.parentId == groupId }
     }
 
+    /** Among whom something that comes into [groupId] starts. In a hidden group: its own children that do not sleep themselves, as for a new task. */
+    private suspend fun listForNew(active: List<Task>, groupId: String?): List<Task> {
+        val awake = sleep.awake(active)
+        val pool  = if (awake != null && (groupId == null || awake.any { it.id == groupId })) awake else active.filter { !it.isAsleep }
+        return withHardlinks(pool, groupId).filter { it.parentId == groupId }
+    }
+
+    /** [task] came into another group and starts there like a new one (7.98.14). A sleeping one is placed when it wakes. */
+    private suspend fun placeMoved(task: Task, event: Long) {
+        if (task.isAsleep || task.isCompleted) return
+        val others = listForNew(dao.getActiveTasksSync(), task.parentId).filter { it.id != task.id }
+        port.moveVrt(task.id, startAmong(task, others), MoveReason.MOVE, event)
+        order.settle()
+    }
+
     private suspend fun insertResolved(task: Task) {
         val rawActive = dao.getActiveTasksSync()
         // A task created in a semaphore group ARRIVES: back of the queue, and it
@@ -347,7 +359,10 @@ class TaskRepository @Inject constructor(
     }
 
     /** Saves [wanted]. A group it may not be in ([refusedGroups]) is not taken over: everything else is saved and it stays where it was. */
-    suspend fun update(wanted: Task) = withContext(Dispatchers.IO) {
+    suspend fun update(wanted: Task) = save(wanted, clock.nowEpochMillis())
+
+    /** [moveEvent]: tells this move of the VRT from others, see [MoveReason.id]. */
+    private suspend fun save(wanted: Task, moveEvent: Long) = withContext(Dispatchers.IO) {
         val prev = dao.getTaskById(wanted.id)
         val refusal = wanted.parentId?.takeIf { prev != null && prev.parentId != it }?.let { hardlink.refused(wanted.id, listOf(it), moves = true)[it] }
         if (refusal != null) android.util.Log.w("TaskRepository", "${wanted.id} stays in its group: $refusal")
@@ -370,6 +385,7 @@ class TaskRepository @Inject constructor(
         // The identity is owned by changeIdentityKind, never by a caller's (possibly
         // stale) copy — TaskDao.update keeps the stored one, for this and every other full-row write.
         dao.update(toWrite)
+        if (prev != null && prev.parentId != toWrite.parentId) placeMoved(toWrite, moveEvent)
         propagateInheritedLoadFactor(task.id, task.loadFactor)
         propagateInheritedTimeSlice(task.id, task.timeSliceSeconds, hashSetOf(task.id))
         if (prev != null) {
@@ -382,6 +398,20 @@ class TaskRepository @Inject constructor(
             }
         }
         news.saved(task.id)
+    }
+
+    /**
+     * Groups that are inside each other are shown nowhere: one of each such loop goes back to the top list, with all that is in it (7.98.14).
+     * They come from a sync (two phones, each moved one into the other) or from before 7.98.13. Every device takes the same one and, with
+     * the same event, makes the same move of its VRT.
+     */
+    suspend fun openLoops(): Int = withContext(Dispatchers.IO) {
+        val out = hardlink.loops().mapNotNull { dao.getTaskById(it) }
+        for (task in out) {
+            android.util.Log.w("TaskRepository", "${task.id} was inside itself; it goes to the top list")
+            save(task.copy(parentId = null), moveEvent = 0L)
+        }
+        out.size
     }
 
     /**
@@ -508,8 +538,9 @@ class TaskRepository @Inject constructor(
      * completed task's other membership placements are just leftover rows to
      * clean up together with it, never a reason to keep it alive.
      */
-    private suspend fun forceDelete(task: Task, seen: MutableSet<String> = hashSetOf(task.id)) {
-        if (task.isGroup) deleteDescendants(task.id, seen)
+    private suspend fun forceDelete(task: Task, going: MutableSet<String> = HashSet()) {
+        going += task.id
+        if (task.isGroup) deleteDescendants(task.id, going)
         dao.delete(task)
         interruptReturnDao.clearByTask(task.id)
         loadFactorDao.clearByTask(task.id)
@@ -556,8 +587,9 @@ class TaskRepository @Inject constructor(
      * NOT used by [clearCompleted] — see [forceDelete]'s doc comment for why
      * completion specifically bypasses promotion.
      */
-    private suspend fun deleteOrPromote(task: Task, seen: MutableSet<String> = hashSetOf(task.id)) {
-        val remaining = taskMembershipDao.getForTask(task.id)
+    private suspend fun deleteOrPromote(task: Task, going: MutableSet<String> = HashSet()) {
+        // A place in a group that is going too is no home to move to.
+        val remaining = taskMembershipDao.getForTask(task.id).filter { it.groupId !in going }
         if (remaining.isNotEmpty()) {
             val promoted = remaining.first()
             // The old real placement is gone: forget every rule keyed by this task,
@@ -579,7 +611,7 @@ class TaskRepository @Inject constructor(
             }
             return
         }
-        forceDelete(task, seen)
+        forceDelete(task, going)
     }
 
     suspend fun delete(task: Task) = withContext(Dispatchers.IO) {
@@ -590,10 +622,10 @@ class TaskRepository @Inject constructor(
         Unit
     }
 
-    /** [seen]: what is being deleted already, so that it ends when groups are inside each other. */
-    private suspend fun deleteDescendants(parentId: String, seen: MutableSet<String>) {
-        val children = dao.getChildrenOf(parentId)
-        children.forEach { child -> if (seen.add(child.id)) deleteOrPromote(child, seen) }
+    /** [going]: what is being deleted, so that it ends when groups are inside each other. */
+    private suspend fun deleteDescendants(parentId: String, going: MutableSet<String>) {
+        val children = dao.getAllChildrenOf(parentId)
+        children.forEach { child -> if (child.id !in going) deleteOrPromote(child, going) }
     }
 
     suspend fun markCompleted(task: Task) = withContext(Dispatchers.IO) {

@@ -21,7 +21,7 @@ import java.util.Random
 @Config(sdk = [34], application = android.app.Application::class)
 class HardlinkRulesTest {
 
-    private val knownBroken = setOf(LinkRule.R1_HOME, LinkRule.R5_START, LinkRule.R7_LAG, LinkRule.R9_DELETE)
+    private val knownBroken = setOf(LinkRule.R7_LAG)
 
     @Test
     fun `only the rules that are known to be broken break`() = runBlocking {
@@ -45,6 +45,22 @@ class HardlinkRulesTest {
             assertEquals("new" to 90L, db.taskDao().getTaskById("a")!!.name to db.taskDao().getTaskById("b")!!.timeSliceSeconds)
             repo.delete(db.taskDao().getTaskById("a")!!)
             assertEquals(emptyList<Task>(), db.taskDao().getAllTasksForBackup())
+        } finally { db.close() }
+    }
+
+    /** Two phones each moved a group into the other one; a task is in it. */
+    @Test(timeout = 60_000)
+    fun `groups that are inside each other are shown again`() = runBlocking {
+        val db = database()
+        try {
+            val repo = RandomSteps(db, Random(1)).repo
+            fun task(id: String, parent: String?, vrt: Double, group: Boolean = false) = Task(id = id, name = id, priority = 4, timeSliceSeconds = 60L, isGroup = group, parentId = parent, vruntime = vrt)
+            listOf(task("a", "b", 5.0, true), task("b", "a", 5.0, true), task("x", "b", 7.0), task("other", null, 1000.0)).forEach { db.taskDao().insert(it) }
+            assertEquals(1, repo.openLoops())
+            val now = db.taskDao().getAllTasksForBackup().associateBy { it.id }
+            assertEquals(listOf(null, "a", "b"), listOf("a", "b", "x").map { now.getValue(it).parentId })
+            assertEquals(1000.0, now.getValue("a").vruntime, 1e-6)
+            assertEquals(0, repo.openLoops())
         } finally { db.close() }
     }
 
