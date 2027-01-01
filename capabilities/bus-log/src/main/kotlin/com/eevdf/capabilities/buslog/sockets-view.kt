@@ -65,6 +65,7 @@ object SocketsView {
             val asked = "${number(line.asked)} · ${number(line.failed)} failed"
             out += if (line.failed > 0) Part.Line("Asked", asked, NetworkMap.toneOf(Level.ATTENTION)) else Part.Line("Asked", asked)
             out += Part.Line("Slowest", millis(line.slowestMicros))
+            if (line.problemAtMs > 0) out += Part.Line("Last problem", time(line.problemAtMs))
             if (line.question.isNotEmpty()) { out += Part.Line("Last question", line.question); out += Part.Line("Last answer", line.answer) }
         }
         val seen = socket.lines.flatMap { it.seen }.sortedByDescending { it.atMs }

@@ -2,7 +2,6 @@ package com.eevdf.kernel.network
 
 import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.eventbus.CapabilityManifest
-import com.eevdf.kernel.eventbus.PacketResult
 import com.eevdf.kernel.eventbus.Topic
 import com.eevdf.kernel.supervisor.Supervisor
 import org.junit.Assert.assertEquals
@@ -16,7 +15,6 @@ class SocketTest {
     private val log = BusLog()
     private val net = CoreRouter(Supervisor(), log)
     private val line = net.port(Node("screen", "row.kt")).connect(double)
-    private fun rows(result: PacketResult) = log.events.value.filter { it.packet?.result == result }
     private fun stats() = net.sockets().single()
 
     @Test fun `it answers, and is counted`() {
@@ -35,14 +33,13 @@ class SocketTest {
         assertEquals(SocketState.READY, stats().state)
     }
 
-    @Test fun `a question that breaks the box costs only itself, and the log says where`() {
+    @Test fun `a question that breaks the box costs only itself, and its counters say which and where`() {
         net.answer(double, "twice-switch.kt") { if (it == 7) error("seven") else it * 2 }
         repeat(100) { assertEquals(if (it == 7) -1 else it * 2, line.ask(it)) }
         assertEquals(1L, stats().lines.single().failed)
-        val row = rows(PacketResult.FAILED).single().packet!!
-        assertEquals("math/twice/twice-switch.kt", row.problemHop)
-        assertEquals("7", row.request)
-        assertTrue(row.reply, row.reply.startsWith("seven"))
+        val told = stats().lines.single()
+        assertTrue(told.problem, told.problem.startsWith("seven (socket-test.kt:") && told.problem.endsWith("when asked: 7"))
+        assertTrue(told.problemAtMs > 0)
     }
 
     @Test fun `a box that only fails is closed, asked no more, and never throws at the asker`() {
@@ -54,12 +51,12 @@ class SocketTest {
         assertEquals(1000L, stats().lines.single().failed)
     }
 
-    @Test fun `thousands of questions leave a few rows, and other messages stay in the log`() {
+    @Test fun `no question is in the log of the packets, good, failed or refused`() {
         log.record("something", "else", "kept")
+        line.ask(1)
         net.answer(double, "twice-switch.kt") { if (it % 3 == 0) error("third") else it }
         repeat(20_000) { line.ask(it) }
-        assertTrue(log.events.value.size <= 4)
-        assertTrue(log.events.value.any { it.payload == "kept" })
+        assertEquals(listOf("kept"), log.events.value.map { it.payload })
     }
 
     @Test fun `a wrong type is a failure like any other`() {
@@ -99,7 +96,7 @@ class SocketTest {
         strict.answer(double, "twice-switch.kt") { it * 2 }
         assertEquals(6, strict.port(Node("screen", "row.kt")).connect(double).ask(3))
         assertEquals(-1, strict.port(Node("thief", "x.kt")).connect(double).ask(3))
-        assertEquals("thief/manifest.kt", rows(PacketResult.DENIED).single().packet!!.problemHop)
+        assertEquals("not allowed by thief/manifest.kt", strict.sockets().single().lines.first { it.fromService == "thief" }.problem)
         assertThrows(IllegalStateException::class.java) { strict.answer(Socket<Int, Int>(Address("math", "twice", "other.read"), 0), "x.kt") { it } }
     }
 

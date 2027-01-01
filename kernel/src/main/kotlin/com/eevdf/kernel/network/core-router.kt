@@ -87,7 +87,7 @@ class CoreRouter(
         check(previous == null) { "$address already has a handler; an endpoint has exactly one." }
     }
 
-    private val sockets = Sockets(busLog, rules)
+    private val sockets = Sockets(rules)
 
     /** [inside], in [file] of its box, answers [socket] from now on (7.98.0). As with [serve], the manifest must declare it, and a second one fails at once. */
     fun <Q : Any, A : Any> answer(socket: Socket<Q, A>, file: String, inside: (Q) -> A) = sockets.answer(socket, file, inside)

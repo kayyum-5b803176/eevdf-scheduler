@@ -87,8 +87,6 @@ data class PacketInfo(
     val peerSpeaks: List<Int> = emptyList(),
     /** The folder of the receiving capability, for the route (7.93.0); empty for its top folder. */
     val toFolder: String = "",
-    /** Not a packet but questions through a socket (7.98.0): how many of this kind so far. 0 for a packet. */
-    val socketCount: Long = 0,
 )
 
 /** What one member did with its copy of a multicast (7.65.0): [result] is how it ended, [atMicros] how long after sending its copy arrived. */
@@ -157,16 +155,6 @@ class BusLog(
     @Synchronized
     fun recordPacket(topicName: String, publisherId: String, payload: String, packet: PacketInfo, nowMs: Long = clock.nowEpochMillis()) =
         add(BusRecord(nextId.getAndIncrement(), topicName, publisherId, payload, nowMs, packet))
-
-    /**
-     * Records a socket (7.98.0): one row for each connection and result, the newest replaces the one before. Rows that are drawn ask hundreds
-     * of times a second; a row for each would push everything else out of the log.
-     */
-    @Synchronized
-    fun recordSocket(topicName: String, publisherId: String, payload: String, packet: PacketInfo, nowMs: Long = clock.nowEpochMillis()) {
-        _events.value = _events.value.filterNot { it.packet != null && it.packet.socketCount > 0 && it.topicName == topicName && it.packet.fromNode == packet.fromNode && it.packet.result == packet.result }
-        add(BusRecord(nextId.getAndIncrement(), topicName, publisherId, payload, nowMs, packet))
-    }
 
     /** Records a multicast send (7.65.0): one row, with [multicast] as data and [payload] as the full text for Copy. */
     @Synchronized

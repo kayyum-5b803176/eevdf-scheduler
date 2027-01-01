@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.17 — sockets are out of the log of the packets
+
+`versionName` 7.98.16 → 7.98.17, `versionCode` untouched. No database change; going back is installing 7.98.16. Not compiled for Android here; no new compile message. 211 tests of the kernel, 70 of the bus log page. The same messages through the page of 7.97.0, before sockets, and this one give the same Traffic and Rules, and the same Map with the row of `task-links` more.
+
+- **Sockets no longer write rows into the log** that holds the last 500 messages. They were hidden on the page since 7.98.16 but still took places, so Traffic had less history, and each of them drew the page again once a second.
+- **`bus-log.kt` is the file of 7.97.0 again**, without a trace of sockets. Less code in the bus, nothing new.
+- **Nothing is lost:** the reason of a failure, the question that caused it, the file and line, and now also when it was, are with the socket's own counters, in the Sockets tab.
+- The Sockets tab looks at the counters once a second while the page is open.
+- The row was written on the thread that asks, often the screen's, 0.25 to 0.6 ms on a computer: the known flaw in `docs/pending/scroll-speed.md` is gone.
+
 ## 7.98.16 — sockets have their own tab
 
 `versionName` 7.98.15 → 7.98.16, `versionCode` untouched. No database change; going back is installing 7.98.15. Only the bus log page changes, the bus itself does not. Not compiled for Android here; no new compile message. 70 tests of the page.

@@ -1,18 +1,15 @@
 package com.eevdf.kernel.network
 
 import com.eevdf.kernel.crashguard.CrashIsolation
-import com.eevdf.kernel.eventbus.BusLog
-import com.eevdf.kernel.eventbus.PacketInfo
-import com.eevdf.kernel.eventbus.PacketResult
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.LongAdder
 
 /**
  * The second kind of connection (7.98.0), for an answer that is needed at once, such as the numbers of a row while it is drawn. A packet is
  * checked and written down at every hop, every time. A socket is checked once, when it is connected; after that a question goes straight to
- * the box that answers, and is still counted, sampled and, when it fails, written to the log.
+ * the box that answers, and is still counted and sampled. Nothing of it is in the log of the packets (7.98.17): a packet is something that
+ * happened, a socket something that exists, with a state and counters ([SocketStats], the Sockets tab of the bus log).
  *
  * A box declares the socket in its `*-plug.kt` file, the only file of it that others may use. [ifBroken] is what the asker gets when the box is
  * missing, closed or fails: it must say "not known" and never look like a real answer.
@@ -28,6 +25,8 @@ enum class SocketState { READY, MISSING, CLOSED }
 class LineStats(
     val fromService: String, val fromFile: String, val asked: Long, val failed: Long, val slowestMicros: Double,
     val question: String, val answer: String, val problem: String, val seen: List<SeenQuestion>,
+    /** When [problem] was last seen; 0 when there was none. */
+    val problemAtMs: Long = 0L,
 )
 
 /** One question while the socket was watched. */
@@ -37,15 +36,15 @@ class SocketStats(val address: String, val service: String, val folder: String, 
 
 /** An asker's end of a socket. Get it once with [Port.connect] and keep it. */
 class Line<Q : Any, A : Any> internal constructor(
-    private val from: Node, private val socket: Socket<Q, A>, private val outlet: Outlet, private val refusedBy: String?, private val log: BusLog,
+    private val from: Node, private val socket: Socket<Q, A>, private val outlet: Outlet, private val refusedBy: String?,
 ) {
     private val asked = LongAdder()
     private val failed = LongAdder()
     private var turn = 0                              // only spreads the samples; a lost count does not matter
-    private val rowAt = AtomicLong(0)
     @Volatile private var slowest = 0L
     @Volatile private var lastQuestion: Any? = null
     @Volatile private var lastAnswer: Any? = null
+    @Volatile private var why = ""
     @Volatile private var problem = ""
     @Volatile private var problemAt = 0L
     private val seen = ArrayDeque<SeenQuestion>()
@@ -54,9 +53,9 @@ class Line<Q : Any, A : Any> internal constructor(
     fun ask(question: Q): A {
         asked.increment()
         val inside = outlet.inside
-        if (refusedBy != null) return broken(question, PacketResult.DENIED, "not allowed by $refusedBy", null)
-        if (inside == null) return broken(question, PacketResult.NO_ROUTE, "nothing answers there", null)
-        if (outlet.isResting()) return broken(question, PacketResult.UNAVAILABLE, "closed after ${Sockets.CLOSE_AFTER} failures in a row: ${outlet.why}", null)
+        if (refusedBy != null) return broken(question, "not allowed by $refusedBy", null)
+        if (inside == null) return broken(question, "nothing answers there", null)
+        if (outlet.isResting()) return broken(question, "closed after ${Sockets.CLOSE_AFTER} failures in a row: ${outlet.why}", null)
         val timed = outlet.watched || (turn++ and Sockets.SAMPLE) == 0
         val began = if (timed) System.nanoTime() else 0L
         val answer = try {
@@ -65,7 +64,7 @@ class Line<Q : Any, A : Any> internal constructor(
         } catch (e: Throwable) {
             if (e is VirtualMachineError || e is LinkageError || e is ThreadDeath) throw e
             outlet.failed(e)
-            return broken(question, PacketResult.FAILED, outlet.why, e)
+            return broken(question, outlet.why, e)
         }
         outlet.worked()
         if (timed) sample(question, answer, System.nanoTime() - began)
@@ -76,40 +75,28 @@ class Line<Q : Any, A : Any> internal constructor(
         if (took > slowest) slowest = took
         lastQuestion = question
         lastAnswer = answer
-        val now = System.currentTimeMillis()
         if (outlet.watched) synchronized(seen) {
             if (seen.size >= Sockets.SEEN) seen.removeFirst()
-            seen.addLast(SeenQuestion(now, "$question", "$answer"))
+            seen.addLast(SeenQuestion(System.currentTimeMillis(), "$question", "$answer"))
         }
-        val last = rowAt.get()
-        if (now - last >= Sockets.ROW_MILLIS && rowAt.compareAndSet(last, now)) row(PacketResult.OK, "$question", "$answer", asked.sum())
     }
 
-    private fun broken(question: Q, result: PacketResult, why: String, error: Throwable?): A {
+    private fun broken(question: Q, reason: String, error: Throwable?): A {
         failed.increment()
         val now = System.currentTimeMillis()
-        // The first one of each kind at once, then one a second: a list that asks 300 times would bury the log.
-        if (why != problem || now - problemAt >= Sockets.ROW_MILLIS) {
-            problem = why
+        // The first one of each kind at once, then one a second: a list asks 300 times.
+        if (reason != why || now - problemAt >= Sockets.REPORT_MILLIS) {
+            why = reason
+            problem = if (error == null) reason else "$reason, when asked: $question"
             problemAt = now
-            row(result, "$question", why, failed.sum())
             if (error != null) CrashIsolation.report(outlet.address.service, error)
         }
         return socket.ifBroken
     }
 
-    private fun row(result: PacketResult, question: String, reply: String, count: Long) {
-        val to = outlet.address
-        log.recordSocket("net:$to", from.service, "→ $question  [from $from, socket]\n← $reply", PacketInfo(
-            packetId = 0, address = "$to", endpoint = to.endpoint, toFolder = to.switch, fromService = from.service, toService = to.service, fromNode = "$from",
-            local = from.service == to.service, result = result, elapsedMillis = 0, request = question, reply = reply, hops = emptyList(),
-            problemHop = if (result == PacketResult.OK) null else refusedBy ?: outlet.place, socketCount = count,
-        ))
-    }
-
     internal fun stats() = LineStats(
         from.service, from.name, asked.sum(), failed.sum(), slowest / 1_000.0, lastQuestion?.toString().orEmpty(), lastAnswer?.toString().orEmpty(), problem,
-        synchronized(seen) { seen.toList() },
+        synchronized(seen) { seen.toList() }, problemAt,
     )
 
     internal fun forget() = synchronized(seen) { seen.clear() }
@@ -149,7 +136,7 @@ internal class Outlet(val address: Address) {
 }
 
 /** All sockets of the app. A box and its askers may come in any order. */
-internal class Sockets(private val log: BusLog, private val rules: AccessRules) {
+internal class Sockets(private val rules: AccessRules) {
     private val outlets = ConcurrentHashMap<Address, Outlet>()
 
     private fun outlet(address: Address) = outlets.getOrPut(address) { Outlet(address) }
@@ -176,7 +163,7 @@ internal class Sockets(private val log: BusLog, private val rules: AccessRules) 
             else -> null
         }
         val outlet = outlet(to)
-        return outlet.lines.getOrPut(from) { Line(from, socket, outlet, refusedBy, log) } as Line<Q, A>
+        return outlet.lines.getOrPut(from) { Line(from, socket, outlet, refusedBy) } as Line<Q, A>
     }
 
     fun stats() = outlets.values.map { it.stats() }.sortedBy { it.address }
@@ -191,7 +178,7 @@ internal class Sockets(private val log: BusLog, private val rules: AccessRules) 
     companion object {
         const val CLOSE_AFTER = 5
         const val REST_NANOS = 30_000_000_000L
-        const val ROW_MILLIS = 1_000L
+        const val REPORT_MILLIS = 1_000L
         const val SAMPLE = 63                 // one question of 64 is timed and kept
         const val SEEN = 100
     }

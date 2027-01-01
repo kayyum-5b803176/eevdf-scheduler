@@ -77,6 +77,9 @@ class BusLogActivity : ScreenActivity() {
     private fun choice() = TrafficFilter.Choice(selectedTopics.toSet(), problemsOnly, showInside, selectedVersions.toSet())
 
     private var currentTab = 0
+
+    /** What the first row of Traffic says about the sockets now. */
+    private var socketWarning = ""
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     private val preciseTimeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault())
 
@@ -89,6 +92,7 @@ class BusLogActivity : ScreenActivity() {
         screen.menuItem("clear").onClick { confirmClearLog() }
         screen.menuItem("about").onClick { showAbout() }
         screen.tabs.onSelect { currentTab = it }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { followSockets() } }
 
         // repeatOnLifecycle so collection pauses/resumes with the Activity instead of leaking a live collector while backgrounded.
         // collectLatest + a short delay folds a burst of events into one redraw: the panels are rebuilt whole each time.
@@ -96,15 +100,23 @@ class BusLogActivity : ScreenActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 bus.log.collectLatest { records ->
                     delay(REFRESH_DELAY_MS)
-                    // A socket is no message: its rows in the log only say that its counters moved, and it has its own tab.
-                    allRecords = records.filter { (it.packet?.socketCount ?: 0) == 0L }
+                    allRecords = records
                     // A topic the filter is pinned to can fall out of the log entirely (buffer eviction, or Clear log) — pruning it
                     // here is what makes "fall back to All when nothing's left for this topic" happen, rather than leaving the
                     // user stuck on a permanently empty filtered view.
-                    selectedTopics.retainAll(allRecords.map { it.topicName }.toHashSet())
+                    selectedTopics.retainAll(records.map { it.topicName }.toHashSet())
                     refresh()
                 }
             }
+        }
+    }
+
+    /** Sockets are not in the log, so nothing tells that their counters moved: looked at once a second while the page is open. */
+    private suspend fun followSockets() {
+        while (true) {
+            delay(SOCKETS_LOOK_MS)
+            val sockets = SocketsView.rows(net.sockets())
+            if (SocketsView.warning(sockets) != socketWarning) refresh() else if (currentTab == SOCKETS_TAB) showSockets(sockets)
         }
     }
 
@@ -224,21 +236,22 @@ class BusLogActivity : ScreenActivity() {
         // The old bus's routes plus the packet network's: an endpoint is "received" by the service that serves it.
         val routes = bus.routes() + net.addresses().map { BusRoute("net:$it", listOf(it.substringBefore('.')), isRequest = true) }
         val sockets = SocketsView.rows(net.sockets())
-        showTraffic(routes, SocketsView.warning(sockets))
+        socketWarning = SocketsView.warning(sockets)
+        showTraffic(routes)
         showMap()
         showSockets(sockets)
         showRules(routes)
     }
 
-    /** [socketWarning]: a socket is not in this list, so the first row points to its tab when one has a problem. */
-    private fun showTraffic(routes: List<BusRoute>, socketWarning: String) {
+    /** A socket is not in this list, so the first row points to its tab when one has a problem ([socketWarning]). */
+    private fun showTraffic(routes: List<BusRoute>) {
         val receivers = routes.associate { it.topicName to it.receivers.size }
         val visible = TrafficSort.sorted(TrafficFilter.visible(allRecords, choice()), sort)
         val summary = TrafficFilter.summary(allRecords.filter { selectedVersions.isEmpty() || TrafficFilter.versionOf(it) in selectedVersions }, System.currentTimeMillis())
         val summaryText = TrafficFilter.summaryText(summary, showInside)
         val rows = visible.map { record -> trafficRow(record, receivers[record.topicName]) }
         screen.list("traffic").rows(
-            if (summaryText.isEmpty() && socketWarning.isEmpty()) rows else listOf(summaryRow(summary, summaryText, socketWarning)) + rows,
+            if (summaryText.isEmpty() && socketWarning.isEmpty()) rows else listOf(summaryRow(summary, summaryText)) + rows,
             if (allRecords.isEmpty()) "No events yet" else "Nothing matches the filter",
         )
 
@@ -247,7 +260,7 @@ class BusLogActivity : ScreenActivity() {
     }
 
     /** The first row: how the last five minutes went, so one look says whether something needs attention. */
-    private fun summaryRow(summary: TrafficFilter.Summary, text: String, socketWarning: String) = ListRow(
+    private fun summaryRow(summary: TrafficFilter.Summary, text: String) = ListRow(
         key = SUMMARY_KEY,
         title = "● Last 5 minutes",
         tone = if (summary.problems > 0 || socketWarning.isNotEmpty()) RowTone.ATTENTION else RowTone.OK,
@@ -335,6 +348,10 @@ class BusLogActivity : ScreenActivity() {
     private companion object {
         /** A burst of events is drawn once, this long after the last one. */
         const val REFRESH_DELAY_MS = 250L
+
+        /** How often the counters of the sockets are looked at, and the place of their tab. */
+        const val SOCKETS_LOOK_MS = 1_000L
+        const val SOCKETS_TAB = 2
 
         /** The summary row's key; a packet's row is keyed by its record id, so the two never collide. */
         const val SUMMARY_KEY = "summary"
