@@ -29,7 +29,7 @@ class RelativeLagRanksTest {
     /** Groups g1..gN with vruntime = index, so g1 is the most behind and gN the most ahead. */
     private fun ladder(n: Int) = (1..n).map { grp("g$it", vr = (it - 1).toDouble()) }
 
-    private fun ranks(pool: List<SchedTask>) = EevdfScheduler.relativeLagRanks(pool)
+    private fun ranks(pool: List<SchedTask>) = RelativeLag.relativeLagRanks(pool)
 
     // ── The shape of the numbers ──────────────────────────────────────────────
 

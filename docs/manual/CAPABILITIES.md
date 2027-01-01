@@ -198,6 +198,10 @@ CORRECTED IN v6.10.2 — the Phase 2 split created a dependency CYCLE.
 | Name | In the code | What it does | Called by |
 |---|---|---|---|
 | `scheduler.vrt.read` | `Address("task-scheduling", "fair", "vrt.read")` | the fairness number of many tasks, from their runs and moves | task-storage |
+| `scheduler.lag.count` | `Address("task-scheduling", "fair", "lag.count")` | a socket: how far each task is behind, and its virtual deadline | task-storage |
+| `scheduler.lag.read` | `Address("task-scheduling", "fair", "lag.read")` | a socket: the lag that a task takes along to sleep | task-storage |
+| `scheduler.place.read` | `Address("task-scheduling", "fair", "place.read")` | a socket: where a new or woken task starts | task-storage |
+| `scheduler.rank.read` | `Address("task-scheduling", "fair", "rank.read")` | a socket: which group of a list is behind most | task-list-screen |
 | `scheduler.quota.read` | `Address("task-scheduling", "quota", "quota.read")` | a socket: what is used and left of a quota now | stats-screens, task-list-screen |
 | `scheduler.quota.count` | `Address("task-scheduling", "quota", "quota.count")` | a socket: what is used of a quota after many runs | task-storage |
 | `scheduler.deadline.read` | `Address("task-scheduling", "deadline", "deadline.read")` | a socket: what is left of a deadline budget now, and when the next period starts | task-list-screen, task-wake |

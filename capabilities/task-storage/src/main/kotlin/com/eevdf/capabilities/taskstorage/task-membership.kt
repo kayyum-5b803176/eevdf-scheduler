@@ -33,7 +33,7 @@ import java.util.UUID
  *
  * `virtualDeadline`/`eligibleTime`/`lag` deliberately have NO field here at
  * all — they are pure functions of vruntime plus the task's own (shared)
- * timeSliceSeconds/weight (`EevdfScheduler.recalculate()`: eligibleTime =
+ * timeSliceSeconds/weight (the fair box: eligibleTime =
  * vruntime, virtualDeadline = eligibleTime + timeSlice/weight), recomputed
  * fresh every time the scheduler needs them. Persisting them here would just
  * be a second copy of a value already fully determined by [vruntime] — never

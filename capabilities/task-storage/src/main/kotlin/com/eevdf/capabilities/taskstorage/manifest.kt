@@ -33,6 +33,9 @@ object TaskStorageManifest : CapabilityManifest {
 
     override val calls: Set<Address> = setOf(
         Address("task-scheduling", "fair", "vrt.read"),
+        Address("task-scheduling", "fair", "lag.count"),   // a socket: lag and virtual deadline of all tasks
+        Address("task-scheduling", "fair", "lag.read"),   // a socket: a task goes to sleep
+        Address("task-scheduling", "fair", "place.read"),   // a socket: a task is new or wakes up
         Address("task-scheduling", "quota", "quota.count"),   // a socket
         Address("task-scheduling", "deadline", "deadline.count"),   // a socket
         Address("task-scheduling", "load", "load.count"),   // a socket: the history

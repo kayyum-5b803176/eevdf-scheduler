@@ -107,6 +107,7 @@ class TaskViewModel @Inject constructor(
     internal val sleepers = SleepAsker(net)
     internal val slots = SlotAsker(net)
     internal val shares = ShareAsker(net)
+    internal val fair = FairAsker(net)
 
     // ── Shared preferences (internal so delegates can access prefs directly) ──
     //

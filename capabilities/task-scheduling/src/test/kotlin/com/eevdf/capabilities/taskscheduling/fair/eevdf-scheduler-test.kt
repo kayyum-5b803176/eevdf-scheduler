@@ -58,7 +58,7 @@ class EevdfSchedulerTest {
     @Test fun `new task is placed at sibling average, not zero`() {
         val existing = listOf(task("a", 4, vruntime = 100.0), task("b", 4, vruntime = 120.0))
         val fresh = task("c", 4, vruntime = 0.0)
-        val placed = EevdfScheduler.initialVruntime(fresh, existing)
+        val placed = Placement.initialVruntime(fresh, existing)
         assertTrue("new task must not start starving the queue at vruntime 0", placed in 100.0..120.0)
     }
 

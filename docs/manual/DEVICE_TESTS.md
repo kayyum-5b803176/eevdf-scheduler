@@ -227,6 +227,16 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Closed fair box (by hand; 7.98.8)
+
+1. The order of the Schedule tab is the same as before the update, with the same VRT and VDL on the rows.
+2. Run a task for some minutes and stop: its VRT grows, it moves down, the others keep theirs.
+3. Add a new task: it starts at the average of its list, not at 0, and does not stay first for hours.
+4. Put a task to sleep for 1 minute: it comes back near the place it had.
+5. Finish a task that has a slot: the one that waited comes in at the average of its list.
+6. The `RL` numbers on the groups are as before.
+7. Bus log > Map: `scheduler.lag.count`, `scheduler.rank.read`, and after steps 3 and 4 `scheduler.place.read` and `scheduler.lag.read`; `scheduler.vrt.read` is there as before.
+
 ## Closed shares box (by hand; 7.98.7)
 
 1. The `RS:` number on each row is the same as before the update, in the Active and the Schedule tab and inside a group.

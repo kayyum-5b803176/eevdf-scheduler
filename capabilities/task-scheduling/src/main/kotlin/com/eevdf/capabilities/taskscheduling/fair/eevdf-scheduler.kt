@@ -31,8 +31,10 @@ package com.eevdf.capabilities.taskscheduling
  *   virtualDeadline = eligibleTime + sliceSeconds / weight
  *   first in line   = eligible task with smallest virtualDeadline (see OrderRule),
  *                     else the most-behind task (smallest vruntime).
+ *
+ * Nobody outside this folder can use it (7.98.8): they ask [FairPlug]. Coming and going is in [Placement], the numbers for the eye in [RelativeLag].
  */
-object EevdfScheduler {
+internal object EevdfScheduler {
 
     fun totalWeight(tasks: List<SchedTask>): Double =
         tasks.filter { !it.isCompleted }.sumOf { it.weight }
@@ -68,151 +70,6 @@ object EevdfScheduler {
             val virtualDeadline = virtualDeadline(eligibleTime, task.timeSliceSeconds, task.weight)
             task.copy(lag = lag, eligibleTime = eligibleTime, virtualDeadline = virtualDeadline)
         }
-    }
-
-    /**
-     * Linux `place_entity(ENQUEUE_INITIAL)` equivalent: place a brand-new task
-     * at its siblings' average vruntime so it starts fair (lag = 0) instead of
-     * starving the queue. Sibling scoping (same parentId) mirrors cgroup
-     * run-queues. Returns the vruntime the new task should adopt.
-     *
-     * Pure: returns the value instead of mutating the task (reference mutated
-     * `task.vruntime` directly).
-     */
-    fun initialVruntime(newTask: SchedTask, existing: List<SchedTask>): Double {
-        val siblings = existing.filter { !it.isCompleted && it.parentId == newTask.parentId }
-        return if (siblings.isEmpty()) 0.0 else averageVruntime(siblings)
-    }
-
-    // ── Sleep / wake placement (Linux place_entity for a woken task) ─────────
-
-    /**
-     * The lag a task carries into sleep — what Linux stores as `se->vlag` when
-     * an entity is dequeued: `(avgVruntime − vruntime) · weight`, measured
-     * against the task's awake siblings (the task itself is part of that pool
-     * while it is still awake).
-     *
-     * Clamped to ±one time slice (`|lag| ≤ timeSliceSeconds`), the same idea as
-     * Linux clamping vlag to a slice-sized limit: without it a task that
-     * slept for months would wake up carrying an arbitrarily old credit or
-     * debt and distort the queue.
-     *
-     * [awakeSiblings] must be the task's same-parent, non-completed, non-sleeping
-     * siblings and may or may not include the task itself (it is added if
-     * missing). Pure: returns the value, never mutates.
-     */
-    fun sleepLag(task: SchedTask, awakeSiblings: List<SchedTask>): Double {
-        if (task.weight <= 0.0) return 0.0
-        val pool = if (awakeSiblings.any { it.id == task.id }) awakeSiblings else awakeSiblings + task
-        val lag = (averageVruntime(pool) - task.vruntime) * task.weight
-        val limit = task.timeSliceSeconds.toDouble().coerceAtLeast(0.0)
-        return lag.coerceIn(-limit, limit)
-    }
-
-    // ── Relative lag rank (display) ──────────────────────────────────────────
-
-    /**
-     * "Relative lag" (RL) numbers for the GROUPS of one sibling level: a
-     * ranking, not a lag value. Meant for a person deciding by eye which group
-     * needs attention, so the numbers are small integers, centred on 0, and
-     * every group gets its own.
-     *
-     * The groups are ordered by how far behind their siblings they are — the
-     * scheduler's own lag, `(avgVruntime − vruntime) · weight`, measured
-     * against the whole fair-class pool (leaf tasks and groups together, as
-     * `OrderRule` compares them) — and the most-behind group gets
-     * the highest positive number. With `n` groups the range adapts to `n`:
-     *
-     * ```
-     *   n = 5  →  +2  +1   0  −1  −2
-     *   n = 4  →  +2  +1      −1  −2      (even: no 0, so the halves stay symmetric)
-     *   n = 2  →  +1          −1
-     *   n = 17 →  +8 … 0 … −8
-     * ```
-     *
-     * Numbers are always distinct. Groups with equal lag are separated by the
-     * scheduler's own preference — the earlier virtual deadline (what it would
-     * pick first, so the one more worth attention) gets the higher number —
-     * then by id, so the result is deterministic and does not flicker between
-     * rebuilds or depend on input order.
-     *
-     * Because it is relative, the sign says "more or less behind than its
-     * siblings", not "owed or in debt": the least-behind group of a pool that
-     * is entirely ahead still reads negative, and vice versa.
-     *
-     * [siblingPool] must be the entities that actually compete at ONE level —
-     * the same `parentId`, awake — computed fresh by the caller; never use the
-     * stored [SchedTask.lag], which is recalculated against a flat pool of every
-     * active task and is not sibling-relative. Completed and non-fair entries
-     * are ignored. The running entity is deliberately NOT excluded: this is a
-     * status readout, and the ranking should not reshuffle while something runs.
-     *
-     * Returns an empty map unless the level has at least 2 groups (a lone
-     * group has nothing to be ranked against). Leaf tasks never get a number.
-     * A non-positive weight counts as zero lag. Pure: never mutates its inputs.
-     */
-    fun relativeLagRanks(siblingPool: List<SchedTask>): Map<String, Int> {
-        val pool = siblingPool.filter { !it.isCompleted && it.isFair }
-        val groups = pool.filter { it.isGroup }
-        val n = groups.size
-        if (n < 2) return emptyMap()
-
-        val avg = averageVruntime(pool)
-        fun lagOf(t: SchedTask): Double {
-            if (t.weight <= 0.0) return 0.0
-            val lag = (avg - t.vruntime) * t.weight
-            return if (lag.isNaN()) 0.0 else lag
-        }
-        fun deadlineOf(t: SchedTask): Double =
-            if (t.weight > 0.0) t.vruntime + t.timeSliceSeconds.toDouble() / t.weight else t.vruntime
-
-        // Most behind first; ties → earlier virtual deadline first, then id.
-        val ordered = groups.sortedWith(
-            compareByDescending<SchedTask> { lagOf(it) }
-                .thenBy { deadlineOf(it) }
-                .thenBy { it.id },
-        )
-        val half = n / 2
-        val centre = (n - 1) / 2
-        return ordered.withIndex().associate { (i, t) ->
-            val number = when {
-                n % 2 == 1 -> centre - i        // odd:  +centre … 0 … −centre
-                i < half   -> half - i          // even: +half … +1
-                else       -> half - i - 1      //       −1 … −half
-            }
-            t.id to number
-        }
-    }
-
-    /**
-     * Linux `place_entity()` for a task that is waking up: restore the lag it
-     * slept with, so a task that was owed time stays slightly favoured and a
-     * task that was in debt still has to wait — sleeping can neither erase
-     * debt nor throw away credit.
-     *
-     * Linux re-inserts the entity and compensates for the average shifting
-     * when the entity's own weight joins the pool:
-     *
-     * ```
-     *   v = avg − (lag / w) · (W + w) / W
-     * ```
-     *
-     * With `W` = total weight of [awakeSiblings] (the waking task NOT in it)
-     * and `w` = the task's weight, this is exactly the vruntime that makes the
-     * task's lag equal [savedLag] again once it is back in the pool, so
-     * [recalculate] reproduces the saved lag instead of approximating it.
-     *
-     * No awake siblings → nothing to be fair against: same answer as a brand-new
-     * task alone in its level ([initialVruntime] → 0.0).
-     */
-    fun wakeVruntime(task: SchedTask, savedLag: Double, awakeSiblings: List<SchedTask>): Double {
-        val others = awakeSiblings.filter { it.id != task.id && !it.isCompleted }
-        if (others.isEmpty()) return 0.0
-        val avg = averageVruntime(others)
-        val w = task.weight
-        val totalOthers = totalWeight(others)
-        if (w <= 0.0 || totalOthers <= 0.0) return avg
-        return avg - (savedLag / w) * ((totalOthers + w) / totalOthers)
     }
 
     /**

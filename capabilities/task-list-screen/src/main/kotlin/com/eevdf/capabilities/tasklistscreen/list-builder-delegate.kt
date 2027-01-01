@@ -583,7 +583,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         val rlCache = HashMap<Pair<String?, String?>, Map<String, Int>>()
         fun rlRanksAt(parentId: String?, door: String?): Map<String, Int> =
             rlCache.getOrPut(parentId to door) {
-                EEVDFScheduler.relativeLagRanks(acl.visibleChildren(byParentEff[parentId].orEmpty(), door, parentId))
+                vm.fair.ranks(acl.visibleChildren(byParentEff[parentId].orEmpty(), door, parentId))
             }
 
         fun itemFor(entry: Task, realTask: Task, depth: Int, contextOnly: Boolean, inheritedDoor: String?): TaskDisplayItem {
@@ -844,7 +844,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             // level uses the global shares unchanged.
             val levelShares = acl.sharesFor(inheritedDoor, parentId, effectiveTasks, effectiveShares, vm.shares::of)
             // Relative-lag numbers for the GROUPS of this level (visible siblings only), once per level.
-            val rlRanks = EEVDFScheduler.relativeLagRanks(visibleSiblings)   // truthful ranks among ALL visible siblings, filtered or not
+            val rlRanks = vm.fair.ranks(visibleSiblings)   // truthful ranks among ALL visible siblings, filtered or not
             val counter = IntArray(1)
             children.forEach { entry ->
                 val isMembership = entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)
@@ -1018,7 +1018,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             val children = acl.visibleChildren(effectiveTasks.filter { it.parentId == parentId }, inheritedDoor, parentId)
             val levelShares = acl.sharesFor(inheritedDoor, parentId, effectiveTasks, effectiveShares, vm.shares::of)
             // Relative-lag numbers for the GROUPS of this level (visible siblings only), once per level.
-            val rlRanks = EEVDFScheduler.relativeLagRanks(children)
+            val rlRanks = vm.fair.ranks(children)
             val ordered = inOrder(children, inheritedDoor, depth, ranker, nowMs)
 
             ordered.forEach { entry ->
@@ -1130,7 +1130,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             effectiveTasks.filter { it.parentId == frameId }.sortedWith(SortHelper.taskNameComparator),
             inheritedDoor, frameId,
         )
-        val rlRanks = EEVDFScheduler.relativeLagRanks(children)   // relative-lag numbers for this level's groups
+        val rlRanks = vm.fair.ranks(children)   // relative-lag numbers for this level's groups
         children.forEach { entry ->
                 val isMembership = entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)
                 val membership   = if (isMembership) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
@@ -1195,7 +1195,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
 
         // Hidden children are dropped BEFORE bucketing, like buildScheduleList.
         val children = acl.visibleChildren(effectiveTasks.filter { it.parentId == frameId }, inheritedDoor, frameId)
-        val rlRanks = EEVDFScheduler.relativeLagRanks(children)   // relative-lag numbers for this level's groups
+        val rlRanks = vm.fair.ranks(children)   // relative-lag numbers for this level's groups
         // Same ranker and ordering as buildScheduleList's flat outline; the list's depth is counted from the real top list.
         val ranker    = HoistRanker(effectiveTasks, memberships, acl, hoistNow()::reachAt, { vm.deadline.of(it, nowMs) }, { vm.realtime.isOpen(it, nowMs) })
         val listDepth = ranker.listDepth(frameId, inheritedDoor)

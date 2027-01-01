@@ -166,7 +166,7 @@ data class TaskDisplayItem(
      * Relative lag (RL) of this GROUP: its rank among the groups of its sibling
      * level as a small integer centred on 0 — the most-behind group gets the
      * highest positive number, every group its own; see
-     * [com.eevdf.capabilities.taskscheduling.EevdfScheduler.relativeLagRanks].
+     * the fair box.
      * A ranking for a person choosing where to look, not a lag value.
      * Display-only, computed fresh per sibling level at list-build time and
      * never written onto [task] or the database (same reason as

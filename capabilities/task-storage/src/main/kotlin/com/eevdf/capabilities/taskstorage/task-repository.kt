@@ -8,7 +8,6 @@ import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MediatorLiveData
 import com.eevdf.capabilities.taskstorage.Task
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.eventbus.ClassWake
@@ -45,7 +44,8 @@ class TaskRepository @Inject constructor(
     private val port = net.port(Node("task-storage", "task-repository.kt"))
     private val sleep = SleepAsker(port)
     private val slots = SlotAsker(port)
-    private val order = OrderKeeper(dao, sleep)
+    private val fair = FairAsker(port)
+    private val order = OrderKeeper(dao, sleep, fair)
 
     val allTasks: LiveData<List<Task>> = dao.getAllTasks()
 
@@ -122,7 +122,7 @@ class TaskRepository @Inject constructor(
     /**
      * Creates a hardlink: an extra real placement of [taskId] inside [hostGroupId],
      * seeded at the sibling-average vruntime of that group (same anti-starvation
-     * placement new tasks get — see [EEVDFScheduler.placeNewTask]) so it doesn't
+     * placement new tasks get — see [FairAsker.startOf]) so it doesn't
      * unfairly jump the queue on arrival. The average includes BOTH real
      * children AND any other hardlink placements already hosted there — using
      * only real children would under-seed (or over-seed) the new placement's
@@ -306,7 +306,9 @@ class TaskRepository @Inject constructor(
         // Fix: mirrors Linux's place_entity(ENQUEUE_INITIAL) which clamps lag to 0
         // for a never-run task → vruntime = avg_vruntime → lag = 0 → eligible
         // immediately but with no scheduling advantage over existing tasks.
-        EEVDFScheduler.placeNewTask(task, if (parentAsleep) rawActive.filter { !it.isAsleep } else existing)
+        val others = if (parentAsleep) rawActive.filter { !it.isAsleep } else existing
+        // The fair box does not answer: the task is saved all the same, as the last of its list, so that it takes nothing from the others.
+        task.vruntime = fair.startOf(task, others) ?: others.filter { it.parentId == task.parentId }.maxOfOrNull { it.vruntime } ?: 0.0
 
         // A task that has to wait is hidden: it must not distort anyone's average.
         val waitsForSlot = slot?.waits == true && !task.isCompleted && !task.isAsleep
@@ -661,7 +663,7 @@ class TaskRepository @Inject constructor(
     /**
      * Puts [taskId] (a task or a whole group) to sleep until [untilEpochMs].
      *
-     * Saves the lag the task slept with ([EEVDFScheduler.sleepLag], clamped to one
+     * Saves the lag the task slept with ([FairAsker.lagOf], clamped to one
      * slice) so [wakeExpired] can restore it. Only the two sleep columns are
      * written, never the rest of the row — a group's children are not touched
      * at all; they disappear because their ancestor is asleep, and keep any sleep
@@ -670,7 +672,7 @@ class TaskRepository @Inject constructor(
      *
      * The caller is responsible for stopping the timer first.
      *
-     * @return false when the sleep or the slots box does not answer: nothing was changed.
+     * @return false when the sleep, the slots or the fair box does not answer: nothing was changed.
      */
     suspend fun sleepTask(taskId: String, untilEpochMs: Long): Boolean = withContext(Dispatchers.IO) {
         // The lag it keeps must have its last run in it.
@@ -685,7 +687,7 @@ class TaskRepository @Inject constructor(
         if (taskId in waiting) return@withContext true
         val hidden   = sleep.hidden(all) ?: return@withContext false
         val siblings = all.filter { it.parentId == task.parentId && !it.isCompleted && it.id !in hidden }
-        val lag = EEVDFScheduler.sleepLag(task, siblings)
+        val lag = fair.lagOf(task, siblings) ?: return@withContext false
         dao.setSleep(taskId, untilEpochMs.coerceAtLeast(1L), lag)
         task.sleepUntilEpoch = untilEpochMs.coerceAtLeast(1L)
         task.sleepLag = lag
@@ -701,7 +703,7 @@ class TaskRepository @Inject constructor(
         true
     }
 
-    /** Wakes [taskId] immediately (the Sleep tab's "wake now"), re-placing it like an expired sleeper. False when the sleep or the slots box does not answer: nothing was changed. */
+    /** Wakes [taskId] immediately (the Sleep tab's "wake now"), re-placing it like an expired sleeper. False when the sleep, the slots or the fair box does not answer: nothing was changed. */
     suspend fun wakeNow(taskId: String): Boolean = withContext(Dispatchers.IO) {
         val all  = dao.getActiveTasksSync().toMutableList()
         val task = all.find { it.id == taskId && it.isAsleep } ?: return@withContext true
@@ -735,7 +737,7 @@ class TaskRepository @Inject constructor(
     /**
      * Places [targets] (taken from [all], mutated in place) and persists: the sleep
      * state here, the VRT by the account, and the derived state of everything awake. Everything is asked before the first save:
-     * false when the sleep or the slots box does not answer, and then nothing was stored.
+     * false when the sleep, the slots or the fair box does not answer, and then nothing was stored.
      */
     private suspend fun wakeAndPlace(all: List<Task>, targets: List<Task>, nowMs: Long): Boolean {
         // What was hidden before this pass, so a deadline / realtime task that this wake makes runnable
@@ -747,7 +749,7 @@ class TaskRepository @Inject constructor(
             val siblings = all.filter {
                 it.parentId == t.parentId && it.id != t.id && !it.isCompleted && it.id !in hidden
             }
-            t.vruntime       = EEVDFScheduler.wakeVruntime(t, t.sleepLag, siblings)
+            t.vruntime       = fair.wakeOf(t, t.sleepLag, siblings) ?: return false
             t.sleepUntilEpoch = 0L
             t.sleepLag        = 0.0
             // A woken task ARRIVES in its group: back of the queue, it does not get
@@ -816,7 +818,7 @@ class TaskRepository @Inject constructor(
      * Writes only the slot columns, the admitted waiters' vruntime, and the
      * scheduler cache — never a full row, so it can't clobber a running timer.
      *
-     * When the sleep or the slots box does not answer, the rest is left for the next time.
+     * When the sleep, the slots or the fair box does not answer, the rest is left for the next time.
      *
      * @return the number of tasks whose slot changed (0 = nothing to do).
      */
@@ -833,7 +835,7 @@ class TaskRepository @Inject constructor(
             if (c.held && c.fromQueue) {
                 val awake    = sleep.awake(all) ?: break   // t counts as awake now that it holds the slot
                 val siblings = awake.filter { it.parentId == t.parentId && it.id != t.id }
-                t.vruntime = EEVDFScheduler.wakeVruntime(t, 0.0, siblings)
+                t.vruntime = fair.wakeOf(t, 0.0, siblings) ?: break
                 port.moveVrt(t.id, t.vruntime, MoveReason.SLOT, c.queuedAt)
             }
             dao.setSemaphoreSlot(t.id, c.held, c.queuedAt)

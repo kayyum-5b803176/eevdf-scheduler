@@ -56,6 +56,10 @@ object TaskSchedulingManifest : CapabilityManifest {
     override val subscribes: Set<Topic<*>> = emptySet()
     override val serves: Set<Address> = setOf(
         Address("task-scheduling", "fair", "vrt.read"),   // the fairness number of many tasks, from their runs and moves
+        Address("task-scheduling", "fair", "lag.count"),   // a socket: how far each task is behind, and its virtual deadline
+        Address("task-scheduling", "fair", "lag.read"),   // a socket: the lag that a task takes along to sleep
+        Address("task-scheduling", "fair", "place.read"),   // a socket: where a new or woken task starts
+        Address("task-scheduling", "fair", "rank.read"),   // a socket: which group of a list is behind most
         Address("task-scheduling", "quota", "quota.read"),   // a socket: what is used and left of a quota now
         Address("task-scheduling", "quota", "quota.count"),   // a socket: what is used of a quota after many runs
         Address("task-scheduling", "deadline", "deadline.read"),   // a socket: what is left of a deadline budget now, and when the next period starts

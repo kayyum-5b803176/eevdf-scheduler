@@ -1,7 +1,5 @@
 package com.eevdf.capabilities.taskstorage
 
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
-
 /**
  * The three columns of `tasks` that are a CACHE of what the EEVDF scheduler
  * works out from the others (`lag`, `eligibleTime`, `virtualDeadline`).
@@ -23,7 +21,7 @@ data class ScheduleCache(
  * Recomputes the three columns and stores the ones that changed: only those, all in ONE save. The only way they are written (7.78.1): one
  * full-row save per task told the lists "tasks changed" once for every task, about a second of work after each Stop with 341 tasks.
  */
-internal class OrderKeeper(private val dao: TaskDao, private val sleep: SleepAsker) {
+internal class OrderKeeper(private val dao: TaskDao, private val sleep: SleepAsker, private val fair: FairAsker) {
 
     /** All tasks that are awake and not finished. A sleeping one is not in the pool and would skew the average, so nothing is stored when it is not known who sleeps. */
     suspend fun settle(): Int = sleep.awake(dao.getActiveTasksSync())?.let { settle(it) } ?: 0
@@ -31,7 +29,7 @@ internal class OrderKeeper(private val dao: TaskDao, private val sleep: SleepAsk
     /** The columns of [tasks], in the objects too. Returns how many changed. */
     suspend fun settle(tasks: List<Task>): Int {
         val before = tasks.associate { it.id to Triple(it.lag, it.eligibleTime, it.virtualDeadline) }
-        EEVDFScheduler.recalculate(tasks)
+        if (!fair.recalculate(tasks)) return 0
         val changed = tasks
             .filter { before[it.id] != Triple(it.lag, it.eligibleTime, it.virtualDeadline) }
             .map { ScheduleCache(it.id, it.lag, it.eligibleTime, it.virtualDeadline) }

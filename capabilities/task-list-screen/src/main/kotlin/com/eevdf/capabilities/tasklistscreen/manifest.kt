@@ -51,6 +51,7 @@ object TaskListScreenManifest : CapabilityManifest {
         Address("task-scheduling", "deadline", "deadline.read"),   // a socket: the deadline budget of each task (7.98.2)
         Address("task-scheduling", "realtime", "realtime.read"),   // a socket: the realtime window of each task (7.98.6)
         Address("task-scheduling", "load", "load.read"),   // a socket: the load in the status bar (7.98.3)
+        Address("task-scheduling", "fair", "rank.read"),   // a socket: the RL number of each group (7.98.8)
         Address("task-scheduling", "shares", "share.read"),   // a socket: the share of each row (7.98.7)
         Address("task-scheduling", "shares", "weight.read"),   // a socket: the pinned share of the edit page (7.98.7)
         Address("task-scheduling", "shares", "weight.count"),   // a socket: the weights to save after a change (7.98.7)
