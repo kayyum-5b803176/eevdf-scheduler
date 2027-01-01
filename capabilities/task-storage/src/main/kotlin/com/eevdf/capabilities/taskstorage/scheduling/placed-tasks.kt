@@ -1,5 +1,7 @@
 package com.eevdf.capabilities.taskstorage.scheduling
 
+import com.eevdf.capabilities.tasklinks.Content
+import com.eevdf.capabilities.tasklinks.ContentQuestion
 import com.eevdf.capabilities.tasklinks.GroupPath
 import com.eevdf.capabilities.tasklinks.Link
 import com.eevdf.capabilities.tasklinks.PathQuestion
@@ -33,6 +35,7 @@ class PlacedTasks(port: Port) {
     private val read = port.connect(PlacePlug.READ)
     private val path = port.connect(PlacePlug.PATH)
     private val shown = port.connect(PlacePlug.SHOWN)
+    private val count = port.connect(PlacePlug.COUNT)
 
     /** The links of these tables in one list, for a list that is drawn from exactly them. */
     fun rows(hardlinks: List<TaskMembership>, symlinks: List<TaskLink>): List<LinkRow> = linkRows(hardlinks, symlinks)
@@ -73,6 +76,13 @@ class PlacedTasks(port: Port) {
             task[place.task]?.copy(id = MEMBERSHIP_SYNTHETIC_PREFIX + through.id, parentId = place.group, vruntime = through.vruntime)
         }
     }
+
+    /**
+     * How many groups and tasks are inside, by the task and the link it is seen through (7.98.24). [hidden]: what a link does not show, see
+     * `DoorAcl.hiddenPlaces`. Empty when the box does not answer: then a card shows no number.
+     */
+    fun contents(tasks: List<Task>, links: List<LinkRow>, hidden: Map<String, Set<String>>): Map<PathStart, Content> =
+        count.ask(ContentQuestion(placeTree(tasks.homes(), links), tasks.filter { it.isGroup }.mapTo(HashSet()) { it.id }, hidden)).inside
 
     /**
      * [shown] without the tasks that are only shown at another place, because their home group is hidden. Such a task has no neighbours at its

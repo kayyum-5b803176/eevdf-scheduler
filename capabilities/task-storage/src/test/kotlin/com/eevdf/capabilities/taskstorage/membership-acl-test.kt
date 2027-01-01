@@ -272,20 +272,19 @@ class DoorAclTest {
         val aGroup = t("a", "g", group = true)
         val all = listOf(g, aGroup, b, c, sub, deep)
         val acl = DoorAcl(listOf(m1), listOf(hide("b"), hide("deep")))
-        assertEquals(setOf("b", "deep"), acl.hiddenRealIds("m1", all))
+        assertEquals(setOf("b", "deep"), acl.hiddenPlaces(all)["m1"])
 
-        // Hiding a group hides it once; its descendants are never reached.
+        // A rule for something inside a hidden group stays; who counts never gets there.
         val acl2 = DoorAcl(listOf(m1), listOf(hide("a"), hide("deep")))
-        assertEquals(setOf("a"), acl2.hiddenRealIds("m1", all))
+        assertEquals(setOf("a", "deep"), acl2.hiddenPlaces(all)["m1"])
 
-        assertEquals(emptySet<String>(), acl.hiddenRealIds(null, all))
-        assertEquals(emptySet<String>(), acl.hiddenRealIds("unknown", all))
+        assertEquals("nothing is hidden", emptyMap<String, Set<String>>(), DoorAcl(listOf(m1), emptyList()).hiddenPlaces(all))
     }
 
     @Test fun `the door default hides direct children without a rule from counts`() {
         val hiddenByDefault = TaskMembership(id = "m1", taskId = "g", groupId = "host", newChildrenHidden = true)
         val acl = DoorAcl(listOf(hiddenByDefault), listOf(MembershipAcl("m1", "a", hidden = false)))
-        assertEquals(setOf("b", "c"), acl.hiddenRealIds("m1", listOf(g, a, b, c)))
+        assertEquals(setOf("b", "c"), acl.hiddenPlaces(listOf(g, a, b, c))["m1"])
     }
 
     @Test fun `a new child follows the default until it has a rule`() {

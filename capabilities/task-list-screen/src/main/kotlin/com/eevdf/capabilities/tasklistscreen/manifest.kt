@@ -51,6 +51,7 @@ object TaskListScreenManifest : CapabilityManifest {
         Address("task-links", "place", "place.read"),   // a socket: where each task is shown (7.98.20)
         Address("task-links", "place", "path.read"),   // a socket: the groups above the running task, and for Next
         Address("task-links", "place", "shown.read"),   // a socket: who is hidden with its groups (7.98.22)
+        Address("task-links", "place", "content.count"),   // a socket: how many are inside each group (7.98.24)
         Address("task-scheduling", "deadline", "deadline.read"),   // a socket: the deadline budget of each task (7.98.2)
         Address("task-scheduling", "realtime", "realtime.read"),   // a socket: the realtime window of each task (7.98.6)
         Address("task-scheduling", "load", "load.read"),   // a socket: the load in the status bar (7.98.3)

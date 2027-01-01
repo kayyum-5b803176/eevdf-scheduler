@@ -20,6 +20,9 @@ internal interface PlaceKind {
 
     /** See [Place.ownVrt]. */
     val ownVrt: Boolean
+
+    /** See [Place.counts]. */
+    val counts: Boolean
 }
 
 /** [task] in [group], shown by [link]. */
@@ -36,5 +39,5 @@ internal class KindDoor(address: Address) {
 
 /** Called by the switch of a type: [file] answers for [kind]. */
 internal fun CoreRouter.answerKind(door: KindDoor, file: String, kind: PlaceKind) = answer(door.socket, file) { tree ->
-    KindAnswer(true, kind.places(tree).map { Place(it.task, it.group, it.link, kind.holds, kind.ownVrt) })
+    KindAnswer(true, kind.places(tree).map { Place(it.task, it.group, it.link, kind.holds, kind.ownVrt, kind.counts) })
 }

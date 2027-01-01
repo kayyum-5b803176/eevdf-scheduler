@@ -496,3 +496,10 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 2. Make a hardlink, move a task into a group, try to put a group into itself: allowed and refused as before.
 3. Bus log, Map, `task-links`: four switches (place, home, hardlink, symlink). Scroll a list: all four have numbers, 0 failed.
 4. Book is a hardlink in Evening. Start a task inside Book in Evening, then let Book itself sleep: the timer pauses.
+
+## The count on a group (by hand, 7.98.24)
+
+1. Put a hardlink of a task into a group: its `T:` goes up by one. Delete the hardlink: down again.
+2. Put a hardlink of a group into a group: `G:` and `T:` go up by what is inside it.
+3. Hide a child through a hardlink (Visible tab on the edit page of the hardlink): the count goes down on that hardlink only, not at the home.
+4. A symlink changes no count. Groups without links show the same numbers as before, and `TRT` is the same everywhere.

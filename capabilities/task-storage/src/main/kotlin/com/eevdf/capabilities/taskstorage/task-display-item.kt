@@ -4,7 +4,7 @@ package com.eevdf.capabilities.taskstorage
  * Wraps a Task for flat-list rendering in the RecyclerView.
  * The ViewModel flattens the task tree into this list, respecting group
  * expand/collapse state. The adapter uses [depth] for indentation and
- * [childGroupCount]/[childTaskCount]/[childTotalRuntime] to render group summary rows.
+ * [childGroupCount]/[childTaskCount] to render group summary rows.
  */
 data class TaskDisplayItem(
     val task: Task,
@@ -13,7 +13,6 @@ data class TaskDisplayItem(
     val childGroupCount: Int = 0,
     /** Total number of descendant leaf tasks at any depth — only meaningful when task.isGroup == true. */
     val childTaskCount: Int = 0,
-    val childTotalRuntime: Long = 0L, // sum of all direct children's totalRunTime
 
     val cpuShare: Double? = 0.0,      // real-time CPU share % from the shares box; null when it did not answer
     /**
@@ -119,7 +118,7 @@ data class TaskDisplayItem(
      * Non-null when this row represents a HARDLINK placement (see
      * [TaskMembership]) rather than [task]'s real, primary parent. [task]'s
      * own config (name, priority, etc.) is genuinely shared and shown as-is,
-     * but [cpuShare]/vruntime/[childTotalRuntime] credit for this row come
+     * but [cpuShare]/vruntime credit for this row come
      * from that one placement's own fields, not [task]'s primary ones.
      */
     val membershipId: String? = null,

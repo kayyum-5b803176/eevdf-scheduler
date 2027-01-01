@@ -24,6 +24,7 @@ object TaskLinksManifest : CapabilityManifest {
         Address("task-links", "place", "place.read"),   // a socket: where each task of a list is shown
         Address("task-links", "place", "path.read"),   // a socket: the groups above many places
         Address("task-links", "place", "shown.read"),   // a socket: which tasks are hidden with their groups
+        Address("task-links", "place", "content.count"),   // a socket: how many groups and tasks are inside each group
         Address("task-links", "place", "place.check"),   // a socket: may a task be in these groups
         Address("task-links", "place", "home.select"),   // a socket: which tasks must go to the top list, because they are inside themselves
         Address("task-links", "home", "home.read"),   // a socket for place/: the homes

@@ -5,4 +5,5 @@ internal object SymlinkPlaces : PlaceKind {
     override fun places(tree: PlaceTree) = tree.links.filter { it.type == LinkType.SYMLINK }.map { Spot(it.task, it.group, it.id) }
     override val holds = false
     override val ownVrt = false
+    override val counts = false
 }

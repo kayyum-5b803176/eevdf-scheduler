@@ -28,6 +28,7 @@ private object FusePlaces : PlaceKind {
     override fun places(tree: PlaceTree) = tree.homes.filter { it.task.startsWith("late-") && it.group != "late" }.map { Spot(it.task, "late", "fuse:" + it.task) }
     override val holds = true
     override val ownVrt = false
+    override val counts = true
 }
 
 /** The whole box with one type more. */

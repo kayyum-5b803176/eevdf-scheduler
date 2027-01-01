@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.24 — a group counts what is seen in it
+
+`versionName` 7.98.23 → 7.98.24, `versionCode` untouched. No database change; going back is installing 7.98.23. Step 2 of the places layer.
+
+- **`G:` and `T:` on a group** are the groups and tasks that are seen when everything in it is open: hardlinks too, and what is inside them; not what a hardlink hides, not what sleeps, not symlinks. Bug 4 of LINK-RULES.md.
+- **New question `link.content.count`** (`place/count.kt`), asked once for a list. Each type answers whether its places count. The list builder's own counting is gone.
+- **The time was right.** Bug 5 was about `childTotalRuntime`, a sum that was worked out for every row and shown nowhere; it is removed. `TRT` comes from the history, as before.
+- **Checked** on 3 000 random trees in the real lists: 14 382 group rows, each with the number of the rows under it.
+
 ## 7.98.23 — the place box: a feature no longer knows the types of links
 
 `versionName` 7.98.22 → 7.98.23, `versionCode` untouched. No database change; going back is installing 7.98.22. Run `scripts/apply-7.98.23-deletions.sh` once after unzipping: files moved. Not compiled for Android here.

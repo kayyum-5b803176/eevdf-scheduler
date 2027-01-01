@@ -39,7 +39,7 @@ class KindsTest {
     @Test fun `on 20 000 random trees every type follows the rules, the one of the tests too`() {
         val net = CoreRouter(Supervisor(), BusLog()); startWithFuse(net)
         val port = net.stranger()
-        val kinds = Kinds(port, KINDS + FUSE); val shown = port.connect(PlacePlug.SHOWN); val path = port.connect(PlacePlug.PATH); val check = port.connect(PlacePlug.CHECK)
+        val kinds = Kinds(port, KINDS + FUSE); val shown = port.connect(PlacePlug.SHOWN); val path = port.connect(PlacePlug.PATH); val check = port.connect(PlacePlug.CHECK); val count = port.connect(PlacePlug.COUNT)
         val random = Random(1)
         repeat(20_000) {
             val size = 2 + random.nextInt(8)
@@ -65,6 +65,11 @@ class KindsTest {
                 assertEquals(starts[n].group, way.groups.first())
                 if (starts[n].link != null) assertEquals(true to 1, way.through to way.toLink)
             }
+
+            // Rule 11: the number on a group is the rows under it.
+            val inside = count.ask(ContentQuestion(tree, groups.toSet(), emptyMap())).inside
+            fun rows(group: String): Int = places.filter { it.counts && it.group == group }.sumOf { 1 + if (it.task in groups) rows(it.task) else 0 }
+            for (group in groups) assertEquals(rows(group), inside[PathStart(group, null)]?.let { it.groups + it.tasks } ?: 0)
 
             // Rule 4: a group that is allowed makes no loop.
             val task = names[random.nextInt(size)]

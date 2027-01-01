@@ -220,7 +220,7 @@ object MembershipAclRules {
  * using, then ask it, at each place a group's children are enumerated while a
  * door is active: which children are visible ([visibleChildren] /
  * [visibleLinks]), which real items to leave out of row counts and runtime
- * rollups ([hiddenRealIds]), and what the sibling CPU shares are ([sharesFor]).
+ * rollups ([hiddenPlaces]), and what the sibling CPU shares are ([sharesFor]).
  *
  * THE DOOR RULE. The door in effect is the NEAREST hardlink placement above
  * the level being listed (the builders already thread it down). Every level
@@ -240,7 +240,6 @@ class DoorAcl(memberships: List<TaskMembership>, aclRows: List<MembershipAcl>) {
     val isInert: Boolean = memberships.none { it.newChildrenHidden } && aclRows.none { it.hidden }
 
     private val shareCache  = HashMap<String, ShareAnswer>()
-    private val hiddenCache = HashMap<String, Set<String>>()
 
     /**
      * Is the item [childKey] hidden through [door]? [direct] = it is a direct
@@ -274,30 +273,15 @@ class DoorAcl(memberships: List<TaskMembership>, aclRows: List<MembershipAcl>) {
     }
 
     /**
-     * Ids of every REAL task hidden through [doorId], at any depth below its
-     * group (a hidden group's own descendants are not listed separately — they
-     * are simply never reached). Used to keep them out of descendant counts and
-     * `childTotalRuntime` for every row listed under that door. Cached per door
-     * for this instance's lifetime ([tasks] must be the same on every call).
+     * For each door the entries it hides, at any depth: a real task by its id, a placement by the id of its link. For who counts what is inside
+     * ([com.eevdf.capabilities.taskstorage.scheduling.PlacedTasks.contents]). [entries]: the effective list, every task at each of its places.
      */
-    fun hiddenRealIds(doorId: String?, tasks: List<Task>): Set<String> {
-        if (isInert || doorId == null) return emptySet()
-        val door = membershipsById[doorId] ?: return emptySet()
-        return hiddenCache.getOrPut(door.id) {
-            val byParent = tasks.groupBy { it.parentId }
-            val out = HashSet<String>()
-            val seen = HashSet<String>()
-            val stack = ArrayDeque<Pair<String, Boolean>>()   // (group id, is the door's own group)
-            stack.add(door.taskId to true)
-            while (stack.isNotEmpty()) {
-                val (groupId, direct) = stack.removeLast()
-                if (!seen.add(groupId)) continue
-                for (child in byParent[groupId].orEmpty()) {
-                    if (isHidden(door, MembershipAclKeys.real(child.id), direct)) out.add(child.id)
-                    else stack.add(child.id to false)
-                }
+    fun hiddenPlaces(entries: List<Task>): Map<String, Set<String>> {
+        if (isInert) return emptyMap()
+        return membershipsById.mapValues { (_, door) ->
+            entries.mapNotNullTo(HashSet()) { entry ->
+                entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX).takeIf { isHidden(door, MembershipAclKeys.ofEntry(entry), direct = entry.parentId == door.taskId) }
             }
-            out
         }
     }
 
