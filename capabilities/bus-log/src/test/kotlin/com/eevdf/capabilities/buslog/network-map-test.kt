@@ -116,12 +116,8 @@ class NetworkMapTest {
     }
 
     @Test
-    fun `a capability that only answers sockets has its router, and another one stays as it was`() {
-        val model = NetworkMap.build(levels, nodes, { profiles[it] ?: ResourceProfile() }, health, mapOf("task-links" to setOf("hardlink"), "alarm-ringer" to setOf("rule")))
-        val row = NetworkMap.rows(model).first { it.service == "task-links" }
-        assertEquals("0 in · 0 refused · 0 waiting" to "1 switch · 0 nodes", row.metric to row.info)
-        assertEquals(NetworkMap.Level.OK, row.level)
-        assertEquals("2 switches · 2 nodes · critical", NetworkMap.rows(model).first { it.service == "alarm-ringer" }.info)
-        assertTrue(NetworkMap.text(NetworkMap.routerSheet(model.routers.first { it.service == "task-links" })).contains("see the Sockets tab"))
+    fun `a switch without a node is counted too`() {
+        val quiet = NetworkMap.build(listOf(LevelStats("core", 2, 0), LevelStats("task-links/manifest.kt", 2, 0), LevelStats("task-links/hardlink/hardlink-switch.kt", 2, 0)), emptyList(), { ResourceProfile() }, emptyMap())
+        assertEquals("2 in · 0 refused · 0 waiting" to "1 switch · 0 nodes", NetworkMap.rows(quiet)[1].let { it.metric to it.info })
     }
 }

@@ -30,8 +30,6 @@ object NetworkMap {
     class RouterStat(
         val service: String, val received: Long, val refused: Long, val busy: Long, val queued: Int,
         val switches: List<SwitchStat>, val profile: ResourceProfile, val quarantined: Boolean, val failuresInARow: Int,
-        /** It gets no packets; all it answers are sockets. */
-        val onlySockets: Boolean = false,
     ) {
         val nodes: Int get() = switches.sumOf { it.nodes.size }
         val namedSwitches: Int get() = switches.count { it.name.isNotEmpty() }
@@ -51,15 +49,13 @@ object NetworkMap {
 
     class CoreStat(val passed: Long, val refused: Long, val routers: List<RouterStat>)
 
-    /** [boxes]: the folders of each capability that answer sockets ([SocketsView]); one that has nothing else still has its router.
-     * Joins the kernel's hop counters, node counters, manifest profiles and health into one model. */
+    /** Joins the kernel's hop counters, node counters, manifest profiles and health into one model. */
     fun build(
         levels: List<LevelStats>, nodes: List<RouteStats>, profile: (String) -> ResourceProfile, health: Map<String, HealthMonitor.Status>,
-        boxes: Map<String, Set<String>> = emptyMap(),
     ): CoreStat {
         val core = levels.firstOrNull { it.name == "core" }
         val services = (levels.mapNotNull { it.name.substringBefore("/", "").takeIf { s -> s.isNotEmpty() && it.name != "core" } } +
-            nodes.map { it.address.substringBefore('.') } + boxes.keys).toSortedSet()
+            nodes.map { it.address.substringBefore('.') }).toSortedSet()
         val routers = services.map { service ->
             val router = levels.firstOrNull { it.name == "$service/manifest.kt" }
             val switchLevels = levels.filter { it.name.startsWith("$service/") && it.name.endsWith("-switch.kt") }
@@ -67,8 +63,7 @@ object NetworkMap {
             val mine = nodes.filter { it.address.substringBefore('.') == service }.map { stat ->
                 stat.folder to NodeStat(stat.address.substringAfter('.'), stat.received, stat.failed, stat.lost, stat.malformed)
             }
-            val onlySockets = router == null && mine.isEmpty()
-            val switchNames = (switchLevels.keys + mine.map { it.first } + if (onlySockets) boxes[service].orEmpty() else emptySet()).toSortedSet()
+            val switchNames = (switchLevels.keys + mine.map { it.first }).toSortedSet()
             val status = health[service]
             RouterStat(
                 service = service, received = router?.received ?: 0, refused = router?.dropped ?: 0, busy = router?.busy ?: 0, queued = router?.queued ?: 0,
@@ -78,7 +73,6 @@ object NetworkMap {
                 profile = profile(service),
                 quarantined = status?.health == CapabilityHealth.UNAVAILABLE,
                 failuresInARow = status?.consecutiveFailures ?: 0,
-                onlySockets = onlySockets,
             )
         }
         return CoreStat((core?.received ?: 0) - (core?.dropped ?: 0), core?.dropped ?: 0, routers)
@@ -132,7 +126,6 @@ object NetworkMap {
         )
         out += Part.Line("Slots", "${router.profile.maxConcurrent} at once · ${router.profile.queue} waiting")
         if (router.reasons.isNotEmpty()) out += Part.Note(router.reasons.joinToString(" · "))
-        if (router.onlySockets) out += Part.Note("It gets no packets, it only answers sockets: see the Sockets tab.")
         for (switch in router.switches) {
             out += Part.Rule
             out += Part.Label(

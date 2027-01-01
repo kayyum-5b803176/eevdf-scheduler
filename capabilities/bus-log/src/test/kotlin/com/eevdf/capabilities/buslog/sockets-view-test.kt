@@ -47,12 +47,6 @@ class SocketsViewTest {
     }
 
     @Test
-    fun `a box that nothing answers is no box of the Map`() {
-        assertEquals(mapOf("task-scheduling" to setOf("quota")), SocketsView.boxes(listOf(socket(), socket(name = "b.read"))))
-        assertEquals(emptyMap<String, Set<String>>(), SocketsView.boxes(listOf(socket(SocketState.MISSING))))
-    }
-
-    @Test
     fun `a watched socket shows its questions, the newest first`() {
         val parts = SocketsView.sheet(socket(SocketState.READY, line(seen = listOf(SeenQuestion(1, "first", "a"), SeenQuestion(2, "second", "b"))), watched = true)) { "$it" }
         assertEquals(listOf("2  second", "1  first"), parts.filterIsInstance<Part.Line>().map { it.label }.takeLast(2))

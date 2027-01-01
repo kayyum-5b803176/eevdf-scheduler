@@ -59,6 +59,28 @@ class SocketTest {
         assertEquals(listOf("kept"), log.events.value.map { it.payload })
     }
 
+    private fun hops(of: CoreRouter = net) = of.levels().associate { it.name to (it.received to it.dropped) }
+
+    @Test fun `a connection passes every hop once, and its questions none`() {
+        assertEquals(0L to 0L, hops()["core"])                                 // nothing answers there yet
+        net.answer(double, "twice-switch.kt") { it * 2 }
+        repeat(500) { line.ask(it) }
+        net.port(Node("screen", "row.kt")).connect(double)                    // the same asker has its connection already
+        assertEquals(mapOf("core" to (1L to 0L), "math/manifest.kt" to (1L to 0L), "math/twice/twice-switch.kt" to (1L to 0L), "screen/manifest.kt" to (1L to 0L)), hops())
+        net.port(Node("screen", "list", "list.kt")).connect(double)
+        assertEquals(listOf(2L, 1L, 2L), listOf("core", "screen/list/list-switch.kt", "math/twice/twice-switch.kt").map { hops().getValue(it).first })
+    }
+
+    @Test fun `inside one capability it passes the switches only, and a box has its switch before anybody asks`() {
+        net.answer(double, "twice-switch.kt") { it * 2 }
+        val before = hops()
+        net.port(Node("math", "other", "other-switch.kt")).connect(double)
+        assertEquals(before["core"] to before["math/manifest.kt"], hops()["core"] to hops()["math/manifest.kt"])
+        assertEquals(1L, hops().getValue("math/other/other-switch.kt").first)
+        val quiet = CoreRouter(Supervisor(), log).also { n -> n.answer(double, "twice-switch.kt") { it } }
+        assertEquals(0L to 0L, hops(quiet)["math/twice/twice-switch.kt"])
+    }
+
     @Test fun `a wrong type is a failure like any other`() {
         val wrong = Socket<String, Int>(double.address, ifBroken = -2)
         net.answer(double, "twice-switch.kt") { it * 2 }
@@ -97,6 +119,8 @@ class SocketTest {
         assertEquals(6, strict.port(Node("screen", "row.kt")).connect(double).ask(3))
         assertEquals(-1, strict.port(Node("thief", "x.kt")).connect(double).ask(3))
         assertEquals("not allowed by thief/manifest.kt", strict.sockets().single().lines.first { it.fromService == "thief" }.problem)
+        assertEquals(1L to 1L, hops(strict)["thief/manifest.kt"])              // stopped at its own router
+        assertEquals(1L to 0L, hops(strict)["math/twice/twice-switch.kt"])     // only the one that may
         assertThrows(IllegalStateException::class.java) { strict.answer(Socket<Int, Int>(Address("math", "twice", "other.read"), 0), "x.kt") { it } }
     }
 

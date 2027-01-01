@@ -87,12 +87,31 @@ class CoreRouter(
         check(previous == null) { "$address already has a handler; an endpoint has exactly one." }
     }
 
-    private val sockets = Sockets(rules)
+    private val sockets = Sockets(rules, ::connection)
 
     /** [inside], in [file] of its box, answers [socket] from now on (7.98.0). As with [serve], the manifest must declare it, and a second one fails at once. */
-    fun <Q : Any, A : Any> answer(socket: Socket<Q, A>, file: String, inside: (Q) -> A) = sockets.answer(socket, file, inside)
+    fun <Q : Any, A : Any> answer(socket: Socket<Q, A>, file: String, inside: (Q) -> A) {
+        sockets.answer(socket, file, inside)
+        router(socket.address.service).switch(socket.address.switch)   // the box is there, also while nobody asks it
+    }
 
     internal fun <Q : Any, A : Any> connect(from: Node, socket: Socket<Q, A>): Line<Q, A> = sockets.connect(from, socket)
+
+    /**
+     * A connection is made the way a packet travels (7.98.18): once through every hop, each of which counts it, and the one that refuses it stops
+     * it there. After that the questions go straight to the box and no hop sees them.
+     */
+    private fun connection(from: Node, to: Address, refusedBy: String?) {
+        val local = from.service == to.service
+        val way = ArrayList<Counters>()
+        if (from.switch.isNotEmpty()) way += router(from.service).switch(from.switch).counters
+        if (!local) { way += router(from.service).counters; way += core; way += router(to.service).counters }
+        if (to.switch.isNotEmpty() && !(local && from.switch == to.switch)) way += router(to.service).switch(to.switch).counters
+        for (hop in way) {
+            hop.arrive()
+            if (hop.name == refusedBy) { hop.drop(); return }
+        }
+    }
 
     /** Every socket with everybody who asks it, for the Map screen. */
     fun sockets(): List<SocketStats> = sockets.stats()

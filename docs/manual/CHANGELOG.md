@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.18 — a connection passes the switch, once
+
+`versionName` 7.98.17 → 7.98.18, `versionCode` untouched. No database change; going back is installing 7.98.17. Not compiled for Android here; the new compile messages are Android names only. 213 tests of the kernel (2 new), 69 of the bus log page.
+
+- **A socket is connected the way a packet travels:** from the asker's switch and router over the core to the box's router and switch. Each of them counts it once, and the one that does not allow it stops it there and counts that as refused. The questions afterwards go straight to the box, as before, and no hop counts them.
+- **The Map counts every switch.** `task-scheduling` showed 1 switch, the one that gets packets; it has 8. A box is there from the start, also while nobody asks it.
+- **The Map knows nothing about sockets any more:** `network-map.kt` is the file of 7.97.0 again. `task-links` has its row because connections arrive there.
+- The rule in the handoff file says now what is true: every folder has a switch, the only way in; it opens packets for work and sockets for quick math. `task-scheduling/next` is the one rule folder without a switch.
+
 ## 7.98.17 — sockets are out of the log of the packets
 
 `versionName` 7.98.16 → 7.98.17, `versionCode` untouched. No database change; going back is installing 7.98.16. Not compiled for Android here; no new compile message. 211 tests of the kernel, 70 of the bus log page. The same messages through the page of 7.97.0, before sockets, and this one give the same Traffic and Rules, and the same Map with the row of `task-links` more.

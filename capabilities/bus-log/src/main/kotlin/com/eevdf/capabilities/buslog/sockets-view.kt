@@ -47,10 +47,6 @@ object SocketsView {
         else -> "$n sockets have a problem: see Sockets"
     }
 
-    /** The folders of each capability that answer a socket; one that nothing answers yet is no box. */
-    fun boxes(sockets: List<SocketStats>): Map<String, Set<String>> =
-        sockets.filter { it.state != SocketState.MISSING }.groupBy({ it.service }, { it.folder }).mapValues { it.value.toSet() }
-
     /** Who asks, the last question and answer of each, and while it is watched every one of them, the newest first. */
     fun sheet(socket: SocketStats, time: (Long) -> String): List<Part> {
         val rows = rows(listOf(socket))

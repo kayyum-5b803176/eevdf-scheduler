@@ -287,7 +287,7 @@ class BusLogActivity : ScreenActivity() {
 
     /** The Map tab (7.50.0): the core and each capability's router as a row; a tap opens its sheet. */
     private fun showMap() {
-        val model = NetworkMap.build(net.levels(), net.stats(), net::profileOf, bus.health(), SocketsView.boxes(net.sockets()))
+        val model = NetworkMap.build(net.levels(), net.stats(), net::profileOf, bus.health())
         val rows = NetworkMap.rows(model).map { row ->
             ListRow(
                 key = row.title, title = row.title, trailing = row.kind, subtitle = row.metric, body = row.info, note = row.note,

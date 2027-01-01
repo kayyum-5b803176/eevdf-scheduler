@@ -36,7 +36,7 @@ class SocketStats(val address: String, val service: String, val folder: String, 
 
 /** An asker's end of a socket. Get it once with [Port.connect] and keep it. */
 class Line<Q : Any, A : Any> internal constructor(
-    private val from: Node, private val socket: Socket<Q, A>, private val outlet: Outlet, private val refusedBy: String?,
+    internal val from: Node, private val socket: Socket<Q, A>, private val outlet: Outlet, internal val refusedBy: String?,
 ) {
     private val asked = LongAdder()
     private val failed = LongAdder()
@@ -135,8 +135,8 @@ internal class Outlet(val address: Address) {
     )
 }
 
-/** All sockets of the app. A box and its askers may come in any order. */
-internal class Sockets(private val rules: AccessRules) {
+/** All sockets of the app. A box and its askers may come in any order. [made] runs once for each connection, when both ends are there or when it is refused. */
+internal class Sockets(private val rules: AccessRules, private val made: (from: Node, to: Address, refusedBy: String?) -> Unit = { _, _, _ -> }) {
     private val outlets = ConcurrentHashMap<Address, Outlet>()
 
     private fun outlet(address: Address) = outlets.getOrPut(address) { Outlet(address) }
@@ -150,6 +150,7 @@ internal class Sockets(private val rules: AccessRules) {
             check(outlet.inside == null) { "$address already has a box that answers; a socket has exactly one." }
             outlet.file = file
             outlet.inside = inside as (Any) -> Any
+            outlet.lines.values.filter { it.refusedBy == null }.forEach { made(it.from, address, null) }
         }
     }
 
@@ -163,7 +164,12 @@ internal class Sockets(private val rules: AccessRules) {
             else -> null
         }
         val outlet = outlet(to)
-        return outlet.lines.getOrPut(from) { Line(from, socket, outlet, refusedBy) } as Line<Q, A>
+        return synchronized(outlet) {
+            outlet.lines[from] ?: Line(from, socket, outlet, refusedBy).also {
+                outlet.lines[from] = it
+                if (refusedBy != null || outlet.inside != null) made(from, to, refusedBy)
+            }
+        } as Line<Q, A>
     }
 
     fun stats() = outlets.values.map { it.stats() }.sortedBy { it.address }

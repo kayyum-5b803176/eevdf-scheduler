@@ -460,7 +460,7 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 ## Bus log, Sockets tab (by hand, 7.98.16)
 
 1. Four tabs: Traffic, Map, Sockets, Rules. Traffic and Map look as before 7.98.0 and hold no socket; the layers button has v1 Events and v2 Packets.
-2. Map: `task-links` has a row; its sheet says that it only answers sockets.
+2. Map: `task-links` has a row with 1 switch, `task-scheduling` has 8 switches. The numbers "in" do not grow while the list is scrolled: questions pass no switch (7.98.18).
 3. Sockets: one row for each connection, "open" on the right. Tap one, Watch every question, open the page that uses it, come back: the questions are on the sheet.
 4. About this tab, in the menu, explains the tab that is showing.
 5. Leave the Sockets tab open while a timer runs: the numbers grow by themselves (7.98.17). Traffic has no row of a socket, and its last rows go back as far as before.
