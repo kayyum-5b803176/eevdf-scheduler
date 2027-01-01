@@ -28,7 +28,6 @@ object PacketSheet {
         record.multicast?.let { return multicast(record, it, sentAt) }
         val packet = record.packet ?: return busEvent(record, receiverCount)
         val row = TrafficRowText.of(record, receiverCount)
-        if (packet.socketCount > 0) return socket(record, packet, row, sentAt)
         val out = mutableListOf<Part>()
         out += Part.Title(MessageName.of(record))
         out += Part.Note(TrafficRowText.status(packet.result), TrafficRowText.toneOf(packet.result))
@@ -36,7 +35,7 @@ object PacketSheet {
         out += Part.Line("To", packet.toService)
         out += Part.Line("Sent", sentAt)
         out += Part.Line("Took", "${packet.elapsedMillis} ms")
-        out += Part.Line("Kind", if (packet.local) "unicast, inside one capability" else "unicast, between capabilities")
+        out += Part.Line("Kind", if (packet.local) "inside one capability" else "between capabilities")
         for ((label, value) in header(packet)) out += Part.Line(label, value)
         if (packet.busVersion > 0) out += Part.Line("Size", size(packet))
         if (packet.attempts > 1) out += Part.Line("Attempt", "${packet.attempt} of ${packet.attempts}")
@@ -55,21 +54,6 @@ object PacketSheet {
         TrafficRowText.ignored.find(packet.reply)?.let { out += Part.Note("The receiver ignored: ${it.groupValues[1]}") }
         return out
     }
-
-    /** The sheet of a socket's row (7.98.0): the last question of this kind and its answer. All of them are in the Map. */
-    private fun socket(record: BusRecord, packet: PacketInfo, row: TrafficRowText.Row, sentAt: String): List<Part> = listOf(
-        Part.Title(MessageName.of(record)),
-        Part.Note(TrafficRowText.status(packet.result), TrafficRowText.toneOf(packet.result)),
-        Part.Line("From", packet.fromNode),
-        Part.Line("To", TrafficRowText.where("${packet.toService}/${packet.toFolder}/")),
-        Part.Line("Last", sentAt),
-        Part.Line(if (packet.result == PacketResult.OK) "Asked" else "Times", "${packet.socketCount}"),
-        Part.Line("Kind", "socket: connected once, then asked directly"),
-        Part.Rule,
-        Part.Label("Last question"), Part.Note(packet.request),
-        Part.Label("Answer"), Part.Note(row.note.ifEmpty { packet.reply }),
-        Part.Note("The Map tab shows this socket with everybody who asks it, and can keep every question."),
-    )
 
     /** The sheet of a multicast send (7.65.0): who sent it, when, and one line for each member with how its copy ended. */
     private fun multicast(record: BusRecord, m: MulticastInfo, sentAt: String): List<Part> {

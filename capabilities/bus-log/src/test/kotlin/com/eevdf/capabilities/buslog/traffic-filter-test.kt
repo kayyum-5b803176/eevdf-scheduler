@@ -96,49 +96,32 @@ class TrafficFilterTest {
         assertEquals(3, TrafficFilter.badge(TrafficFilter.Choice(topics = setOf("a", "b"), problemsOnly = true), known))
     }
 
-    private val group = BusRecord(7, "net:task.changed", "s", "text", 1_000_000, multicast = com.eevdf.kernel.eventbus.MulticastInfo(7, "task.changed", "task", "s", "s/n.kt", "{}", 2, null, emptyList()))
-
-    private fun socket(id: Long, result: PacketResult = PacketResult.OK, topic: String = "net:link.hardlink.check") =
-        BusRecord(id, topic, "s", "text", 1_000_000, PacketInfo(0, "a.x", "x", "s", "a", "s/n.kt", false, result, 0, "{}", "true", emptyList(), null, socketCount = 12))
-
     @Test
-    fun `every row has one kind, in the words of a network`() {
-        assertEquals(listOf(TrafficFilter.Kind.UNICAST, TrafficFilter.Kind.EVENT, TrafficFilter.Kind.MULTICAST, TrafficFilter.Kind.SOCKET), listOf(packet(1), bus(5), group, socket(8)).map { TrafficFilter.kindOf(it) })
+    fun `a row with a packet is bus v2 and any other row is a bus v1 event`() {
+        assertEquals(TrafficFilter.Version.V2, TrafficFilter.versionOf(packet(1)))
+        assertEquals(TrafficFilter.Version.V1, TrafficFilter.versionOf(bus(5)))
     }
 
     @Test
-    fun `a socket that works is not in the list, one with a problem or that is watched is`() {
-        val rows = listOf(packet(1), socket(8), socket(9, PacketResult.FAILED), socket(10, topic = "net:a.seen"))
-        assertEquals(listOf(1L, 9L), ids(TrafficFilter.visible(rows, TrafficFilter.Choice())))
-        assertEquals(listOf(1L, 9L, 10L), ids(TrafficFilter.visible(rows, TrafficFilter.Choice(watched = setOf("net:a.seen")))))
-        val summary = TrafficFilter.summary(rows, 1_000_000)
-        assertEquals(1 to 1, summary.packets to summary.problems)   // a socket is no packet, its problem counts
+    fun `the version choice narrows to one bus and nothing chosen shows both`() {
+        assertEquals(listOf(5L, 6L), ids(TrafficFilter.visible(all, TrafficFilter.Choice(versions = setOf(TrafficFilter.Version.V1)))))
+        assertEquals(listOf(1L, 3L, 4L), ids(TrafficFilter.visible(all, TrafficFilter.Choice(versions = setOf(TrafficFilter.Version.V2)))))
+        assertEquals(ids(TrafficFilter.visible(all, TrafficFilter.Choice())), ids(TrafficFilter.visible(all, TrafficFilter.Choice(versions = TrafficFilter.Version.values().toSet()))))
     }
 
     @Test
-    fun `the kinds narrow the list and nothing chosen shows all`() {
-        val rows = all + group + socket(9, PacketResult.FAILED)
-        fun only(vararg kinds: TrafficFilter.Kind) = ids(TrafficFilter.visible(rows, TrafficFilter.Choice(kinds = kinds.toSet())))
-        assertEquals(listOf(5L, 6L), only(TrafficFilter.Kind.EVENT))
-        assertEquals(listOf(1L, 3L, 4L), only(TrafficFilter.Kind.UNICAST))
-        assertEquals(listOf(7L), only(TrafficFilter.Kind.MULTICAST))
-        assertEquals(listOf(9L), only(TrafficFilter.Kind.SOCKET))
-        assertEquals(only(), only(*TrafficFilter.Kind.values()))
+    fun `the version sheet marks and unmarks, and both marked is stored as none`() {
+        assertEquals(listOf("v1 · Events", "v2 · Packets"), TrafficFilter.versionOptions)
+        assertEquals(setOf("v2 · Packets"), TrafficFilter.versionsMarked(setOf(TrafficFilter.Version.V2)))
+        assertEquals(setOf(TrafficFilter.Version.V2), TrafficFilter.versionsOf(setOf("v2 · Packets")))
+        assertEquals(emptySet<TrafficFilter.Version>(), TrafficFilter.versionsOf(TrafficFilter.versionOptions.toSet()))
+        assertEquals(emptySet<TrafficFilter.Version>(), TrafficFilter.versionsOf(emptySet()))
     }
 
     @Test
-    fun `the kind sheet marks and unmarks, and all marked is stored as none`() {
-        assertEquals(listOf("v1 · Events", "v2 · Unicast", "v2 · Multicast", "v2 · Sockets"), TrafficFilter.kindOptions)
-        assertEquals(setOf("v2 · Sockets"), TrafficFilter.kindsMarked(setOf(TrafficFilter.Kind.SOCKET)))
-        assertEquals(setOf(TrafficFilter.Kind.UNICAST), TrafficFilter.kindsOf(setOf("v2 · Unicast")))
-        assertEquals(emptySet<TrafficFilter.Kind>(), TrafficFilter.kindsOf(TrafficFilter.kindOptions.toSet()))
-        assertEquals(listOf(0, 1, 0), listOf(emptySet(), setOf(TrafficFilter.Kind.EVENT), TrafficFilter.Kind.values().toSet()).map { TrafficFilter.kindBadge(it) })
-    }
-
-    @Test
-    fun `an empty list of sockets says that they are fine`() {
-        assertEquals("No events yet", TrafficFilter.emptyText(false, emptySet()))
-        assertEquals("Nothing matches the filter", TrafficFilter.emptyText(true, setOf(TrafficFilter.Kind.EVENT)))
-        assertTrue(TrafficFilter.emptyText(true, setOf(TrafficFilter.Kind.SOCKET)).startsWith("No socket has a problem"))
+    fun `the version badge counts one narrowed version and is zero for none or both`() {
+        assertEquals(0, TrafficFilter.versionBadge(emptySet()))
+        assertEquals(1, TrafficFilter.versionBadge(setOf(TrafficFilter.Version.V1)))
+        assertEquals(0, TrafficFilter.versionBadge(TrafficFilter.Version.values().toSet()))
     }
 }

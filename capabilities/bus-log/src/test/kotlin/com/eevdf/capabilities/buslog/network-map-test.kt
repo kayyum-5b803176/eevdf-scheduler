@@ -3,13 +3,9 @@ package com.eevdf.capabilities.buslog
 import com.eevdf.capabilities.designsystem.screens.RowTone
 import com.eevdf.capabilities.buslog.PacketSheet.Part
 import com.eevdf.kernel.network.LevelStats
-import com.eevdf.kernel.network.LineStats
 import com.eevdf.kernel.network.Priority
 import com.eevdf.kernel.network.ResourceProfile
 import com.eevdf.kernel.network.RouteStats
-import com.eevdf.kernel.network.SeenQuestion
-import com.eevdf.kernel.network.SocketState
-import com.eevdf.kernel.network.SocketStats
 import com.eevdf.kernel.supervisor.CapabilityHealth
 import com.eevdf.kernel.supervisor.HealthMonitor
 import org.junit.Assert.assertEquals
@@ -119,55 +115,13 @@ class NetworkMapTest {
         assertEquals(RowTone.PROBLEM, NetworkMap.toneOf(NetworkMap.Level.PROBLEM))
     }
 
-    // ── Sockets (7.98.0) ──
-
-    private fun socket(state: SocketState = SocketState.READY, failed: Long = 0, watched: Boolean = false) = SocketStats(
-        "task-scheduling.quota.read", "task-scheduling", "quota", state, watched,
-        listOf(LineStats("task-list-screen", "task-adapter.kt", 12_480, failed, 20.4, "Study: 600 s", "480 s left", if (failed > 0) "divided by zero (quota-rule.kt:12)" else "",
-            if (watched) listOf(SeenQuestion(1, "first", "a"), SeenQuestion(2, "second", "b")) else emptyList())),
-    )
-
-    private fun withSockets(vararg sockets: SocketStats) = NetworkMap.build(levels, nodes, { profiles[it] ?: ResourceProfile() }, health, sockets.toList())
-
     @Test
-    fun `a capability with only sockets has its router, and a socket is on its switch`() {
-        val model = withSockets(socket())
-        val row = NetworkMap.rows(model).first { it.service == "task-scheduling" }
-        assertEquals("0 in · 0 refused · 0 waiting" to "1 switch · 0 nodes · 1 socket", row.metric to row.info)
-        assertEquals("4 routers · 4 switches · 4 nodes · 1 socket", NetworkMap.rows(model).first().info)
-        val sheet = NetworkMap.routerSheet(model.routers.first { it.service == "task-scheduling" })
-        assertEquals(listOf("Switch quota · 0 in · 0 dropped"), sheet.filterIsInstance<Part.Label>().map { it.text })
-        assertTrue(sheet.filterIsInstance<Part.Line>().any { it.label == "quota.read" && it.value == "socket · 12,480 asked · 0 failed" })
-    }
-
-    @Test
-    fun `a socket with a problem marks its router, and the router says which and why`() {
-        val closed = NetworkMap.rows(withSockets(socket(SocketState.MISSING)))[1]
-        assertEquals("● storage", closed.title)   // quarantined and missing are both problems: by name
-        val row = NetworkMap.rows(withSockets(socket(SocketState.MISSING))).first { it.service == "task-scheduling" }
-        assertEquals(NetworkMap.Level.PROBLEM to "task-scheduling.quota.read: Nothing answers: the box was not started", row.level to row.note)
-        assertEquals(NetworkMap.Level.ATTENTION, withSockets(socket(failed = 2)).routers.first { it.service == "task-scheduling" }.level)
-    }
-
-    @Test
-    fun `a socket's row says how often it was asked and by whom`() {
-        val row = NetworkMap.socketRows(listOf(socket())).single()
-        assertEquals("12,480 asked · 0 failed · slowest 0.02 ms", row.metric)
-        assertEquals("from task-list-screen 12,480", row.info)
+    fun `a capability that only answers sockets has its router, and another one stays as it was`() {
+        val model = NetworkMap.build(levels, nodes, { profiles[it] ?: ResourceProfile() }, health, mapOf("task-links" to setOf("hardlink"), "alarm-ringer" to setOf("rule")))
+        val row = NetworkMap.rows(model).first { it.service == "task-links" }
+        assertEquals("0 in · 0 refused · 0 waiting" to "1 switch · 0 nodes", row.metric to row.info)
         assertEquals(NetworkMap.Level.OK, row.level)
-    }
-
-    @Test
-    fun `a socket with a problem says it, a closed one is red and first`() {
-        assertEquals("Last problem: divided by zero (quota-rule.kt:12)", NetworkMap.socketRows(listOf(socket(failed = 3))).single().note)
-        val rows = NetworkMap.socketRows(listOf(socket(), socket(SocketState.CLOSED, 5)))
-        assertEquals(NetworkMap.Level.PROBLEM, rows.first().level)
-        assertTrue(rows.first().note.startsWith("Closed"))
-    }
-
-    @Test
-    fun `a watched socket shows its questions, the newest first`() {
-        val lines = NetworkMap.socketSheet(socket(watched = true)) { "$it" }.filterIsInstance<Part.Line>().map { it.label }
-        assertEquals(listOf("2  second", "1  first"), lines.takeLast(2))
+        assertEquals("2 switches · 2 nodes · critical", NetworkMap.rows(model).first { it.service == "alarm-ringer" }.info)
+        assertTrue(NetworkMap.text(NetworkMap.routerSheet(model.routers.first { it.service == "task-links" })).contains("see the Sockets tab"))
     }
 }

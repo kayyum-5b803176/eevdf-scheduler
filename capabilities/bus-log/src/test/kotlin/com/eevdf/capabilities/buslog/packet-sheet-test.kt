@@ -104,7 +104,7 @@ class PacketSheetTest {
         )
         assertEquals(listOf("1  node  alarm-expiry.kt", "2  switch  ring", "3  switch  screen", "4  node  show-timer.kt"), route(parts).map { it.first })
         assertEquals("4  node  show-timer.kt" to "0.10 ms · ran 15 ms", route(parts).last())
-        assertTrue(lines(parts).contains("Kind" to "unicast, inside one capability"))
+        assertTrue(lines(parts).contains("Kind" to "inside one capability"))
         assertTrue(notes(parts).contains("Stayed inside alarm-ringer: no router, no core and no quarantine check."))
     }
 
@@ -174,7 +174,7 @@ class PacketSheetTest {
         val parts = PacketSheet.parts(BusRecord(1, "net:x.y", "a", "full", 0, info), null, "t")
         assertTrue(lines(parts).contains("Key" to "wake-1"))
         assertTrue(lines(parts).contains("Repeat" to "answered from memory (packet #41)"))
-        assertTrue(TrafficRowText.of(BusRecord(1, "net:x.y", "a", "full", 0, info), null).metric.startsWith("Unicast · Ok · repeat · "))
+        assertTrue(TrafficRowText.of(BusRecord(1, "net:x.y", "a", "full", 0, info), null).metric.startsWith("Ok · repeat · "))
         assertFalse(lines(PacketSheet.parts(record(), null, "t")).any { it.first == "Key" || it.first == "Repeat" })
     }
 
@@ -183,7 +183,7 @@ class PacketSheetTest {
         val info = record().packet!!.copy(busVersion = 2, hopsAllowed = 16, deadlineMillis = 5000, attempt = 2, attempts = 3)
         val parts = PacketSheet.parts(BusRecord(1, "net:x.y", "a", "full", 0, info), null, "t")
         assertTrue(lines(parts).contains("Attempt" to "2 of 3"))
-        assertTrue(TrafficRowText.of(BusRecord(1, "net:x.y", "a", "full", 0, info), null).metric.startsWith("Unicast · Ok · retry 2 · "))
+        assertTrue(TrafficRowText.of(BusRecord(1, "net:x.y", "a", "full", 0, info), null).metric.startsWith("Ok · retry 2 · "))
         assertFalse(lines(PacketSheet.parts(record(), null, "t")).any { it.first == "Attempt" })
         assertFalse(TrafficRowText.of(record(), null).metric.contains("retry"))
     }

@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.16 — sockets have their own tab
+
+`versionName` 7.98.15 → 7.98.16, `versionCode` untouched. No database change; going back is installing 7.98.15. Only the bus log page changes, the bus itself does not. Not compiled for Android here; no new compile message. 70 tests of the page.
+
+- **Something that happened and something that exists are no longer mixed.** A packet has a time and is in Traffic; a socket has a state and counters and is in the new tab **Sockets**, as in Wireshark (packets and conversations) and PCAPdroid.
+- **Traffic and Map are as they were before 7.98.0.** No socket in either, the layers button is v1 Events and v2 Packets again. What 7.98.15 added there is gone (the kind at the start of the second line, the sockets on the routers).
+- **Sockets:** one row for each connection, who asks and who answers, with open, closed or missing on the right. Those with a problem come first. A tap opens the same sheet as before, with Watch every question.
+- **Nothing is missed in Traffic:** its first row says "1 socket has a problem: see Sockets".
+- **Map:** a capability that only answers sockets, as `task-links`, keeps its row.
+
 ## 7.98.15 — the bus log speaks the words of a network
 
 `versionName` 7.98.14 → 7.98.15, `versionCode` untouched. No database change; going back is installing 7.98.14. Only the bus log page changes, the bus itself does not. Not compiled for Android here; no new compile message. 70 tests of the page.

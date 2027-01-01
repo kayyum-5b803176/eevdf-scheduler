@@ -448,7 +448,7 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 2. A hardlink of task T in group G, T's home somewhere else. Edit T, open the picker: G is not in the list. Links page, hardlink of T into G again: "Already in this group".
 3. Links page, hardlink of A into B: "That would nest the group inside itself". A symlink of T into T's own group still works.
 4. New task: the picker shows every group.
-5. Bus log, Map: `task-links` has a row; its sheet, Show its sockets: `link.hardlink.check` is asked by `task-storage`.
+5. Bus log, Sockets: `link.hardlink.check`, `task-storage → task-links`, open.
 
 ## Moving, deleting, lost groups (by hand, 7.98.14)
 
@@ -457,10 +457,9 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 3. Groups that disappeared before 7.98.13 because one was put into the other: after the start one of them is in the top list, with everything in it.
 4. Two phones, not connected: on one move group A into B, on the other B into A. Connect and sync: both phones show both groups, the same one in the top list.
 
-## Bus log in the words of a network (by hand, 7.98.15)
+## Bus log, Sockets tab (by hand, 7.98.16)
 
-1. Map: `core` first, then only capabilities. `task-links` is there with "2 sockets", `task-scheduling` with 20.
-2. Tap `task-scheduling`: every switch shows its nodes and its sockets. Show its sockets, tap one: who asks it, and Watch every question.
-3. Traffic: the second line of each v2 row starts with Unicast or Multicast. No row of a socket that works.
-4. Watch a socket, open the page that uses it, come back: its row is in Traffic. Stop watching: it is gone.
-5. Layers button: v1 Events, v2 Unicast, v2 Multicast, v2 Sockets. Only Sockets: "No socket has a problem. All sockets are in the Map."
+1. Four tabs: Traffic, Map, Sockets, Rules. Traffic and Map look as before 7.98.0 and hold no socket; the layers button has v1 Events and v2 Packets.
+2. Map: `task-links` has a row; its sheet says that it only answers sockets.
+3. Sockets: one row for each connection, "open" on the right. Tap one, Watch every question, open the page that uses it, come back: the questions are on the sheet.
+4. About this tab, in the menu, explains the tab that is showing.

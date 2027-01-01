@@ -9,7 +9,7 @@ import com.eevdf.capabilities.designsystem.screens.RowTone
 /**
  * The words of one Traffic row (7.47.0): the title, the metric line, the extra line and the note for a problem. A packet row says in
  * plain words how the packet ended, how long it took and who sent it to whom, with no file paths (the files are for the detail
- * view); a bus event keeps what it always showed. The second line of a v2 row starts with its kind: Unicast, Multicast or Socket (7.98.15). Pure: a record in, text out.
+ * view); a bus event keeps what it always showed. Pure: a record in, text out.
  */
 object TrafficRowText {
 
@@ -25,16 +25,9 @@ object TrafficRowText {
     fun of(record: BusRecord, receiverCount: Int?): Row {
         record.multicast?.let { return multicast(record, it) }
         val packet = record.packet ?: return busEvent(record, receiverCount)
-        if (packet.socketCount > 0) return Row(
-            title = "$DOT ${TrafficFilter.V2} ${MessageName.of(record)}",
-            metric = "Socket · ${word(packet.result)} · ${String.format(java.util.Locale.ROOT, "%,d", packet.socketCount)} ${if (packet.result == PacketResult.OK) "asked" else "times"} · ${route(packet)}",
-            info = compact(packet.request),
-            note = if (packet.result == PacketResult.OK) "" else "${where(packet.problemHop)}: ${packet.reply}",
-            tone = toneOf(packet.result),
-        )
         return Row(
-            title = "$DOT ${TrafficFilter.V2} ${MessageName.of(record)}",
-            metric = "Unicast · ${word(packet.result)}${if (packet.repeatOf > 0) " · repeat" else ""}${if (packet.attempt > 1) " · retry ${packet.attempt}" else ""} · ${packet.elapsedMillis} ms · ${route(packet)}",
+            title = "$DOT ${TrafficFilter.Version.V2.tag} ${MessageName.of(record)}",
+            metric = "${word(packet.result)}${if (packet.repeatOf > 0) " · repeat" else ""}${if (packet.attempt > 1) " · retry ${packet.attempt}" else ""} · ${packet.elapsedMillis} ms · ${route(packet)}",
             info = compact(packet.request),
             note = note(packet),
             tone = toneOf(packet.result),
@@ -58,7 +51,7 @@ object TrafficRowText {
             else -> "${missed.size} did not get it: " + missed.joinToString(", ") { "${it.service} (${word(it.result).lowercase()})" }
         }
         return Row(
-            title = "$DOT ${TrafficFilter.V2} ${MessageName.of(record)}",
+            title = "$DOT ${TrafficFilter.Version.V2.tag} ${MessageName.of(record)}",
             metric = "Multicast · $state · ${m.elapsedMillis} ms · ${m.fromService}",
             info = compact(m.request),
             note = note,
@@ -69,7 +62,7 @@ object TrafficRowText {
     private fun busEvent(record: BusRecord, receiverCount: Int?): Row {
         val to = receiverCount?.let { " → $it receiver" + if (it == 1) "" else "s" }.orEmpty()
         return Row(
-            title = "$BUS_EVENT ${TrafficFilter.V1} ${record.topicName}",
+            title = "$BUS_EVENT ${TrafficFilter.Version.V1.tag} ${record.topicName}",
             metric = "by ${record.publisherId}$to",
             info = record.payload.ifBlank { "(no payload)" },
             note = TrafficNote.of(record.payload),
