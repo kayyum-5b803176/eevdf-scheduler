@@ -16,6 +16,7 @@ object TaskLinksManifest : CapabilityManifest {
     override val publishes: Set<Topic<*>> = emptySet()
     override val subscribes: Set<Topic<*>> = emptySet()
     override val serves: Set<Address> = setOf(
+        Address("task-links", "hardlink", "hardlink.read"),   // a socket: where each task of a list is shown
         Address("task-links", "hardlink", "hardlink.check"),   // a socket: may a task be in these groups
         Address("task-links", "hardlink", "home.select"),   // a socket: which tasks must go to the top list, because they are inside themselves
     )

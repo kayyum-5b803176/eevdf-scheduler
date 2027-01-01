@@ -5,6 +5,9 @@ import com.eevdf.kernel.network.Socket
 
 /** What others may ask about the places of a task (7.98.13), and the only file of the `hardlink/` folder that they may use. */
 object HardlinkPlug {
+    /** Where is each task shown? One question for a whole list. (7.98.20) */
+    val READ = Socket<HardlinkTree, HardlinkPlaces>(Address("task-links", "hardlink", "hardlink.read"), ifBroken = HardlinkPlaces(false, emptyList()))
+
     /** May a task be in these groups? */
     val CHECK = Socket<HardlinkCheck, HardlinkAnswer>(Address("task-links", "hardlink", "hardlink.check"), ifBroken = HardlinkAnswer(false, emptyMap()))
 
@@ -14,6 +17,22 @@ object HardlinkPlug {
 
 /** One place: [task] is shown in [group], null for the top list. A home and a hardlink are the same here. */
 class TaskPlace(val task: String, val group: String?)
+
+/** An extra place of [task] in [group]. */
+class Hardlink(val id: String, val task: String, val group: String)
+
+/** [homes]: the home of every task of the list. */
+class HardlinkTree(val homes: List<TaskPlace>, val hardlinks: List<Hardlink>) {
+    override fun toString() = "${homes.size} tasks, ${hardlinks.size} hardlinks"
+}
+
+/** Where [task] is shown: in [group], null for the top list. [hardlink]: the id of the hardlink that shows it there, null for its home. */
+class ShownPlace(val task: String, val group: String?, val hardlink: String?)
+
+/** [places]: the homes in the order of the question, then the hardlinks. Not [known]: the box did not answer, so each task is at its home only. */
+class HardlinkPlaces(val known: Boolean, val places: List<ShownPlace>) {
+    override fun toString() = if (known) "${places.size} places" else "unknown"
+}
 
 /** [places]: all of them, also those of sleeping and finished tasks. When the home of [task] moves, without that home. [groups]: the ones asked about. */
 class HardlinkCheck(val task: String, val groups: Collection<String>, val places: List<TaskPlace>) {

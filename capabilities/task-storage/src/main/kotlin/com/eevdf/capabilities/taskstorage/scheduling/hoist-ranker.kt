@@ -27,7 +27,7 @@ import com.eevdf.capabilities.taskscheduling.Tier
  * makes no difference.
  *
  * @param effectiveTasks every real task plus one synthetic entry per hardlink placement
- *   (`EEVDFScheduler.withMemberships`)
+ *   ([PlacedTasks])
  * @param reachAt how many lists beneath a row may hoist it, by the depth of the list the row is in (0 = the top
  *   list); `Int.MAX_VALUE` for no limit. See `Hoist.reachAt`
  * @param deadlineOf the deadline box's answer for a task now

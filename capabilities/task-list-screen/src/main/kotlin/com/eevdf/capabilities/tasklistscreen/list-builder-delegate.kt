@@ -18,7 +18,6 @@ import com.eevdf.capabilities.settingsstorage.contract.Hoist
 import com.eevdf.capabilities.settingsstorage.contract.HoistPrefs
 import com.eevdf.capabilities.settingsstorage.contract.OverQuota
 import com.eevdf.capabilities.settingsstorage.contract.OverQuotaPrefs
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskstorage.scheduling.HoistRanker
 import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
 import com.eevdf.kernel.eventbus.Topics
@@ -449,7 +448,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // hardlink placement (id prefixed with MEMBERSHIP_SYNTHETIC_PREFIX,
         // parentId = wherever that placement is hosted) — same mechanism
         // buildQueueList/buildScheduleList already use.
-        val effectiveTasks = EEVDFScheduler.withMemberships(active, memberships)
+        val effectiveTasks = vm.placed.of(active, memberships)
         val byParentEff     = effectiveTasks.groupBy { it.parentId }
 
         // Hardlink ACL — see DoorAcl's KDoc. Every place below that lists a
@@ -696,7 +695,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
     /**
      * Builds a symlink's display row. Always shows the TARGET's live data
      * (name, running state) — a symlink carries none of its own. Carries zero
-     * weight (cpuShare = 0, never fed into EEVDFScheduler) and is marked via
+     * weight (cpuShare = 0, never in a scheduler list) and is marked via
      * [TaskDisplayItem.symlinkId] so the adapter renders it as a jump-to-real-
      * location pointer instead of a runnable row.
      *
@@ -819,7 +818,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         isLinkedElsewhere      = isLinkedElsewhere(it.id, links, memberships))
                 }
         }
-        val effectiveTasks = EEVDFScheduler.withMemberships(tasks, memberships)
+        val effectiveTasks = vm.placed.of(tasks, memberships)
         val effectiveShares = vm.shares.of(effectiveTasks, groupsEnabled)
         val membershipsById = memberships.associateBy { it.id }
         val tasksById = tasks.associateBy { it.id }
@@ -986,12 +985,12 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         val result = mutableListOf<TaskDisplayItem>()
 
         // Links feature: hardlinks compete as real bucket participants (see
-        // EEVDFScheduler.withMemberships); symlinks never do and are appended
+        // PlacedTasks); symlinks never do and are appended
         // separately per level below. Scope note: DL/RT descendant-hoisting
         // (dlUrgency, etc. below) still only walks real
         // `tasks` — a hardlinked/symlinked DL descendant does not yet promote
         // an ancestor group through those helpers. Acceptable v1 limitation.
-        val effectiveTasks   = EEVDFScheduler.withMemberships(tasks, memberships)
+        val effectiveTasks   = vm.placed.of(tasks, memberships)
         val effectiveShares  = vm.shares.of(effectiveTasks, groupsEnabled)
         val membershipsById  = memberships.associateBy { it.id }
         val tasksById        = tasks.associateBy { it.id }
@@ -1117,7 +1116,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
     ): List<TaskDisplayItem> {
         // Sampled ONCE for this level rebuild (kernel rule 1).
         val nowMs = vm.clock.nowEpochMillis()
-        val effectiveTasks  = EEVDFScheduler.withMemberships(tasks, memberships)
+        val effectiveTasks  = vm.placed.of(tasks, memberships)
         val effectiveShares = vm.shares.of(effectiveTasks, grouped = true)
         val membershipsById = memberships.associateBy { it.id }
         val tasksById       = tasks.associateBy { it.id }
@@ -1182,7 +1181,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         highlightTaskId: String? = null, inheritedDoor: String? = null,
         aclRows: List<MembershipAcl> = emptyList(),
     ): List<TaskDisplayItem> {
-        val effectiveTasks  = EEVDFScheduler.withMemberships(tasks, memberships)
+        val effectiveTasks  = vm.placed.of(tasks, memberships)
         val effectiveShares = vm.shares.of(effectiveTasks, grouped = true)
         val membershipsById = memberships.associateBy { it.id }
         val tasksById       = tasks.associateBy { it.id }

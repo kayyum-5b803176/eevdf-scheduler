@@ -1,6 +1,6 @@
 package com.eevdf.capabilities.taskstorage
 
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
+import com.eevdf.capabilities.taskstorage.scheduling.PlacedTasks
 import com.eevdf.capabilities.tasklinks.Refusal
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.SlotChange
@@ -49,6 +49,7 @@ class TaskRepository @Inject constructor(
     private val fair = FairAsker(port)
     private val order = OrderKeeper(dao, sleep, fair)
     private val hardlink = HardlinkAsker(port, dao, taskMembershipDao)
+    private val placed = PlacedTasks(port)
 
     val allTasks: LiveData<List<Task>> = dao.getAllTasks()
 
@@ -297,7 +298,7 @@ class TaskRepository @Inject constructor(
 
     /** [pool] with the hardlinks that are placed in [groupId]; the top list has none. */
     private suspend fun withHardlinks(pool: List<Task>, groupId: String?): List<Task> =
-        if (groupId == null) pool else EEVDFScheduler.withMemberships(pool, taskMembershipDao.getForGroup(groupId))
+        if (groupId == null) pool else placed.of(pool, taskMembershipDao.getForGroup(groupId))
 
     /** What the list [groupId] shows: its tasks that are not [hidden] or done, and its hardlinks. The same for who goes to sleep, wakes up or gets a slot (7.98.11). */
     private suspend fun listed(all: List<Task>, hidden: Set<String>, groupId: String?): List<Task> {

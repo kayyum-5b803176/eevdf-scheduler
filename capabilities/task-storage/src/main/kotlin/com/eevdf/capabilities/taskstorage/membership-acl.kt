@@ -9,7 +9,6 @@ import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
 
 /**
@@ -119,7 +118,7 @@ object MembershipAclKeys {
 
     /**
      * Key for one entry of an "effective" task list (see
-     * [EEVDFScheduler.withMemberships]): a synthetic hardlink-placement entry
+     * [com.eevdf.capabilities.taskstorage.scheduling.PlacedTasks]): a synthetic hardlink-placement entry
      * maps to its membership key, a real task to its own id.
      */
     fun ofEntry(entry: Task): String =

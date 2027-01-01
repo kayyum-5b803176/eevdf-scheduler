@@ -464,3 +464,9 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 3. Sockets: one row for each connection, "open" on the right. Tap one, Watch every question, open the page that uses it, come back: the questions are on the sheet.
 4. About this tab, in the menu, explains the tab that is showing.
 5. Leave the Sockets tab open while a timer runs: the numbers grow by themselves (7.98.17). Traffic has no row of a socket, and its last rows go back as far as before.
+
+## Where a task is shown (by hand, 7.98.20)
+
+1. Queue and Schedule look as before with hardlinks, also in drill-down: same rows, numbers, shares and order.
+2. Start a task through its hardlink, pause it, press Next: as before. The quota warning of a group above it still shows.
+3. Bus log, Map: `task-links`, switch hardlink, `hardlink.read` has a number that grows when the list changes.

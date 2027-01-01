@@ -441,7 +441,7 @@ class MainActivity : AppCompatActivity() {
                 it,
                 viewModel.activeTasks.value ?: emptyList(),
                 viewModel.allTaskLinks.value ?: emptyList(),
-                viewModel.allTaskMemberships.value ?: emptyList(),
+                viewModel.allTaskMemberships.value ?: emptyList(), viewModel.placed,
             )
         } ?: emptyList()
 

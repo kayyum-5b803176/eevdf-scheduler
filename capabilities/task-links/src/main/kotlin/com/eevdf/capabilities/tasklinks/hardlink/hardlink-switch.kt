@@ -4,6 +4,7 @@ import com.eevdf.kernel.network.CoreRouter
 
 /** The switch of the `hardlink/` folder (7.98.13): the only way in. */
 internal fun startHardlink(net: CoreRouter) {
+    net.answer(HardlinkPlug.READ, "hardlink-switch.kt") { q -> HardlinkPlaces(true, Places.shown(q.homes, q.hardlinks)) }
     net.answer(HardlinkPlug.CHECK, "hardlink-switch.kt") { q -> HardlinkAnswer(true, Allowed.refused(q.task, q.groups, q.places)) }
     net.answer(HardlinkPlug.SELECT, "hardlink-switch.kt") { q -> LoopAnswer(true, Loops.toTopList(q.homes)) }
 }

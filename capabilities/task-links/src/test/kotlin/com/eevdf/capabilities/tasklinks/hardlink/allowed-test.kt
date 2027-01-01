@@ -43,8 +43,11 @@ class AllowedTest {
         assertEquals(false, line.ask(question).known)
         val loops = net.port(Node("task-links", "x.kt")).connect(HardlinkPlug.SELECT)
         assertEquals(false, loops.ask(HomeLoops(places)).known)
+        val read = net.port(Node("task-links", "x.kt")).connect(HardlinkPlug.READ)
+        assertEquals(false, read.ask(HardlinkTree(places, emptyList())).known)
         LinksStart(net)
         assertEquals(true to mapOf("math" to Refusal.ALREADY_THERE), line.ask(question).let { it.known to it.refused })
         assertEquals(true, loops.ask(HomeLoops(places)).known)
+        assertEquals(places.size, read.ask(HardlinkTree(places, emptyList())).places.size)
     }
 }

@@ -4,7 +4,7 @@ import com.eevdf.capabilities.taskscheduling.QuotaState
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLink
 import com.eevdf.capabilities.taskstorage.TaskMembership
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
+import com.eevdf.capabilities.taskstorage.scheduling.PlacedTasks
 import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
 
 /**
@@ -21,7 +21,7 @@ internal enum class PhaseStatusState { QUOTA, DELAY, WAIT }
 /**
  * Finds [ref]'s root-to-self ancestor chain by searching the FULL real +
  * membership tree from root — the SAME data the list builders draw from
- * (`EEVDFScheduler.withMemberships`, door-threading through every hop) —
+ * (`PlacedTasks`, door-threading through every hop) —
  * but with NO collapse-based pruning. This replaced two earlier, both
  * wrong, approaches:
  *
@@ -49,11 +49,11 @@ internal enum class PhaseStatusState { QUOTA, DELAY, WAIT }
  * rather than a guess.
  */
 internal fun findAncestorChain(
-    ref: TaskInstanceRef, allTasks: List<Task>, links: List<TaskLink>, memberships: List<TaskMembership>,
+    ref: TaskInstanceRef, allTasks: List<Task>, links: List<TaskLink>, memberships: List<TaskMembership>, placed: PlacedTasks,
 ): List<Task> {
     val active          = allTasks.filter { !it.isCompleted }
     val tasksById       = active.associateBy { it.id }
-    val effectiveTasks  = EEVDFScheduler.withMemberships(active, memberships)
+    val effectiveTasks  = placed.of(active, memberships)
     val byParentEff     = effectiveTasks.groupBy { it.parentId }
     val byHostGroup     = links.groupBy { it.hostGroupId }
 

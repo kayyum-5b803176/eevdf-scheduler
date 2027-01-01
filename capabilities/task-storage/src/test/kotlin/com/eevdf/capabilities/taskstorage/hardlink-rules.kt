@@ -2,7 +2,6 @@ package com.eevdf.capabilities.taskstorage
 
 import com.eevdf.capabilities.tasklinks.LinksStart
 import com.eevdf.capabilities.taskscheduling.SchedulerStart
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.BusLog
@@ -92,7 +91,7 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random) {
     /** How far each place of [task] is behind (+) the average of its list, by hardlink id, "" for the home. Only places whose list has others. */
     private suspend fun lags(task: String): Map<String, Double> {
         val p = places()
-        val shown = EEVDFScheduler.withMemberships(p.tasks.filter { !it.isCompleted && !it.isAsleep }, p.hardlinks)
+        val shown = placedTasks.of(p.tasks.filter { !it.isCompleted && !it.isAsleep }, p.hardlinks)
         return shown.filter { it.id == task || (it.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX) && p.hardlinks.any { m -> MEMBERSHIP_SYNTHETIC_PREFIX + m.id == it.id && m.taskId == task }) }
             .mapNotNull { place ->
                 val list = shown.filter { it.parentId == place.parentId }

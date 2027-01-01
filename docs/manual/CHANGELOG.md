@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.20 — hardlink.read: the box answers where a task is shown
+
+`versionName` 7.98.19 → 7.98.20, `versionCode` untouched. No database change, no change in behaviour; going back is installing 7.98.19. Not compiled for Android here; no new compile message. 3,000 random trees with hardlinks, symlinks and hide rules, 61,928 rows in every list, tab and drill level, drawn with the old and the new code: identical. The random steps on the real `TaskRepository` as before; 104 older tests, 15 new or extended. Step 3 of 6, first part.
+
+- **New question `link.hardlink.read`** in the hardlink box: one list of places, homes and hardlinks alike (`places.kt`). Asked once for a whole list.
+- **The old rule is gone:** `withMemberships` in `task-storage`, which the list and the repository each called for themselves. `PlacedTasks` turns the box's answer into tasks; it holds no rule.
+- **Who only carries the id of a place** (wake, call, card, timer, edit page) needs no change, and the order of the rows (`hoist-ranker.kt`) neither.
+- **Box missing:** each task is shown at its home only; nothing is deleted.
+- A list of 341 tasks with 20 hardlinks costs 0.06 ms, before 0.02 (on a computer).
+- New in `docs/pending/`: `bus-log-truth.md`, what the bus log cannot tell yet.
+
 ## 7.98.19 — all data is counted at every switch and node
 
 `versionName` 7.98.18 → 7.98.19, `versionCode` untouched. No database change; going back is installing 7.98.18. Not compiled for Android here; the changed files are kernel files without Android and were compiled. 215 tests of the kernel, 69 of the bus log page.

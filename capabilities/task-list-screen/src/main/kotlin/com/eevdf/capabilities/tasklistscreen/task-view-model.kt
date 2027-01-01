@@ -30,6 +30,7 @@ import com.eevdf.capabilities.runhistory.RunSession
 import com.eevdf.capabilities.countdowntimer.TimerCardAction
 import com.eevdf.capabilities.countdowntimer.NextButtonState
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
+import com.eevdf.capabilities.taskstorage.scheduling.PlacedTasks
 import com.eevdf.capabilities.taskstorage.scheduling.SchedulerStats
 import com.eevdf.capabilities.countdowntimer.TimerEngine
 import kotlinx.coroutines.CompletableDeferred
@@ -108,6 +109,7 @@ class TaskViewModel @Inject constructor(
     internal val slots = SlotAsker(net)
     internal val shares = ShareAsker(net)
     internal val fair = FairAsker(net)
+    internal val placed = PlacedTasks(net.port(Node("task-list-screen", "task-view-model.kt")))
 
     // ── Shared preferences (internal so delegates can access prefs directly) ──
     //

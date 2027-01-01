@@ -32,6 +32,7 @@ object TaskStorageManifest : CapabilityManifest {
     )
 
     override val calls: Set<Address> = setOf(
+        Address("task-links", "hardlink", "hardlink.read"),   // a socket: where each task of a list is shown
         Address("task-links", "hardlink", "hardlink.check"),   // a socket: may a task be in this group
         Address("task-links", "hardlink", "home.select"),   // a socket: which groups are inside each other
         Address("task-scheduling", "fair", "vrt.read"),

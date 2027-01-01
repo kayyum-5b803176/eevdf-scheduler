@@ -9,7 +9,6 @@ import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.supervisor.Supervisor
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -200,7 +199,7 @@ class DoorAclTest {
     @Test fun `hidden hosted hardlink and symlink are filtered by prefixed keys`() {
         val hosted = TaskMembership(id = "m9", taskId = "x", groupId = "g")
         val link   = TaskLink(id = "l9", targetTaskId = "x", hostGroupId = "g")
-        val synthetic = EEVDFScheduler.withMemberships(listOf(g, t("x"), a), listOf(hosted)).first { it.id.startsWith("membership:") }
+        val synthetic = placedTasks.of(listOf(g, t("x"), a), listOf(hosted)).first { it.id.startsWith("membership:") }
         val acl = DoorAcl(listOf(m1, hosted), listOf(hide("m:m9"), hide("l:l9")))
         assertEquals(listOf("a"), ids(acl.visibleChildren(listOf(a, synthetic), "m1", "g")))
         assertTrue(acl.visibleLinks(listOf(link), "m1", "g").isEmpty())
@@ -259,7 +258,7 @@ class DoorAclTest {
         val x  = t("x", "b", group = true)
         val x1 = t("x1", "x"); val x2 = t("x2", "x")
         val d  = TaskMembership(id = "d", taskId = "x", groupId = "g")
-        val all = EEVDFScheduler.withMemberships(listOf(g, a, bGroup, x, x1, x2), listOf(d))
+        val all = placedTasks.of(listOf(g, a, bGroup, x, x1, x2), listOf(d))
         val global = sharesOf(ShareQuestion(all.map { it.toSched() }, true))
         val acl = DoorAcl(listOf(m1, d), listOf(hide("b")))
         val shares = acl.sharesFor("m1", "g", all, global, sharesOf)

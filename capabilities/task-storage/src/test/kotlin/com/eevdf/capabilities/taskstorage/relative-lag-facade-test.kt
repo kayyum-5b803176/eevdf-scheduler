@@ -8,7 +8,6 @@ import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.network.CoreRouter
 import com.eevdf.kernel.network.Node
 import com.eevdf.kernel.supervisor.Supervisor
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,7 +35,7 @@ class RelativeLagFacadeTest {
             t("y", group = true, vr = 999.0),
         )
         val m = TaskMembership(id = "m1", taskId = "y", groupId = "p", vruntime = 20.0)
-        val effective = EEVDFScheduler.withMemberships(tasks, listOf(m))
+        val effective = placedTasks.of(tasks, listOf(m))
 
         val pool = effective.filter { it.parentId == "p" }
         // avg over a, x, placement = (0 + 10 + 20)/3 = 10 → lag_x = 0, lag_placement = (10 − 20)·4 = −40
