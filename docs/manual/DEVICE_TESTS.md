@@ -227,6 +227,15 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Closed shares box (by hand; 7.98.7)
+
+1. The `RS:` number on each row is the same as before the update, in the Active and the Schedule tab and inside a group.
+2. A hardlinked group with a hidden child: in that place the others share the whole, as before.
+3. Edit page > Pinned share: type 40; the priority shows a weight with "(auto)". More than 100 % together with the others is refused.
+4. Save it: the row shows `RS: 40.0`. Finish or sleep another task of that list: it stays 40.
+5. The status bar shows the fairness as before.
+6. Bus log > Map: `scheduler.share.read`, `scheduler.weight.count`, `scheduler.fairness.read`, and `scheduler.weight.read` after you used the pinned share.
+
 ## Closed realtime box (by hand; 7.98.6)
 
 1. A realtime task whose window is open: the badge `RT · 12m` with the time that is left, above the fair tasks.

@@ -106,6 +106,7 @@ class TaskViewModel @Inject constructor(
     internal val load = LoadAsker(net)
     internal val sleepers = SleepAsker(net)
     internal val slots = SlotAsker(net)
+    internal val shares = ShareAsker(net)
 
     // ── Shared preferences (internal so delegates can access prefs directly) ──
     //
@@ -591,10 +592,6 @@ class TaskViewModel @Inject constructor(
             }
         }
     }
-
-    /** Would a task have to wait for a slot when it is saved into [parentId]? [taskId]: null for a new one. For the edit page. */
-    fun wouldWait(taskId: String?, parentId: String): Boolean =
-        slots.wouldWait(taskId.orEmpty(), parentId, activeTasksIncludingSleeping.value.orEmpty(), clock.nowEpochMillis())
 
     suspend fun getLoadFactor(taskId: String): TaskLoadFactor? = crud.getLoadFactor(taskId)
     fun saveLoadFactor(entry: TaskLoadFactor)     = crud.saveLoadFactor(entry)

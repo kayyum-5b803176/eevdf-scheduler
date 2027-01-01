@@ -15,7 +15,7 @@ data class TaskDisplayItem(
     val childTaskCount: Int = 0,
     val childTotalRuntime: Long = 0L, // sum of all direct children's totalRunTime
 
-    val cpuShare: Double = 0.0,       // real-time CPU share % from EEVDFScheduler.computeShares()
+    val cpuShare: Double? = 0.0,      // real-time CPU share % from the shares box; null when it did not answer
     /**
      * True when this task itself OR any ancestor group has its quota exceeded for
      * the current period.  Mirrors Linux cgroup bandwidth throttling propagating

@@ -1,7 +1,7 @@
 package com.eevdf.capabilities.addtaskscreen
 
+import com.eevdf.capabilities.tasklistscreen.pinning
 import com.eevdf.capabilities.taskstorage.Task
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 
 /**
  * Pinned share sheet (percent icon of the Limits card): a target percentage of the siblings' time. An empty field means no
@@ -24,9 +24,8 @@ internal fun AddTaskActivity.openShareSheet() = sheet {
 
 /** What the task's siblings already pin. */
 internal fun AddTaskActivity.otherPinned(): Double {
-    val tasks = viewModel.activeTasks.value ?: emptyList()
     val parentId: String? = if (groupsEnabled) draft.parentId else null
-    return EEVDFScheduler.otherPinnedTotal(tasks, existingTaskId, parentId)
+    return viewModel.pinning(0.0, parentId, existingTaskId, fallback = 0.0).pinnedByOthers
 }
 
 internal fun AddTaskActivity.recalcWeightFromPinned() {
@@ -35,16 +34,11 @@ internal fun AddTaskActivity.recalcWeightFromPinned() {
     showPriorityLine()
 }
 
-internal fun AddTaskActivity.calcInternalWeight(targetShare: Double): Double {
-    val tasks = viewModel.activeTasks.value ?: emptyList()
+/** When the shares box does not answer the weight stays as it is; the next save of any task works it out. */
+internal fun AddTaskActivity.calcInternalWeight(targetShare: Double): Double? {
     val parentId: String? = if (groupsEnabled) draft.parentId else null
-    return EEVDFScheduler.calcPinnedWeight(
-        targetShare    = targetShare,
-        parentId       = parentId,
-        excludeId      = existingTaskId,
-        allTasks       = tasks,
-        fallbackWeight = draft.priority.toDouble(),
-    )
+    val answer = viewModel.pinning(targetShare, parentId, existingTaskId, fallback = draft.priority.toDouble())
+    return if (answer.known) answer.weight else draft.autoWeight
 }
 
 internal fun AddTaskActivity.populatePinnedShareSection(task: Task) {

@@ -36,14 +36,12 @@ import com.eevdf.kernel.network.Address
  * The fix restores the layering the original :core / :data split already had:
  *
  *   task-scheduling  = PURE domain. SchedTask, SchedConfig, EevdfScheduler,
- *                      CpuShares, the realtime rules, QuotaRule, DeadlineRule, OrderRule. Knows nothing about
+ *                      the shares, the realtime rules, QuotaRule, DeadlineRule, OrderRule. Knows nothing about
  *                      Task, RunLog, Room or Android. Depends on no capability.
  *                      (This is what lived in :core/scheduler.)
  *
  *   task-storage     = owns Task, and therefore owns every Task-aware adapter:
- *                      task-schedule-bridge, scheduler-facade,
- *                      load-ewma-reconstructor, run-eevdf-scheduler,
- *                      run-rt-scheduler — all now in
+ *                      scheduler-facade, load-ewma-reconstructor — in
  *                      task-storage/scheduling/. (This is what lived in
  *                      :data/scheduler.)
  *
@@ -65,6 +63,10 @@ object TaskSchedulingManifest : CapabilityManifest {
         Address("task-scheduling", "load", "load.read"),   // a socket: the load of a task at one moment
         Address("task-scheduling", "load", "load.count"),   // a socket: the load after each of many runs
         Address("task-scheduling", "realtime", "realtime.read"),   // a socket: is a realtime window open, and when does that change
+        Address("task-scheduling", "shares", "share.read"),   // a socket: which part of the time each task gets
+        Address("task-scheduling", "shares", "weight.read"),   // a socket: the weight that one task needs for a pinned share
+        Address("task-scheduling", "shares", "weight.count"),   // a socket: the weights of all pinned tasks
+        Address("task-scheduling", "shares", "fairness.read"),   // a socket: how equal the tasks are treated
         Address("task-scheduling", "slots", "slot.read"),   // a socket: who waits for a slot, and at which place
         Address("task-scheduling", "slots", "slot.check"),   // a socket: does a task that arrives get a slot at once
         Address("task-scheduling", "slots", "slot.select"),   // a socket: who gets the free slots

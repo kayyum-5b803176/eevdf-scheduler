@@ -3,7 +3,6 @@ package com.eevdf.capabilities.tasklistscreen
 import androidx.lifecycle.viewModelScope
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.tasklistscreen.output.formatQuota
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -141,7 +140,7 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
     /** Pinned shares are a pool per level — re-derive them after a sleep/wake changes who is in it. */
     private suspend fun afterChange() {
         val tasks   = vm.repository.getActiveTasksSync()
-        val changed = EEVDFScheduler.syncPinnedWeights(tasks)
+        val changed = vm.shares.toSave(tasks)
         if (changed.isNotEmpty()) vm.repository.updateBatch(changed)
         vm.refreshSchedule()
         // (No sync call here: sleepTask / wakeExpired publish task.saved, which

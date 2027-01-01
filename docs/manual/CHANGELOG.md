@@ -3,6 +3,18 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.7 — the shares box is closed
+
+`versionName` 7.98.6 → 7.98.7, `versionCode` untouched. No database change; going back is installing 7.98.6. One file is no longer used: `scripts/apply-7.98.7-deletions.sh`. Not compiled for Android here; the new compile messages come only from missing Android types, and the two changed lines of text were compiled by themselves. 326 tests of the rules, storage and wakes (29 of them, for hardlinks, run here for the first time), 205 of the kernel, 93 of the sync. Old against new: 200,000 random lists (984,133 shares, 428,906 weights, the pinned share of the edit page, the fairness), no difference.
+
+- **One door.** The rules are `internal` in `task-scheduling/shares`. Others ask `SharesPlug`: `scheduler.share.read` for the share of each row, `scheduler.weight.read` for what a pinned share would mean (edit page), `scheduler.weight.count` for the weights to save after a change, `scheduler.fairness.read` for the status bar.
+- **One file for each job.** `cpu-shares.kt`, `pinned-weights.kt`, `fairness.kt`; the rules are the same lines as before. The fairness through the groups was in the task storage and is in the box now.
+- **When the box does not answer.** Rows say `RS: ?`, the status bar `Fairness: ?%`. The stored weights stay as they are. A pinned share can still be saved, but it is not checked against what the others have pinned.
+- What the edit page asks through the list's model is in one small file, `edit-page-answers.kt`.
+- Removed because nothing used it: `EevdfSchedulerService`, and the average and total weight in `SchedulerStats`.
+- `docs/pending/rr-fifo.md`: FIFO and RR are built properly later.
+- Imports between capabilities: 598, as before.
+
 ## 7.98.6 — the realtime box is closed
 
 `versionName` 7.98.5 → 7.98.6, `versionCode` untouched. No database change; going back is installing 7.98.5. Two files are no longer used: `scripts/apply-7.98.6-deletions.sh`. Not compiled for Android here; no new compile message. 296 tests of the rules, storage and wakes, 205 of the kernel, 93 of the sync. Old against new: 500,000 random tasks and times of a year in four time zones (open or closed, when it closes, when it opens, the time of the alarm), no difference.

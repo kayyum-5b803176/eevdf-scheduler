@@ -1,5 +1,14 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.taskscheduling.SchedulerStart
+import com.eevdf.capabilities.taskscheduling.ShareAnswer
+import com.eevdf.capabilities.taskscheduling.ShareQuestion
+import com.eevdf.capabilities.taskscheduling.SharesPlug
+import com.eevdf.capabilities.taskstorage.scheduling.toSched
+import com.eevdf.kernel.eventbus.BusLog
+import com.eevdf.kernel.network.CoreRouter
+import com.eevdf.kernel.network.Node
+import com.eevdf.kernel.supervisor.Supervisor
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,6 +16,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+/** The real shares box. */
+private val sharesOf: (ShareQuestion) -> ShareAnswer = CoreRouter(Supervisor(), BusLog()).let { SchedulerStart(it); it.port(Node("task-storage", "test.kt")).connect(SharesPlug.SHARE) }::ask
 
 /** The pure rules: explicit rule wins, otherwise inherit; Show/Hide/Inherit resolution at any depth. */
 class MembershipAclRulesTest {
@@ -200,17 +212,17 @@ class DoorAclTest {
         val sub  = t("sub", "c", group = true)
         val deep = t("deep", "sub")
         val all = listOf(g, a, b, cGroup, sub, deep)
-        val global = EEVDFScheduler.computeShares(all, groupsEnabled = true)
-        assertEquals(100.0 / 3, global.getValue("a"), 1e-9)
+        val global = sharesOf(ShareQuestion(all.map { it.toSched() }, true))
+        assertEquals(100.0 / 3, global.percent.getValue("a"), 1e-9)
 
         val acl = DoorAcl(listOf(m1), listOf(hide("c")))
-        val shares = acl.sharesFor("m1", "g", all, global)
+        val shares = acl.sharesFor("m1", "g", all, global, sharesOf)
 
-        assertEquals(50.0, shares.getValue("a"), 1e-9)
-        assertEquals(50.0, shares.getValue("b"), 1e-9)
+        assertEquals(50.0, shares.percent.getValue("a"), 1e-9)
+        assertEquals(50.0, shares.percent.getValue("b"), 1e-9)
         // No door, or nothing hidden at that level: the global map is returned as-is.
-        assertSame(global, acl.sharesFor(null, "g", all, global))
-        assertSame(global, acl.sharesFor("m1", "sub", all, global))
+        assertSame(global, acl.sharesFor(null, "g", all, global, sharesOf))
+        assertSame(global, acl.sharesFor("m1", "sub", all, global, sharesOf))
     }
 
     @Test fun `shares are recomputed at a deeper level too`() {
@@ -218,25 +230,25 @@ class DoorAclTest {
         val s1 = t("s1", "sub"); val s2 = t("s2", "sub"); val s3 = t("s3", "sub")
         val aGroup = t("a", "g", group = true)
         val all = listOf(g, aGroup, b, sub, s1, s2, s3)
-        val global = EEVDFScheduler.computeShares(all, groupsEnabled = true)
-        assertEquals(100.0 / 3, global.getValue("s1"), 1e-9)
+        val global = sharesOf(ShareQuestion(all.map { it.toSched() }, true))
+        assertEquals(100.0 / 3, global.percent.getValue("s1"), 1e-9)
 
         val acl = DoorAcl(listOf(m1), listOf(hide("s3")))
-        val shares = acl.sharesFor("m1", "sub", all, global)
-        assertEquals(50.0, shares.getValue("s1"), 1e-9)
-        assertEquals(50.0, shares.getValue("s2"), 1e-9)
+        val shares = acl.sharesFor("m1", "sub", all, global, sharesOf)
+        assertEquals(50.0, shares.percent.getValue("s1"), 1e-9)
+        assertEquals(50.0, shares.percent.getValue("s2"), 1e-9)
         // the level above is untouched
-        assertEquals(global.getValue("b"), shares.getValue("b"), 1e-9)
+        assertEquals(global.percent.getValue("b"), shares.percent.getValue("b"), 1e-9)
     }
 
     @Test fun `pinned share of a visible sibling stays and the float pool shrinks`() {
         val pinned = t("a", "g", pinned = 40.0)
         val all = listOf(g, pinned, b, c)
-        val global = EEVDFScheduler.computeShares(all, true)
+        val global = sharesOf(ShareQuestion(all.map { it.toSched() }, true))
         val acl = DoorAcl(listOf(m1), listOf(hide("c")))
-        val shares = acl.sharesFor("m1", "g", all, global)
-        assertEquals(40.0, shares.getValue("a"), 1e-9)
-        assertEquals(60.0, shares.getValue("b"), 1e-9)   // the only floater takes the whole pool
+        val shares = acl.sharesFor("m1", "g", all, global, sharesOf)
+        assertEquals(40.0, shares.percent.getValue("a"), 1e-9)
+        assertEquals(60.0, shares.percent.getValue("b"), 1e-9)   // the only floater takes the whole pool
         // The hidden child's own data is untouched.
         assertTrue(c.pinnedShare == null)
     }
@@ -248,11 +260,11 @@ class DoorAclTest {
         val x1 = t("x1", "x"); val x2 = t("x2", "x")
         val d  = TaskMembership(id = "d", taskId = "x", groupId = "g")
         val all = EEVDFScheduler.withMemberships(listOf(g, a, bGroup, x, x1, x2), listOf(d))
-        val global = EEVDFScheduler.computeShares(all, true)
+        val global = sharesOf(ShareQuestion(all.map { it.toSched() }, true))
         val acl = DoorAcl(listOf(m1, d), listOf(hide("b")))
-        val shares = acl.sharesFor("m1", "g", all, global)
-        assertEquals(50.0, shares.getValue("x1"), 1e-9)   // still its own pool
-        assertEquals(50.0, shares.getValue("a"), 1e-9)    // a and the placement entry d split g's pool
+        val shares = acl.sharesFor("m1", "g", all, global, sharesOf)
+        assertEquals(50.0, shares.percent.getValue("x1"), 1e-9)   // still its own pool
+        assertEquals(50.0, shares.percent.getValue("a"), 1e-9)    // a and the placement entry d split g's pool
     }
 
     @Test fun `hidden real ids cover every depth and skip a hidden group's inside`() {

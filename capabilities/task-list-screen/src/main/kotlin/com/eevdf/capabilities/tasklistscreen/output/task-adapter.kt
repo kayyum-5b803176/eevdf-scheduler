@@ -422,7 +422,7 @@ class TaskAdapter(
             else -> holder.tvLinkBadge.visibility = View.GONE
         }
         val pinned = task.pinnedShare != null
-        holder.tvCpuShare.text = "RS: ${"%.1f".format(item.cpuShare)}"
+        holder.tvCpuShare.text = "RS: ${item.cpuShare?.let { "%.1f".format(it) } ?: "?"}"
         holder.tvCpuShare.setTextColor(
             if (pinned) androidx.core.content.ContextCompat.getColor(holder.itemView.context, R.color.pinActive)
             else        androidx.core.content.ContextCompat.getColor(holder.itemView.context, R.color.pinInactive)

@@ -2,9 +2,10 @@ package com.eevdf.capabilities.taskstorage.scheduling
 
 import com.eevdf.capabilities.taskscheduling.SchedTask
 import com.eevdf.capabilities.taskscheduling.EevdfScheduler
-import com.eevdf.capabilities.taskscheduling.CpuShares
 
 import com.eevdf.capabilities.taskscheduling.Effort
+import com.eevdf.capabilities.taskscheduling.FairnessAnswer
+import com.eevdf.capabilities.taskscheduling.FairnessQuestion
 import com.eevdf.capabilities.taskscheduling.LoadAnswer
 import com.eevdf.capabilities.taskscheduling.LoadQuestion
 import com.eevdf.capabilities.taskstorage.Task
@@ -22,7 +23,8 @@ import com.eevdf.capabilities.taskstorage.TaskMembership
  * migrated off mutation incrementally without touching the core.
  */
 
-internal fun Task.toSched(): SchedTask = SchedTask(
+/** The task as the boxes of task-scheduling see it. */
+fun Task.toSched(): SchedTask = SchedTask(
     id = id, parentId = parentId, isGroup = isGroup, isCompleted = isCompleted,
     isRunning = isRunning, priority = priority, internalWeight = internalWeight,
     pinnedShare = pinnedShare, timeSliceSeconds = timeSliceSeconds, vruntime = vruntime,
@@ -34,9 +36,8 @@ data class SchedulerStats(
     val totalTasks: Int,
     val activeTasks: Int,
     val completedTasks: Int,
-    val averageVruntime: Double,
-    val totalWeight: Double,
-    val fairnessScore: Double,
+    /** 1 when all had the same; null when the shares box did not answer. */
+    val fairnessScore: Double?,
     /** The load of all tasks together; null when the load box did not answer. */
     val systemLoad: Double?,
 )
@@ -68,7 +69,7 @@ object EEVDFScheduler {
      *
      * This lets a hardlinked task compete as a genuine child in TWO (or more)
      * different parents' pools at once without any change to the pure EEVDF
-     * core: [computeShares]/[recalculate] only ever see a
+     * core: the shares box and [recalculate] only ever see a
      * flat `List<Task>` shaped by `parentId` — they cannot tell a synthetic
      * membership entry apart from a real one, which is exactly the point.
      *
@@ -145,30 +146,12 @@ object EEVDFScheduler {
     fun wakeVruntime(task: Task, savedLag: Double, awakeSiblings: List<Task>): Double =
         EevdfScheduler.wakeVruntime(task.toSched(), savedLag, awakeSiblings.map { it.toSched() })
 
-    fun computeShares(tasks: List<Task>, groupsEnabled: Boolean = false): Map<String, Double> =
-        CpuShares.computeShares(tasks.map { it.toSched() }, groupsEnabled)
-
-    fun otherPinnedTotal(tasks: List<Task>, excludeId: String?, parentId: String?): Double =
-        tasks.filter { !it.isCompleted && it.pinnedShare != null && it.id != excludeId && it.parentId == parentId }
-            .sumOf { it.pinnedShare!! }
-
-    fun calcPinnedWeight(
-        targetShare: Double, parentId: String?, excludeId: String?,
-        allTasks: List<Task>, fallbackWeight: Double = 4.0,
-    ): Double = CpuShares.pinnedWeight(targetShare, parentId, excludeId, allTasks.map { it.toSched() }, fallbackWeight)
-
-    /** Returns entity copies whose internal weight changed (minimal persist diff). */
-    fun syncPinnedWeights(allTasks: List<Task>): List<Task> {
-        val byId = allTasks.associateBy { it.id }
-        return CpuShares.syncPinnedWeights(allTasks.map { it.toSched() })
-            .mapNotNull { s -> byId[s.id]?.copy(internalWeight = s.internalWeight) }
-    }
-
     /**
      * @param nowMs Sampled once by the caller (kernel rule 1) and passed in
      * explicitly — not read here, so a stats snapshot never disagrees with
      * whatever "now" the caller's own decision was based on.
      * @param loadOf the load box's answer.
+     * @param fairnessOf the shares box's answer.
      */
     fun getStats(
         tasks: List<Task>,
@@ -177,48 +160,20 @@ object EEVDFScheduler {
         runningEffort: Effort? = null,
         nowMs: Long,
         loadOf: (LoadQuestion) -> LoadAnswer,
+        fairnessOf: (FairnessQuestion) -> FairnessAnswer,
     ): SchedulerStats {
         val active = tasks.filter { !it.isCompleted }
         val completed = tasks.filter { it.isCompleted }
         // The load of all tasks together, as it is now.
         val loads = tasks.map { loadOf(it.loadQuestion(nowMs, if (it.id == runningId) runningEffort ?: Effort.even(it.loadFactor) else null)) }
         val load = if (loads.all { it.known }) loads.sumOf { it.shown } else null
-        return if (!groupsEnabled) {
-            SchedulerStats(
-                totalTasks = tasks.size, activeTasks = active.size, completedTasks = completed.size,
-                averageVruntime = averageVruntime(tasks), totalWeight = totalWeight(active),
-                fairnessScore = CpuShares.fairness(tasks.map { it.toSched() }),
-                systemLoad = load,
-            )
-        } else {
-            val leaves = countReachableLeaves(active)
-            val (w, vr, fair) = aggregate(active, active.filter { it.parentId == null })
-            SchedulerStats(tasks.size, leaves, completed.size, vr, w, fair, load)
-        }
-    }
-
-    // ── group-aware aggregation (ported from reference, on Task) ──
-    private fun aggregate(all: List<Task>, siblings: List<Task>): Triple<Double, Double, Double> {
-        if (siblings.isEmpty()) return Triple(0.0, 0.0, 1.0)
-        val weights = mutableListOf<Double>(); val vrts = mutableListOf<Double>()
-        for (s in siblings) {
-            if (!s.isGroup) { if (s.weight > 0.0) { weights += s.weight; vrts += s.vruntime } }
-            else {
-                val children = all.filter { it.parentId == s.id }
-                if (children.isNotEmpty()) {
-                    val (cw, cv, _) = aggregate(all, children)
-                    if (cw > 0.0) { weights += cw; vrts += cv }
-                }
-            }
-        }
-        if (weights.isEmpty()) return Triple(0.0, 0.0, 1.0)
-        val tw = weights.sum()
-        val avg = if (tw > 0.0) weights.zip(vrts).sumOf { (a, b) -> a * b } / tw else 0.0
-        val fair = if (vrts.size < 2) 1.0 else {
-            val sum = vrts.sum(); val sq = vrts.sumOf { it * it }
-            if (sq == 0.0) 1.0 else (sum * sum) / (vrts.size * sq)
-        }
-        return Triple(tw, avg, fair)
+        return SchedulerStats(
+            totalTasks = tasks.size,
+            activeTasks = if (groupsEnabled) countReachableLeaves(active) else active.size,
+            completedTasks = completed.size,
+            fairnessScore = fairnessOf(FairnessQuestion(tasks.map { it.toSched() }, groupsEnabled)).let { if (it.known) it.score else null },
+            systemLoad = load,
+        )
     }
 
     private fun countReachableLeaves(active: List<Task>): Int {

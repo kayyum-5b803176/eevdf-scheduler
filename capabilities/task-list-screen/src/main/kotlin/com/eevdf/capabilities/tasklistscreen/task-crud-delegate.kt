@@ -5,7 +5,6 @@ import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLoadFactor
 import com.eevdf.capabilities.taskstorage.TaskTimerState
 import com.eevdf.capabilities.taskstorage.withTimerState
-import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 
@@ -30,7 +29,7 @@ internal class TaskCrudDelegate(private val vm: TaskViewModel) {
      */
     private suspend fun syncPinnedWeights() {
         val tasks   = vm.repository.getActiveTasksSync()
-        val changed = EEVDFScheduler.syncPinnedWeights(tasks)
+        val changed = vm.shares.toSave(tasks)
         if (changed.isNotEmpty()) vm.repository.updateBatch(changed)
     }
 

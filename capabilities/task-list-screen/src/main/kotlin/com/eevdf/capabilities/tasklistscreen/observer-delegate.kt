@@ -180,7 +180,7 @@ internal class ObserverDelegate(private val activity: MainActivity) {
     private fun observeStatsAndToasts() {
         activity.viewModel.stats.observe(activity) { stats ->
             activity.tvStats.text    = "Active: ${stats.activeTasks}  |  Done: ${stats.completedTasks}"
-            activity.tvFairness.text = "Fairness: ${"%.0f".format(stats.fairnessScore * 100)}%  |  load: ${stats.systemLoad?.let { "%.2f".format(it) } ?: "?"}"
+            activity.tvFairness.text = "Fairness: ${stats.fairnessScore?.let { "%.0f".format(it * 100) } ?: "?"}%  |  load: ${stats.systemLoad?.let { "%.2f".format(it) } ?: "?"}"
         }
 
         activity.viewModel.toastMessage.observe(activity) { msg ->

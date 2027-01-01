@@ -205,6 +205,10 @@ CORRECTED IN v6.10.2 — the Phase 2 split created a dependency CYCLE.
 | `scheduler.load.read` | `Address("task-scheduling", "load", "load.read")` | a socket: the load of a task at one moment | stats-screens, task-list-screen, task-storage |
 | `scheduler.load.count` | `Address("task-scheduling", "load", "load.count")` | a socket: the load after each of many runs | task-storage |
 | `scheduler.realtime.read` | `Address("task-scheduling", "realtime", "realtime.read")` | a socket: is a realtime window open, and when does that change | task-list-screen, task-wake |
+| `scheduler.share.read` | `Address("task-scheduling", "shares", "share.read")` | a socket: which part of the time each task gets | task-list-screen |
+| `scheduler.weight.read` | `Address("task-scheduling", "shares", "weight.read")` | a socket: the weight that one task needs for a pinned share | task-list-screen |
+| `scheduler.weight.count` | `Address("task-scheduling", "shares", "weight.count")` | a socket: the weights of all pinned tasks | task-list-screen |
+| `scheduler.fairness.read` | `Address("task-scheduling", "shares", "fairness.read")` | a socket: how equal the tasks are treated | task-list-screen |
 | `scheduler.slot.read` | `Address("task-scheduling", "slots", "slot.read")` | a socket: who waits for a slot, and at which place | task-list-screen, task-storage |
 | `scheduler.slot.check` | `Address("task-scheduling", "slots", "slot.check")` | a socket: does a task that arrives get a slot at once | task-list-screen, task-storage |
 | `scheduler.slot.select` | `Address("task-scheduling", "slots", "slot.select")` | a socket: who gets the free slots | task-storage |

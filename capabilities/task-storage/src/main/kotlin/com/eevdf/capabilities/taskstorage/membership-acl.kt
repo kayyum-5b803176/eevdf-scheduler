@@ -1,5 +1,8 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.taskscheduling.ShareAnswer
+import com.eevdf.capabilities.taskscheduling.ShareQuestion
+import com.eevdf.capabilities.taskstorage.scheduling.toSched
 import androidx.lifecycle.LiveData
 import androidx.room.Dao
 import androidx.room.Entity
@@ -237,7 +240,7 @@ class DoorAcl(memberships: List<TaskMembership>, aclRows: List<MembershipAcl>) {
     /** True when nothing can be hidden anywhere — callers and this class skip all work. */
     val isInert: Boolean = memberships.none { it.newChildrenHidden } && aclRows.none { it.hidden }
 
-    private val shareCache  = HashMap<String, Map<String, Double>>()
+    private val shareCache  = HashMap<String, ShareAnswer>()
     private val hiddenCache = HashMap<String, Set<String>>()
 
     /**
@@ -304,7 +307,7 @@ class DoorAcl(memberships: List<TaskMembership>, aclRows: List<MembershipAcl>) {
      *
      * With nothing hidden at that level this returns [globalShares] itself.
      * Otherwise the hidden entries are left out of that ONE pool and
-     * [EEVDFScheduler.computeShares] is re-run over the visible siblings, so
+     * the shares box ([sharesOf]) is asked again for the visible siblings, so
      * they split the pool as if the hidden ones never existed. A hidden item's
      * OWN pinned/realtime share, quota and schedule class are never touched —
      * it simply isn't in the pool.
@@ -321,15 +324,16 @@ class DoorAcl(memberships: List<TaskMembership>, aclRows: List<MembershipAcl>) {
         doorId: String?,
         groupRealId: String?,
         effectiveTasks: List<Task>,
-        globalShares: Map<String, Double>,
-    ): Map<String, Double> {
+        globalShares: ShareAnswer,
+        sharesOf: (ShareQuestion) -> ShareAnswer,
+    ): ShareAnswer {
         val door = doorFor(doorId, groupRealId) ?: return globalShares
         return shareCache.getOrPut(door.id + "|" + groupRealId) {
             val direct = door.taskId == groupRealId
             val entries = effectiveTasks.filter { it.parentId == groupRealId }
             val visible = entries.filterNot { isHidden(door, MembershipAclKeys.ofEntry(it), direct) }
-            if (visible.size == entries.size) globalShares
-            else globalShares + EEVDFScheduler.computeShares(visible, groupsEnabled = false)
+            if (visible.size == entries.size || !globalShares.known) globalShares
+            else sharesOf(ShareQuestion(visible.map { it.toSched() }, grouped = false)).let { if (it.known) ShareAnswer(true, globalShares.percent + it.percent) else it }
         }
     }
 }

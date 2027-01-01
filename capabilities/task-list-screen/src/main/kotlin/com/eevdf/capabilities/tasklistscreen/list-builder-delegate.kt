@@ -729,7 +729,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
      */
     private fun membershipDisplayItem(
         membership: TaskMembership, task: Task, depth: Int, number: String,
-        cpuShare: Double, descGroups: Int, descTasks: Int, nowMs: Long,
+        cpuShare: Double?, descGroups: Int, descTasks: Int, nowMs: Long,
     ): TaskDisplayItem =
         TaskDisplayItem(
             task               = task,
@@ -790,7 +790,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // Sampled ONCE for this list rebuild — every row's quota pill in this
         // pass reads the same instant (kernel rule 1).
         val nowMs = vm.clock.nowEpochMillis()
-        val shares = EEVDFScheduler.computeShares(tasks, groupsEnabled)
+        val shares = vm.shares.of(tasks, groupsEnabled)
         // Identity filter: the matches, and every group on the way up from a match to the root.
         val matchIds = if (kindFilter == null) emptySet<String>()
             else tasks.filter { it.ownIdentityKind() == kindFilter }.mapTo(HashSet()) { it.id }
@@ -812,7 +812,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     TaskDisplayItem(it, 0,
                         childGroupCount        = descGroups,
                         childTaskCount         = descTasks,
-                        cpuShare               = shares[it.id] ?: 0.0,
+                        cpuShare               = shares.of(it.id),
                         effectiveQuotaExceeded = vm.quota.isOver(it, nowMs),
                         effectiveQuotaWarning  = vm.quota.isNearly(it, nowMs),
                         queueNumber            = "${index + 1}",
@@ -820,7 +820,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 }
         }
         val effectiveTasks = EEVDFScheduler.withMemberships(tasks, memberships)
-        val effectiveShares = EEVDFScheduler.computeShares(effectiveTasks, groupsEnabled)
+        val effectiveShares = vm.shares.of(effectiveTasks, groupsEnabled)
         val membershipsById = memberships.associateBy { it.id }
         val tasksById = tasks.associateBy { it.id }
         // Hardlink ACL: one view per rebuild (also caches the per-door shares).
@@ -842,7 +842,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 else visibleSiblings.filter { !it.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX) && it.id in keepIds }
             // Doors with hidden children get their own share pool; every other
             // level uses the global shares unchanged.
-            val levelShares = acl.sharesFor(inheritedDoor, parentId, effectiveTasks, effectiveShares)
+            val levelShares = acl.sharesFor(inheritedDoor, parentId, effectiveTasks, effectiveShares, vm.shares::of)
             // Relative-lag numbers for the GROUPS of this level (visible siblings only), once per level.
             val rlRanks = EEVDFScheduler.relativeLagRanks(visibleSiblings)   // truthful ranks among ALL visible siblings, filtered or not
             val counter = IntArray(1)
@@ -870,7 +870,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     val (vrt, vdl) = membershipDisplayVrtVdl(realTask, membership)
                     result.add(membershipDisplayItem(
                         membership, realTask, depth, number,
-                        cpuShare = levelShares[entry.id] ?: 0.0,
+                        cpuShare = levelShares.of(entry.id),
                         descGroups = descGroups, descTasks = descTasks, nowMs = nowMs,
                     ).copy(
                         childTotalRuntime      = dc.sumOf { it.totalRunTime } + realTask.totalRunTime,
@@ -886,7 +886,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         childGroupCount        = descGroups,
                         childTaskCount         = descTasks,
                         childTotalRuntime      = dc.sumOf { it.totalRunTime },
-                        cpuShare               = levelShares[realTask.id] ?: 0.0,
+                        cpuShare               = levelShares.of(realTask.id),
                         effectiveQuotaExceeded = quotaExceeded,
                         effectiveQuotaWarning  = quotaWarning,
                         queueNumber            = number,
@@ -961,7 +961,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         links: List<TaskLink> = emptyList(), memberships: List<TaskMembership> = emptyList(),
         aclRows: List<MembershipAcl> = emptyList(),
     ): List<TaskDisplayItem> {
-        val shares = EEVDFScheduler.computeShares(tasks, groupsEnabled)
+        val shares = vm.shares.of(tasks, groupsEnabled)
         // Captured once so all partitions and sorts use the same instant.
         val nowMs = vm.clock.nowEpochMillis()
 
@@ -973,7 +973,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 TaskDisplayItem(it, 0,
                     childGroupCount        = descGroups,
                     childTaskCount         = descTasks,
-                    cpuShare               = shares[it.id] ?: 0.0,
+                    cpuShare               = shares.of(it.id),
                     effectiveQuotaExceeded = vm.quota.isOver(it, nowMs),
                     effectiveQuotaWarning  = vm.quota.isNearly(it, nowMs),
                     queueNumber            = "${index + 1}",
@@ -992,7 +992,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // `tasks` — a hardlinked/symlinked DL descendant does not yet promote
         // an ancestor group through those helpers. Acceptable v1 limitation.
         val effectiveTasks   = EEVDFScheduler.withMemberships(tasks, memberships)
-        val effectiveShares  = EEVDFScheduler.computeShares(effectiveTasks, groupsEnabled)
+        val effectiveShares  = vm.shares.of(effectiveTasks, groupsEnabled)
         val membershipsById  = memberships.associateBy { it.id }
         val tasksById        = tasks.associateBy { it.id }
         // Hardlink ACL: one view per rebuild (also caches the per-door shares).
@@ -1016,7 +1016,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             // hidden DL/RT child must not claim a bucket slot or a rank among the
             // siblings that remain.
             val children = acl.visibleChildren(effectiveTasks.filter { it.parentId == parentId }, inheritedDoor, parentId)
-            val levelShares = acl.sharesFor(inheritedDoor, parentId, effectiveTasks, effectiveShares)
+            val levelShares = acl.sharesFor(inheritedDoor, parentId, effectiveTasks, effectiveShares, vm.shares::of)
             // Relative-lag numbers for the GROUPS of this level (visible siblings only), once per level.
             val rlRanks = EEVDFScheduler.relativeLagRanks(children)
             val ordered = inOrder(children, inheritedDoor, depth, ranker, nowMs)
@@ -1046,7 +1046,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     val (vrt, vdl) = membershipDisplayVrtVdl(task, membership)
                     membershipDisplayItem(
                         membership, task, depth, number,
-                        cpuShare = levelShares[entry.id] ?: 0.0,
+                        cpuShare = levelShares.of(entry.id),
                         descGroups = descGroups, descTasks = descTasks, nowMs = nowMs,
                     ).copy(
                         childTotalRuntime = dc.sumOf { it.totalRunTime } + task.totalRunTime,
@@ -1058,7 +1058,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         childGroupCount   = descGroups,
                         childTaskCount    = descTasks,
                         childTotalRuntime = dc.sumOf { it.totalRunTime },
-                        cpuShare          = levelShares[task.id] ?: 0.0,
+                        cpuShare          = levelShares.of(task.id),
                         entryMembershipId = inheritedDoor,
                         isLinkedElsewhere = isLinkedElsewhere(task.id, links, memberships))
                 }
@@ -1118,11 +1118,11 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // Sampled ONCE for this level rebuild (kernel rule 1).
         val nowMs = vm.clock.nowEpochMillis()
         val effectiveTasks  = EEVDFScheduler.withMemberships(tasks, memberships)
-        val effectiveShares = EEVDFScheduler.computeShares(effectiveTasks, groupsEnabled = true)
+        val effectiveShares = vm.shares.of(effectiveTasks, grouped = true)
         val membershipsById = memberships.associateBy { it.id }
         val tasksById       = tasks.associateBy { it.id }
         val acl             = DoorAcl(memberships, aclRows)
-        val levelShares     = acl.sharesFor(inheritedDoor, frameId, effectiveTasks, effectiveShares)
+        val levelShares     = acl.sharesFor(inheritedDoor, frameId, effectiveTasks, effectiveShares, vm.shares::of)
         val result = mutableListOf<TaskDisplayItem>()
         var counter = 0
 
@@ -1144,7 +1144,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     if (membership != null) {
                         val (vrt, vdl) = membershipDisplayVrtVdl(task, membership)
                         membershipDisplayItem(membership, task, 0, number,
-                            cpuShare = levelShares[entry.id] ?: 0.0,
+                            cpuShare = levelShares.of(entry.id),
                             descGroups = descGroups, descTasks = descTasks, nowMs = nowMs,
                         ).copy(
                             childTotalRuntime = dc.sumOf { it.totalRunTime } + task.totalRunTime,
@@ -1158,7 +1158,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                             childGroupCount   = descGroups,
                             childTaskCount    = descTasks,
                             childTotalRuntime = dc.sumOf { it.totalRunTime },
-                            cpuShare          = levelShares[task.id] ?: 0.0,
+                            cpuShare          = levelShares.of(task.id),
                             queueNumber       = number,
                             entryMembershipId = inheritedDoor,
                             isJumpHighlighted = task.id == highlightTaskId,
@@ -1183,11 +1183,11 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         aclRows: List<MembershipAcl> = emptyList(),
     ): List<TaskDisplayItem> {
         val effectiveTasks  = EEVDFScheduler.withMemberships(tasks, memberships)
-        val effectiveShares = EEVDFScheduler.computeShares(effectiveTasks, groupsEnabled = true)
+        val effectiveShares = vm.shares.of(effectiveTasks, grouped = true)
         val membershipsById = memberships.associateBy { it.id }
         val tasksById       = tasks.associateBy { it.id }
         val acl             = DoorAcl(memberships, aclRows)
-        val levelShares     = acl.sharesFor(inheritedDoor, frameId, effectiveTasks, effectiveShares)
+        val levelShares     = acl.sharesFor(inheritedDoor, frameId, effectiveTasks, effectiveShares, vm.shares::of)
         // Sampled ONCE for this level rebuild (kernel rule 1).
         val nowMs           = vm.clock.nowEpochMillis()
         val result = mutableListOf<TaskDisplayItem>()
@@ -1211,7 +1211,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             val baseItem = if (membership != null) {
                 val (vrt, vdl) = membershipDisplayVrtVdl(task, membership)
                 membershipDisplayItem(membership, task, 0, number,
-                    cpuShare = levelShares[entry.id] ?: 0.0,
+                    cpuShare = levelShares.of(entry.id),
                     descGroups = descGroups, descTasks = descTasks, nowMs = nowMs,
                 ).copy(
                     childTotalRuntime = dc.sumOf { it.totalRunTime } + task.totalRunTime,
@@ -1223,7 +1223,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     childGroupCount   = descGroups,
                     childTaskCount    = descTasks,
                     childTotalRuntime = dc.sumOf { it.totalRunTime },
-                    cpuShare          = levelShares[task.id] ?: 0.0,
+                    cpuShare          = levelShares.of(task.id),
                     entryMembershipId = inheritedDoor,
                     isLinkedElsewhere = isLinkedElsewhere(task.id, links, memberships))
             }
