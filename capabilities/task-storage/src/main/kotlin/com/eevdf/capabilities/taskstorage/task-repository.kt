@@ -140,7 +140,7 @@ class TaskRepository @Inject constructor(
         val awake     = sleep.awake(active)
         // In a hidden group: among its own children that do not sleep themselves, as for a new task.
         val pool      = if (awake != null && awake.any { it.id == hostGroupId }) awake else active.filter { !it.isAsleep }
-        val listed    = EEVDFScheduler.withMemberships(pool, taskMembershipDao.getForGroup(hostGroupId)).filter { it.parentId == hostGroupId }
+        val listed    = withHardlinks(pool, hostGroupId).filter { it.parentId == hostGroupId }
         val placement = Task(id = membership.id, name = "", parentId = hostGroupId, priority = 1, timeSliceSeconds = 0L)
         val start     = startAmong(placement, listed)
         taskMembershipDao.insert(membership.copy(vruntime = start))
@@ -288,6 +288,10 @@ class TaskRepository @Inject constructor(
     private fun startAmong(task: Task, others: List<Task>): Double =
         fair.startOf(task, others) ?: others.filter { it.parentId == task.parentId }.maxOfOrNull { it.vruntime } ?: 0.0
 
+    /** [pool] with the hardlinks that are placed in [groupId]; the top list has none. */
+    private suspend fun withHardlinks(pool: List<Task>, groupId: String?): List<Task> =
+        if (groupId == null) pool else EEVDFScheduler.withMemberships(pool, taskMembershipDao.getForGroup(groupId))
+
     private suspend fun insertResolved(task: Task) {
         val rawActive = dao.getActiveTasksSync()
         // A task created in a semaphore group ARRIVES: back of the queue, and it
@@ -312,7 +316,7 @@ class TaskRepository @Inject constructor(
         // for a never-run task → vruntime = avg_vruntime → lag = 0 → eligible
         // immediately but with no scheduling advantage over existing tasks.
         val others = if (parentAsleep) rawActive.filter { !it.isAsleep } else existing
-        task.vruntime = startAmong(task, others)
+        task.vruntime = startAmong(task, withHardlinks(others, task.parentId))
 
         // A task that has to wait is hidden: it must not distort anyone's average.
         val waitsForSlot = slot?.waits == true && !task.isCompleted && !task.isAsleep

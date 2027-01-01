@@ -227,6 +227,11 @@ First on a phone whose data does not matter. Settings, the power icon in the too
 3. With sync on, change a task and shut down at once: the change is on the other device.
 4. Settings → app → event handle service, card "Other users": still answers.
 
+## Start of a new task among hardlinks (by hand; 7.98.10)
+
+1. A group with one own task at a low VRT and a hardlink at a high one. Add a new task there: it starts between the two.
+2. A group without hardlinks, and the top list: a new task starts as before.
+
 ## Start of a hardlink (by hand; 7.98.9)
 
 1. A group with a light task that has run long (high VRT) and a heavy one with a low VRT. Make a hardlink of a task from elsewhere into it: its VRT is near the one of the heavy task, not in the middle.

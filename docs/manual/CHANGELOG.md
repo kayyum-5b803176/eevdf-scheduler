@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.10 — a new task counts the hardlinks of its list
+
+`versionName` 7.98.9 → 7.98.10, `versionCode` untouched. No database change; going back is installing 7.98.9. Not compiled for Android here; no new compile message. Seven cases of the real `TaskRepository` on a real database, and the 5,400 random steps without hardlinks as before.
+
+- **One list for both.** A new task and a new hardlink in the same list start at the same VRT. Until now a new task looked only at the tasks that are really in the group: with one of them at 10 and a hardlink at 50 it started at 10, now at 30.
+- Nothing changes in the top list and in groups without hardlinks. Tasks that exist keep their VRT.
+- Not changed: a task that wakes up, goes to sleep or gets its slot still looks at the real tasks of its list only.
+
 ## 7.98.9 — a hardlink starts like a new task
 
 `versionName` 7.98.8 → 7.98.9, `versionCode` untouched. No database change; going back is installing 7.98.8. Not compiled for Android here; no new compile message. Seven cases of the real `TaskRepository` on a real database, and the 5,400 random steps without hardlinks as before.
