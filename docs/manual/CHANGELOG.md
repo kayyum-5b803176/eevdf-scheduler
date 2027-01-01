@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.27 — found where it is shown, also while the home is hidden
+
+`versionName` 7.98.26 → 7.98.27, `versionCode` untouched. No database change; going back is installing 7.98.26. Step 4 of the places layer, bug 18.
+
+- **Kind filter of the Queue:** a task whose home group is hidden is listed at its hardlink, with the groups above it. Still once.
+- **Tap on a symlink** goes to the place that is shown, in the outline and in drill-down. Before, it opened the edit page or an empty level when the home group slept.
+- **Wake alarm:** a sleeping group is worth an alarm when a deadline or realtime task is in it at any place, not only at its home; the wake is dated by the group that woke.
+- **One answer for all:** `ShownPlaces.way` says which rows lead to a task. The filter, the tap and Locate use it; each had its own walk up the homes.
+- **A home in a finished group** is in no list, so who looks for the task now takes its hardlink.
+- **Checked** on 3 000 random trees, with and without sleepers: 22 577 matches of the filter and 21 611 taps, none wrong.
+
 ## 7.98.26 — quota in one place, for every list
 
 `versionName` 7.98.25 → 7.98.26, `versionCode` untouched. No database change; going back is installing 7.98.25.

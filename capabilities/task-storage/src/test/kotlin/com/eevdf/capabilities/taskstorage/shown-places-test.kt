@@ -47,6 +47,8 @@ class ShownPlacesTest {
     @Test fun `a finished group hides nothing`() {
         val finished = all.filter { it.id != "work" }
         assertEquals(true, placedTasks.shownPlaces(finished, finished, emptyList()).isShown(home))
+        val linked = placedTasks.shownPlaces(finished, finished, placedTasks.rows(listOf(link), emptyList()))
+        assertEquals("but it is in no list, so who looks for it takes the hardlink", inEvening, linked.shownOr(home))
     }
 
     @Test fun `a hardlink inside a hardlink`() {
@@ -56,4 +58,14 @@ class ShownPlacesTest {
         assertEquals(PathStart("line", "h2"), shown.shownOr(PathStart("line", null)))
         assertEquals(listOf("book", "evening"), shown.groupsAbove("line"))
     }
+
+    @Test fun `the rows to a task, each with the link that shows it`() {
+        assertEquals(listOf(PathStart("page", null), PathStart("book", null), PathStart("work", null)), without().way("page"))
+        assertEquals(listOf(PathStart("page", null), PathStart("book", "h"), PathStart("evening", null)), without("work").way("page"))
+        assertEquals(setOf("page", "membership:h", "evening"), without("work").rowsTo(listOf("page")))
+        assertEquals(setOf("page", "book", "work", "evening"), without().rowsTo(listOf("page", "evening")))
+    }
+
+    @Test fun `who holds a task, through every place`() =
+        assertEquals(setOf("page", "book", "work", "evening"), placedTasks.groupsHolding(all, placedTasks.rows(listOf(link), emptyList()), setOf("page")))
 }

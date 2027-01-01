@@ -519,3 +519,11 @@ Give a group a small quota and use it up. Have a task in it that has no quota of
 3. Drill-down: open the group, its rows have the colour.
 4. Let the task sleep, and look at the Sleep tab: the same colour.
 5. Groups switched off: only tasks with a quota of their own have it, as before.
+
+## While the home group is hidden (by hand, 7.98.27)
+
+"Read" has its home in Work, a hardlink in Evening and a symlink in another group. Let Work sleep.
+
+1. Queue, filter by the kind of Read: it is listed once, under Evening. Wake Work: once, under Work.
+2. Tap the symlink: Evening opens and the list goes to Read. In drill-down: the level Evening, Read is marked.
+3. A realtime or deadline task with its home in a group that sleeps long, and a hardlink in one that sleeps a minute: with the app closed, its wake comes after the minute.

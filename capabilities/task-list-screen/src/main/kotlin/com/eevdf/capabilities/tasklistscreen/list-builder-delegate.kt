@@ -785,8 +785,8 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
      * [TaskDisplayItem.isFilterContextOnly]) so a match is never orphaned: the same way the Schedule tab's
      * class filter keeps the path to the root. Every match is always shown: the groups above it are open here
      * whatever their collapsed state in the normal Queue, so no match is hidden under a collapsed group.
-     * Everything else is left out BEFORE numbering, so numbers have no gaps. Hardlink / symlink placements
-     * are not listed (each task shows once, at its real place). Counts, shares and quota stay the real ones.
+     * Everything else is left out BEFORE numbering, so numbers have no gaps. Each task shows
+     * once: at its home, or at a hardlink while its home group is hidden; symlinks are not listed. Counts, shares and quota stay the real ones.
      */
     private fun buildQueueList(
         tasks: List<Task>, groupsEnabled: Boolean,
@@ -798,16 +798,9 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // Identity filter: the matches, and every group on the way up from a match to the root.
         val matchIds = if (kindFilter == null) emptySet<String>()
             else tasks.filter { it.ownIdentityKind() == kindFilter }.mapTo(HashSet()) { it.id }
-        val keepIds = HashSet<String>()
-        if (kindFilter != null) {
-            val byId = tasks.associateBy { it.id }
-            for (id in matchIds) {
-                var cur: Task? = byId[id]
-                // add() is false once a row (and so all its ancestors) is already in: stops early, and on a cycle.
-                while (cur != null && keepIds.add(cur.id)) cur = cur.parentId?.let { byId[it] }
-            }
-        }
         val rows = vm.placed.rows(memberships, links)
+        // The rows up to them, each match at one place: its home, or where else it is shown while the home is hidden.
+        val keepIds = if (kindFilter == null) emptySet() else vm.placed.shownPlaces(tasks, vm.activeTasksIncludingSleeping.value.orEmpty(), rows).rowsTo(matchIds)
         if (!groupsEnabled) {
             val flat = vm.placed.contents(tasks, rows, emptyMap())
             return tasks
@@ -841,9 +834,9 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             val visibleSiblings = acl.visibleChildren(
                 effectiveTasks.filter { it.parentId == parentId }.sortedWith(SortHelper.taskNameComparator),
                 inheritedDoor, parentId)
-            // Identity filter: only the matches and the groups leading to them (never a hardlink placement).
+            // Identity filter: only the matches and the groups leading to them.
             val children = if (kindFilter == null) visibleSiblings
-                else visibleSiblings.filter { !it.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX) && it.id in keepIds }
+                else visibleSiblings.filter { it.id in keepIds }
             // Doors with hidden children get their own share pool; every other
             // level uses the global shares unchanged.
             val levelShares = acl.sharesFor(inheritedDoor, parentId, effectiveTasks, effectiveShares, vm.shares::of)
@@ -870,7 +863,8 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         cpuShare = levelShares.of(entry.id),
                         descGroups = descGroups, descTasks = descTasks,
                     ).copy(
-                        isExpanded             = if (realTask.isGroup) (vm.groupExpand.queueExpandState[realTask.id] ?: true) else true,
+                        isExpanded             = if (realTask.isGroup) (kindFilter != null || (vm.groupExpand.queueExpandState[realTask.id] ?: true)) else true,
+                        isFilterContextOnly    = kindFilter != null && realTask.id !in matchIds,
                         displayVruntime        = vrt,
                         displayVirtualDeadline = vdl,
                         relativeLag            = rlRanks[entry.id],

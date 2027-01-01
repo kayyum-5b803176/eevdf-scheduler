@@ -663,10 +663,11 @@ class MainActivity : AppCompatActivity() {
             val style = if (scheduleTab) viewModel.scheduleListStyle.value else viewModel.queueListStyle.value
             if (style == TaskListStyle.DRILL_DOWN) {
                 val target = item.task
-                val frameGroupId = if (target.isGroup) target.id else target.parentId
-                val highlightId  = if (target.isGroup) null else target.id
-                viewModel.drillInto(onQueueTab = !scheduleTab, groupId = frameGroupId,
-                    arrivedVia = ArrivedVia.SYMLINK, highlightTaskId = highlightId)
+                // Its level where it is shown now; a finished one: where it was.
+                val level = viewModel.wayTo(target.id).drop(if (target.isGroup) 0 else 1)
+                viewModel.drillInto(onQueueTab = !scheduleTab, groupId = level.firstOrNull()?.task ?: target.parentId,
+                    arrivedVia = ArrivedVia.SYMLINK, highlightTaskId = if (target.isGroup) null else target.id,
+                    doorMembershipId = level.firstNotNullOfOrNull { it.link })
                 updateBreadcrumb()
             } else {
                 navigateToRealLocation(item.task, scheduleTab)
@@ -678,7 +679,7 @@ class MainActivity : AppCompatActivity() {
     )
 
     /**
-     * Symlink tap target: expands every real ancestor group of [task] (in
+     * Symlink tap target: expands every group above [task] where it is shown now (in
      * whichever tab it was tapped from) and scrolls to it if currently
      * visible in that tab's flat list — the "jump to the real location"
      * behavior a symlink is supposed to have. If the task isn't visible in
@@ -686,15 +687,14 @@ class MainActivity : AppCompatActivity() {
      * Edit Task screen so the user still lands somewhere meaningful.
      */
     private fun navigateToRealLocation(task: Task, scheduleTab: Boolean) {
-        var parentId = task.parentId
-        while (parentId != null) {
-            val parent = (viewModel.activeTasks.value ?: emptyList()).find { it.id == parentId } ?: break
+        val ref = viewModel.visibleRefOrReal(TaskInstanceRef.real(task))
+        for (group in viewModel.wayTo(task.id).drop(1)) {
+            val parent = (viewModel.activeTasks.value ?: emptyList()).find { it.id == group.task } ?: break
             if (scheduleTab) { if (!viewModel.getScheduleExpanded(parent.id)) viewModel.toggleScheduleGroupExpanded(parent) }
             else             { if (!viewModel.getQueueExpanded(parent.id))    viewModel.toggleQueueGroupExpanded(parent) }
-            parentId = parent.parentId
         }
         val list = if (scheduleTab) viewModel.flatScheduleOrder.value else viewModel.flatActiveTasks.value
-        val index = list?.indexOfFirst { it.task.id == task.id && it.symlinkId == null && it.membershipId == null } ?: -1
+        val index = list?.indexOfFirst { it.matchesInstance(ref) } ?: -1
         if (index >= 0) {
             scrollRange.release()   // an explicit "go there" must not be pushed back into the Auto Scroll box
             recyclerView.post { (recyclerView.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(index, 0) }

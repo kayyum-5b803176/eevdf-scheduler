@@ -24,7 +24,7 @@ Decided by the owner of the app on 2027-01-01: a feature (sleep, timer, counting
 - **No default.** A new question must be answered by every type, or the app does not build (`kind-plug.kt`).
 - **A new type** is a folder with its answers and its switch, one line in `kinds.kt` and in `links-start.kt`, and its name in `serves` and `switchCalls` of the manifest. `KindsTest` says which is missing and takes the type through the rules on 20 000 random trees. One with a table of its own is read in `place-store.kt`.
 - **A rule of one type** (what a hardlink hides) stays in its folder. When features must know the result, it becomes a question.
-- **On the layer:** sleep and wake, the path of a run, the pause, Next, Locate, the counts on a group, the quota colour. **Not yet:** the kind filter, the tap on a symlink, the wake alarm of a sleeping group. `scripts/home-baseline.txt` counts what still looks at the home or at one type by itself; it may only get less.
+- **On the layer:** sleep and wake, the path of a run, the pause, Next, Locate, the counts on a group, the quota colour. The kind filter, the tap on a symlink and the wake alarm of a sleeping group too, since 7.98.27. `scripts/home-baseline.txt` counts what still looks at the home or at one type by itself; it may only get less.
 
 ## Places
 
@@ -58,7 +58,7 @@ Decided by the owner of the app on 2027-01-01: a feature (sleep, timer, counting
 
 ## Bugs
 
-A number is never used again; repaired are 1 and 2 (7.98.13), 8, 9 and 15 (7.98.14), 3 (7.98.22), 4 (7.98.24), 10, 13 and 14 (7.98.25). 11 was no bug: the card of an arrow shows the time of its target; only the unused column `task_links.totalRunTime` is 0. 5 was none either: the sum it was about was worked out and never shown; the time on a card comes from the history, which follows the path of each run. Found on 2027-01-01 by random steps on the real repository with a real database and by 3,000 random trees in the real list builder.
+A number is never used again; repaired are 1 and 2 (7.98.13), 8, 9 and 15 (7.98.14), 3 (7.98.22), 4 (7.98.24), 10, 13 and 14 (7.98.25), 18 (7.98.27). 11 was no bug: the card of an arrow shows the time of its target; only the unused column `task_links.totalRunTime` is 0. 5 was none either: the sum it was about was worked out and never shown; the time on a card comes from the history, which follows the path of each run. Found on 2027-01-01 by random steps on the real repository with a real database and by 3,000 random trees in the real list builder.
 
 | | What you see | Why | Fixed in |
 |---|---|---|---|
@@ -67,7 +67,6 @@ A number is never used again; repaired are 1 and 2 (7.98.13), 8, 9 and 15 (7.98.
 | **12** | A hardlink with hidden children becomes the home: the hidden ones are shown again | a home cannot hide anything | open, a decision for step 4 |
 | **16** | A finished task that is set back to not done is first in its list for a long time | it keeps the VRT from when it was finished | open, to be decided |
 | **17** | After a sync a task can be twice in one group, or a group inside itself through a hardlink, when two phones did one half each | only loops of homes are opened | open, to be decided |
-| **18** | While the home group of a task is hidden: the kind filter of the Queue does not list it, a tap on its symlink opens the edit page, and a sleeping group that holds only a hardlink of a deadline or realtime task sets no alarm for its wake | these three look at the home only | with the symlink step |
 
 ## The test
 
@@ -80,4 +79,4 @@ The rules of the list (R11, R12, R14, R15) get their test in the project when th
 
 ## The steps
 
-1. This page and the test. 2. `hardlink.check`: may this task go there (7.98.13). 2b. Bugs 8, 9 and 15 (7.98.14). 3. `hardlink.read`: the box answers where a task is shown (7.98.20, nothing looks different); `path.read`: which groups are above a place (7.98.21); `shown.read`: each place follows its own group (7.98.22); the place box for every type (7.98.23); counts on a group (7.98.24); the class tabs, arrows to finished tasks, which hardlink becomes the home (7.98.25); then alarm, kind filter and Locate (18), each by asking the place box. Who only carries the id of a place (wake, call, card, timer) asks nothing. 4. `hide.read`. 5. `symlink.read`. 6. Lag and path saved for each place.
+1. This page and the test. 2. `hardlink.check`: may this task go there (7.98.13). 2b. Bugs 8, 9 and 15 (7.98.14). 3. `hardlink.read`: the box answers where a task is shown (7.98.20, nothing looks different); `path.read`: which groups are above a place (7.98.21); `shown.read`: each place follows its own group (7.98.22); the place box for every type (7.98.23); counts on a group (7.98.24); the class tabs, arrows to finished tasks, which hardlink becomes the home (7.98.25); quota (7.98.26); alarm, kind filter and the tap on a symlink (7.98.27). Who only carries the id of a place (wake, call, card, timer) asks nothing. 4. `hide.read`. 5. `symlink.read`. 6. Lag and path saved for each place.

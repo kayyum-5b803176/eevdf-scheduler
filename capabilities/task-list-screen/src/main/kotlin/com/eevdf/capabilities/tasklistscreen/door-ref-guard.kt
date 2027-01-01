@@ -17,6 +17,10 @@ import com.eevdf.capabilities.taskstorage.MembershipAclRules
  * does not grow.
  */
 
+/** The rows that lead to a task where it is on screen now, itself first ([com.eevdf.capabilities.taskstorage.scheduling.ShownPlaces.way]). */
+internal fun TaskViewModel.wayTo(taskId: String) =
+    placed.shownPlaces(activeTasks.value.orEmpty(), activeTasksIncludingSleeping.value.orEmpty(), repository.links.value.orEmpty()).way(taskId)
+
 /** [ref] itself when it is on screen, else a placement of the same task that is (7.98.22). Runs on every timer tick via [CurrentTaskOwner]. */
 internal fun TaskViewModel.visibleRefOrReal(ref: TaskInstanceRef?): TaskInstanceRef? {
     val wanted = withoutHidingDoor(ref) ?: return null

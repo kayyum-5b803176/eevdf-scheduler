@@ -61,6 +61,15 @@ class PlacedTasks(port: Port) {
     fun heldBySleep(tasks: List<Task>, links: List<LinkRow>): Set<String>? =
         held(tasks, links, tasks.filter { it.isAsleep }.mapTo(HashSet()) { it.id })
 
+    /** [inside] and every group that holds one of them, at any depth and through any place. */
+    fun groupsHolding(tasks: List<Task>, links: List<LinkRow>, inside: Set<String>): Set<String> {
+        val groups = places(tasks, links).orEmpty().filter { it.holds && it.group != null }.groupBy({ it.task }, { it.group!! })
+        val out = HashSet(inside)
+        val open = ArrayDeque(inside)
+        while (open.isNotEmpty()) for (group in groups[open.removeLast()].orEmpty()) if (out.add(group)) open.add(group)
+        return out
+    }
+
     /**
      * [tasks], and one more entry for each other place that has its own VRT: the same task with the id `membership:<link id>`, the group it is
      * placed in, and the VRT of that place, the only number that a place has of its own. Who stores a result must write the VRT of such an entry to

@@ -726,8 +726,8 @@ class TaskRepository @Inject constructor(
         sleep.awake(all, placeStore.links()) ?: all
     }
 
-    /** Who stays hidden while groups sleep, whatever its own sleep does. None when it is not known. */
-    suspend fun heldBySleepingGroups(tasks: List<Task>): Set<String> = withContext(Dispatchers.IO) { placed.heldBySleep(tasks, placeStore.links()).orEmpty() }
+    /** For who asks something about places with the links as they are saved now. */
+    suspend fun <R> withPlaces(read: (PlacedTasks, List<LinkRow>) -> R): R = withContext(Dispatchers.IO) { read(placed, placeStore.links()) }
 
     /**
      * Puts [taskId] (a task or a whole group) to sleep until [untilEpochMs].
@@ -810,8 +810,7 @@ class TaskRepository @Inject constructor(
      * false when the sleep, the slots or the fair box does not answer, and then nothing was stored.
      */
     private suspend fun wakeAndPlace(all: List<Task>, targets: List<Task>, nowMs: Long): Boolean {
-        // What was hidden before this pass, so a deadline / realtime task that this wake makes runnable
-        // (the target itself, or a child of a woken group) can be announced below.
+        // What was hidden before, so a deadline / realtime task that this wake makes runnable can be announced below.
         val hiddenBefore = hiddenOf(all) ?: return false
         val dueAt = targets.associate { it.id to it.sleepUntilEpoch }       // the wake times, before the loop below clears them
         for (t in targets) {
@@ -841,7 +840,8 @@ class TaskRepository @Inject constructor(
         val byId = all.associateBy { it.id }
         all.filter { it.id in hiddenBefore && it.id !in hiddenAfter && isClassWakeCandidate(it) }
             .forEach {
-                val at = ClassWakeTiming.wokeAt(it, byId, dueAt, nowMs)
+                val above = placed.groupsHolding(all, placeStore.links(), setOf(it.id)).mapNotNull { id -> dueAt[id] }.maxOrNull()   // through another place than its home
+                val at = ClassWakeTiming.wokeAt(it, byId, dueAt, above ?: nowMs)
                 bus.publish(Topics.CLASS_TASK_WOKE, ClassWake(it.id, ClassWakeCause.SLEEP_EXPIRED, at), "task-storage")
             }
         return true
