@@ -87,7 +87,7 @@ class CoreRouter(
         check(previous == null) { "$address already has a handler; an endpoint has exactly one." }
     }
 
-    private val sockets = Sockets(rules, ::connection)
+    private val sockets = Sockets(rules)
 
     /** [inside], in [file] of its box, answers [socket] from now on (7.98.0). As with [serve], the manifest must declare it, and a second one fails at once. */
     fun <Q : Any, A : Any> answer(socket: Socket<Q, A>, file: String, inside: (Q) -> A) {
@@ -98,19 +98,27 @@ class CoreRouter(
     internal fun <Q : Any, A : Any> connect(from: Node, socket: Socket<Q, A>): Line<Q, A> = sockets.connect(from, socket)
 
     /**
-     * A connection is made the way a packet travels (7.98.18): once through every hop, each of which counts it, and the one that refuses it stops
-     * it there. After that the questions go straight to the box and no hop sees them.
+     * What went through sockets, hop by hop (7.98.19). A question takes the same way as a packet: the asker's switch and router, the core, the
+     * box's router and switch, the node. The way is fixed when the connection is made, so the hops need not count while a list is drawn: the
+     * connection counts once, and here that number is added to every hop on its way. So each hop shows one number for all that passed it.
      */
-    private fun connection(from: Node, to: Address, refusedBy: String?) {
-        val local = from.service == to.service
-        val way = ArrayList<Counters>()
-        if (from.switch.isNotEmpty()) way += router(from.service).switch(from.switch).counters
-        if (!local) { way += router(from.service).counters; way += core; way += router(to.service).counters }
-        if (to.switch.isNotEmpty() && !(local && from.switch == to.switch)) way += router(to.service).switch(to.switch).counters
-        for (hop in way) {
-            hop.arrive()
-            if (hop.name == refusedBy) { hop.drop(); return }
+    private fun throughSockets(): Map<String, LongArray> {
+        val at = HashMap<String, LongArray>()
+        sockets.lines { line, to ->
+            val from = line.from
+            val local = from.service == to.service
+            val way = ArrayList<String>()
+            if (from.switch.isNotEmpty()) way += "${from.service}/${from.switch}/${from.switch}-switch.kt"
+            if (!local) { way += "${from.service}/manifest.kt"; way += "core"; way += "${to.service}/manifest.kt" }
+            if (to.switch.isNotEmpty() && !(local && from.switch == to.switch)) way += "${to.service}/${to.switch}/${to.switch}-switch.kt"
+            val stop = line.refusedBy ?: way.lastOrNull()
+            for (hop in way) {
+                val n = at.getOrPut(hop) { LongArray(2) }
+                n[0] += line.askedNow
+                if (hop == stop) { n[1] += line.stoppedNow; break }
+            }
         }
+        return at
     }
 
     /** Every socket with everybody who asks it, for the Map screen. */
@@ -612,7 +620,7 @@ class CoreRouter(
     internal val defaultTimeout get() = defaultTimeoutMillis
 
     /** Every registered endpoint with its counters, sorted by address. Read-only, for the bus-log screen. */
-    fun stats(): List<RouteStats> = routers.values.flatMap { it.stats() }.sortedBy { it.address }
+    fun stats(): List<RouteStats> = (routers.values.flatMap { it.stats() } + sockets.nodes()).sortedBy { it.address }
 
     /** Every registered address, sorted. */
     fun addresses(): List<String> = stats().map { it.address }
@@ -621,7 +629,13 @@ class CoreRouter(
     fun profileOf(service: String): ResourceProfile = rules.profile(service)
 
     /** Every hop's counters: the core, then each router with its switches. Read-only, so a screen can show the traffic at any one hop. */
-    fun levels(): List<LevelStats> = listOf(core.stats()) + routers.values.sortedBy { it.service }.flatMap { it.levels() }
+    fun levels(): List<LevelStats> {
+        val more = throughSockets()
+        for (hop in more.keys) if (hop != "core") hop.split('/').let { router(it[0]).also { r -> if (it.size == 3) r.switch(it[1]) } }   // an asker that sends no packet
+        return (listOf(core.stats()) + routers.values.sortedBy { it.service }.flatMap { it.levels() }).map { level ->
+            more[level.name]?.let { level.copy(received = level.received + it[0], dropped = level.dropped + it[1]) } ?: level
+        }
+    }
 }
 
 /** A node's way onto the network. Everything sent through it leaves by the node's switch and router. */

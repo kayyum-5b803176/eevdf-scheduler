@@ -39,7 +39,7 @@ tabs:
 
             Routers with a problem come first. Tap a row to open its sheet: its switches and nodes with their counters, and Show its traffic, which opens the Traffic tab with only its packets. Counters run from the start of the app.
 
-            Making a connection counts once at every hop it passes, as a packet does. What is asked through it afterwards goes straight to the box and is counted in the Sockets tab.
+            Everything that passes is counted in the same way, a packet and a question through a socket: at every switch and router on its way, and at the node that got it. Who is connected, and what was asked last, is in the Sockets tab.
 
             Quarantined means it failed or hung too often, and the core refuses its packets until it recovers.
   - label: Sockets

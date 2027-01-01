@@ -61,24 +61,43 @@ class SocketTest {
 
     private fun hops(of: CoreRouter = net) = of.levels().associate { it.name to (it.received to it.dropped) }
 
-    @Test fun `a connection passes every hop once, and its questions none`() {
-        assertEquals(0L to 0L, hops()["core"])                                 // nothing answers there yet
-        net.answer(double, "twice-switch.kt") { it * 2 }
+    private fun node(of: CoreRouter, address: String) = of.stats().single { it.address == address }.let { it.received to it.failed }
+
+    @Test fun `every question is counted at every hop on its way, and at the node`() {
+        net.answer(double, "twice-switch.kt") { if (it == 7) error("seven") else it * 2 }
         repeat(500) { line.ask(it) }
-        net.port(Node("screen", "row.kt")).connect(double)                    // the same asker has its connection already
-        assertEquals(mapOf("core" to (1L to 0L), "math/manifest.kt" to (1L to 0L), "math/twice/twice-switch.kt" to (1L to 0L), "screen/manifest.kt" to (1L to 0L)), hops())
-        net.port(Node("screen", "list", "list.kt")).connect(double)
-        assertEquals(listOf(2L, 1L, 2L), listOf("core", "screen/list/list-switch.kt", "math/twice/twice-switch.kt").map { hops().getValue(it).first })
+        net.port(Node("screen", "list", "list.kt")).connect(double).let { l -> repeat(20) { n -> l.ask(n + 100) } }
+        assertEquals(mapOf("core" to (520L to 0L), "screen/manifest.kt" to (520L to 0L), "screen/list/list-switch.kt" to (20L to 0L), "math/manifest.kt" to (520L to 0L), "math/twice/twice-switch.kt" to (520L to 0L)), hops())
+        assertEquals(520L to 1L, node(net, "math.twice.read"))
     }
 
-    @Test fun `inside one capability it passes the switches only, and a box has its switch before anybody asks`() {
+    @Test fun `inside one capability a question passes the switches only, and a box is there before anybody asks`() {
         net.answer(double, "twice-switch.kt") { it * 2 }
-        val before = hops()
-        net.port(Node("math", "other", "other-switch.kt")).connect(double)
-        assertEquals(before["core"] to before["math/manifest.kt"], hops()["core"] to hops()["math/manifest.kt"])
-        assertEquals(1L, hops().getValue("math/other/other-switch.kt").first)
-        val quiet = CoreRouter(Supervisor(), log).also { n -> n.answer(double, "twice-switch.kt") { it } }
-        assertEquals(0L to 0L, hops(quiet)["math/twice/twice-switch.kt"])
+        assertEquals(0L to 0L, node(net, "math.twice.read"))
+        assertEquals(0L to 0L, hops()["math/twice/twice-switch.kt"])
+        net.port(Node("math", "other", "other-switch.kt")).connect(double).ask(1)
+        assertEquals(listOf(0L, 0L, 1L, 1L), listOf("core", "math/manifest.kt", "math/other/other-switch.kt", "math/twice/twice-switch.kt").map { hops().getValue(it).first })
+    }
+
+    @Test fun `a closed box stops its questions at the switch, and the node has only what reached it`() {
+        net.answer(double, "twice-switch.kt") { error("broken") }
+        repeat(1000) { line.ask(it) }
+        assertEquals(1000L to 995L, hops()["math/twice/twice-switch.kt"])
+        assertEquals(5L to 5L, node(net, "math.twice.read"))
+    }
+
+    @Test fun `at every switch of a box, what came in is what its nodes got and what was stopped`() {
+        val random = java.util.Random(1)
+        repeat(200) {
+            val some = CoreRouter(Supervisor(), log)
+            val boxes = (0..6).map { i -> Socket<Int, Int>(Address("box${i % 3}", "f${i % 2}", "n$i.read"), -1) }
+            for (box in boxes) if (random.nextInt(5) > 0) random.nextInt(4).let { bad -> some.answer(box, "x.kt") { if (it % 5 < bad) error("x") else it } }
+            val lines = (0..9).map { some.port(Node("a${it % 4}", "a$it.kt")).connect(boxes[random.nextInt(7)]) }
+            repeat(200) { lines[random.nextInt(10)].ask(random.nextInt(50)) }
+            val nodes = some.stats().groupBy { it.address.substringBefore('.') + "/" + it.folder }
+            for ((name, counted) in hops(some)) if (name.startsWith("box") && name.endsWith("-switch.kt"))
+                assertEquals(name, counted.first, counted.second + nodes[name.substringBeforeLast('/')].orEmpty().sumOf { it.received })
+        }
     }
 
     @Test fun `a wrong type is a failure like any other`() {

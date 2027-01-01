@@ -40,6 +40,10 @@ class Line<Q : Any, A : Any> internal constructor(
 ) {
     private val asked = LongAdder()
     private val failed = LongAdder()
+    private val stopped = LongAdder()                // of the failed ones, those that did not reach the box
+    internal val askedNow get() = asked.sum()
+    internal val stoppedNow get() = stopped.sum()
+    internal val threwNow get() = failed.sum() - stopped.sum()
     private var turn = 0                              // only spreads the samples; a lost count does not matter
     @Volatile private var slowest = 0L
     @Volatile private var lastQuestion: Any? = null
@@ -83,6 +87,7 @@ class Line<Q : Any, A : Any> internal constructor(
 
     private fun broken(question: Q, reason: String, error: Throwable?): A {
         failed.increment()
+        if (error == null) stopped.increment()
         val now = System.currentTimeMillis()
         // The first one of each kind at once, then one a second: a list asks 300 times.
         if (reason != why || now - problemAt >= Sockets.REPORT_MILLIS) {
@@ -135,8 +140,8 @@ internal class Outlet(val address: Address) {
     )
 }
 
-/** All sockets of the app. A box and its askers may come in any order. [made] runs once for each connection, when both ends are there or when it is refused. */
-internal class Sockets(private val rules: AccessRules, private val made: (from: Node, to: Address, refusedBy: String?) -> Unit = { _, _, _ -> }) {
+/** All sockets of the app. A box and its askers may come in any order. */
+internal class Sockets(private val rules: AccessRules) {
     private val outlets = ConcurrentHashMap<Address, Outlet>()
 
     private fun outlet(address: Address) = outlets.getOrPut(address) { Outlet(address) }
@@ -150,7 +155,6 @@ internal class Sockets(private val rules: AccessRules, private val made: (from: 
             check(outlet.inside == null) { "$address already has a box that answers; a socket has exactly one." }
             outlet.file = file
             outlet.inside = inside as (Any) -> Any
-            outlet.lines.values.filter { it.refusedBy == null }.forEach { made(it.from, address, null) }
         }
     }
 
@@ -164,15 +168,18 @@ internal class Sockets(private val rules: AccessRules, private val made: (from: 
             else -> null
         }
         val outlet = outlet(to)
-        return synchronized(outlet) {
-            outlet.lines[from] ?: Line(from, socket, outlet, refusedBy).also {
-                outlet.lines[from] = it
-                if (refusedBy != null || outlet.inside != null) made(from, to, refusedBy)
-            }
-        } as Line<Q, A>
+        return outlet.lines.getOrPut(from) { Line(from, socket, outlet, refusedBy) } as Line<Q, A>
     }
 
     fun stats() = outlets.values.map { it.stats() }.sortedBy { it.address }
+
+    /** Each connection with where it leads. */
+    fun lines(each: (Line<*, *>, Address) -> Unit) = outlets.values.forEach { o -> o.lines.values.forEach { each(it, o.address) } }
+
+    /** Every box as a node, with the same numbers as one that gets packets: what reached it and how often it failed. */
+    fun nodes(): List<RouteStats> = outlets.values.filter { it.inside != null }.map { o ->
+        RouteStats("${o.address}", o.lines.values.sumOf { it.askedNow - it.stoppedNow }, o.lines.values.sumOf { it.threwNow }, folder = o.address.switch)
+    }
 
     /** While watched, every question and answer is kept, the last [SEEN] of each asker. Ends with the app. */
     fun watch(address: String, on: Boolean) {

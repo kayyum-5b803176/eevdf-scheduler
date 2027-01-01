@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.19 — all data is counted at every switch and node
+
+`versionName` 7.98.18 → 7.98.19, `versionCode` untouched. No database change; going back is installing 7.98.18. Not compiled for Android here; the changed files are kernel files without Android and were compiled. 215 tests of the kernel, 69 of the bus log page.
+
+- **One metric in the Map.** A question through a socket is data that goes through the switch to a file, as a packet is, so it is counted in the same numbers: in and dropped at every switch and router and at the core, got, failed and lost at the node. Since 7.98.0 that traffic was missing in the Map; 7.98.18 counted only the making of a connection, so a switch said "3 in" with nothing below it.
+- **Every box is a node:** `task-scheduling` has 8 switches and 21 nodes.
+- **It adds up:** at every switch of a box, in = got + dropped. A test checks it on 200 random networks.
+- **As fast as before,** 23 to 29 ns for a question on a computer. Each connection counts its questions, as it did; the Map adds them to every hop on the way when it is opened.
+- The Sockets tab stays for what the Map does not say: who is connected, the state of the line, the last question.
+- **Rules:** since 7.98.0 every box was marked "no answerer is registered now", although it answers, because the page knew only who gets packets. Right now.
+
 ## 7.98.18 — a connection passes the switch, once
 
 `versionName` 7.98.17 → 7.98.18, `versionCode` untouched. No database change; going back is installing 7.98.17. Not compiled for Android here; the new compile messages are Android names only. 213 tests of the kernel (2 new), 69 of the bus log page.
