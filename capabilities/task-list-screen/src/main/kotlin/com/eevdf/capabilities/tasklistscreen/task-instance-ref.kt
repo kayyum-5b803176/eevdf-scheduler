@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen
 
+import com.eevdf.capabilities.tasklinks.PathStart
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
 import com.eevdf.capabilities.taskstorage.TaskLink
@@ -36,6 +37,9 @@ data class TaskInstanceRef(
 ) {
     /** True for the task's own real position — never reached via a link. */
     val isReal: Boolean get() = symlinkId == null && membershipId == null
+
+    /** For the place box: the task and what it is seen through. */
+    fun place() = PathStart(taskId, membershipId)
 
     companion object {
         /**

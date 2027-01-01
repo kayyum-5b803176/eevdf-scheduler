@@ -1,6 +1,5 @@
 package com.eevdf.capabilities.tasklistscreen
 
-import com.eevdf.capabilities.tasklinks.PathStart
 import com.eevdf.capabilities.taskstorage.MembershipAclRules
 
 /**
@@ -23,7 +22,7 @@ internal fun TaskViewModel.visibleRefOrReal(ref: TaskInstanceRef?): TaskInstance
     val wanted = withoutHidingDoor(ref) ?: return null
     if (wanted.symlinkId != null) return wanted
     val places = placed.shownPlaces(activeTasks.value ?: return wanted, activeTasksIncludingSleeping.value.orEmpty(), repository.links.value ?: return wanted)
-    return wanted.copy(membershipId = places.shownOr(PathStart(wanted.taskId, wanted.membershipId)).link)
+    return wanted.copy(membershipId = places.shownOr(wanted.place()).link)
 }
 
 /** [ref] itself when its door still shows the task (or it has no door, or it is a symlink ref); otherwise the task's REAL placement. */

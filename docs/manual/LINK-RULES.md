@@ -24,7 +24,7 @@ Decided by the owner of the app on 2027-01-01: a feature (sleep, timer, counting
 - **No default.** A new question must be answered by every type, or the app does not build (`kind-plug.kt`).
 - **A new type** is a folder with its answers and its switch, one line in `kinds.kt` and in `links-start.kt`, and its name in `serves` and `switchCalls` of the manifest. `KindsTest` says which is missing and takes the type through the rules on 20 000 random trees. One with a table of its own is read in `place-store.kt`.
 - **A rule of one type** (what a hardlink hides) stays in its folder. When features must know the result, it becomes a question.
-- **On the layer:** sleep and wake, the path of a run, the pause, Next, Locate, the counts on a group. **Not yet:** the kind filter, the tap on a symlink, the wake alarm of a sleeping group. `scripts/home-baseline.txt` counts what still looks at the home or at one type by itself; it may only get less.
+- **On the layer:** sleep and wake, the path of a run, the pause, Next, Locate, the counts on a group, the quota colour. **Not yet:** the kind filter, the tap on a symlink, the wake alarm of a sleeping group. `scripts/home-baseline.txt` counts what still looks at the home or at one type by itself; it may only get less.
 
 ## Places
 
@@ -62,7 +62,7 @@ A number is never used again; repaired are 1 and 2 (7.98.13), 8, 9 and 15 (7.98.
 
 | | What you see | Why | Fixed in |
 |---|---|---|---|
-| **6** | A hardlink inside a hardlink: the time goes to the wrong groups above | a press remembers one hardlink, not the path | step 6, database |
+| **6** | A hardlink inside a hardlink: the time goes to the wrong groups above | a press remembers one hardlink, not the path. In drill-down the quota colour of such a row can be wrong for the same reason | step 6, database |
 | **7** | After sleep a hardlink is first, or last, for a long time | a hardlink has no saved lag | step 6, database |
 | **12** | A hardlink with hidden children becomes the home: the hidden ones are shown again | a home cannot hide anything | open, a decision for step 4 |
 | **16** | A finished task that is set back to not done is first in its list for a long time | it keeps the VRT from when it was finished | open, to be decided |

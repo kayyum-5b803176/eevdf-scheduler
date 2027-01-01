@@ -1,7 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen
 
 import androidx.lifecycle.viewModelScope
-import com.eevdf.capabilities.tasklinks.PathStart
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
 import com.eevdf.capabilities.tasklistscreen.output.formatQuota
@@ -98,7 +97,7 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
     fun isHiddenAmong(active: List<Task>, taskId: String): Boolean {
         val ref = vm.currentInstanceRef.value?.takeIf { it.taskId == taskId }
         if (ref?.symlinkId != null) return active.none { it.id == taskId }
-        return !vm.placed.shownPlaces(active, vm.activeTasksIncludingSleeping.value.orEmpty(), vm.repository.links.value.orEmpty()).isShown(PathStart(taskId, ref?.membershipId))
+        return !vm.placed.shownPlaces(active, vm.activeTasksIncludingSleeping.value.orEmpty(), vm.repository.links.value.orEmpty()).isShown((ref ?: TaskInstanceRef.real(taskId)).place())
     }
 
     /**

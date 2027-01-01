@@ -3,6 +3,15 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.26 — quota in one place, for every list
+
+`versionName` 7.98.25 → 7.98.26, `versionCode` untouched. No database change; going back is installing 7.98.25.
+
+- **A row shows that a group above it is over its quota, or nearly,** on the Deadline, Realtime and Fair tabs, in drill-down, and on the Sleep, Wait and Wake tabs too. Until now only Queue and Schedule as an outline did.
+- **Why it was missing:** each list worked it out itself. Now no list knows about quota: `quota-marks.kt` marks every list last, from the rows above, and for the first rows from the groups that the place box says are above. A new list, tab or type of link has it without doing anything.
+- **As before:** an arrow, a finished task, and everything with groups switched off show only their own quota. Which colour wins (running, deadline, realtime, quota) is unchanged.
+- **Checked** on 3 000 random trees: Queue and Schedule show the same as 7.98.25 in every row; 11 164 rows on the class tabs, all as on Schedule; 10 542 rows in drill-down, 34 other, all a hardlink inside a hardlink (bug 6).
+
 ## 7.98.25 — class tabs with real numbers, arrows to finished tasks
 
 `versionName` 7.98.24 → 7.98.25, `versionCode` untouched. No database change; going back is installing 7.98.24. Step 3 of the places layer.

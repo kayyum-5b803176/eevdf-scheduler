@@ -509,3 +509,13 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 1. Schedule, tabs Deadline, Realtime and Fair: `RS`, `G:` and `T:` of a row are the same as on the Schedule tab.
 2. Make a symlink to a task and finish the task: the arrow keeps the name and is dimmed. Delete the task: now it says "Broken link".
 3. A task with two hardlinks, its home is deleted: it lives where the older hardlink was.
+
+## Quota on every list (by hand, 7.98.26)
+
+Give a group a small quota and use it up. Have a task in it that has no quota of its own.
+
+1. Queue and Schedule: the group and the task have the quota colour, as before.
+2. Fair tab, and Deadline or Realtime with such a task while it is not active: the same colour.
+3. Drill-down: open the group, its rows have the colour.
+4. Let the task sleep, and look at the Sleep tab: the same colour.
+5. Groups switched off: only tasks with a quota of their own have it, as before.

@@ -276,7 +276,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         queueDisplayList = MediatorLiveData<List<TaskDisplayItem>>().apply {
             fun rebuild() {
                 val kindFilter = vm.queueKindFilter.value
-                value = withWaitingCounts(when {
+                value = vm.withQuota(withWaitingCounts(when {
                     // An identity kind is picked on the Queue tab: its matches plus the chain of
                     // groups above them, as a normal expandable outline whichever list style is
                     // set (see identity-queue-filter.kt).
@@ -293,7 +293,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         buildQueueDrillLevel(drill?.currentFrameId, tasks, links, memberships, drill?.currentHighlightTaskId, drill?.currentDoorMembershipId, acl)
                     }
                     else -> flatActiveTasks.value ?: emptyList()
-                })
+                }))
             }
             val list = once.add { rebuild() }
             addSource(vm.queueKindFilter) { list.tap() }
@@ -310,7 +310,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         scheduleDisplayList = MediatorLiveData<List<TaskDisplayItem>>().apply {
             fun rebuild() {
                 val filter = vm.scheduleClassFilter.value ?: ScheduleClassFilter.SCHEDULE
-                value = withWaitingCounts(when {
+                value = vm.withQuota(withWaitingCounts(when {
                     vm.settings.scheduleListStyle.value == TaskListStyle.DRILL_DOWN -> {
                         val tasks       = vm.activeTasks.value       ?: emptyList()
                         val links       = vm.allTaskLinks.value       ?: emptyList()
@@ -322,7 +322,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     filter != ScheduleClassFilter.SCHEDULE ->
                         buildFilteredScheduleList(vm.activeTasks.value ?: emptyList(), filter, vm.allTaskLinks.value ?: emptyList(), vm.allTaskMemberships.value ?: emptyList(), vm.allMembershipAcl.value ?: emptyList())
                     else -> flatScheduleOrder.value ?: emptyList()
-                })
+                }))
             }
             val list = once.add { rebuild() }
             addSource(vm.activeTasksIncludingSleeping) { list.data() }   // `W: n` — see queueDisplayList
@@ -344,7 +344,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
 
         completedTabDisplayList = MediatorLiveData<List<TaskDisplayItem>>().apply {
             fun rebuild() {
-                value = when (vm.completedTabMode.value ?: CompletedTabMode.COMPLETED) {
+                value = vm.withQuota(when (vm.completedTabMode.value ?: CompletedTabMode.COMPLETED) {
                     CompletedTabMode.COMPLETED ->
                         (vm.completedTasks.value ?: emptyList()).map { TaskDisplayItem(it, 0) }
                     CompletedTabMode.SLEEP ->
@@ -353,7 +353,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         (vm.activeTasksIncludingSleeping.value ?: emptyList()).let { buildWaitList(it, vm.slots.of(it)) }
                     CompletedTabMode.WAKE ->
                         buildWakeList(vm.activeTasksIncludingSleeping.value ?: emptyList(), vm.wakes.value ?: emptyList())
-                }
+                })
             }
             val list = once.add { rebuild() }
             addSource(vm.completedTasks)               { list.data() }
@@ -603,7 +603,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             val base = if (membership != null) {
                 val (vrt, vdl) = membershipDisplayVrtVdl(realTask, membership)
                 membershipDisplayItem(membership, realTask, depth, "",
-                    cpuShare = share, descGroups = descGroups, descTasks = descTasks, nowMs = nowMs,
+                    cpuShare = share, descGroups = descGroups, descTasks = descTasks,
                 ).copy(displayVruntime = vrt, displayVirtualDeadline = vdl)
             } else {
                 // entryMembershipId — NOT this row's own membership (it has
@@ -738,7 +738,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
      */
     private fun membershipDisplayItem(
         membership: TaskMembership, task: Task, depth: Int, number: String,
-        cpuShare: Double?, descGroups: Int, descTasks: Int, nowMs: Long,
+        cpuShare: Double?, descGroups: Int, descTasks: Int,
     ): TaskDisplayItem =
         TaskDisplayItem(
             task               = task,
@@ -748,8 +748,6 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             cpuShare           = cpuShare,
             childGroupCount    = descGroups,
             childTaskCount     = descTasks,
-            effectiveQuotaExceeded = vm.quota.isOver(task, nowMs),
-            effectiveQuotaWarning  = vm.quota.isNearly(task, nowMs),
         )
 
     /**
@@ -796,9 +794,6 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         aclRows: List<MembershipAcl> = emptyList(),
         kindFilter: IdentityKind? = null,
     ): List<TaskDisplayItem> {
-        // Sampled ONCE for this list rebuild — every row's quota pill in this
-        // pass reads the same instant (kernel rule 1).
-        val nowMs = vm.clock.nowEpochMillis()
         val shares = vm.shares.of(tasks, groupsEnabled)
         // Identity filter: the matches, and every group on the way up from a match to the root.
         val matchIds = if (kindFilter == null) emptySet<String>()
@@ -824,8 +819,6 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         childGroupCount        = descGroups,
                         childTaskCount         = descTasks,
                         cpuShare               = shares.of(it.id),
-                        effectiveQuotaExceeded = vm.quota.isOver(it, nowMs),
-                        effectiveQuotaWarning  = vm.quota.isNearly(it, nowMs),
                         queueNumber            = "${index + 1}",
                         isLinkedElsewhere      = isLinkedElsewhere(it.id, links, memberships))
                 }
@@ -840,7 +833,6 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
 
         val result = mutableListOf<TaskDisplayItem>()
         fun addLevel(parentId: String?, depth: Int, parentNumber: String,
-                     parentQuotaExceeded: Boolean, parentQuotaWarning: Boolean,
                      inheritedDoor: String?) {
             if (depth > MAX_TREE_DEPTH) return
             // Children hidden through the door in effect here are dropped BEFORE
@@ -859,13 +851,10 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             val rlRanks = vm.fair.ranks(visibleSiblings)   // truthful ranks among ALL visible siblings, filtered or not
             val counter = IntArray(1)
             children.forEach { entry ->
-                val isMembership = entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)
-                val membership   = if (isMembership) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
+                val membership = if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
                 // For a membership row, recurse/rollup using the REAL task's real
                 // id — its actual children live under that id, not the synthetic one.
                 val realTask = if (membership != null) tasksById[membership.taskId] ?: entry else entry
-                val quotaExceeded  = parentQuotaExceeded || vm.quota.isOver(realTask, nowMs)
-                val quotaWarning   = !quotaExceeded && (parentQuotaWarning || vm.quota.isNearly(realTask, nowMs))
                 counter[0]++
                 val number = if (parentNumber.isEmpty()) "${counter[0]}" else "$parentNumber.${counter[0]}"
                 val (descGroups, descTasks) = inside[PathStart(realTask.id, membership?.id ?: inheritedDoor)] ?: EMPTY
@@ -879,10 +868,8 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     result.add(membershipDisplayItem(
                         membership, realTask, depth, number,
                         cpuShare = levelShares.of(entry.id),
-                        descGroups = descGroups, descTasks = descTasks, nowMs = nowMs,
+                        descGroups = descGroups, descTasks = descTasks,
                     ).copy(
-                        effectiveQuotaExceeded = quotaExceeded,
-                        effectiveQuotaWarning  = quotaWarning,
                         isExpanded             = if (realTask.isGroup) (vm.groupExpand.queueExpandState[realTask.id] ?: true) else true,
                         displayVruntime        = vrt,
                         displayVirtualDeadline = vdl,
@@ -893,8 +880,6 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         childGroupCount        = descGroups,
                         childTaskCount         = descTasks,
                         cpuShare               = levelShares.of(realTask.id),
-                        effectiveQuotaExceeded = quotaExceeded,
-                        effectiveQuotaWarning  = quotaWarning,
                         queueNumber            = number,
                         entryMembershipId      = inheritedDoor,
                         isLinkedElsewhere      = isLinkedElsewhere(realTask.id, links, memberships),
@@ -905,7 +890,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 }
                 // Filtered: always descend — a match under a collapsed group must still show.
                 if (realTask.isGroup && (kindFilter != null || (vm.groupExpand.queueExpandState[realTask.id] ?: true)))
-                    addLevel(realTask.id, depth + 1, number, quotaExceeded, quotaWarning, childDoor)
+                    addLevel(realTask.id, depth + 1, number, childDoor)
             }
 
             // Symlinks hosted at this level: display-only, zero weight, appended
@@ -918,7 +903,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 result.add(linkDisplayItem(link, target, depth, number))
             }
         }
-        addLevel(null, 0, "", false, false, null)
+        addLevel(null, 0, "", null)
         return result
     }
 
@@ -980,8 +965,6 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     childGroupCount        = descGroups,
                     childTaskCount         = descTasks,
                     cpuShare               = shares.of(it.id),
-                    effectiveQuotaExceeded = vm.quota.isOver(it, nowMs),
-                    effectiveQuotaWarning  = vm.quota.isNearly(it, nowMs),
                     queueNumber            = "${index + 1}",
                     isDlActive             = vm.deadline.isActive(it, nowMs),
                     isRtActive             = vm.realtime.isOpen(it, nowMs))
@@ -1013,8 +996,6 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             parentId: String?,
             depth: Int,
             parentNumber: String,
-            parentQuotaExceeded: Boolean,
-            parentQuotaWarning: Boolean,
             counter: IntArray,
             inheritedDoor: String?,
         ) {
@@ -1029,13 +1010,10 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             val ordered = inOrder(children, inheritedDoor, depth, ranker, nowMs)
 
             ordered.forEach { entry ->
-                val isMembership = entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)
-                val membership   = if (isMembership) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
+                val membership = if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
                 // Membership rows recurse/rollup via the REAL task id — its
                 // actual children live there, not under the synthetic id.
                 val task            = if (membership != null) tasksById[membership.taskId] ?: entry else entry
-                val quotaExceeded   = parentQuotaExceeded || vm.quota.isOver(task, nowMs)
-                val quotaWarning    = !quotaExceeded && (parentQuotaWarning || vm.quota.isNearly(task, nowMs))
                 val isTaskDlActive  = vm.deadline.isActive(task, nowMs)
                 val isTaskRtActive  = vm.realtime.isOpen(task, nowMs)
                 counter[0]++
@@ -1050,7 +1028,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                     membershipDisplayItem(
                         membership, task, depth, number,
                         cpuShare = levelShares.of(entry.id),
-                        descGroups = descGroups, descTasks = descTasks, nowMs = nowMs,
+                        descGroups = descGroups, descTasks = descTasks,
                     ).copy(
                         displayVruntime = vrt,
                         displayVirtualDeadline = vdl,
@@ -1064,8 +1042,6 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         isLinkedElsewhere = isLinkedElsewhere(task.id, links, memberships))
                 }
                 result.add(baseItem.copy(
-                    effectiveQuotaExceeded = quotaExceeded,
-                    effectiveQuotaWarning  = quotaWarning,
                     queueNumber            = number,
                     isDlActive             = isTaskDlActive,
                     // Own class only — never a descendant's (fundamental #2).
@@ -1082,7 +1058,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 // Recurse into children with the same per-level rules applied
                 // independently — the parent group's class does not cascade down.
                 if (task.isGroup && (vm.groupExpand.scheduleExpandState[task.id] ?: true))
-                    addLevel(task.id, depth + 1, number, quotaExceeded, quotaWarning, IntArray(1), childDoor)
+                    addLevel(task.id, depth + 1, number, IntArray(1), childDoor)
             }
 
             // Symlinks hosted at this level: display-only, zero weight, never
@@ -1094,7 +1070,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 result.add(linkDisplayItem(link, target, depth, number))
             }
         }
-        addLevel(null, 0, "", false, false, IntArray(1), null)
+        addLevel(null, 0, "", IntArray(1), null)
         return result
     }
 
@@ -1114,8 +1090,6 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         highlightTaskId: String? = null, inheritedDoor: String? = null,
         aclRows: List<MembershipAcl> = emptyList(),
     ): List<TaskDisplayItem> {
-        // Sampled ONCE for this level rebuild (kernel rule 1).
-        val nowMs = vm.clock.nowEpochMillis()
         val rows = vm.placed.rows(memberships, links)
         val effectiveTasks = vm.placed.of(tasks, rows)
         val effectiveShares = vm.shares.of(effectiveTasks, grouped = true)
@@ -1133,8 +1107,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         )
         val rlRanks = vm.fair.ranks(children)   // relative-lag numbers for this level's groups
         children.forEach { entry ->
-                val isMembership = entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)
-                val membership   = if (isMembership) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
+                val membership = if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
                 val task         = if (membership != null) tasksById[membership.taskId] ?: entry else entry
                 val (descGroups, descTasks) = inside[PathStart(task.id, membership?.id ?: inheritedDoor)] ?: EMPTY
                 counter++
@@ -1144,7 +1117,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         val (vrt, vdl) = membershipDisplayVrtVdl(task, membership)
                         membershipDisplayItem(membership, task, 0, number,
                             cpuShare = levelShares.of(entry.id),
-                            descGroups = descGroups, descTasks = descTasks, nowMs = nowMs,
+                            descGroups = descGroups, descTasks = descTasks,
                         ).copy(
                             isJumpHighlighted = task.id == highlightTaskId,
                             displayVruntime = vrt,
@@ -1198,8 +1171,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         val ranker    = HoistRanker(effectiveTasks, memberships, acl, hoistNow()::reachAt, { vm.deadline.of(it, nowMs) }, { vm.realtime.isOpen(it, nowMs) })
         val listDepth = ranker.listDepth(frameId, inheritedDoor)
         inOrder(children, inheritedDoor, listDepth, ranker, nowMs).forEach { entry ->
-            val isMembership = entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)
-            val membership   = if (isMembership) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
+            val membership = if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
             val task         = if (membership != null) tasksById[membership.taskId] ?: entry else entry
             val (descGroups, descTasks) = inside[PathStart(task.id, membership?.id ?: inheritedDoor)] ?: EMPTY
             counter++
@@ -1208,7 +1180,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 val (vrt, vdl) = membershipDisplayVrtVdl(task, membership)
                 membershipDisplayItem(membership, task, 0, number,
                     cpuShare = levelShares.of(entry.id),
-                    descGroups = descGroups, descTasks = descTasks, nowMs = nowMs,
+                    descGroups = descGroups, descTasks = descTasks,
                 ).copy(
                     displayVruntime = vrt,
                     displayVirtualDeadline = vdl,
