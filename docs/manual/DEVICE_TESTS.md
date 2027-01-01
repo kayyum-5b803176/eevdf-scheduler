@@ -478,3 +478,14 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 3. Next with nothing left in the group: it goes on in the group above, as before.
 4. A group above the running task is over its quota: the warning shows, also when that group is collapsed.
 5. Close the app fully, open it: history and totals are right at once. Bus log, Map, `task-links`, hardlink: `path.read` has a number, 0 failed.
+
+## Each place follows its own group (by hand, 7.98.22)
+
+"Read" has its home in Work and a hardlink in Evening.
+
+1. Work sleeps: Read stays in Evening and can be started there. Evening sleeps instead: Read stays in Work.
+2. Read itself sleeps: gone in both. Work and Evening both sleep: gone in both.
+3. Start Read in Evening, then let Work sleep: the timer goes on. Let Evening sleep: it pauses and is not selected any more.
+4. Start Read in Work, then let Work sleep: it pauses. Start it again in Evening: it runs, and the time goes to Evening.
+5. Tasks without a hardlink: sleep and wake as before, also the Sleep and Wait tabs.
+6. Bus log, Map, `task-links`, hardlink: `shown.read` has a number once something sleeps, 0 failed.

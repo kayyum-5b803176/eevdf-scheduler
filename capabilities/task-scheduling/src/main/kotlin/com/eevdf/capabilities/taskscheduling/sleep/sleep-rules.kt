@@ -3,11 +3,9 @@ package com.eevdf.capabilities.taskscheduling
 /**
  * Pure rules for task sleep / wake — no Android, no clock, no database. Nobody outside this folder can use them (7.98.4): they ask [SleepPlug].
  *
- * A task is EFFECTIVELY asleep when its own [QueueEntry.sleepUntilEpoch] is set OR any
- * ancestor group's is. A group's sleep hides its whole subtree without ever
- * writing to the children, so each child keeps its own sleep state separate
- * from the group's (a child's own timer is never shortened or extended by the
- * group sleeping).
+ * A group's sleep hides what is in it without ever writing to the children, so each child keeps its own sleep state separate from the group's (a
+ * child's own timer is never shortened or extended by the group sleeping). Who is hidden with a group is not worked out here: a task can be
+ * in several groups, so the hardlink box answers it (7.98.22).
  *
  * "Asleep" is the DATABASE state (`sleepUntilEpoch > 0`), not a comparison with
  * the clock: the wake pass ([dueForWake] → TaskRepository.wakeExpired) is what
@@ -16,40 +14,20 @@ package com.eevdf.capabilities.taskscheduling
  */
 internal object SleepRules {
 
-    /**
-     * Ids of every task that is HIDDEN from lists and scheduling: effectively
-     * asleep (its own sleep or an asleep ancestor) OR waiting for a group-semaphore slot
-     * ([waiting], from the slots box) — itself or through any hidden ancestor. A waiting task
-     * behaves exactly like a sleeping one; only its way back differs.
-     */
-    fun hiddenIds(all: List<QueueEntry>, waiting: Set<String>): Set<String> {
-        if (waiting.isEmpty() && all.none { it.isAsleep }) return emptySet()
-        val byId = all.associateBy { it.id }
-        val memo = HashMap<String, Boolean>(all.size)
-        fun hidden(task: QueueEntry, visiting: MutableSet<String>): Boolean {
-            memo[task.id]?.let { return it }
-            if (!visiting.add(task.id)) return false          // defensive: parent cycle
-            val parent = task.parentId?.let { byId[it] }
-            val result = task.isAsleep ||
-                task.id in waiting ||
-                (parent?.let { hidden(it, visiting) } ?: false)
-            visiting.remove(task.id)
-            memo[task.id] = result
-            return result
-        }
-        return all.filter { hidden(it, mutableSetOf()) }.mapTo(HashSet()) { it.id }
-    }
+    /** Who is hidden at all its places for a reason of its own: asleep, or [waiting] for a slot (from the slots box). A waiting task behaves exactly like a sleeping one; only its way back differs. */
+    fun away(all: List<QueueEntry>, waiting: Set<String>): Set<String> =
+        all.filter { it.isAsleep || it.id in waiting }.mapTo(HashSet()) { it.id }
 
     /**
      * Tasks whose own sleep has run out and that can wake NOW: their wake time is
-     * ≤ [nowMs] AND no ancestor is still asleep. A task whose own timer expired
+     * ≤ [nowMs] AND it is not [held] by sleeping groups. A task whose own timer expired
      * while its group still sleeps stays pending and is picked up on the pass
      * after the group wakes (callers loop until this is empty).
      *
      * Ordered shallowest first, then earliest wake time, so a parent is always
      * placed before its children.
      */
-    fun <T : QueueEntry> dueForWake(all: List<T>, nowMs: Long): List<T> {
+    fun <T : QueueEntry> dueForWake(all: List<T>, held: Set<String>, nowMs: Long): List<T> {
         val sleeping = all.filter { it.isAsleep && it.sleepUntilEpoch <= nowMs }
         if (sleeping.isEmpty()) return emptyList()
         val byId = all.associateBy { it.id }
@@ -59,7 +37,7 @@ internal object SleepRules {
             while (p != null && d < 10_000) { d++; p = p.parentId?.let { byId[it] } }
             return d
         }
-        return sleeping.filter { !ancestorAsleep(it, byId) }
+        return sleeping.filter { it.id !in held }
             .sortedWith(compareBy<T>({ depth(it) }, { it.sleepUntilEpoch }))
     }
 

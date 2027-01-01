@@ -74,7 +74,7 @@ object TaskSchedulingManifest : CapabilityManifest {
         Address("task-scheduling", "slots", "slot.read"),   // a socket: who waits for a slot, and at which place
         Address("task-scheduling", "slots", "slot.check"),   // a socket: does a task that arrives get a slot at once
         Address("task-scheduling", "slots", "slot.select"),   // a socket: who gets the free slots
-        Address("task-scheduling", "sleep", "sleep.read"),   // a socket: who is hidden (asleep, or waiting for a slot)
+        Address("task-scheduling", "sleep", "sleep.read"),   // a socket: who is asleep or waiting for a slot
         Address("task-scheduling", "sleep", "wake.read"),   // a socket: who must wake now, and who still sleeps
     )
     // Hidden is asleep or waiting: the sleep box asks the slots box.

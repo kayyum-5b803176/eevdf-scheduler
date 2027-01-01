@@ -18,7 +18,7 @@ import com.eevdf.kernel.eventbus.ClassWakeCause
  *    This one only sets the alarm's time: the wake itself is done by the repository, which then announces
  *    the tasks it made runnable on the bus, so the planner never announces it.
  *
- * Completed tasks never transition. A task that is itself asleep, or sits under a sleeping group, has no
+ * Completed tasks never transition. A task that is itself asleep, or sits only in sleeping groups (`held`), has no
  * RT / DL transition until it wakes: it is hidden, so it could not preempt anything anyway.
  */
 internal object ClassWakePlanner {
@@ -27,18 +27,18 @@ internal object ClassWakePlanner {
 
     /**
      * Each task's NEXT transition strictly after [afterMs], earliest first. [tasks] must include sleeping
-     * tasks (`TaskRepository.getNotCompletedTasksSync`). [nextRtOpen] is injectable so the arithmetic can be
+     * tasks (`TaskRepository.getNotCompletedTasksSync`); [held] are those hidden by sleeping groups (`heldBySleepingGroups`). [nextRtOpen] is injectable so the arithmetic can be
      * tested without a wall clock; [deadlineOf] is the deadline box.
      */
     fun transitionsAfter(
         tasks: List<Task>,
+        held: Set<String>,
         afterMs: Long,
         nextRtOpen: (Task, Long) -> Long?,
         deadlineOf: (Task, Long) -> DeadlineAnswer,
     ): List<Transition> {
         val live = tasks.filter { !it.isCompleted }
         val byParent = live.groupBy { it.parentId }
-        val byId = live.associateBy { it.id }
         val out = ArrayList<Transition>()
         for (t in live) {
             if (t.isAsleep) {
@@ -47,7 +47,7 @@ internal object ClassWakePlanner {
                 }
                 continue
             }
-            if (hasAsleepAncestor(t, byId)) continue                    // hidden until its group wakes; that wake is planned above
+            if (t.id in held) continue                                  // hidden until its group wakes; that wake is planned above
             when (t.schedulerClass) {
                 ClassWakeRules.RT ->
                     if (t.isRtConfigured) nextRtOpen(t, afterMs)?.let { out += Transition(onTheSecond(it, afterMs), t.id, ClassWakeCause.RT_WINDOW_OPENED) }
@@ -66,13 +66,14 @@ internal object ClassWakePlanner {
      */
     fun nextAlarmAt(
         tasks: List<Task>,
+        held: Set<String>,
         nowMs: Long,
         nextRtOpen: (Task, Long) -> Long?,
         closeWatch: Set<String> = emptySet(),
         nextRtClose: (Task, Long) -> Long?,
         deadlineOf: (Task, Long) -> DeadlineAnswer,
     ): Long? = listOfNotNull(
-        transitionsAfter(tasks, nowMs, nextRtOpen, deadlineOf).firstOrNull()?.atMs,
+        transitionsAfter(tasks, held, nowMs, nextRtOpen, deadlineOf).firstOrNull()?.atMs,
         nextCloseAfter(tasks, nowMs, closeWatch, nextRtClose),
     ).minOrNull()
 
@@ -107,12 +108,13 @@ internal object ClassWakePlanner {
      */
     fun due(
         tasks: List<Task>,
+        held: Set<String>,
         targetMs: Long,
         nowMs: Long,
         nextRtOpen: (Task, Long) -> Long?,
         deadlineOf: (Task, Long) -> DeadlineAnswer,
     ): List<Transition> =
-        transitionsAfter(tasks, targetMs - 1L, nextRtOpen, deadlineOf).filter { it.atMs <= nowMs }
+        transitionsAfter(tasks, held, targetMs - 1L, nextRtOpen, deadlineOf).filter { it.atMs <= nowMs }
 
     /**
      * A window opens on a whole second of the wall clock, but the realtime box counts whole seconds from "now", so
@@ -123,16 +125,6 @@ internal object ClassWakePlanner {
     private fun onTheSecond(atMs: Long, afterMs: Long): Long {
         val floored = atMs - atMs % 1_000L
         return if (floored > afterMs) floored else atMs
-    }
-
-    private fun hasAsleepAncestor(t: Task, byId: Map<String, Task>): Boolean {
-        val seen = HashSet<String>()
-        var p = t.parentId?.let { byId[it] }
-        while (p != null && seen.add(p.id)) {
-            if (p.isAsleep) return true
-            p = p.parentId?.let { byId[it] }
-        }
-        return false
     }
 
     /** True when [t], or anything under it, has the deadline / realtime class — a sleeping group is worth an alarm only then. */

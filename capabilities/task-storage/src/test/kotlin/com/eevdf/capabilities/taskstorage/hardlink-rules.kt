@@ -12,7 +12,7 @@ import com.eevdf.kernel.supervisor.Supervisor
 import java.util.Random
 
 /** The rules of docs/manual/LINK-RULES.md that can be seen in the stored data. The number is the one of that page. */
-enum class LinkRule { R1_HOME, R2_ENDS, R3_ONCE, R4_LOOP, R5_START, R7_LAG, R9_DELETE, R10_HIDE_ROWS, R13_ARROW_HOST }
+enum class LinkRule { R1_HOME, R2_ENDS, R3_ONCE, R4_LOOP, R5_START, R6_GROUP, R7_LAG, R9_DELETE, R10_HIDE_ROWS, R13_ARROW_HOST }
 
 /** Everything about places, read at once. */
 class Places(val tasks: List<Task>, val hardlinks: List<TaskMembership>, val symlinks: List<TaskLink>, val hide: List<MembershipAcl>) {
@@ -153,6 +153,13 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random) {
                 if (task == null || task.isCompleted || task.isAsleep || !before.reachesAwake(task.id)) return "nothing" to emptyMap()
                 val lags = lags(task.id)
                 repo.sleepTask(task.id, now + 60_000)
+                // Each place follows its own group: who can still be reached from the top list is shown. (What is left in a finished group is not looked at.)
+                val done = before.tasks.filter { it.isCompleted }.mapTo(HashSet()) { it.id }
+                if (before.tasks.none { !it.isCompleted && it.parentId in done }) {
+                    val right = before.reachable(emptySet(), dead = done + task.id)
+                    val shown = repo.getActiveTasksSync().mapTo(HashSet()) { it.id }
+                    if (shown != right) broken[LinkRule.R6_GROUP] = "hidden ${(right - shown).map { before.byId[it]?.name }}, shown ${(shown - right).map { before.byId[it]?.name }}"
+                }
                 for (other in before.tasks) if (other.id != task.id && random.nextInt(2) == 0) port.moveVrt(other.id, other.vruntime + random.nextInt(50), MoveReason.WAKE, now)
                 now += 120_000
                 repo.wakeExpired(now)

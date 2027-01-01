@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.tasklistscreen
 
 import androidx.lifecycle.viewModelScope
+import com.eevdf.capabilities.tasklinks.PathStart
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
 import com.eevdf.capabilities.tasklistscreen.output.formatQuota
@@ -43,7 +44,7 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
 
         // Sleeping a task (or a group) stops its timer first. A selected-but-paused
         // task is deselected too — a hidden task must not stay the current one.
-        pauseSubtreeIfCurrent(task.id)
+        pauseIfHidden(vm.repository.getActiveTasksWithout(task.id))
 
         if (!vm.repository.sleepTask(task.id, vm.clock.nowEpochMillis() + seconds * 1_000L)) { vm._toastMessage.postValue(NOT_NOW); return@launch }
         afterChange()
@@ -57,7 +58,8 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
      */
     fun tick() {
         val all = vm.activeTasksIncludingSleeping.value ?: return
-        if (!vm.sleepers.isAnyoneDue(all, vm.clock.nowEpochMillis())) return
+        val held = vm.placed.heldBySleep(all, vm.allTaskMemberships.value.orEmpty()) ?: return     // no answer: the next look tries again
+        if (!vm.sleepers.isAnyoneDue(all, held, vm.clock.nowEpochMillis())) return
         if (!waking.compareAndSet(false, true)) return
         vm.viewModelScope.launch {
             try {
@@ -92,12 +94,32 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
         return out
     }
 
+    /** Is the place where [taskId] is selected (its home when it is not) hidden, when only [active] are shown somewhere? */
+    fun isHiddenAmong(active: List<Task>, taskId: String): Boolean {
+        val ref = vm.currentInstanceRef.value?.takeIf { it.taskId == taskId }
+        if (ref?.symlinkId != null) return active.none { it.id == taskId }
+        return !vm.placed.shownPlaces(active, vm.activeTasksIncludingSleeping.value.orEmpty(), vm.allTaskMemberships.value.orEmpty()).isShown(PathStart(taskId, ref?.membershipId))
+    }
+
+    /**
+     * If the place that the current (or running) task was started from is not shown among [left], the tasks that stay, stops its timer and
+     * deselects it, and waits until the pause is saved. Started from a group that stays, it goes on (7.98.22).
+     */
+    private suspend fun pauseIfHidden(left: List<Task>) {
+        val current = vm.currentTask.value
+        val running = vm.repository.getRunningTask()
+        val hidden  = listOfNotNull(current?.id, running?.id).filterTo(HashSet()) { isHiddenAmong(left, it) }
+        if (hidden.isNotEmpty()) {
+            vm.pauseAndDeselect()
+            awaitPauseSettled(hidden)
+        }
+    }
+
     /**
      * If the current (or running) task is [rootId] or anything inside it, stops its
      * timer and deselects it, and waits until the pause has been persisted. Call
-     * this BEFORE anything that is about to hide a task — sleep, or a group
-     * semaphore starting to queue its children — because a hidden task must not
-     * stay the current one. Does nothing when the current task is elsewhere.
+     * this BEFORE a group semaphore starts to queue its children: a waiting task is
+     * hidden at all its places, and a hidden task must not stay the current one. Does nothing when the current task is elsewhere.
      */
     suspend fun pauseSubtreeIfCurrent(rootId: String) {
         val awake   = vm.repository.getActiveTasksSync()
@@ -140,7 +162,7 @@ internal class SleepDelegate(private val vm: TaskViewModel) {
     /** Pinned shares are a pool per level — re-derive them after a sleep/wake changes who is in it. */
     private suspend fun afterChange() {
         val tasks   = vm.repository.getActiveTasksSync()
-        val changed = vm.shares.toSave(tasks)
+        val changed = vm.shares.toSave(vm.placed.atHome(tasks, vm.allTaskMemberships.value.orEmpty()))
         if (changed.isNotEmpty()) vm.repository.updateBatch(changed)
         vm.refreshSchedule()
         // (No sync call here: sleepTask / wakeExpired publish task.saved, which

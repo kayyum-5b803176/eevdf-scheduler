@@ -91,25 +91,23 @@ class LeafPickTest {
 
     // ── What must be open ─────────────────────────────────────────────────────
 
-    private val tree = mapOf("leaf" to "inner", "inner" to "outer", "outer" to null)
-
     @Test fun `a leaf needs every group above it, and nothing else`() {
-        val open = LeafPick.groupsToOpen("leaf", targetIsGroup = false, parentOf = { tree[it] }, groupsBelow = emptyList())
+        val open = LeafPick.groupsToOpen("leaf", targetIsGroup = false, groupsAbove = listOf("inner", "outer"), groupsBelow = emptyList())
         assertEquals(listOf("inner", "outer"), open)
     }
 
     @Test fun `a leaf at the top level needs nothing`() {
-        assertEquals(emptyList<String>(), LeafPick.groupsToOpen("outer", false, { tree[it] }, emptyList()))
+        assertEquals(emptyList<String>(), LeafPick.groupsToOpen("outer", false, emptyList(), emptyList()))
     }
 
     @Test fun `a group needs the groups above it, itself and the groups below it`() {
-        val open = LeafPick.groupsToOpen("inner", targetIsGroup = true, parentOf = { tree[it] }, groupsBelow = listOf("sub1", "sub2"))
+        val open = LeafPick.groupsToOpen("inner", targetIsGroup = true, groupsAbove = listOf("outer"), groupsBelow = listOf("sub1", "sub2"))
         assertEquals(listOf("outer", "inner", "sub1", "sub2"), open)
     }
 
     @Test fun `groups below a leaf are never listed`() {
         // a caller that passes groupsBelow for a leaf by mistake still gets only what a leaf needs
-        val open = LeafPick.groupsToOpen("leaf", false, { tree[it] }, listOf("stray"))
+        val open = LeafPick.groupsToOpen("leaf", false, listOf("inner", "outer"), listOf("stray"))
         assertEquals(listOf("inner", "outer"), open)
     }
 
@@ -141,26 +139,5 @@ class LeafPickTest {
     @Test fun `a parent loop ends the search`() {
         val loop = mapOf("a" to "b", "b" to "a")
         assertEquals(false, LeafPick.isWithin("a", "zzz") { loop[it] })
-    }
-
-    // ── Ancestors ─────────────────────────────────────────────────────────────
-
-    private val parents = mapOf("c" to "b", "b" to "a", "a" to null)
-
-    @Test fun `ancestors come nearest first`() {
-        assertEquals(listOf("b", "a"), LeafPick.ancestorsOf("c") { parents[it] })
-    }
-
-    @Test fun `a top-level group has no ancestors`() {
-        assertEquals(emptyList<String>(), LeafPick.ancestorsOf("a") { parents[it] })
-    }
-
-    @Test fun `an unknown group has no ancestors`() {
-        assertEquals(emptyList<String>(), LeafPick.ancestorsOf("zzz") { parents[it] })
-    }
-
-    @Test fun `a parent loop ends the walk`() {
-        val loop = mapOf("a" to "b", "b" to "c", "c" to "a")
-        assertEquals(listOf("b", "c"), LeafPick.ancestorsOf("a") { loop[it] })
     }
 }

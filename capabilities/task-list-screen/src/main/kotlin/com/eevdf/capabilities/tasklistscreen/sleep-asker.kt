@@ -10,12 +10,12 @@ import com.eevdf.kernel.network.Node
 class SleepAsker(net: CoreRouter) {
     private val line = net.port(Node("task-list-screen", "sleep-asker.kt")).connect(SleepPlug.WAKE)
 
-    /** Must anyone wake now? */
-    fun isAnyoneDue(all: List<Task>, nowMs: Long): Boolean = line.ask(WakeQuestion(all, nowMs)).due.isNotEmpty()
+    /** Must anyone wake now? [held]: those that stay hidden until a group wakes. */
+    fun isAnyoneDue(all: List<Task>, held: Set<String>, nowMs: Long): Boolean = line.ask(WakeQuestion(all, held, nowMs)).due.isNotEmpty()
 
     /** The tasks of the Sleep tab, soonest first. */
     fun sleepers(all: List<Task>, nowMs: Long): List<Task> {
-        val ids = line.ask(WakeQuestion(all, nowMs)).sleepers
+        val ids = line.ask(WakeQuestion(all, emptySet(), nowMs)).sleepers
         return if (ids.isEmpty()) emptyList() else all.associateBy { it.id }.let { byId -> ids.mapNotNull { byId[it] } }
     }
 }

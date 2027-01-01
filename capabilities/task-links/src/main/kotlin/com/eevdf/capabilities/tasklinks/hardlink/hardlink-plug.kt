@@ -11,6 +11,9 @@ object HardlinkPlug {
     /** Which groups are above a place? One question for many places. (7.98.21) */
     val PATH = Socket<PathQuestion, PathAnswer>(Address("task-links", "hardlink", "path.read"), ifBroken = PathAnswer(false, emptyList()))
 
+    /** Which tasks have no place that is shown, because the groups of all of them are hidden? (7.98.22) */
+    val SHOWN = Socket<ShownQuestion, ShownAnswer>(Address("task-links", "hardlink", "shown.read"), ifBroken = ShownAnswer(false, emptySet()))
+
     /** May a task be in these groups? */
     val CHECK = Socket<HardlinkCheck, HardlinkAnswer>(Address("task-links", "hardlink", "hardlink.check"), ifBroken = HardlinkAnswer(false, emptyMap()))
 
@@ -51,6 +54,16 @@ class GroupPath(val groups: List<String>, val toTop: Boolean, val through: Boole
 /** [paths]: one for each start, in the same order. Not [known]: the box did not answer, so nothing may be stored that follows from it. */
 class PathAnswer(val known: Boolean, val paths: List<GroupPath>) {
     override fun toString() = if (known) "${paths.size} paths" else "unknown"
+}
+
+/** [homes]: the home of every task. [away]: the tasks that are hidden at all their places for a reason of their own: asleep, or waiting for a slot. */
+class ShownQuestion(val homes: List<TaskPlace>, val hardlinks: List<Hardlink>, val away: Set<String>) {
+    override fun toString() = "${away.size} away among ${homes.size} tasks"
+}
+
+/** [held]: every place of these is in a hidden group; one of them may be away too. Not [known]: the box did not answer, so nothing may be stored that follows from it. */
+class ShownAnswer(val known: Boolean, val held: Set<String>) {
+    override fun toString() = if (known) "${held.size} held" else "unknown"
 }
 
 /** [places]: all of them, also those of sleeping and finished tasks. When the home of [task] moves, without that home. [groups]: the ones asked about. */

@@ -88,7 +88,8 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
      */
     override suspend fun onClassTransition(targetMs: Long) {
         val now = System.currentTimeMillis()
-        val due = ClassWakePlanner.due(repository.getNotCompletedTasksSync(), targetMs, now, nextRtOpen = s::nextRtOpen, deadlineOf = s::deadlineOf)
+        val all = repository.getNotCompletedTasksSync()
+        val due = ClassWakePlanner.due(all, repository.heldBySleepingGroups(all), targetMs, now, nextRtOpen = s::nextRtOpen, deadlineOf = s::deadlineOf)
         if (due.any { it.cause == ClassWakeCause.SLEEP_EXPIRED }) repository.wakeExpired(now)
         for (t in due) {
             if (t.cause == ClassWakeCause.SLEEP_EXPIRED) continue       // announced by the repository, once it has woken them
@@ -128,7 +129,7 @@ internal class ClassWakes(private val s: WakeState) : ClassWakeSwitch {
         if (unknown.isNotEmpty()) Log.w("TaskWake", "deadline or window not known, the alarm that is set stays: ${unknown.map { it.name }}")
         // The tasks with a wake still waiting for an answer: their realtime window closing is worth an alarm too.
         val waiting = lock.withLock { classPending.values.mapTo(HashSet()) { it.taskId } }
-        val wakeAt = if (wakeOn) ClassWakePlanner.nextAlarmAt(all, now, nextRtOpen = s::nextRtOpen, closeWatch = waiting, nextRtClose = s::nextRtClose, deadlineOf = s::deadlineOf) else null
+        val wakeAt = if (wakeOn) ClassWakePlanner.nextAlarmAt(all, repository.heldBySleepingGroups(all), now, nextRtOpen = s::nextRtOpen, closeWatch = waiting, nextRtClose = s::nextRtClose, deadlineOf = s::deadlineOf) else null
         val endAt: Long? = if (endOn) port.askPlanEnds(now) else {
             lock.withLock { classStore.saveArmedEnds(emptyList()) }
             null

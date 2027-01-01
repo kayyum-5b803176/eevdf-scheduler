@@ -185,6 +185,7 @@ The rules of hardlinks and symlinks (7.98.13); the page with all of them is docs
 |---|---|---|---|
 | `link.hardlink.read` | `Address("task-links", "hardlink", "hardlink.read")` | a socket: where each task of a list is shown | task-list-screen, task-storage |
 | `link.path.read` | `Address("task-links", "hardlink", "path.read")` | a socket: the groups above many places | task-list-screen, task-storage |
+| `link.shown.read` | `Address("task-links", "hardlink", "shown.read")` | a socket: which tasks are hidden with their groups | task-list-screen, task-storage |
 | `link.hardlink.check` | `Address("task-links", "hardlink", "hardlink.check")` | a socket: may a task be in these groups | task-storage |
 | `link.home.select` | `Address("task-links", "hardlink", "home.select")` | a socket: which tasks must go to the top list, because they are inside themselves | task-storage |
 
@@ -227,7 +228,7 @@ CORRECTED IN v6.10.2 — the Phase 2 split created a dependency CYCLE.
 | `scheduler.slot.read` | `Address("task-scheduling", "slots", "slot.read")` | a socket: who waits for a slot, and at which place | task-list-screen, task-storage |
 | `scheduler.slot.check` | `Address("task-scheduling", "slots", "slot.check")` | a socket: does a task that arrives get a slot at once | task-list-screen, task-storage |
 | `scheduler.slot.select` | `Address("task-scheduling", "slots", "slot.select")` | a socket: who gets the free slots | task-storage |
-| `scheduler.sleep.read` | `Address("task-scheduling", "sleep", "sleep.read")` | a socket: who is hidden (asleep, or waiting for a slot) | task-storage |
+| `scheduler.sleep.read` | `Address("task-scheduling", "sleep", "sleep.read")` | a socket: who is asleep or waiting for a slot | task-storage |
 | `scheduler.wake.read` | `Address("task-scheduling", "sleep", "wake.read")` | a socket: who must wake now, and who still sleeps | task-list-screen, task-storage |
 
 ### task-storage

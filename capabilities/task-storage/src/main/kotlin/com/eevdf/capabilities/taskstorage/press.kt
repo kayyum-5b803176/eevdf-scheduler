@@ -16,6 +16,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import com.eevdf.capabilities.runhistory.TimelineRun
+import com.eevdf.capabilities.taskstorage.scheduling.PlacedTasks
 import com.eevdf.kernel.clock.Clock
 import com.eevdf.kernel.eventbus.EventBus
 import com.eevdf.kernel.network.Address
@@ -199,7 +200,7 @@ class PressResponder(private val appContext: Context, private val db: TaskDataba
     private val dao = db.pressDao()
     private val port = net.port(Node("task-storage", "press.kt"))
     private val ledger = TimelineLedger(db, port)
-    private val order = OrderKeeper(db.taskDao(), SleepAsker(port), FairAsker(port))
+    private val order = OrderKeeper(db.taskDao(), db.taskMembershipDao(), PlacedTasks(port), SleepAsker(port), FairAsker(port))
     private val news = TaskNews(net)
     private val oneAtATime = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

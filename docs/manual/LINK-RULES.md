@@ -19,7 +19,7 @@ R6 and R15 were decided by the owner of the app on 2027-01-01. The others say ho
 | **R3** | A task is in a group only once, as home or as hardlink. | yes, since 7.98.13 |
 | **R4** | A group is never inside itself, by homes, by hardlinks or by both. | yes, since 7.98.13. A loop of homes that a sync made is opened (7.98.14); one with a hardlink in it is not yet: bug 17 |
 | **R5** | A place that comes into a list starts like a new task: at the average. That is a new task, a new hardlink and a task moved into another group. | yes, since 7.98.14; not when a finished task is set back to not done: bug 16 |
-| **R6** | Each place follows its own group: a place whose group sleeps is hidden, the others stay. When the task itself sleeps, is done or waits for a slot, all its places are hidden. | no, bug 3 |
+| **R6** | Each place follows its own group: a place whose group sleeps is hidden, the others stay. When the task itself sleeps, is done or waits for a slot, all its places are hidden. | yes, since 7.98.22 |
 | **R7** | After sleep each place has the lag it left with (at most what the scheduler allows). | home yes, hardlinks no: bug 7 |
 | **R8** | A run counts once for the task, in all its places, and for the groups on the path it was started from, all the way up. | no, bug 6 |
 | **R9** | When the home is deleted the oldest hardlink becomes the home and keeps its VRT. A task without a place is deleted. Deleting a group takes exactly the tasks that have no place outside it. "Done" is for all places, and clearing the done ones deletes all places. | yes, since 7.98.14, but not always the oldest: bug 13 |
@@ -42,11 +42,10 @@ R6 and R15 were decided by the owner of the app on 2027-01-01. The others say ho
 
 ## Bugs
 
-A number is never used again; repaired are 1 and 2 (7.98.13), 8, 9 and 15 (7.98.14). Found on 2027-01-01 by random steps on the real repository with a real database and by 3,000 random trees in the real list builder.
+A number is never used again; repaired are 1 and 2 (7.98.13), 8, 9 and 15 (7.98.14), 3 (7.98.22). Found on 2027-01-01 by random steps on the real repository with a real database and by 3,000 random trees in the real list builder.
 
 | | What you see | Why | Fixed in |
 |---|---|---|---|
-| **3** | The home group sleeps and the hardlink in an awake group is gone too | `allTaskMemberships` asks for the task, not for the place | step 3 |
 | **4** | A group with a hardlink inside says 0 tasks | `countDescendants` counts homes only | step 3 |
 | **5** | The time on a group leaves out its hardlinks; the same group shows another time as a hardlink | the sum is made of homes, and a hardlink row adds the group's own time | step 3 |
 | **6** | A hardlink inside a hardlink: the time goes to the wrong groups above | a press remembers one hardlink, not the path | step 6, database |
@@ -58,16 +57,17 @@ A number is never used again; repaired are 1 and 2 (7.98.13), 8, 9 and 15 (7.98.
 | **14** | The Deadline, Realtime and Fair tabs show share 0, and 0 tasks and time 0 on a group | `itemFor` does not fill them in. For all rows | step 3 |
 | **16** | A finished task that is set back to not done is first in its list for a long time | it keeps the VRT from when it was finished | open, to be decided |
 | **17** | After a sync a task can be twice in one group, or a group inside itself through a hardlink, when two phones did one half each | only loops of homes are opened | open, to be decided |
+| **18** | While the home group of a task is hidden: the kind filter of the Queue does not list it, a tap on its symlink opens the edit page, and a sleeping group that holds only a hardlink of a deadline or realtime task sets no alarm for its wake | these three look at the home only | with the symlink step |
 
 ## The test
 
-`HardlinkRulesTest` in `task-storage` takes random steps and looks at R1 to R5, R7, R9, R10 and the last part of R13 after each one:
+`HardlinkRulesTest` in `task-storage` takes random steps and looks at R1 to R7, R9, R10 and the last part of R13 after each one:
 
     ./gradlew :capabilities:task-storage:testDebugUnitTest --tests "*HardlinkRulesTest"
 
 It needs no phone. The first time Gradle loads an Android image for it, so it needs the internet then. `knownBroken` in the test is the part of this list it can see. A fix takes its line away there and here.
-The rules of the list (R6, R11, R12, R14, R15) get their test in the project when the list asks the box (step 3): today the list builder needs the whole screen to run.
+The rules of the list (R11, R12, R14, R15) get their test in the project when the list asks the box (step 3): today the list builder needs the whole screen to run.
 
 ## The steps
 
-1. This page and the test. 2. `hardlink.check`: may this task go there (7.98.13). 2b. Bugs 8, 9 and 15 (7.98.14). 3. `hardlink.read`: the box answers where a task is shown (7.98.20, nothing looks different); `path.read`: which groups are above a place (7.98.21); then R6, each place follows its own group. Who only carries the id of a place (wake, call, card, timer) asks nothing. 4. `hide.read`. 5. `symlink.read`. 6. Lag and path saved for each place.
+1. This page and the test. 2. `hardlink.check`: may this task go there (7.98.13). 2b. Bugs 8, 9 and 15 (7.98.14). 3. `hardlink.read`: the box answers where a task is shown (7.98.20, nothing looks different); `path.read`: which groups are above a place (7.98.21); `shown.read`: each place follows its own group (7.98.22); then bugs 4, 5, 13 and 14. Who only carries the id of a place (wake, call, card, timer) asks nothing. 4. `hide.read`. 5. `symlink.read`. 6. Lag and path saved for each place.

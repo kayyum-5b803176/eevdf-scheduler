@@ -38,14 +38,14 @@ class SemaphoreRulesTest {
         assertEquals(mapOf("g" to 1), WaitingTasks.waitingCounts(all))
     }
 
-    @Test fun `a waiting group hides its whole subtree`() {
+    @Test fun `a waiting group is away, what it contains is hidden with it by the hardlink box`() {
         val all = listOf(
             t("g", sem = true, limit = 1),
             t("holder", parent = "g", held = true),
             t("sub", parent = "g", queuedAt = 9L),
             t("inner", parent = "sub"),
         )
-        assertEquals(listOf("g", "holder"), awake(all).map { it.id })
+        assertEquals(listOf("g", "holder", "inner"), awake(all).map { it.id })
         // only the direct waiter counts towards W, not what it contains
         assertEquals(mapOf("g" to 1), WaitingTasks.waitingCounts(all))
     }
@@ -251,6 +251,6 @@ class SemaphoreRulesTest {
         assertEquals(true to 10L, check.ask(SlotArrival("n", "g", all, 1L)).let { it.waits to it.queuedAt })
         assertEquals(listOf(false, false), listOf("free", null).map { check.ask(SlotArrival("n", it, all + t("free"), 1L)).waits })
         assertEquals(emptyList<SlotChange>(), select.ask(SlotRound(all, null)).changes)
-        assertEquals(setOf("w", "new"), sleep.ask(SleepQuestion(all)).hidden)
+        assertEquals(setOf("w", "new"), sleep.ask(SleepQuestion(all)).away)
     }
 }

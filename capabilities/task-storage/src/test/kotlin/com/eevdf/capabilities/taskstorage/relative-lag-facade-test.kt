@@ -3,6 +3,7 @@ package com.eevdf.capabilities.taskstorage
 import com.eevdf.capabilities.taskscheduling.FairPlug
 import com.eevdf.capabilities.taskscheduling.RankQuestion
 import com.eevdf.capabilities.taskstorage.scheduling.toSched
+import com.eevdf.capabilities.tasklinks.LinksStart
 import com.eevdf.capabilities.taskscheduling.SchedulerStart
 import com.eevdf.kernel.eventbus.BusLog
 import com.eevdf.kernel.network.CoreRouter
@@ -56,8 +57,8 @@ class RelativeLagFacadeTest {
             t("sg", group = true, vr = 500.0, until = 9_000L),         // asleep
             t("kid", "sg", vr = 700.0),                                 // asleep with its group
         )
-        val net = CoreRouter(Supervisor(), BusLog()).also { SchedulerStart(it) }
-        val awake = SleepAsker(net.port(Node("task-storage", "test.kt"))).awake(all)!!                               // exactly what the builders receive
+        val net = CoreRouter(Supervisor(), BusLog()).also { SchedulerStart(it); LinksStart(it) }
+        val awake = SleepAsker(net.port(Node("task-storage", "test.kt"))).awake(all, emptyList())!!   // exactly what the builders receive
         val numbers = ranks(awake.filter { it.parentId == null })
         // two awake groups → +1 / −1; had the sleeping one been counted there would be three numbers
         assertEquals(mapOf("g1" to 1, "g2" to -1), numbers)

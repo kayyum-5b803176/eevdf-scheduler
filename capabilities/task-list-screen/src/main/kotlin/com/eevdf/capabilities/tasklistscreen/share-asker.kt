@@ -29,7 +29,7 @@ class ShareAsker(net: CoreRouter) {
     fun pinning(percent: Double, parentId: String?, taskId: String?, tasks: List<Task>, fallback: Double): WeightAnswer =
         weight.ask(WeightQuestion(percent, parentId, taskId, tasks.map { it.toSched() }, fallback))
 
-    /** The pinned tasks whose weight must be saved anew. None when the box does not answer: the stored weights stay. */
+    /** The pinned tasks of [tasks] (with their home shown, `atHome`) whose weight must be saved anew. None when the box does not answer: the stored weights stay. */
     fun toSave(tasks: List<Task>): List<Task> {
         val changed = weights.ask(WeightsQuestion(tasks.map { it.toSched() })).changed
         return if (changed.isEmpty()) emptyList() else tasks.mapNotNull { task -> changed[task.id]?.let { task.copy(internalWeight = it) } }

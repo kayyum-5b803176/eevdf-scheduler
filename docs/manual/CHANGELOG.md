@@ -3,6 +3,20 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.22 — each place follows its own group
+
+`versionName` 7.98.21 → 7.98.22, `versionCode` untouched. No database change; going back is installing 7.98.21. Not compiled for Android here. Step 3 of 6, third part; rule R6, decided by the owner of the app. Bug 3 of LINK-RULES.md is repaired.
+
+- **A group sleeps, and only the places in it disappear.** A task with its home in a sleeping group stays in every awake group where it has a hardlink. When the task itself sleeps, is done or waits for a slot, it is hidden at all its places, as before.
+- **The timer** pauses when the group it was started from goes to sleep, and goes on when another one does. The same after a sync.
+- **New question `link.shown.read`** in the hardlink box (`shown.kt`): who is hidden with its groups. The sleep box now only says who is asleep or waits itself (`scheduler.sleep.read`); its own search for a sleeping group above is gone, and so is the copy of it in `class-wake-planner.kt`.
+- **Which place is on screen** is answered by `ShownPlaces` in `task-storage`, next to `PlacedTasks`: for the pause, for a new start, and for Locate, which opens the groups above the hardlink when the home is hidden.
+- **A task whose own sleep ends** while its home group sleeps comes back at its hardlink at once.
+- **A hidden home is not counted with:** pinned weight and order of such a task are not worked out from its home list, which is empty then.
+- **Changed on the way:** a task put to sleep inside a group that sleeps already keeps its real lag; before, 0 was saved.
+- **Box missing:** every task is shown, sleeping ones too, and nothing that follows from it is stored, as when the sleep box is missing.
+- Tests: 200 random runs on the real repository now look at R6 too, and find the old bug when it is put back. 20 000 random trees for the rule. 3 000 random trees in the real lists: the same where nobody sleeps; 42 differ as wanted. Random sleep, wake and slot steps: the same, but for the lag above.
+
 ## 7.98.21 — path.read: the box answers which groups are above a task
 
 `versionName` 7.98.20 → 7.98.21, `versionCode` untouched. No database change; going back is installing 7.98.20. Not compiled for Android here; no new compile message except the injected line in `application-entry.kt`, whose library is not here. 215 tests of the kernel, 19 of the box, 103 older ones of the storage. Step 3 of 6, second part.

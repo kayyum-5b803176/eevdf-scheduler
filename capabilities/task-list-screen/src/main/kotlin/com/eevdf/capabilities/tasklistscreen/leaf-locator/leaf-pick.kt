@@ -50,14 +50,12 @@ internal object LeafPick {
 
     /**
      * The groups that must be open for [targetId] to be on screen, and nothing more:
-     *   • a LEAF — every group above it;
+     *   • a LEAF — every group above it ([groupsAbove], of the place where it is shown);
      *   • a GROUP — every group above it, the group itself, and every group below it ([groupsBelow]).
-     * Groups elsewhere are never listed. [parentOf] answers a task's parent id (null at the top).
+     * Groups elsewhere are never listed.
      */
-    fun groupsToOpen(targetId: String, targetIsGroup: Boolean, parentOf: (String) -> String?, groupsBelow: List<String>): List<String> {
-        val above = ancestorsOf(targetId, parentOf)
-        return if (targetIsGroup) above + targetId + groupsBelow else above
-    }
+    fun groupsToOpen(targetId: String, targetIsGroup: Boolean, groupsAbove: List<String>, groupsBelow: List<String>): List<String> =
+        if (targetIsGroup) groupsAbove + targetId + groupsBelow else groupsAbove
 
     /**
      * Is [taskId] the task [rootId] itself or anything below it? A woken group stands for everything inside it. A
@@ -72,21 +70,5 @@ internal object LeafPick {
             id = parentOf(id)
         }
         return false
-    }
-
-    /**
-     * The ids of [groupId]'s ancestors, nearest first. A group inside a closed group is not on screen, so its
-     * ancestors have to be open too. [parentOf] answers a task's parent id (null at the top). A parent loop in the
-     * data ends the walk instead of repeating forever.
-     */
-    fun ancestorsOf(groupId: String, parentOf: (String) -> String?): List<String> {
-        val out = ArrayList<String>()
-        val seen = HashSet<String>().apply { add(groupId) }
-        var p = parentOf(groupId)
-        while (p != null && seen.add(p)) {
-            out += p
-            p = parentOf(p)
-        }
-        return out
     }
 }

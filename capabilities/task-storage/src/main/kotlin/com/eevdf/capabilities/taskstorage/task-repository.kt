@@ -47,9 +47,9 @@ class TaskRepository @Inject constructor(
     private val sleep = SleepAsker(port)
     private val slots = SlotAsker(port)
     private val fair = FairAsker(port)
-    private val order = OrderKeeper(dao, sleep, fair)
-    private val hardlink = HardlinkAsker(port, dao, taskMembershipDao)
     private val placed = PlacedTasks(port)
+    private val order = OrderKeeper(dao, taskMembershipDao, placed, sleep, fair)
+    private val hardlink = HardlinkAsker(port, dao, taskMembershipDao)
 
     val allTasks: LiveData<List<Task>> = dao.getAllTasks()
 
@@ -62,14 +62,17 @@ class TaskRepository @Inject constructor(
 
     /**
      * The tasks every list, scheduler and share computation sees: non-completed
-     * and NOT hidden: not effectively asleep (own sleep or an asleep ancestor — see
-     * [SleepAsker]) and not waiting for a group-semaphore slot ([SlotAsker]). When one of those boxes does not answer, all are shown.
+     * and shown at one place at least ([SleepAsker]): not asleep, not waiting for a slot, and not only in hidden groups. When a box does not
+     * answer, all are shown. The home of a task in this list can still be hidden: then its `parentId` is not in the list.
      * A hidden task behaves as if it did not exist; because
      * this is derived from the same Room LiveData, it updates the moment a task
      * is put to sleep or woken.
      */
     val activeTasks: LiveData<List<Task>> = MediatorLiveData<List<Task>>().apply {
-        addSource(activeTasksIncludingSleeping) { value = sleep.awake(it) ?: it }
+        val hardlinks = taskMembershipDao.getAll()
+        fun rebuild() { value = (activeTasksIncludingSleeping.value ?: return).let { all -> sleep.awake(all, hardlinks.value ?: return) ?: all } }
+        addSource(activeTasksIncludingSleeping) { rebuild() }
+        addSource(hardlinks)                    { rebuild() }
     }
     val completedTasks: LiveData<List<Task>> = dao.getCompletedTasks()
     val activeGroups: LiveData<List<Task>> = dao.getActiveGroups()
@@ -79,30 +82,19 @@ class TaskRepository @Inject constructor(
     /** Symlinks whose target is asleep are hidden too — they must not render as "broken". */
     val allTaskLinks: LiveData<List<TaskLink>> = MediatorLiveData<List<TaskLink>>().apply {
         var links: List<TaskLink>? = null
-        var tasks: List<Task>?     = null
+        var tasks: Set<String>?    = null
         fun rebuild() {
             val l = links ?: return
             val t = tasks ?: return
-            val asleep = sleep.hidden(t).orEmpty()   // asleep OR waiting for a semaphore slot
+            val asleep = activeTasksIncludingSleeping.value.orEmpty().mapTo(HashSet()) { it.id } - t
             value = if (asleep.isEmpty()) l else l.filter { it.targetTaskId !in asleep }
         }
         addSource(taskLinkDao.getAll())          { links = it; rebuild() }
-        addSource(activeTasksIncludingSleeping)  { tasks = it; rebuild() }
+        addSource(activeTasks)                   { list -> tasks = list.mapTo(HashSet()) { it.id }; rebuild() }
     }
 
-    /** Hardlink placements of an asleep task are hidden with it. */
-    val allTaskMemberships: LiveData<List<TaskMembership>> = MediatorLiveData<List<TaskMembership>>().apply {
-        var memberships: List<TaskMembership>? = null
-        var tasks: List<Task>?                 = null
-        fun rebuild() {
-            val m = memberships ?: return
-            val t = tasks ?: return
-            val asleep = sleep.hidden(t).orEmpty()   // asleep OR waiting for a semaphore slot
-            value = if (asleep.isEmpty()) m else m.filter { it.taskId !in asleep }
-        }
-        addSource(taskMembershipDao.getAll())    { memberships = it; rebuild() }
-        addSource(activeTasksIncludingSleeping)  { tasks = it; rebuild() }
-    }
+    /** Every hardlink. One of a hidden task, or in a hidden group, shows nothing: the task or the group is not in [activeTasks] (7.98.22). */
+    val allTaskMemberships: LiveData<List<TaskMembership>> = taskMembershipDao.getAll()
 
     /**
      * Every hardlink ACL rule (see [MembershipAcl]) — the same shape as
@@ -147,7 +139,7 @@ class TaskRepository @Inject constructor(
         hardlink.refused(taskId, listOf(hostGroupId), moves = false)[hostGroupId]?.let { return@withContext it }
         val membership = TaskMembership(taskId = taskId, groupId = hostGroupId, newChildrenHidden = newChildrenHidden)
         val active    = dao.getActiveTasksSync()
-        val listed    = listForNew(active, hostGroupId)
+        val listed    = listed(active, hiddenOf(active), hostGroupId)
         val placement = Task(id = membership.id, name = "", parentId = hostGroupId, priority = 1, timeSliceSeconds = 0L)
         val start     = startAmong(placement, listed)
         taskMembershipDao.insert(membership.copy(vruntime = start))
@@ -300,23 +292,20 @@ class TaskRepository @Inject constructor(
     private suspend fun withHardlinks(pool: List<Task>, groupId: String?): List<Task> =
         if (groupId == null) pool else placed.of(pool, taskMembershipDao.getForGroup(groupId))
 
-    /** What the list [groupId] shows: its tasks that are not [hidden] or done, and its hardlinks. The same for who goes to sleep, wakes up or gets a slot (7.98.11). */
-    private suspend fun listed(all: List<Task>, hidden: Set<String>, groupId: String?): List<Task> {
-        val shown = all.filter { !it.isCompleted && it.id !in hidden }
-        return (if (groupId in hidden) shown else withHardlinks(shown, groupId)).filter { it.parentId == groupId }
-    }
-
-    /** Among whom something that comes into [groupId] starts. In a hidden group: its own children that do not sleep themselves, as for a new task. */
-    private suspend fun listForNew(active: List<Task>, groupId: String?): List<Task> {
-        val awake = sleep.awake(active)
-        val pool  = if (awake != null && (groupId == null || awake.any { it.id == groupId })) awake else active.filter { !it.isAsleep }
-        return withHardlinks(pool, groupId).filter { it.parentId == groupId }
+    /**
+     * What the list [groupId] shows: its tasks that are not [hidden] or done, and its hardlinks. The same for who comes in, goes to sleep, wakes up or
+     * gets a slot. In a hidden group, or when it is not known who is hidden: those that do not sleep themselves.
+     */
+    private suspend fun listed(all: List<Task>, hidden: Set<String>?, groupId: String?): List<Task> {
+        val shown = all.filter { !it.isCompleted && if (hidden == null || groupId in hidden) !it.isAsleep else it.id !in hidden }
+        return withHardlinks(shown, groupId).filter { it.parentId == groupId }
     }
 
     /** [task] came into another group and starts there like a new one (7.98.14). A sleeping one is placed when it wakes. */
     private suspend fun placeMoved(task: Task, event: Long) {
         if (task.isAsleep || task.isCompleted) return
-        val others = listForNew(dao.getActiveTasksSync(), task.parentId).filter { it.id != task.id }
+        val active = dao.getActiveTasksSync()
+        val others = listed(active, hiddenOf(active), task.parentId).filter { it.id != task.id }
         port.moveVrt(task.id, startAmong(task, others), MoveReason.MOVE, event)
         order.settle()
     }
@@ -327,7 +316,7 @@ class TaskRepository @Inject constructor(
         // takes a slot only if one is free and nobody waits ahead of it. Stamped
         // in place so the caller's object carries the result.
         val slot      = takeSlot(task, rawActive, clock.nowEpochMillis())
-        val pool      = sleep.awake(rawActive)
+        val pool      = sleep.awake(rawActive, taskMembershipDao.getAllSync())
         // The sleep box does not answer: the new task is saved all the same, placed among those that do not sleep themselves.
         val existing  = (pool ?: rawActive.filter { !it.isAsleep }).toMutableList()
         // A task added INTO a sleeping group is hidden with it, so it is placed
@@ -723,8 +712,19 @@ class TaskRepository @Inject constructor(
 
     // ── Sleep / wake ──────────────────────────────────────────────────────────
 
-    /** Non-completed tasks that are not effectively asleep — one place defines "the scheduling pool". */
-    private suspend fun awakeActiveSync(): List<Task> = dao.getActiveTasksSync().let { sleep.awake(it) ?: it }
+    private suspend fun hiddenOf(all: List<Task>): Set<String>? = sleep.hidden(all, taskMembershipDao.getAllSync())
+
+    /** The tasks that are shown somewhere — one place defines "the scheduling pool". */
+    private suspend fun awakeActiveSync(): List<Task> = dao.getActiveTasksSync().let { sleep.awake(it, taskMembershipDao.getAllSync()) ?: it }
+
+    /** The same as if [taskId] slept too: what a sleep is about to hide (7.98.22). */
+    suspend fun getActiveTasksWithout(taskId: String): List<Task> = withContext(Dispatchers.IO) {
+        val all = dao.getActiveTasksSync().onEach { if (it.id == taskId && !it.isAsleep) it.sleepUntilEpoch = Long.MAX_VALUE }
+        sleep.awake(all, taskMembershipDao.getAllSync()) ?: all
+    }
+
+    /** Who stays hidden while groups sleep, whatever its own sleep does. None when it is not known. */
+    suspend fun heldBySleepingGroups(tasks: List<Task>): Set<String> = withContext(Dispatchers.IO) { placed.heldBySleep(tasks, taskMembershipDao.getAllSync()).orEmpty() }
 
     /**
      * Puts [taskId] (a task or a whole group) to sleep until [untilEpochMs].
@@ -751,7 +751,7 @@ class TaskRepository @Inject constructor(
         // in the scheduler's pool, so there is no state to sleep from.
         val waiting = slots.waiting(all) ?: return@withContext false
         if (taskId in waiting) return@withContext true
-        val hidden   = sleep.hidden(all) ?: return@withContext false
+        val hidden   = hiddenOf(all) ?: return@withContext false
         val siblings = listed(all, hidden, task.parentId)
         val lag = fair.lagOf(task, siblings) ?: return@withContext false
         dao.setSleep(taskId, untilEpochMs.coerceAtLeast(1L), lag)
@@ -763,7 +763,7 @@ class TaskRepository @Inject constructor(
             task.semaphoreHeld = false
             task.semaphoreQueuedAt = 0L
         }
-        sleep.awake(all)?.let { order.settle(it) }
+        sleep.awake(all, taskMembershipDao.getAllSync())?.let { order.settle(it) }
         task.parentId?.let { reconcileSemaphores(setOf(it)) }
         news.saved(taskId)
         true
@@ -791,9 +791,10 @@ class TaskRepository @Inject constructor(
      */
     suspend fun wakeExpired(nowMs: Long): Int = withContext(Dispatchers.IO) {
         val all = dao.getActiveTasksSync().toMutableList()
+        val hardlinks = taskMembershipDao.getAllSync()
         var total = 0
         while (true) {
-            val due = sleep.due(all, nowMs)
+            val due = sleep.due(all, hardlinks, nowMs)
             if (due.isNullOrEmpty() || !wakeAndPlace(all, due, nowMs)) break      // no answer: the next pass tries again
             total += due.size
         }
@@ -808,10 +809,10 @@ class TaskRepository @Inject constructor(
     private suspend fun wakeAndPlace(all: List<Task>, targets: List<Task>, nowMs: Long): Boolean {
         // What was hidden before this pass, so a deadline / realtime task that this wake makes runnable
         // (the target itself, or a child of a woken group) can be announced below.
-        val hiddenBefore = sleep.hidden(all) ?: return false
+        val hiddenBefore = hiddenOf(all) ?: return false
         val dueAt = targets.associate { it.id to it.sleepUntilEpoch }       // the wake times, before the loop below clears them
         for (t in targets) {
-            val hidden = sleep.hidden(all) ?: return false
+            val hidden = hiddenOf(all) ?: return false
             val siblings = listed(all, hidden, t.parentId).filter { it.id != t.id }
             t.vruntime       = fair.wakeOf(t, t.sleepLag, siblings) ?: return false
             t.sleepUntilEpoch = 0L
@@ -820,7 +821,7 @@ class TaskRepository @Inject constructor(
             // its old slot back. (Under a group without a semaphore this clears both.)
             takeSlot(t, all, nowMs) ?: return false
         }
-        val hiddenAfter = sleep.hidden(all) ?: return false
+        val hiddenAfter = hiddenOf(all) ?: return false
         for (t in targets) {
             dao.wake(t.id)
             port.moveVrt(t.id, t.vruntime, MoveReason.WAKE, dueAt.getValue(t.id))
@@ -897,7 +898,7 @@ class TaskRepository @Inject constructor(
             t.semaphoreHeld     = c.held
             t.semaphoreQueuedAt = c.queuedAt
             if (c.held && c.fromQueue) {
-                val hidden   = sleep.hidden(all) ?: break   // t counts as awake now that it holds the slot
+                val hidden   = hiddenOf(all) ?: break   // t counts as awake now that it holds the slot
                 val siblings = listed(all, hidden, t.parentId).filter { it.id != t.id }
                 t.vruntime = fair.wakeOf(t, 0.0, siblings) ?: break
                 port.moveVrt(t.id, t.vruntime, MoveReason.SLOT, c.queuedAt)
