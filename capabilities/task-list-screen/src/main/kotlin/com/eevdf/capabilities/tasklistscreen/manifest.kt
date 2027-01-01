@@ -49,6 +49,7 @@ object TaskListScreenManifest : CapabilityManifest {
     // The alarm commands it sends to alarm-ringer over the packet network (7.36.0), straight through this router.
     override val calls: Set<Address> = setOf(
         Address("task-links", "hardlink", "hardlink.read"),   // a socket: where each task is shown (7.98.20)
+        Address("task-links", "hardlink", "path.read"),   // a socket: the groups above the running task, and for Next
         Address("task-scheduling", "deadline", "deadline.read"),   // a socket: the deadline budget of each task (7.98.2)
         Address("task-scheduling", "realtime", "realtime.read"),   // a socket: the realtime window of each task (7.98.6)
         Address("task-scheduling", "load", "load.read"),   // a socket: the load in the status bar (7.98.3)

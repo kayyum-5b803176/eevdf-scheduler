@@ -61,18 +61,6 @@ internal object TimelineBook {
         }
     }
 
-    /** The groups above [taskId]. A run started through a second placement ([doorTask] shown in [doorGroup]) goes on from there. */
-    fun groups(taskId: String, doorTask: String?, doorGroup: String?, parentOf: Map<String, String?>): List<String> {
-        val out = LinkedHashSet<String>()
-        var at = taskId
-        while (true) {
-            val up = (if (doorTask != null && at == doorTask) doorGroup else parentOf[at]) ?: break
-            if (up == taskId || !out.add(up)) break   // a loop in the data must not hang the app
-            at = up
-        }
-        return out.toList()
-    }
-
     /** What [rows] add up to, for each task and each group above it. */
     fun sums(rows: Collection<TimelineRun>): Map<String, Totals> {
         val out = HashMap<String, Totals>()

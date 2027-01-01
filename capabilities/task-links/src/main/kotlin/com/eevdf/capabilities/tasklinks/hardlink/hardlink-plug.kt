@@ -8,6 +8,9 @@ object HardlinkPlug {
     /** Where is each task shown? One question for a whole list. (7.98.20) */
     val READ = Socket<HardlinkTree, HardlinkPlaces>(Address("task-links", "hardlink", "hardlink.read"), ifBroken = HardlinkPlaces(false, emptyList()))
 
+    /** Which groups are above a place? One question for many places. (7.98.21) */
+    val PATH = Socket<PathQuestion, PathAnswer>(Address("task-links", "hardlink", "path.read"), ifBroken = PathAnswer(false, emptyList()))
+
     /** May a task be in these groups? */
     val CHECK = Socket<HardlinkCheck, HardlinkAnswer>(Address("task-links", "hardlink", "hardlink.check"), ifBroken = HardlinkAnswer(false, emptyMap()))
 
@@ -32,6 +35,22 @@ class ShownPlace(val task: String, val group: String?, val hardlink: String?)
 /** [places]: the homes in the order of the question, then the hardlinks. Not [known]: the box did not answer, so each task is at its home only. */
 class HardlinkPlaces(val known: Boolean, val places: List<ShownPlace>) {
     override fun toString() = if (known) "${places.size} places" else "unknown"
+}
+
+/** [task] as it is shown through [hardlink], which is its own or that of a group above it; null: at its home. */
+data class PathStart(val task: String, val hardlink: String?)
+
+/** [homes]: the home of every task. */
+class PathQuestion(val homes: List<TaskPlace>, val hardlinks: List<Hardlink>, val starts: List<PathStart>) {
+    override fun toString() = "${starts.size} places among ${homes.size} tasks"
+}
+
+/** [groups]: the nearest first. [toTop]: the way ends in the top list, not at a group that is not in the question. [through]: it leads through the hardlink of the start. */
+class GroupPath(val groups: List<String>, val toTop: Boolean, val through: Boolean)
+
+/** [paths]: one for each start, in the same order. Not [known]: the box did not answer, so nothing may be stored that follows from it. */
+class PathAnswer(val known: Boolean, val paths: List<GroupPath>) {
+    override fun toString() = if (known) "${paths.size} paths" else "unknown"
 }
 
 /** [places]: all of them, also those of sleeping and finished tasks. When the home of [task] moves, without that home. [groups]: the ones asked about. */

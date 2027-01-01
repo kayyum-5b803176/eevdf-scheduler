@@ -3,6 +3,16 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.21 — path.read: the box answers which groups are above a task
+
+`versionName` 7.98.20 → 7.98.21, `versionCode` untouched. No database change; going back is installing 7.98.20. Not compiled for Android here; no new compile message except the injected line in `application-entry.kt`, whose library is not here. 215 tests of the kernel, 19 of the box, 103 older ones of the storage. Step 3 of 6, second part.
+
+- **New question `link.path.read`** in the hardlink box (`path.kt`): from a place up to the top list, through the hardlink it was started from.
+- **Three own searches are gone:** in the run history (`TimelineBook.groups`), for the quota warning (`findAncestorChain`) and for Next.
+- **Same answers:** 200,000 random trees for the run history and for Next, 0 different. Quota warning, 25,607 places in 3,000 random trees: every normal place the same. 140 places differ, all with a hardlink inside a hardlink, or a symlink in a group that has a hardlink too: the old search took the first way it found, now it is the home.
+- **Box missing:** the run history stores nothing and works everything out again at the next look, the presses are safe; no quota warning; Next stays in its own list.
+- **Start of the app:** the box is made before the run history, which asks it at once (`application-entry.kt`).
+
 ## 7.98.20 — hardlink.read: the box answers where a task is shown
 
 `versionName` 7.98.19 → 7.98.20, `versionCode` untouched. No database change, no change in behaviour; going back is installing 7.98.19. Not compiled for Android here; no new compile message. 3,000 random trees with hardlinks, symlinks and hide rules, 61,928 rows in every list, tab and drill level, drawn with the old and the new code: identical. The random steps on the real `TaskRepository` as before; 104 older tests, 15 new or extended. Step 3 of 6, first part.

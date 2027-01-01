@@ -70,4 +70,4 @@ The rules of the list (R6, R11, R12, R14, R15) get their test in the project whe
 
 ## The steps
 
-1. This page and the test. 2. `hardlink.check`: may this task go there (7.98.13). 2b. Bugs 8, 9 and 15 (7.98.14). 3. `hardlink.read`: the box answers where a task is shown (7.98.20, nothing looks different); then `path.read`, the groups above a place; then R6, each place follows its own group. Who only carries the id of a place (wake, call, card, timer) asks nothing. 4. `hide.read`. 5. `symlink.read`. 6. Lag and path saved for each place.
+1. This page and the test. 2. `hardlink.check`: may this task go there (7.98.13). 2b. Bugs 8, 9 and 15 (7.98.14). 3. `hardlink.read`: the box answers where a task is shown (7.98.20, nothing looks different); `path.read`: which groups are above a place (7.98.21); then R6, each place follows its own group. Who only carries the id of a place (wake, call, card, timer) asks nothing. 4. `hide.read`. 5. `symlink.read`. 6. Lag and path saved for each place.

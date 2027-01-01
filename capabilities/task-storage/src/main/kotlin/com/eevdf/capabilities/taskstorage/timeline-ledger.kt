@@ -1,11 +1,14 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.tasklinks.PathStart
+import com.eevdf.capabilities.tasklinks.TaskPlace
 import com.eevdf.capabilities.taskscheduling.Effort
 import com.eevdf.capabilities.taskscheduling.Load
 import com.eevdf.capabilities.taskscheduling.LoadPlug
 import androidx.room.Entity
 import androidx.room.withTransaction
 import com.eevdf.capabilities.runhistory.TimelineRun
+import com.eevdf.capabilities.taskstorage.scheduling.PlacedTasks
 import com.eevdf.kernel.network.Port
 
 /** A task's total at the shared beginning ([Press.BEGIN]); the runs since then are added to it. Shared by sync. */
@@ -29,9 +32,10 @@ internal class TimelineLedger(private val db: TaskDatabase, private val port: Po
     private val presses = db.pressDao()
     private val tasks = db.taskDao()
     private val loads = port.connect(LoadPlug.COUNT)
+    private val placed = PlacedTasks(port)
 
-    /** The load box did not answer the last time: the next look works out everything again. (The first look after a start always does.) */
-    private var loadMissing = false
+    /** The load or the hardlink box did not answer the last time: the next look works out everything again. (The first look after a start always does.) */
+    private var boxMissing = false
 
     /** What the last [refresh] was based on; a difference means an older press arrived, and everything is worked out again. */
     private var beginId: String? = null
@@ -86,7 +90,7 @@ internal class TimelineLedger(private val db: TaskDatabase, private val port: Po
         if (doubled.isNotEmpty()) presses.deleteOldRows(doubled.map { it.id })
 
         val state = presses.clockState()
-        var full = everything || restored || loadMissing || clock == null || state != clockState || start.id != beginId || presses.countBefore(frozenAt) != frozenCount || presses.tasksMissingTotals() > 0
+        var full = everything || restored || boxMissing || clock == null || state != clockState || start.id != beginId || presses.countBefore(frozenAt) != frozenCount || presses.tasksMissingTotals() > 0
         if (full) clock = newClock()
         // A press that shows a clock was set by hand moves other presses too: then work everything out again.
         val (since, found) = (if (full) null else pressesFrom(maxOf(frozenAt, start.at), clock!!, fresh = false))
@@ -102,15 +106,16 @@ internal class TimelineLedger(private val db: TaskDatabase, private val port: Po
         }.toMap()
         val sliders = db.taskLoadFactorDao()
         val targets = touched.associateWith { id -> TaskLoadFactor.effort(sliders.get(id), tasks.getTaskById(id)?.loadFactor ?: 0.0) }
-        val doors = all.map { it.startedBy.door }.filter { it.isNotEmpty() }.distinct().associateWith { db.taskMembershipDao().getById(it) }
+        // A run that is stored already keeps its groups.
+        val groups = groupsAbove(all.filter { it.startedBy.id !in existing }.map { it.startedBy.place() } + doubled.map { PathStart(it.taskId, null) }, parents)
         var noLoad = false
         val after = TimelineBook.rows(
             all, start.at, existing, previous = presses.lastRunBefore(since),
-            groupsOf = { press -> doors[press.door].let { TimelineBook.groups(press.taskId, it?.taskId, it?.groupId, parents) } },
+            groupsOf = { press -> groups.getValue(press.place()) },
             loadBefore = previousLoad, targets = { targets.getValue(it) },
             loadsOf = { runs -> loads.ask(runs).also { if (!it.known) noLoad = true } },
         )
-        loadMissing = noLoad
+        boxMissing = noLoad
 
         val keep = after.mapTo(HashSet()) { it.id }
         val gone = before.filter { it.id !in keep }
@@ -122,7 +127,7 @@ internal class TimelineLedger(private val db: TaskDatabase, private val port: Po
         val target = if (full) {
             // Only right after the update do the totals here contain old rows; one that comes later from another device was never counted.
             val updated = if (before.isEmpty()) doubled else emptyList()
-            val counted = TimelineBook.sums(before + updated.map { it.asRun(TimelineBook.groups(it.taskId, null, null, parents)) })
+            val counted = TimelineBook.sums(before + updated.map { it.asRun(groups.getValue(PathStart(it.taskId, null))) })
             val bases = presses.bases(start.id).associate { it.taskId to TimelineBook.Totals(it.seconds, it.runs) }
             // Starting totals are saved by the device that began, or for tasks a backup brought back; any other device waits for them.
             if (first == null || restored || start.place == here) {
@@ -140,6 +145,20 @@ internal class TimelineLedger(private val db: TaskDatabase, private val port: Po
         val open = all.lastOrNull()?.takeIf { it.end == null }?.startedBy
         val ran = (gone + fresh).flatMapTo(HashSet()) { it.groupIds + it.taskId }
         Result(gone.size + fresh.size, (gone + fresh).map { it.taskId }.distinct(), ran, full, open?.takeIf { it.limitMs > 0 }?.let { it.at + it.limitMs - now })
+    }
+
+    private fun Press.place() = PathStart(taskId, door.ifEmpty { null })
+
+    /**
+     * The groups that the runs started from [starts] count for. When the box does not answer, nothing of this look is stored: the presses are
+     * saved, and the next look works out everything again.
+     */
+    private suspend fun groupsAbove(starts: List<PathStart>, parents: Map<String, String?>): Map<PathStart, List<String>> {
+        val asked = starts.distinct()
+        if (asked.isEmpty()) return emptyMap()
+        val paths = placed.above(parents.map { TaskPlace(it.key, it.value) }, db.taskMembershipDao().getAllSync(), asked)
+        if (paths == null) { boxMissing = true; error("the hardlink box does not answer") }
+        return asked.indices.associate { asked[it] to paths[it].groups }
     }
 
     private companion object { const val WINDOW_MS = 48 * 3_600_000L }

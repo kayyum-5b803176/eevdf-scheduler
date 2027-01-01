@@ -1,11 +1,12 @@
 package com.eevdf.capabilities.tasklistscreen
 
+import com.eevdf.capabilities.tasklinks.PathStart
+import com.eevdf.capabilities.tasklinks.TaskPlace
 import com.eevdf.capabilities.taskscheduling.QuotaState
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLink
 import com.eevdf.capabilities.taskstorage.TaskMembership
 import com.eevdf.capabilities.taskstorage.scheduling.PlacedTasks
-import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
 
 /**
  * A state the timer card's phase-status bar can show. Fixed priority order —
@@ -19,79 +20,23 @@ import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
 internal enum class PhaseStatusState { QUOTA, DELAY, WAIT }
 
 /**
- * Finds [ref]'s root-to-self ancestor chain by searching the FULL real +
- * membership tree from root — the SAME data the list builders draw from
- * (`PlacedTasks`, door-threading through every hop) —
- * but with NO collapse-based pruning. This replaced two earlier, both
- * wrong, approaches:
+ * The tasks from the top list down to [ref] itself, the groups by the path of this place, whatever is collapsed on the screen. Which groups
+ * those are is the hardlink box's answer (7.98.21).
  *
- *  - Walking `task.parentId` directly: only correct for a task's own real
- *    position, wrong for any linked placement.
- *  - Reading the chain off the currently-RENDERED display list: correct at
- *    any hardlink depth, but a collapsed ancestor anywhere above the
- *    selection removes it (and everything below it) from that list
- *    entirely — quota state doesn't stop existing just because a folder is
- *    collapsed, so reading from something collapse-PRUNES was the wrong
- *    source, not a small bug in how it was read.
- *
- * A hardlink or symlink nested inside ANOTHER hardlink's rendered position
- * can't be resolved from [ref] alone at depth > 1 — which specific ancestor
- * placement applies depends on which actual path in the tree reaches this
- * exact instance. This function finds that path directly: a depth-first
- * search from every root, threading the effective "door" (own membership,
- * or whatever was inherited from an enclosing hardlink) through each hop
- * exactly like [ListBuilderDelegate]'s builders do — just never stopping
- * early for a collapsed group along the way, since this search doesn't
- * care what's currently expanded on screen.
- *
- * Returns empty if [ref] doesn't resolve to anything in the current tree
- * (e.g. the task or its link was deleted) — a safe, quiet "not exceeded"
- * rather than a guess.
+ * Empty when [ref] leads nowhere now (its task or link was deleted, a group above it is hidden) or the box does not answer: a quiet "not
+ * exceeded" rather than a guess.
  */
 internal fun findAncestorChain(
     ref: TaskInstanceRef, allTasks: List<Task>, links: List<TaskLink>, memberships: List<TaskMembership>, placed: PlacedTasks,
 ): List<Task> {
-    val active          = allTasks.filter { !it.isCompleted }
-    val tasksById       = active.associateBy { it.id }
-    val effectiveTasks  = placed.of(active, memberships)
-    val byParentEff     = effectiveTasks.groupBy { it.parentId }
-    val byHostGroup     = links.groupBy { it.hostGroupId }
-
-    fun realIdOf(entry: Task): String =
-        if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX))
-            entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX).let { membershipId ->
-                memberships.find { it.id == membershipId }?.taskId
-            } ?: entry.id
-        else entry.id
-
-    fun search(entry: Task, pathSoFar: List<Task>, inheritedDoor: String?): List<Task>? {
-        val realTask = tasksById[realIdOf(entry)] ?: return null
-        val newPath  = pathSoFar + realTask
-        val ownMembershipId = if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX))
-            entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX) else null
-        val effectiveDoor = ownMembershipId ?: inheritedDoor
-
-        if (ref.symlinkId == null && realTask.id == ref.taskId && effectiveDoor == ref.membershipId) {
-            return newPath
-        }
-        if (ref.symlinkId != null) {
-            byHostGroup[realTask.id].orEmpty().forEach { link ->
-                if (link.id == ref.symlinkId && link.targetTaskId == ref.taskId) {
-                    val target = tasksById[ref.taskId] ?: return@forEach
-                    return newPath + target
-                }
-            }
-        }
-        for (child in byParentEff[realTask.id].orEmpty()) {
-            search(child, newPath, effectiveDoor)?.let { return it }
-        }
-        return null
-    }
-
-    for (root in byParentEff[null].orEmpty()) {
-        search(root, emptyList(), null)?.let { return it }
-    }
-    return emptyList()
+    val active = allTasks.filter { !it.isCompleted }
+    val byId   = active.associateBy { it.id }
+    val task   = byId[ref.taskId] ?: return emptyList()
+    // A symlink is shown in its host group, so the way up begins there.
+    val host   = ref.symlinkId?.let { id -> links.find { it.id == id && it.targetTaskId == ref.taskId }?.hostGroupId ?: return emptyList() }
+    val path   = placed.above(active.map { TaskPlace(it.id, it.parentId) }, memberships, listOf(PathStart(host ?: ref.taskId, ref.membershipId)))?.single()
+    if (path == null || !path.toTop || (ref.membershipId != null && host == null && !path.through)) return emptyList()
+    return path.groups.reversed().plus(listOfNotNull(host)).map { byId[it] ?: return emptyList() } + task
 }
 
 /**

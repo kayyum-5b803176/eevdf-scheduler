@@ -3,6 +3,8 @@ package com.eevdf.capabilities.tasklistscreen
 import androidx.lifecycle.viewModelScope
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
+import com.eevdf.capabilities.tasklinks.PathStart
+import com.eevdf.capabilities.tasklinks.TaskPlace
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import kotlinx.coroutines.launch
 
@@ -159,17 +161,16 @@ internal class SchedulerDelegate(private val vm: TaskViewModel) {
         val memberships = vm.allTaskMemberships.value ?: emptyList()
         val tasksById   = allTasks.associateBy { it.id }
 
-        var groupId: String? = currentRef.effectiveParentId(links, memberships, tasksById)
-        val visited = mutableSetOf<String>()  // guards against a corrupt/cyclic parentId chain
-        while (true) {
+        // Its own list, then the lists of the groups above it up to the top one. The hardlink box does not answer: its own list only.
+        val own = currentRef.effectiveParentId(links, memberships, tasksById)
+        val above = own?.let { vm.placed.above(allTasks.map { t -> TaskPlace(t.id, t.parentId) }, emptyList(), listOf(PathStart(it, null)))?.single() }
+        for (groupId in listOf(own) + (above?.let { it.groups + null }).orEmpty()) {
             val candidate = orderedLeaves.firstOrNull {
                 TaskInstanceRef.of(it).effectiveParentId(links, memberships, tasksById) == groupId
             }
             if (candidate != null) return candidate.task to TaskInstanceRef.of(candidate)
-            if (groupId == null) return null
-            if (!visited.add(groupId)) return null
-            groupId = tasksById[groupId]?.parentId
         }
+        return null
     }
 
     // ── Structural helpers (depth + list order only) ──────────────────────────

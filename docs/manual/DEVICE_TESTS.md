@@ -470,3 +470,11 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 1. Queue and Schedule look as before with hardlinks, also in drill-down: same rows, numbers, shares and order.
 2. Start a task through its hardlink, pause it, press Next: as before. The quota warning of a group above it still shows.
 3. Bus log, Map: `task-links`, switch hardlink, `hardlink.read` has a number that grows when the list changes.
+
+## The groups above a task (by hand, 7.98.21)
+
+1. Run a task in a group for a minute and pause it: the time is added to the task and to every group above it, as before.
+2. The same, started from its hardlink: the time goes to the groups of the hardlink, not to those of its home.
+3. Next with nothing left in the group: it goes on in the group above, as before.
+4. A group above the running task is over its quota: the warning shows, also when that group is collapsed.
+5. Close the app fully, open it: history and totals are right at once. Bus log, Map, `task-links`, hardlink: `path.read` has a number, 0 failed.

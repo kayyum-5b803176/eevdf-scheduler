@@ -25,7 +25,7 @@ import java.util.UUID
  * target's real, actual parent, and never any other symlink of the same
  * target. This mirrors exactly how a normal group only ever accumulates
  * runtime for what happened directly under it (see
- * `TimelineBook.groups`) — a symlink placement is just
+ * the hardlink box, `link.path.read`) — a symlink placement is just
  * another place a run can be credited, tracked the same simple way.
  *
  * Deleting the target does NOT delete this row — a symlink is a real
