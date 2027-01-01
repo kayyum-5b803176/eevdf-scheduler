@@ -10,7 +10,7 @@ android {
 }
 dependencies {
     implementation(project(":kernel"))
-    implementation(project(":capabilities:decision"))
+    implementation(project(":capabilities:logic-gate"))
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)

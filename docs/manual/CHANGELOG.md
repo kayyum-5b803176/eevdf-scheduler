@@ -3,6 +3,10 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.29 — the build finds the logic gate
+
+`versionName` 7.98.28 → 7.98.29, `versionCode` untouched. 7.98.28 did not build: `task-links`, `task-scheduling` and `task-storage` named the module `decision`, which was renamed to `logic-gate` before the zip. Three build files; no code changed.
+
 ## 7.98.28 — one logic gate decides who is hidden
 
 `versionName` 7.98.27 → 7.98.28, `versionCode` untouched. No database change, nothing looks different; going back is installing 7.98.27. The core only: no new feature uses it yet.
