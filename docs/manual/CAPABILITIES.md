@@ -177,6 +177,14 @@ Hears: `alarm.changed`
 
 ### stats-screens
 
+### task-links
+
+The rules of hardlinks and symlinks (7.98.13); the page with all of them is docs/manual/LINK-RULES.md. Pure rules: it gets the places of the tasks with each question, and `task-storage` keeps them.
+
+| Name | In the code | What it does | Called by |
+|---|---|---|---|
+| `link.hardlink.check` | `Address("task-links", "hardlink", "hardlink.check")` | a socket: may a task be in these groups | task-storage |
+
 ### task-list-screen
 
 | Name | In the code | What it does | Called by |

@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.13 — hardlink.check: where a task may go
+
+`versionName` 7.98.12 → 7.98.13, `versionCode` untouched. No database change; going back is installing 7.98.12. Not compiled for Android here; the new compile messages are Android names only. 6 tests of the box, the random steps on the real `TaskRepository` and a real SQLite (every step that is not allowed is refused, and no other), and the 5,400 random steps without hardlinks as before. Step 2 of 6.
+
+- **New capability `task-links`** with its first box, `hardlink/`. One question, `link.hardlink.check`: may a task be in these groups? Not when the group is the task itself or inside it, and not when the task is there already.
+- **Repaired:** choosing a group's own subgroup as its parent made both disappear, and the save never ended (bug 1). A task could be twice in one group, a group inside itself (bug 2).
+- **Edit page:** the group picker leaves out the groups that are not allowed. **Links page:** "Already in this group"; its own loop check is gone.
+- **Storage is the last guard**, with sleeping and finished tasks counted too. A wrong group is not taken over, everything else is saved.
+- **Box missing:** new tasks and the top list work, no task changes its group and no hardlink is made; the pages say so.
+- Saving and deleting end now, also when two groups are inside each other already. Showing such groups again follows in 7.98.14.
+
 ## 7.98.12 — the rules of hardlinks and symlinks, and a test that looks for bugs
 
 `versionName` 7.98.11 → 7.98.12, `versionCode` untouched. The app itself is the same: only a page, a test and the test's two libraries in `task-storage/build.gradle.kts` (both were in the version list already). Step 1 of 6 to a box for hardlinks and symlinks. Not compiled for Android here; the test ran here on the real `TaskRepository` and a real SQLite, with small stand-ins for Room and Robolectric.

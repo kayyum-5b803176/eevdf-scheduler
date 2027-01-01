@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskstorage
 
+import com.eevdf.capabilities.tasklinks.LinksStart
 import com.eevdf.capabilities.taskscheduling.SchedulerStart
 import com.eevdf.capabilities.taskstorage.scheduling.EEVDFScheduler
 import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
@@ -43,15 +44,11 @@ class Places(val tasks: List<Task>, val hardlinks: List<TaskMembership>, val sym
         return seen
     }
 
-    /** Is the home of [id], or of a group above it, [group]? */
-    fun homeInside(id: String, group: String): Boolean {
-        val seen = HashSet<String>()
-        var at: String? = id
-        while (at != null && seen.add(at)) { if (at == group) return true; at = byId[at]?.parentId }
-        return false
+    /** May [task] get one more place in [group], or its home there? */
+    fun mayGo(task: String, group: String?, moves: Boolean = false): Boolean {
+        val home = byId.getValue(task).parentId to task
+        return group == null || (group !in below(task) && (group to task) !in (if (moves) edges - home else edges))
     }
-
-    fun mayGo(task: String, group: String?) = group == null || (group !in below(task) && (group to task) !in edges)
 
     fun broken(): Map<LinkRule, String> {
         val out = LinkedHashMap<LinkRule, String>()
@@ -70,11 +67,10 @@ class Places(val tasks: List<Task>, val hardlinks: List<TaskMembership>, val sym
 }
 
 /**
- * Takes random steps on the real [TaskRepository] and a real database, and looks at the rules after each one.
- *
- * [careful]: a step that would put a task twice in one group or a group inside itself is left out, so that the other rules get their turn.
+ * Takes random steps on the real [TaskRepository] and a real database, and looks at the rules after each one. Some steps are not allowed: the
+ * repository must refuse those, and only those.
  */
-class RandomSteps(private val db: TaskDatabase, private val random: Random, private val careful: Boolean) {
+class RandomSteps(private val db: TaskDatabase, private val random: Random) {
     private var now = 1_800_000_000_000L
     private val net = CoreRouter(Supervisor(), BusLog())
     private val clock = object : Clock { override fun nowEpochMillis() = now }
@@ -83,6 +79,7 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random, priv
 
     init {
         SchedulerStart(net)
+        LinksStart(net)
         startAccount(db, net, clock)
         repo = TaskRepository(db.taskDao(), db.interruptReturnDao(), db.taskLoadFactorDao(), db.taskLinkDao(), db.taskMembershipDao(), db.membershipAclDao(),
             EventBus(Supervisor(), BusLog()), TaskNews(net), clock, net)
@@ -117,9 +114,11 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random, priv
                 "new ${new.name}"
             }
             3, 4 -> {
-                if (task == null || group == null || task.isCompleted || (careful && !before.mayGo(task.id, group.id))) return "nothing" to emptyMap()
+                if (task == null || group == null || task.isCompleted) return "nothing" to emptyMap()
                 val hide = random.nextInt(4) == 0
-                repo.createHardlink(task.id, group.id, hide)
+                val refusal = repo.createHardlink(task.id, group.id, hide)
+                check((refusal == null) == before.mayGo(task.id, group.id)) { "hardlink ${task.name} -> ${group.name}: $refusal" }
+                if (refusal != null) return "nothing" to emptyMap()
                 val id = places().hardlinks.single { h -> before.hardlinks.none { it.id == h.id } }.id
                 // A list with other places of the same task, or that is asleep, has another average.
                 if (before.reachesAwake(group.id) && !task.isAsleep) lags(task.id)[id]?.let { if (Math.abs(it) > 1e-3) broken[LinkRule.R5_START] = "starts with lag $it" }
@@ -131,16 +130,16 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random, priv
             }
             6 -> {
                 val to = if (random.nextInt(3) == 0) null else group?.id
-                if (task == null || task.isCompleted || to == task.id || to == task.parentId || (careful && !before.mayGo(task.id, to))) return "nothing" to emptyMap()
-                if (to != null && before.homeInside(to, task.id)) return "nothing" to emptyMap()   // that save never ends (bug 1 on the page)
+                if (task == null || task.isCompleted || to == task.id || to == task.parentId) return "nothing" to emptyMap()
                 repo.update(task.copy(parentId = to))
+                val moved = db.taskDao().getTaskById(task.id)!!.parentId == to
+                check(moved == before.mayGo(task.id, to, moves = true)) { "move ${task.name} -> ${before.byId[to]?.name}: moved = $moved" }
+                if (!moved) return "nothing" to emptyMap()
                 if ((to == null || before.reachesAwake(to)) && !task.isAsleep) lags(task.id)[""]?.let { if (Math.abs(it) > 1e-3) broken[LinkRule.R5_START] = "starts in its new list with lag $it" }
                 "move ${task.name} -> ${before.byId[to]?.name}"
             }
             7 -> {
                 if (task == null || random.nextInt(2) == 0) return "nothing" to emptyMap()
-                // Deleted in a loop it would never end: that is rule 4, not this one.
-                if (LinkRule.R4_LOOP in before.broken()) return "nothing" to emptyMap()
                 repo.delete(task)
                 val right = before.reachable(setOf(task.id))
                 val left = places().tasks.mapTo(HashSet()) { it.id }
@@ -163,7 +162,7 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random, priv
             }
             10 -> {
                 if (task == null) return "nothing" to emptyMap()
-                if (random.nextInt(4) == 0 && LinkRule.R4_LOOP !in before.broken()) { repo.clearCompleted(); "clear the done ones" }
+                if (random.nextInt(4) == 0) { repo.clearCompleted(); "clear the done ones" }
                 else if (task.isCompleted) { repo.update(task.copy(isCompleted = false)); "not done ${task.name}" }
                 else { repo.markCompleted(task); "done ${task.name}" }
             }

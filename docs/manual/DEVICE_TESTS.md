@@ -441,3 +441,11 @@ Settings → Platform → Alarm → "Restore alarms after reboot" on (default). 
 2. Bubble switched **off**, service on: start a 10-minute timer and a wake, reboot, unlock. The alarm icon, the countdown notification and the wake are back (log `reason=PROCESS_START`). The restore does not depend on the bubble.
 3. Switch the service **off**, reboot with automatic start off: nothing is restored until the app is opened (Alarm settings says "Off").
 4. Install release and debug builds together: Accessibility lists "Scheduler service" and "Scheduler service (debug)".
+
+## Where a task may go (by hand, 7.98.13)
+
+1. Group A with group B inside. Edit A, open the group picker: A and B are not in the list. Choose another group: A moves there with B inside.
+2. A hardlink of task T in group G, T's home somewhere else. Edit T, open the picker: G is not in the list. Links page, hardlink of T into G again: "Already in this group".
+3. Links page, hardlink of A into B: "That would nest the group inside itself". A symlink of T into T's own group still works.
+4. New task: the picker shows every group.
+5. System config, Map: `link.hardlink.check` is asked by `task-storage`.

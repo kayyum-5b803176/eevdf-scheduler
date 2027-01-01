@@ -1,10 +1,13 @@
 package com.eevdf.capabilities.addtaskscreen
 
 import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
 import com.eevdf.capabilities.grouppicker.output.PickerDialog
+import com.eevdf.capabilities.tasklinks.Refusal
 import com.eevdf.capabilities.taskstorage.IdentityRules
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.SortHelper
+import kotlinx.coroutines.launch
 
 /**
  * Parent group of [AddTaskActivity]: the folder icon on the Task card opens the group picker; choosing a parent also sets
@@ -20,9 +23,19 @@ internal fun AddTaskActivity.observeGroups() {
     }
 }
 
+/** The groups that are inside this one, or hold a hardlink of it, are left out (7.98.13). A new task may go anywhere. */
 internal fun AddTaskActivity.pickParent() {
+    val id = existingTaskId ?: return showParents(emptyMap())
+    lifecycleScope.launch {
+        val refused = repository.refusedGroups(id, groups.map { it.id }, moves = true)
+        if (Refusal.NOT_KNOWN in refused.values) Toast.makeText(this@pickParent, "Hardlink box does not answer, try again", Toast.LENGTH_SHORT).show()
+        else if (!supportFragmentManager.isStateSaved) showParents(refused)
+    }
+}
+
+private fun AddTaskActivity.showParents(refused: Map<String, Refusal>) {
     val dialog = PickerDialog().apply {
-        allGroups      = allowedParentGroups()   // only the kinds this task's kind may sit in
+        allGroups      = allowedParentGroups().filter { it.id !in refused }   // only the kinds this task's kind may sit in
         pathContext    = groups                  // every group, so a repeated name can be told apart by where it is
         currentGroupId = draft.parentId
         onGroupSelected = { chosen -> applyParentChoice(chosen) }

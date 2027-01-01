@@ -1,0 +1,7 @@
+package com.eevdf.capabilities.tasklinks
+
+import com.eevdf.kernel.network.CoreRouter
+
+/** The switch of the `hardlink/` folder (7.98.13): the only way in. */
+internal fun startHardlink(net: CoreRouter) =
+    net.answer(HardlinkPlug.CHECK, "hardlink-switch.kt") { q -> HardlinkAnswer(true, Allowed.refused(q.task, q.groups, q.places)) }

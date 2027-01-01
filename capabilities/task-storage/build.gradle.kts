@@ -21,6 +21,8 @@ dependencies {
     // is gone; task-scheduling no longer knows Task at all.
     // `api`: Task is a QueueEntry, so whoever uses Task must see that type.
     api(project(":capabilities:task-scheduling"))
+    // `api`: who asks the repository where a task may go gets the answer of this box ([Refusal]).
+    api(project(":capabilities:task-links"))
     // TaskRepository writes run-log entries, and scheduling/load-ewma-reconstructor.kt
     // (moved here in v6.10.2) reads RunLogEntry/RunDailySummary.
     implementation(project(":capabilities:run-history"))

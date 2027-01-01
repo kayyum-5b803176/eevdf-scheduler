@@ -21,17 +21,35 @@ import java.util.Random
 @Config(sdk = [34], application = android.app.Application::class)
 class HardlinkRulesTest {
 
-    private val knownBroken = setOf(LinkRule.R1_HOME, LinkRule.R3_ONCE, LinkRule.R4_LOOP, LinkRule.R5_START, LinkRule.R7_LAG, LinkRule.R9_DELETE)
+    private val knownBroken = setOf(LinkRule.R1_HOME, LinkRule.R5_START, LinkRule.R7_LAG, LinkRule.R9_DELETE)
 
     @Test
     fun `only the rules that are known to be broken break`() = runBlocking {
         val broken = sortedMapOf<LinkRule, String>()
-        for (careful in listOf(false, true)) for (seed in 1L..SEEDS) {
-            val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), TaskDatabase::class.java).allowMainThreadQueries().build()
-            try { run(RandomSteps(db, Random(seed), careful), broken) } finally { db.close() }
+        for (seed in 1L..SEEDS) {
+            val db = database()
+            try { run(RandomSteps(db, Random(seed)), broken) } finally { db.close() }
         }
         assertEquals(broken.entries.joinToString("\n") { "${it.key}: ${it.value}" }, knownBroken, broken.keys.toSet())
     }
+
+    /** A loop can still come from older data or from a sync. */
+    @Test(timeout = 60_000)
+    fun `saving and deleting end when two groups are inside each other`() = runBlocking {
+        val db = database()
+        try {
+            val repo = RandomSteps(db, Random(1)).repo
+            fun group(id: String, parent: String) = Task(id = id, name = id, priority = 4, timeSliceSeconds = 60L, isGroup = true, parentId = parent, loadFactorInherited = true, timeSliceInherited = true)
+            listOf(group("a", "b"), group("b", "a")).forEach { db.taskDao().insert(it) }
+            repo.update(db.taskDao().getTaskById("a")!!.copy(name = "new", timeSliceSeconds = 90L))
+            assertEquals("new" to 90L, db.taskDao().getTaskById("a")!!.name to db.taskDao().getTaskById("b")!!.timeSliceSeconds)
+            repo.delete(db.taskDao().getTaskById("a")!!)
+            assertEquals(emptyList<Task>(), db.taskDao().getAllTasksForBackup())
+        } finally { db.close() }
+    }
+
+    private fun database() =
+        Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), TaskDatabase::class.java).allowMainThreadQueries().build()
 
     /** Ends at the first broken rule: after that the data is wrong, and what follows says nothing. */
     private suspend fun run(steps: RandomSteps, broken: MutableMap<LinkRule, String>) {
@@ -44,5 +62,5 @@ class HardlinkRulesTest {
         }
     }
 
-    private companion object { const val SEEDS = 150L; const val STEPS = 40 }
+    private companion object { const val SEEDS = 200L; const val STEPS = 40 }
 }

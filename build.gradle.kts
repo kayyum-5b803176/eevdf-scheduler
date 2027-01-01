@@ -75,6 +75,7 @@ tasks.register("verifyAll") {
     dependsOn(
         ":kernel:test",
         ":capabilities:task-scheduling:test",
+        ":capabilities:task-links:test",
         ":capabilities:task-storage:test",
         ":capabilities:run-history:test",
         ":capabilities:backup-restore:test",

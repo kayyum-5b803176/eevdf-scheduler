@@ -1,6 +1,6 @@
 # The rules of hardlinks and symlinks
 
-R6 and R15 were decided by the owner of the app on 2027-01-01. The others say how the code was meant to work; "a task moved into another group" in R5 is a proposal until step 2. The code follows this page, not the other way round. Where it does not yet, the rule says so, and the bug is in the list below.
+R6 and R15 were decided by the owner of the app on 2027-01-01. The others say how the code was meant to work; "A task moved into another group" in R5 too, on the same day. The code follows this page, not the other way round. Where it does not yet, the rule says so, and the bug is in the list below.
 
 **Place**: where a task is shown. Its home is one, each hardlink is one more. They follow the same rules.
 **Path**: the groups above a place, up to the top list, through the hardlinks that lead there.
@@ -16,8 +16,8 @@ R6 and R15 were decided by the owner of the app on 2027-01-01. The others say ho
 |---|---|---|
 | **R1** | A task has exactly one home: the top list or a group that exists. | no, bug 9 |
 | **R2** | A hardlink names a task and a group that exist. | yes |
-| **R3** | A task is in a group only once, as home or as hardlink. | no, bug 2 |
-| **R4** | A group is never inside itself, by homes, by hardlinks or by both. | no, bugs 1 and 2 |
+| **R3** | A task is in a group only once, as home or as hardlink. | yes, since 7.98.13 |
+| **R4** | A group is never inside itself, by homes, by hardlinks or by both. | yes, since 7.98.13. A sync can still make a loop: step 2b |
 | **R5** | A place that comes into a list starts like a new task: at the average. That is a new task, a new hardlink and a task moved into another group. | no, bug 8 |
 | **R6** | Each place follows its own group: a place whose group sleeps is hidden, the others stay. When the task itself sleeps, is done or waits for a slot, all its places are hidden. | no, bug 3 |
 | **R7** | After sleep each place has the lag it left with (at most what the scheduler allows). | home yes, hardlinks no: bug 7 |
@@ -42,19 +42,18 @@ R6 and R15 were decided by the owner of the app on 2027-01-01. The others say ho
 
 ## Bugs
 
-Found on 2027-01-01 by random steps on the real repository with a real database and by 3,000 random trees in the real list builder.
+A number is never used again; 1 and 2 are repaired (7.98.13). Found on 2027-01-01 by random steps on the real repository with a real database and by 3,000 random trees in the real list builder.
 
 | | What you see | Why | Fixed in |
 |---|---|---|---|
-| **1** | Choose a group's own subgroup as its parent in the edit page: both disappear, and the save never ends | the picker leaves out only the group itself; `findNearestEnabledLoadFactor` walks round for ever | step 2 |
-| **2** | The same task twice in one group; a group inside itself through a hardlink | only the links page checks for a loop, nobody checks for twice; the edit page and the storage check nothing | step 2 |
 | **3** | The home group sleeps and the hardlink in an awake group is gone too | `allTaskMemberships` asks for the task, not for the place | step 3 |
 | **4** | A group with a hardlink inside says 0 tasks | `countDescendants` counts homes only | step 3 |
 | **5** | The time on a group leaves out its hardlinks; the same group shows another time as a hardlink | the sum is made of homes, and a hardlink row adds the group's own time | step 3 |
 | **6** | A hardlink inside a hardlink: the time goes to the wrong groups above | a press remembers one hardlink, not the path | step 6, database |
 | **7** | After sleep a hardlink is first, or last, for a long time | a hardlink has no saved lag | step 6, database |
-| **8** | A task moved into another group is first there for a long time | it keeps the VRT of its old list. Not only with hardlinks | with step 2 |
-| **9** | Delete a group with a finished task inside: that task stays behind and has no group | `getChildrenOf` leaves out the done ones. Not only with hardlinks | with step 2 |
+| **15** | Two phones put two groups into each other, or bug 1 did it before 7.98.13: both groups are not shown | nobody looks for a loop that is there already | step 2b: at the start of the app and after a sync one of them goes back to the top list |
+| **8** | A task moved into another group is first there for a long time | it keeps the VRT of its old list. Not only with hardlinks | step 2b |
+| **9** | Delete a group with a finished task inside: that task stays behind and has no group | `getChildrenOf` leaves out the done ones. Not only with hardlinks | step 2b |
 | **10** | A symlink to a finished task says "Broken link" | the list looks among the active tasks only | step 5 |
 | **11** | A symlink always shows time 0 | nothing ever writes `task_links.totalRunTime` | step 5 |
 | **12** | A hardlink with hidden children becomes the home: the hidden ones are shown again | a home cannot hide anything | open, a decision for step 4 |
@@ -72,4 +71,4 @@ The rules of the list (R6, R11, R12, R14, R15) get their test in the project whe
 
 ## The steps
 
-1. This page and the test. 2. `hardlink.check`: may this task go there. 3. `hardlink.read`: everyone asks the box where a task is shown. 4. `hide.read`. 5. `symlink.read`. 6. Lag and path saved for each place.
+1. This page and the test. 2. `hardlink.check`: may this task go there (7.98.13). 2b. Bugs 8, 9 and 15. 3. `hardlink.read`: everyone asks the box where a task is shown. 4. `hide.read`. 5. `symlink.read`. 6. Lag and path saved for each place.

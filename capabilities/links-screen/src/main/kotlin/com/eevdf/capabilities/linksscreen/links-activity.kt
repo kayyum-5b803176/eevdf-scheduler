@@ -5,10 +5,10 @@ import com.eevdf.capabilities.designsystem.screens.PanelRow
 import com.eevdf.capabilities.designsystem.screens.ScreenActivity
 import com.eevdf.capabilities.designsystem.screens.ScreenHandle
 import com.eevdf.capabilities.grouppicker.output.PickerDialog
+import com.eevdf.capabilities.tasklinks.Refusal
 import com.eevdf.capabilities.taskstorage.PickerDrill
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskLink
-import com.eevdf.capabilities.taskstorage.TaskMembership
 import com.eevdf.capabilities.taskstorage.TaskRepository
 import com.eevdf.capabilities.taskstorage.SortHelper
 import dagger.hilt.android.AndroidEntryPoint
@@ -43,13 +43,14 @@ class LinksActivity : ScreenActivity() {
 
     /** Every non-completed task/group — the source list for both pickers. */
     private var allTasksSnapshot: List<Task> = emptyList()
-    private var allMembershipsSnapshot: List<TaskMembership> = emptyList()
     private var allLinks: List<TaskLink> = emptyList()
 
     private var selectedTargetId: String? = null
     private var selectedHostId:   String? = null
     private var hardlink = false
     private var hideNew = false
+    /** One tap at a time: a second one while the first is being saved does nothing. */
+    private var creating = false
 
     override fun onScreen(screen: ScreenHandle) {
         this.screen = screen
@@ -73,9 +74,6 @@ class LinksActivity : ScreenActivity() {
         repository.allTaskLinks.observe(this) { links ->
             allLinks = links
             showExisting()
-        }
-        repository.allTaskMemberships.observe(this) { memberships ->
-            allMembershipsSnapshot = memberships
         }
     }
 
@@ -134,61 +132,34 @@ class LinksActivity : ScreenActivity() {
             screen.pick("host").error = "A link can't target the group it would live inside"
             return
         }
-        if (wouldCreateCycle(targetId, hostId)) {
-            screen.pick("host").error = "That would nest the group inside itself"
-            return
+        if (creating) return
+        creating = true
+        lifecycleScope.launch {
+            val refusal = if (hardlink) repository.createHardlink(targetId, hostId, newChildrenHidden = hideNew) else newSymlink(targetId, hostId)
+            creating = false
+            if (refusal != null) { screen.pick("host").error = said(refusal); return@launch }
+            selectedTargetId = null
+            selectedHostId   = null
+            screen.pick("target").text = ""
+            screen.pick("host").text = ""
+            hideNew = false
+            screen.toggle("hide-new").checked = false
         }
-
-        if (hardlink) {
-            val hide = hideNew
-            lifecycleScope.launch { repository.createHardlink(targetId, hostId, newChildrenHidden = hide) }
-        } else {
-            lifecycleScope.launch { repository.createSymlink(targetId, hostId) }
-        }
-        selectedTargetId = null
-        selectedHostId   = null
-        screen.pick("target").text = ""
-        screen.pick("host").text = ""
-        hideNew = false
-        screen.toggle("hide-new").checked = false
     }
 
-    /**
-     * True when placing [targetId] inside [hostId] would nest a group inside
-     * its own subtree — i.e. [targetId] is [hostId] itself or a real ancestor
-     * of it. Catches the direct case via the real `parentId` chain; a cycle
-     * built purely out of chained symlinks/hardlinks is not detected here —
-     * acceptable v1 scope, called out in the PR notes.
-     */
-    /**
-     * True when placing [targetId] inside [hostId] would create a cycle.
-     *
-     * A hardlink adds a REAL extra parent edge (targetId's task now also
-     * lives under hostId) — on top of every task's existing real parentId
-     * edges AND every hardlink membership edge already in the graph. This
-     * creates a cycle exactly when [hostId] is already reachable by walking
-     * DOWN from [targetId] through EITHER kind of edge: if it is, the new
-     * edge would make [targetId] its own descendant. Checking only the real
-     * parentId chain (as a tree-only implementation would) misses cycles
-     * built through an existing hardlink — this walks both.
-     *
-     * [ListBuilderDelegate]'s tree recursion also carries an independent
-     * depth-limit guard as defense in depth, in case a cycle ever gets into
-     * the data some other way (e.g. a future bug) — this check is the
-     * primary prevention, that one is the safety net.
-     */
-    private fun wouldCreateCycle(targetId: String, hostId: String): Boolean {
-        if (targetId == hostId) return true
-        val visited = mutableSetOf<String>()
-        val stack = ArrayDeque<String>().apply { add(targetId) }
-        while (stack.isNotEmpty()) {
-            val current = stack.removeLast()
-            if (!visited.add(current)) continue
-            if (current == hostId) return true
-            allTasksSnapshot.filter { it.parentId == current }.forEach { stack.add(it.id) }
-            allMembershipsSnapshot.filter { it.groupId == current }.forEach { stack.add(it.taskId) }
-        }
-        return false
+    /** A symlink may be next to its target, but not inside it. */
+    private suspend fun newSymlink(targetId: String, hostId: String): Refusal? {
+        val refusal = repository.refusedGroups(targetId, listOf(hostId), moves = false)[hostId]
+        if (refusal != null && refusal != Refusal.ALREADY_THERE) return refusal
+        repository.createSymlink(targetId, hostId)
+        return null
+    }
+
+    /** What the person reads when [refusal] is the answer. */
+    private fun said(refusal: Refusal) = when (refusal) {
+        Refusal.INSIDE_ITSELF -> "That would nest the group inside itself"
+        Refusal.ALREADY_THERE -> "Already in this group"
+        Refusal.NOT_KNOWN -> "Hardlink box does not answer, try again"
     }
 
     /** The Existing tab: every link, with a button to delete it. */
