@@ -33,6 +33,23 @@ class HardlinkRulesTest {
         assertEquals(broken.entries.joinToString("\n") { "${it.key}: ${it.value}" }, knownBroken, broken.keys.toSet())
     }
 
+    /** Bug 16: the others went on while it was done. */
+    @Test
+    fun `a task that is not done any more starts at the average of every list it is in`() = runBlocking {
+        val db = database()
+        try {
+            val steps = RandomSteps(db, Random(1))
+            fun task(id: String, parent: String?, group: Boolean = false) = Task(id = id, name = id, priority = 4, timeSliceSeconds = 60L, isGroup = group, parentId = parent)
+            listOf(task("work", null, true), task("evening", null, true), task("a", "work"), task("b", "evening"), task("read", "work")).forEach { steps.repo.insert(it) }
+            steps.repo.createHardlink("read", "evening")
+            steps.repo.markCompleted(db.taskDao().getTaskById("read")!!)
+            steps.push("a", 500.0); steps.push("b", 900.0)
+            steps.repo.update(db.taskDao().getTaskById("read")!!.copy(isCompleted = false))
+            assertEquals(listOf(0.0, 0.0), steps.lags("read").values.toList())
+            assertEquals(500.0 to 900.0, db.taskDao().getTaskById("read")!!.vruntime to db.taskMembershipDao().getAllSync().single().vruntime)
+        } finally { db.close() }
+    }
+
     /** A loop can still come from older data or from a sync. */
     @Test(timeout = 60_000)
     fun `saving and deleting end when two groups are inside each other`() = runBlocking {

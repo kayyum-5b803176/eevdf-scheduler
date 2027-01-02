@@ -546,3 +546,7 @@ Project has its home in Work and a hardlink in Evening. Read has its home somewh
 2. The same from Work > Project: Work goes up, Evening does not.
 3. Let Evening be over its quota. In drill-down, Evening > Project: Read has the colour; Work > Project: it has not.
 4. Tap Next in Evening > Project: it stays in that row's group. Close the app and open it: the same row is selected.
+
+## Not done any more (by hand, 7.98.31)
+
+Mark a task done, let the others in its group run for some minutes, then set it back in the Done tab: it is not first for a long time, it starts like a new task. The same in a group where it has a hardlink.

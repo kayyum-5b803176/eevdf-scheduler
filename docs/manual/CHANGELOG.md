@@ -3,6 +3,13 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.31 — a task that is set back to not done starts like a new one
+
+`versionName` 7.98.30 → 7.98.31, `versionCode` untouched. No database change. Bug 16.
+
+- **Before:** it kept the VRT from when it was finished, while the others went on, so it was first in its list for a long time. Now it starts at the average of its list, at every hardlink too.
+- **`arrival.kt`** holds the rule "where does a task start in a list", taken out of `task-repository.kt` unchanged; new, moved, woken and now also set back use the same.
+
 ## 7.98.30 — the time goes up the whole way, also through two hardlinks
 
 `versionName` 7.98.29 → 7.98.30, `versionCode` untouched. No database change. Bug 6.

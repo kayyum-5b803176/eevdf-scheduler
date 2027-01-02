@@ -95,7 +95,7 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random) {
     suspend fun places() = Places(db.taskDao().getAllTasksForBackup(), db.taskMembershipDao().getAllSync(), db.taskLinkDao().getAllSync(), db.membershipAclDao().getAllSync())
 
     /** How far each place of [task] is behind (+) the average of its list, by hardlink id, "" for the home. Only places whose list has others. */
-    private suspend fun lags(task: String): Map<String, Double> {
+    suspend fun lags(task: String): Map<String, Double> {
         val p = places()
         val shown = placedTasks.of(p.tasks.filter { !it.isCompleted && !it.isAsleep }, placedTasks.rows(p.hardlinks, p.symlinks))
         return shown.filter { it.id == task || (it.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX) && p.hardlinks.any { m -> MEMBERSHIP_SYNTHETIC_PREFIX + m.id == it.id && m.taskId == task }) }
@@ -105,6 +105,9 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random) {
                 else place.id.removePrefix(task).removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX) to (list.sumOf { it.vruntime * it.weight } / list.sumOf { it.weight } - place.vruntime) * place.weight
             }.toMap()
     }
+
+    /** As if [place] had run for a long time. */
+    suspend fun push(place: String, vrt: Double) = port.moveVrt(place, vrt, MoveReason.WAKE, now++)
 
     /** One step. What it did, and the rules it broke. */
     suspend fun step(): Pair<String, Map<LinkRule, String>> {
@@ -181,7 +184,14 @@ class RandomSteps(private val db: TaskDatabase, private val random: Random) {
             10 -> {
                 if (task == null) return "nothing" to emptyMap()
                 if (random.nextInt(4) == 0) { repo.clearCompleted(); "clear the done ones" }
-                else if (task.isCompleted) { repo.update(task.copy(isCompleted = false)); "not done ${task.name}" }
+                else if (task.isCompleted) {
+                    repo.update(task.copy(isCompleted = false))
+                    for ((place, lag) in lags(task.id)) {
+                        val group = if (place.isEmpty()) task.parentId else before.hardlinks.single { it.id == place }.groupId
+                        if ((group == null || before.reachesAwake(group)) && !task.isAsleep && Math.abs(lag) > 1e-3) broken[LinkRule.R5_START] = "${if (place.isEmpty()) "home" else "hardlink"} is not done any more and starts with lag $lag"
+                    }
+                    "not done ${task.name}"
+                }
                 else { repo.markCompleted(task); "done ${task.name}" }
             }
             else -> {

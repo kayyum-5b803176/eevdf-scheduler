@@ -49,6 +49,7 @@ class TaskRepository @Inject constructor(
     private val fair = FairAsker(port)
     private val placed = PlacedTasks(port)
     private val placeStore = PlaceStore(taskMembershipDao, taskLinkDao)
+    private val arrival = Arrival(dao, placeStore, placed, sleep, fair, port)
     private val order = OrderKeeper(dao, placeStore, placed, sleep, fair)
     private val place = PlaceAsker(port, dao, placeStore)
 
@@ -140,9 +141,9 @@ class TaskRepository @Inject constructor(
         place.refused(taskId, listOf(hostGroupId), moves = false)[hostGroupId]?.let { return@withContext it }
         val membership = TaskMembership(taskId = taskId, groupId = hostGroupId, newChildrenHidden = newChildrenHidden)
         val active    = dao.getActiveTasksSync()
-        val listed    = listed(active, hiddenOf(active), hostGroupId)
+        val listed    = arrival.listed(active, hiddenOf(active), hostGroupId)
         val placement = Task(id = membership.id, name = "", parentId = hostGroupId, priority = 1, timeSliceSeconds = 0L)
-        val start     = startAmong(placement, listed)
+        val start     = arrival.startAmong(placement, listed)
         taskMembershipDao.insert(membership.copy(vruntime = start))
         port.moveVrt(membership.id, start, MoveReason.BEGIN)
         null
@@ -285,32 +286,6 @@ class TaskRepository @Inject constructor(
         }
     }
 
-    /** Where [task], new in its list, starts. The fair box does not answer: as the last of its list, so that it takes nothing from the [others]. */
-    private fun startAmong(task: Task, others: List<Task>): Double =
-        fair.startOf(task, others) ?: others.filter { it.parentId == task.parentId }.maxOfOrNull { it.vruntime } ?: 0.0
-
-    /** [pool] with the hardlinks that are placed in [groupId]; the top list has none. */
-    private suspend fun withHardlinks(pool: List<Task>, groupId: String?): List<Task> =
-        if (groupId == null) pool else placed.of(pool, placeStore.links().filter { it.group == groupId })
-
-    /**
-     * What the list [groupId] shows: its tasks that are not [hidden] or done, and its hardlinks. The same for who comes in, goes to sleep, wakes up or
-     * gets a slot. In a hidden group, or when it is not known who is hidden: those that do not sleep themselves.
-     */
-    private suspend fun listed(all: List<Task>, hidden: Set<String>?, groupId: String?): List<Task> {
-        val shown = all.filter { !it.isCompleted && if (hidden == null || groupId in hidden) !it.isAsleep else it.id !in hidden }
-        return withHardlinks(shown, groupId).filter { it.parentId == groupId }
-    }
-
-    /** [task] came into another group and starts there like a new one (7.98.14). A sleeping one is placed when it wakes. */
-    private suspend fun placeMoved(task: Task, event: Long) {
-        if (task.isAsleep || task.isCompleted) return
-        val active = dao.getActiveTasksSync()
-        val others = listed(active, hiddenOf(active), task.parentId).filter { it.id != task.id }
-        port.moveVrt(task.id, startAmong(task, others), MoveReason.MOVE, event)
-        order.settle()
-    }
-
     private suspend fun insertResolved(task: Task) {
         val rawActive = dao.getActiveTasksSync()
         // A task created in a semaphore group ARRIVES: back of the queue, and it
@@ -335,7 +310,7 @@ class TaskRepository @Inject constructor(
         // for a never-run task → vruntime = avg_vruntime → lag = 0 → eligible
         // immediately but with no scheduling advantage over existing tasks.
         val others = if (parentAsleep) rawActive.filter { !it.isAsleep } else existing
-        task.vruntime = startAmong(task, withHardlinks(others, task.parentId))
+        task.vruntime = arrival.startAmong(task, arrival.withLinks(others, task.parentId))
 
         // A task that has to wait is hidden: it must not distort anyone's average.
         val waitsForSlot = slot?.waits == true && !task.isCompleted && !task.isAsleep
@@ -376,7 +351,10 @@ class TaskRepository @Inject constructor(
         // The identity is owned by changeIdentityKind, never by a caller's (possibly
         // stale) copy — TaskDao.update keeps the stored one, for this and every other full-row write.
         dao.update(toWrite)
-        if (prev != null && prev.parentId != toWrite.parentId) placeMoved(toWrite, moveEvent)
+        if (prev != null && (prev.parentId != toWrite.parentId || (prev.isCompleted && !toWrite.isCompleted))) {
+            arrival.place(toWrite, links = prev.isCompleted, moveEvent)
+            order.settle()
+        }
         propagateInheritedLoadFactor(task.id, task.loadFactor)
         propagateInheritedTimeSlice(task.id, task.timeSliceSeconds, hashSetOf(task.id))
         if (prev != null) {
@@ -753,7 +731,7 @@ class TaskRepository @Inject constructor(
         val waiting = slots.waiting(all) ?: return@withContext false
         if (taskId in waiting) return@withContext true
         val hidden   = hiddenOf(all) ?: return@withContext false
-        val siblings = listed(all, hidden, task.parentId)
+        val siblings = arrival.listed(all, hidden, task.parentId)
         val lag = fair.lagOf(task, siblings) ?: return@withContext false
         dao.setSleep(taskId, untilEpochMs.coerceAtLeast(1L), lag)
         task.sleepUntilEpoch = untilEpochMs.coerceAtLeast(1L)
@@ -813,7 +791,7 @@ class TaskRepository @Inject constructor(
         val dueAt = targets.associate { it.id to it.sleepUntilEpoch }       // the wake times, before the loop below clears them
         for (t in targets) {
             val hidden = hiddenOf(all) ?: return false
-            val siblings = listed(all, hidden, t.parentId).filter { it.id != t.id }
+            val siblings = arrival.listed(all, hidden, t.parentId).filter { it.id != t.id }
             t.vruntime       = fair.wakeOf(t, t.sleepLag, siblings) ?: return false
             t.sleepUntilEpoch = 0L
             t.sleepLag        = 0.0
@@ -900,7 +878,7 @@ class TaskRepository @Inject constructor(
             t.semaphoreQueuedAt = c.queuedAt
             if (c.held && c.fromQueue) {
                 val hidden   = hiddenOf(all) ?: break   // t counts as awake now that it holds the slot
-                val siblings = listed(all, hidden, t.parentId).filter { it.id != t.id }
+                val siblings = arrival.listed(all, hidden, t.parentId).filter { it.id != t.id }
                 t.vruntime = fair.wakeOf(t, 0.0, siblings) ?: break
                 port.moveVrt(t.id, t.vruntime, MoveReason.SLOT, c.queuedAt)
             }
