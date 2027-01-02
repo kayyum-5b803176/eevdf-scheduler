@@ -141,6 +141,8 @@ data class TaskDisplayItem(
      * credits the group they're being viewed inside, not the group they
      * happen to physically live in. `null` means "reached only via real
      * parentId edges" — the plain, ordinary case.
+     * Seen through several hardlinks, one inside the other, it holds all of them
+     * (`Way`, 7.98.30). On a hardlink's own row: the doors of the groups above it.
      */
     val entryMembershipId: String? = null,
     /**

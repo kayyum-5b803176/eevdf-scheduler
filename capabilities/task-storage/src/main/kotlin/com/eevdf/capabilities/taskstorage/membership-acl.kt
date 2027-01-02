@@ -9,6 +9,7 @@ import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.eevdf.capabilities.tasklinks.Way
 import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
 
 /**
@@ -255,7 +256,7 @@ class DoorAcl(memberships: List<TaskMembership>, aclRows: List<MembershipAcl>) {
      */
     fun doorFor(doorId: String?, groupRealId: String?): TaskMembership? {
         if (isInert || doorId == null || groupRealId == null) return null
-        return membershipsById[doorId]
+        return membershipsById[Way.nearest(doorId)]
     }
 
     /** [children] (real and/or synthetic placement entries of [groupRealId]) minus the ones hidden through [doorId]. */

@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.taskstorage.scheduling
 
+import com.eevdf.capabilities.tasklinks.Way
 import com.eevdf.capabilities.taskstorage.DoorAcl
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskMembership
@@ -71,12 +72,12 @@ class HoistRanker(
     /** The depth of the list that shows [groupId]'s children, 0 for the top list (null). A hardlink placement ([door]) counts from where it is. */
     fun listDepth(groupId: String?, door: String?): Int {
         var id = groupId
-        var placement = membershipsById[door]
+        val placements = Way.links(door).mapNotNullTo(ArrayList()) { membershipsById[it] }
         var depth = 0
         while (id != null && depth < maxDepth) {
             depth++
-            val here = placement?.takeIf { it.taskId == id }
-            if (here != null) { id = here.groupId; placement = null } else id = byId[id]?.parentId
+            val here = placements.indexOfFirst { it.taskId == id }
+            if (here >= 0) { id = placements[here].groupId; placements.subList(0, here + 1).clear() } else id = byId[id]?.parentId
         }
         return depth
     }

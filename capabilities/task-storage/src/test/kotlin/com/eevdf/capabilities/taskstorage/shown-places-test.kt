@@ -55,7 +55,7 @@ class ShownPlacesTest {
         val more = all + task("line", "other") + task("other", "work")
         val links = listOf(link, TaskMembership(id = "h2", taskId = "line", groupId = "book"))
         val shown = placedTasks.shownPlaces(more.filter { it.id != "work" && it.id != "other" }, more, placedTasks.rows(links, emptyList()))
-        assertEquals(PathStart("line", "h2"), shown.shownOr(PathStart("line", null)))
+        assertEquals(PathStart("line", "h2>h"), shown.shownOr(PathStart("line", null)))
         assertEquals(listOf("book", "evening"), shown.groupsAbove("line"))
     }
 

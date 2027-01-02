@@ -37,7 +37,7 @@ Decided by the owner of the app on 2027-01-01: a feature (sleep, timer, counting
 | **R5** | A place that comes into a list starts like a new task: at the average. That is a new task, a new hardlink and a task moved into another group. | yes, since 7.98.14; not when a finished task is set back to not done: bug 16 |
 | **R6** | Each place follows its own group: a place whose group sleeps is hidden, the others stay. When the task itself sleeps, is done or waits for a slot, all its places are hidden. | yes, since 7.98.22 |
 | **R7** | After sleep each place has the lag it left with (at most what the scheduler allows). | home yes, hardlinks no: bug 7 |
-| **R8** | A run counts once for the task, in all its places, and for the groups on the path it was started from, all the way up. | no, bug 6 |
+| **R8** | A run counts once for the task, in all its places, and for the groups on the path it was started from, all the way up. | yes, since 7.98.30 |
 | **R9** | When the home is deleted the oldest hardlink becomes the home and keeps its VRT. A task without a place is deleted. Deleting a group takes exactly the tasks that have no place outside it. "Done" is for all places, and clearing the done ones deletes all places. | yes, since 7.98.14, and always the oldest since 7.98.25 |
 
 ## What a hardlink hides
@@ -58,11 +58,10 @@ Decided by the owner of the app on 2027-01-01: a feature (sleep, timer, counting
 
 ## Bugs
 
-A number is never used again; repaired are 1 and 2 (7.98.13), 8, 9 and 15 (7.98.14), 3 (7.98.22), 4 (7.98.24), 10, 13 and 14 (7.98.25), 18 (7.98.27). 11 was no bug: the card of an arrow shows the time of its target; only the unused column `task_links.totalRunTime` is 0. 5 was none either: the sum it was about was worked out and never shown; the time on a card comes from the history, which follows the path of each run. Found on 2027-01-01 by random steps on the real repository with a real database and by 3,000 random trees in the real list builder.
+A number is never used again; repaired are 1 and 2 (7.98.13), 8, 9 and 15 (7.98.14), 3 (7.98.22), 4 (7.98.24), 10, 13 and 14 (7.98.25), 18 (7.98.27), 6 (7.98.30). 11 was no bug: the card of an arrow shows the time of its target; only the unused column `task_links.totalRunTime` is 0. 5 was none either: the sum it was about was worked out and never shown; the time on a card comes from the history, which follows the path of each run. Found on 2027-01-01 by random steps on the real repository with a real database and by 3,000 random trees in the real list builder.
 
 | | What you see | Why | Fixed in |
 |---|---|---|---|
-| **6** | A hardlink inside a hardlink: the time goes to the wrong groups above | a press remembers one hardlink, not the path. In drill-down the quota colour of such a row can be wrong for the same reason | step 6, database |
 | **7** | After sleep a hardlink is first, or last, for a long time | a hardlink has no saved lag | step 6, database |
 | **12** | A hardlink with hidden children becomes the home: the hidden ones are shown again | a home cannot hide anything | open, a decision for step 4 |
 | **16** | A finished task that is set back to not done is first in its list for a long time | it keeps the VRT from when it was finished | open, to be decided |

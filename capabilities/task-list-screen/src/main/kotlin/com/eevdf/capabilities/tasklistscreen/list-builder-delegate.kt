@@ -20,6 +20,7 @@ import com.eevdf.capabilities.settingsstorage.contract.Hoist
 import com.eevdf.capabilities.settingsstorage.contract.HoistPrefs
 import com.eevdf.capabilities.settingsstorage.contract.OverQuota
 import com.eevdf.capabilities.settingsstorage.contract.OverQuotaPrefs
+import com.eevdf.capabilities.tasklinks.Way
 import com.eevdf.capabilities.taskstorage.scheduling.HoistRanker
 import com.eevdf.capabilities.taskstorage.scheduling.MEMBERSHIP_SYNTHETIC_PREFIX
 import com.eevdf.kernel.eventbus.Topics
@@ -478,7 +479,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         // hardlink placement (a fresh door), otherwise whatever door it inherited.
         fun doorOf(entry: Task, inheritedDoor: String?): String? =
             if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX))
-                entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX) else inheritedDoor
+                Way.of(entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX), inheritedDoor) else inheritedDoor
 
         fun childrenOf(realTask: Task, doorHere: String?): List<Task> =
             acl.visibleChildren(byParentEff[realTask.id].orEmpty(), doorHere, realTask.id)
@@ -602,11 +603,11 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
             // Share and counts are the real ones, as on the Schedule tab, not those of the rows that this tab leaves over.
             val list = entry.parentId
             val share = acl.sharesFor(inheritedDoor, list, effectiveTasks, effectiveShares, vm.shares::of).of(entry.id)
-            val (descGroups, descTasks) = inside[PathStart(realTask.id, doorOf(entry, inheritedDoor))] ?: EMPTY
+            val (descGroups, descTasks) = inside[PathStart(realTask.id, Way.nearest(doorOf(entry, inheritedDoor)))] ?: EMPTY
             val base = if (membership != null) {
                 val (vrt, vdl) = membershipDisplayVrtVdl(realTask, membership)
                 membershipDisplayItem(membership, realTask, depth, "",
-                    cpuShare = share, descGroups = descGroups, descTasks = descTasks,
+                    cpuShare = share, descGroups = descGroups, descTasks = descTasks, door = inheritedDoor,
                 ).copy(displayVruntime = vrt, displayVirtualDeadline = vdl)
             } else {
                 // entryMembershipId — NOT this row's own membership (it has
@@ -741,13 +742,13 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
      */
     private fun membershipDisplayItem(
         membership: TaskMembership, task: Task, depth: Int, number: String,
-        cpuShare: Double?, descGroups: Int, descTasks: Int,
+        cpuShare: Double?, descGroups: Int, descTasks: Int, door: String?,
     ): TaskDisplayItem =
         TaskDisplayItem(
             task               = task,
             depth              = depth,
             queueNumber        = number,
-            membershipId       = membership.id,
+            membershipId       = membership.id, entryMembershipId = door,
             cpuShare           = cpuShare,
             childGroupCount    = descGroups,
             childTaskCount     = descTasks,
@@ -853,18 +854,18 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 val realTask = if (membership != null) tasksById[membership.taskId] ?: entry else entry
                 counter[0]++
                 val number = if (parentNumber.isEmpty()) "${counter[0]}" else "$parentNumber.${counter[0]}"
-                val (descGroups, descTasks) = inside[PathStart(realTask.id, membership?.id ?: inheritedDoor)] ?: EMPTY
+                val (descGroups, descTasks) = inside[PathStart(realTask.id, membership?.id ?: Way.nearest(inheritedDoor))] ?: EMPTY
                 // A membership row is itself a fresh door for everything real
                 // rendered beneath it; a plain row just passes its own
                 // inherited door straight through to its children unchanged.
-                val childDoor = membership?.id ?: inheritedDoor
+                val childDoor = Way.of(membership?.id, inheritedDoor)
 
                 if (membership != null) {
                     val (vrt, vdl) = membershipDisplayVrtVdl(realTask, membership)
                     result.add(membershipDisplayItem(
                         membership, realTask, depth, number,
                         cpuShare = levelShares.of(entry.id),
-                        descGroups = descGroups, descTasks = descTasks,
+                        descGroups = descGroups, descTasks = descTasks, door = inheritedDoor,
                     ).copy(
                         isExpanded             = if (realTask.isGroup) (kindFilter != null || (vm.groupExpand.queueExpandState[realTask.id] ?: true)) else true,
                         isFilterContextOnly    = kindFilter != null && realTask.id !in matchIds,
@@ -1015,17 +1016,17 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                 val isTaskRtActive  = vm.realtime.isOpen(task, nowMs)
                 counter[0]++
                 val number = if (parentNumber.isEmpty()) "${counter[0]}" else "$parentNumber.${counter[0]}"
-                val (descGroups, descTasks) = inside[PathStart(task.id, membership?.id ?: inheritedDoor)] ?: EMPTY
+                val (descGroups, descTasks) = inside[PathStart(task.id, membership?.id ?: Way.nearest(inheritedDoor))] ?: EMPTY
                 // A membership row is itself a fresh door for everything real
                 // rendered beneath it; a plain row passes its inherited door
                 // straight through to its children unchanged.
-                val childDoor = membership?.id ?: inheritedDoor
+                val childDoor = Way.of(membership?.id, inheritedDoor)
                 val baseItem = if (membership != null) {
                     val (vrt, vdl) = membershipDisplayVrtVdl(task, membership)
                     membershipDisplayItem(
                         membership, task, depth, number,
                         cpuShare = levelShares.of(entry.id),
-                        descGroups = descGroups, descTasks = descTasks,
+                        descGroups = descGroups, descTasks = descTasks, door = inheritedDoor,
                     ).copy(
                         displayVruntime = vrt,
                         displayVirtualDeadline = vdl,
@@ -1106,7 +1107,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         children.forEach { entry ->
                 val membership = if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
                 val task         = if (membership != null) tasksById[membership.taskId] ?: entry else entry
-                val (descGroups, descTasks) = inside[PathStart(task.id, membership?.id ?: inheritedDoor)] ?: EMPTY
+                val (descGroups, descTasks) = inside[PathStart(task.id, membership?.id ?: Way.nearest(inheritedDoor))] ?: EMPTY
                 counter++
                 val number = "$counter"
                 result.add(
@@ -1114,7 +1115,7 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
                         val (vrt, vdl) = membershipDisplayVrtVdl(task, membership)
                         membershipDisplayItem(membership, task, 0, number,
                             cpuShare = levelShares.of(entry.id),
-                            descGroups = descGroups, descTasks = descTasks,
+                            descGroups = descGroups, descTasks = descTasks, door = inheritedDoor,
                         ).copy(
                             isJumpHighlighted = task.id == highlightTaskId,
                             displayVruntime = vrt,
@@ -1170,14 +1171,14 @@ internal class ListBuilderDelegate(private val vm: TaskViewModel) {
         inOrder(children, inheritedDoor, listDepth, ranker, nowMs).forEach { entry ->
             val membership = if (entry.id.startsWith(MEMBERSHIP_SYNTHETIC_PREFIX)) membershipsById[entry.id.removePrefix(MEMBERSHIP_SYNTHETIC_PREFIX)] else null
             val task         = if (membership != null) tasksById[membership.taskId] ?: entry else entry
-            val (descGroups, descTasks) = inside[PathStart(task.id, membership?.id ?: inheritedDoor)] ?: EMPTY
+            val (descGroups, descTasks) = inside[PathStart(task.id, membership?.id ?: Way.nearest(inheritedDoor))] ?: EMPTY
             counter++
             val number = "$counter"
             val baseItem = if (membership != null) {
                 val (vrt, vdl) = membershipDisplayVrtVdl(task, membership)
                 membershipDisplayItem(membership, task, 0, number,
                     cpuShare = levelShares.of(entry.id),
-                    descGroups = descGroups, descTasks = descTasks,
+                    descGroups = descGroups, descTasks = descTasks, door = inheritedDoor,
                 ).copy(
                     displayVruntime = vrt,
                     displayVirtualDeadline = vdl,

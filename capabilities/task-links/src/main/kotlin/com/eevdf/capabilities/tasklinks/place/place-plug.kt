@@ -66,7 +66,7 @@ class PlaceAnswer(val known: Boolean, val places: List<Place>) {
     override fun toString() = if (known) "${places.size} places" else "unknown"
 }
 
-/** [task] as it is shown through [link], which is its own or that of a group above it; null: at its home. */
+/** [task] as it is shown through [link], which is its own or that of a group above it, or several of them ([Way]); null: at its home. */
 data class PathStart(val task: String, val link: String?)
 
 class PathQuestion(val tree: PlaceTree, val starts: List<PathStart>) {
@@ -74,8 +74,8 @@ class PathQuestion(val tree: PlaceTree, val starts: List<PathStart>) {
 }
 
 /**
- * [groups]: the nearest first. [toTop]: the way ends in the top list, not at a group that is not in the question. [through]: it leads through the
- * link of the start; then the first [toLink] groups are those up to the group of that link, itself too.
+ * [groups]: the nearest first. [toTop]: the way ends in the top list, not at a group that is not in the question. [through]: it leads through
+ * every link of the start. The first [toLink] groups are those up to the group of the last link that was used, itself too.
  */
 class GroupPath(val groups: List<String>, val toTop: Boolean, val through: Boolean, val toLink: Int)
 

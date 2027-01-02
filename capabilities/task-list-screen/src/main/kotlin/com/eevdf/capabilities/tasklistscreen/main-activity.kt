@@ -44,6 +44,7 @@ import javax.inject.Inject
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.tabs.TabLayout
 import com.eevdf.capabilities.settingsstorage.contract.VibrationPrefs
+import com.eevdf.capabilities.tasklinks.Way
 import dagger.hilt.android.AndroidEntryPoint
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
@@ -643,7 +644,7 @@ class MainActivity : AppCompatActivity() {
                 // unchanged, so leaves further down stay credited correctly
                 // no matter how many real levels deep they are inside it.
                 val arrivedVia = if (item.membershipId != null) ArrivedVia.HARDLINK else ArrivedVia.REAL
-                val door       = item.membershipId ?: item.entryMembershipId
+                val door       = TaskInstanceRef.of(item).membershipId
                 viewModel.drillInto(onQueueTab = !scheduleTab, groupId = task.id, arrivedVia = arrivedVia, doorMembershipId = door)
                 updateBreadcrumb()
             } else if (scheduleTab) viewModel.toggleScheduleGroupExpanded(task)
@@ -667,13 +668,13 @@ class MainActivity : AppCompatActivity() {
                 val level = viewModel.wayTo(target.id).drop(if (target.isGroup) 0 else 1)
                 viewModel.drillInto(onQueueTab = !scheduleTab, groupId = level.firstOrNull()?.task ?: target.parentId,
                     arrivedVia = ArrivedVia.SYMLINK, highlightTaskId = if (target.isGroup) null else target.id,
-                    doorMembershipId = level.firstNotNullOfOrNull { it.link })
+                    doorMembershipId = Way.of(level.mapNotNull { it.link }))
                 updateBreadcrumb()
             } else {
                 navigateToRealLocation(item.task, scheduleTab)
             }
         },
-        onMembershipRunClick = { item -> viewModel.setCurrentTaskAsMembership(item.task, item.membershipId!!) },
+        onMembershipRunClick = { item -> viewModel.setCurrentTaskAsMembership(item.task, TaskInstanceRef.of(item).membershipId!!) },
         onSymlinkDelete      = { item -> viewModel.deleteSymlink(item.symlinkId!!) },
         onMembershipDelete   = { item -> viewModel.deleteHardlink(item.membershipId!!) }
     )

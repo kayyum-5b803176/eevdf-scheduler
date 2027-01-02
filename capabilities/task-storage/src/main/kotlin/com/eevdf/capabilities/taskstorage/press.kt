@@ -68,7 +68,7 @@ data class Press(
     val device: String,
     /** The Android user number, to show to the person. */
     val profile: Long,
-    /** START: the second placement the task was run through, or empty. Its groups get the time. */
+    /** START: the hardlinks the task was run through, the nearest first (`Way`, since 7.98.30; before that only the nearest), or empty. The groups on that way get the time. */
     @ColumnInfo(defaultValue = "") val door: String = "",
 ) {
     companion object {

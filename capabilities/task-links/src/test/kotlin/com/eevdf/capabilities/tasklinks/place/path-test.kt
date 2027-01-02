@@ -29,6 +29,21 @@ class PathTest {
         assertEquals(listOf("study") to false, above("book", "gone").let { it.groups to it.through })
     }
 
+    @Test fun `through a hardlink in a group that is seen through another one`() {
+        // book is in evening through b, and evening is in weekend through e
+        assertEquals(listOf("evening", "weekend"), above("book", Way.of("b", "e")).groups)
+        assertEquals(Triple(true, true, 2), above("book", Way.of("b", "e")).let { Triple(it.toTop, it.through, it.toLink) })
+        assertEquals("only one of them: the home above", listOf("evening", "life"), above("book", "b").groups)
+        assertEquals("the outer one is gone", listOf("evening", "life") to false, above("book", "b>gone").let { it.groups to it.through })
+        assertEquals("the inner one is gone", listOf("study") to false, above("book", "gone>e").let { it.groups to it.through })
+    }
+
+    @Test fun `a way is put together and taken apart`() {
+        assertEquals(listOf(null, "a", "b", "a>b", "a>b>c"), listOf(Way.of(null, null), Way.of("a", null), Way.of(null, "b"), Way.of("a", "b"), Way.of("a", "b>c")))
+        assertEquals(listOf("a", "b", "c") to "a", Way.links("a>b>c") to Way.nearest("a>b>c"))
+        assertEquals(emptyList<String>() to null, Way.links(null) to Way.nearest(null))
+    }
+
     @Test fun `it says when the way does not reach the top list`() {
         assertEquals(listOf("gone") to false, above("lost").let { it.groups to it.toTop })
         assertEquals(emptyList<String>() to false, above("nobody").let { it.groups to it.toTop })

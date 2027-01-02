@@ -537,3 +537,12 @@ Nothing may look different from 7.98.27.
 3. Let a group sleep: everything in it is hidden; a task with a hardlink in another group stays there. Wake it: all is back.
 4. A group with slots: the waiting tasks are hidden; finish one, the next one comes.
 5. Bus log > Map: `logic-gate` is there, and `gate.hidden.read`, `scheduler.sleep.give`, `scheduler.slot.give` and `link.group.give` have answers and no failures.
+
+## A hardlink inside a hardlink (by hand, 7.98.30)
+
+Project has its home in Work and a hardlink in Evening. Read has its home somewhere else and a hardlink in Project. Give Work and Evening a quota.
+
+1. Open Evening > Project, start Read for a minute, stop: Evening's used quota goes up by a minute, Work's does not.
+2. The same from Work > Project: Work goes up, Evening does not.
+3. Let Evening be over its quota. In drill-down, Evening > Project: Read has the colour; Work > Project: it has not.
+4. Tap Next in Evening > Project: it stays in that row's group. Close the app and open it: the same row is selected.

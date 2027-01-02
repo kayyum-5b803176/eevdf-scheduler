@@ -3,6 +3,17 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.30 — the time goes up the whole way, also through two hardlinks
+
+`versionName` 7.98.29 → 7.98.30, `versionCode` untouched. No database change. Bug 6.
+
+- **Started in a hardlink inside a hardlink** (Evening > Project > Read, both hardlinks): the time and the quota go to Project and Evening. Before, only the nearest hardlink was saved, so above Project it went to Project's home, Work.
+- **How:** a place is now all its hardlinks, `h2>h1`, the nearest first (`Way` in `task-links/place/way-plug.kt`). It goes through the same fields as before: the row, the selection, a call or wake that comes back, and `door` of the Start press. With one hardlink nothing is different.
+- **Quota colour in drill-down** is right for such a row too.
+- **Runs before this version stay as they are:** their way was not saved.
+- **Every phone needs this version:** an older one does not know a way of two hardlinks and counts such a run to the home groups.
+- **Checked** on 3 000 random trees: 31 090 rows, 514 of them inside two or more hardlinks; the way of each is what is above it on screen; 16 690 rows in drill-down, none with another colour. Not built for Android here.
+
 ## 7.98.29 — the build finds the logic gate
 
 `versionName` 7.98.28 → 7.98.29, `versionCode` untouched. 7.98.28 did not build: `task-links`, `task-scheduling` and `task-storage` named the module `decision`, which was renamed to `logic-gate` before the zip. Three build files; no code changed.

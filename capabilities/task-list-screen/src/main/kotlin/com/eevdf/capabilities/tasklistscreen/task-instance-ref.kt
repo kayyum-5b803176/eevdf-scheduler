@@ -1,6 +1,7 @@
 package com.eevdf.capabilities.tasklistscreen
 
 import com.eevdf.capabilities.tasklinks.PathStart
+import com.eevdf.capabilities.tasklinks.Way
 import com.eevdf.capabilities.taskstorage.Task
 import com.eevdf.capabilities.taskstorage.TaskDisplayItem
 import com.eevdf.capabilities.taskstorage.TaskLink
@@ -33,6 +34,7 @@ import com.eevdf.capabilities.taskstorage.TaskMembership
 data class TaskInstanceRef(
     val taskId: String,
     val symlinkId: String? = null,
+    /** The hardlinks it is seen through, as one [Way]: its own and those of the groups above it (7.98.30). */
     val membershipId: String? = null,
 ) {
     /** True for the task's own real position — never reached via a link. */
@@ -59,7 +61,7 @@ data class TaskInstanceRef(
          * factory disagreed about what a row's door even was.
          */
         fun of(item: TaskDisplayItem) =
-            TaskInstanceRef(item.task.id, item.symlinkId, item.membershipId ?: item.entryMembershipId)
+            TaskInstanceRef(item.task.id, item.symlinkId, Way.of(item.membershipId, item.entryMembershipId))
         fun real(taskId: String) = TaskInstanceRef(taskId)
         fun real(task: Task) = TaskInstanceRef(task.id)
     }
@@ -74,7 +76,7 @@ data class TaskInstanceRef(
 fun TaskInstanceRef.effectiveParentId(
     links: List<TaskLink>, memberships: List<TaskMembership>, tasksById: Map<String, Task>,
 ): String? = when {
-    membershipId != null -> memberships.find { it.id == membershipId }?.groupId
+    membershipId != null -> Way.nearest(membershipId).let { near -> memberships.find { it.id == near } }?.groupId
     symlinkId    != null -> links.find { it.id == symlinkId }?.hostGroupId
     else                  -> tasksById[taskId]?.parentId
 }
@@ -88,4 +90,4 @@ fun TaskInstanceRef.effectiveParentId(
  */
 fun TaskDisplayItem.matchesInstance(ref: TaskInstanceRef?): Boolean =
     ref != null && task.id == ref.taskId && symlinkId == ref.symlinkId &&
-        (membershipId ?: entryMembershipId) == ref.membershipId
+        Way.of(membershipId, entryMembershipId) == ref.membershipId

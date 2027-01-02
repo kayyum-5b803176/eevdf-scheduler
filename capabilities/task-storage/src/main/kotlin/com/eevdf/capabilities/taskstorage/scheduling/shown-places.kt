@@ -2,6 +2,7 @@ package com.eevdf.capabilities.taskstorage.scheduling
 
 import com.eevdf.capabilities.tasklinks.GroupPath
 import com.eevdf.capabilities.tasklinks.PathStart
+import com.eevdf.capabilities.tasklinks.Way
 import com.eevdf.capabilities.taskstorage.LinkRow
 import com.eevdf.capabilities.taskstorage.Task
 
@@ -18,7 +19,21 @@ class ShownPlaces internal constructor(private val placed: PlacedTasks, private 
     fun isShown(place: PathStart): Boolean = place.task in here && (above(listOf(place))?.single()?.let { onScreen(it) || (!it.through && it.groups.last() !in hidden) } ?: true)
 
     /** [place] when it is on screen, else the home, else the oldest other place that is; [place] when there is none. An arrow is not a place to be at. */
-    fun shownOr(place: PathStart): PathStart {
+    fun shownOr(place: PathStart): PathStart = wholeWay(nearestShown(place))
+
+    /**
+     * [place] with every link up to the top list, as its row on screen has it: where a group above it is only shown through a hardlink, that one
+     * belongs to the way too (7.98.30).
+     */
+    private fun wholeWay(place: PathStart): PathStart {
+        if (place.link == null) return place
+        val path = above(listOf(place))?.single() ?: return place
+        if (!path.through || path.toTop && path.groups.all { it in here }) return place
+        val group = path.groups.getOrNull(path.toLink - 1) ?: return place
+        return PathStart(place.task, Way.of(Way.links(place.link) + way(group).mapNotNull { it.link }))
+    }
+
+    private fun nearestShown(place: PathStart): PathStart {
         if (place.task !in here) return place
         val home = PathStart(place.task, null)
         val own = above(listOf(place, home)) ?: return place
@@ -39,7 +54,7 @@ class ShownPlaces internal constructor(private val placed: PlacedTasks, private 
         val out = ArrayList<PathStart>()
         var at = taskId
         while (true) {
-            val place = shownOr(PathStart(at, null))
+            val place = nearestShown(PathStart(at, null))
             val path = above(listOf(place))?.single() ?: break
             val rows = listOf(at) + path.groups
             if (!path.through) { rows.mapTo(out) { PathStart(it, null) }; break }

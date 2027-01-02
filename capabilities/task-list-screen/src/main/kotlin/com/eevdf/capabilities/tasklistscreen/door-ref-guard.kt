@@ -1,5 +1,6 @@
 package com.eevdf.capabilities.tasklistscreen
 
+import com.eevdf.capabilities.tasklinks.Way
 import com.eevdf.capabilities.taskstorage.MembershipAclRules
 
 /**
@@ -32,7 +33,7 @@ internal fun TaskViewModel.visibleRefOrReal(ref: TaskInstanceRef?): TaskInstance
 /** [ref] itself when its door still shows the task (or it has no door, or it is a symlink ref); otherwise the task's REAL placement. */
 private fun TaskViewModel.withoutHidingDoor(ref: TaskInstanceRef?): TaskInstanceRef? {
     if (ref == null || ref.symlinkId != null) return ref
-    val doorId      = ref.membershipId ?: return ref
+    val doorId      = Way.nearest(ref.membershipId) ?: return ref
     val memberships = allTaskMemberships.value ?: return ref
     val acl         = allMembershipAcl.value ?: return ref
     if (acl.none { it.hidden } && memberships.none { it.newChildrenHidden }) return ref
