@@ -15,6 +15,9 @@ internal class PlaceStore(private val hardlinks: TaskMembershipDao, private val 
 
     suspend fun links(): List<LinkRow> = linkRows(hardlinks.getAllSync(), symlinks.getAllSync())
 
+    /** The links that really put a task into a group, the oldest first and on every device in the same order. */
+    suspend fun placements(): List<LinkRow> = linkRows(hardlinks.getAllSync(), emptyList()).sortedWith(compareBy({ it.createdAt }, { it.id }))
+
     /** Empty until both tables are read. */
     fun live(): LiveData<List<LinkRow>> = MediatorLiveData<List<LinkRow>>().apply {
         val hard = hardlinks.getAll()

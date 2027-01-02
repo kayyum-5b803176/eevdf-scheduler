@@ -550,3 +550,8 @@ Project has its home in Work and a hardlink in Evening. Read has its home somewh
 ## Not done any more (by hand, 7.98.31)
 
 Mark a task done, let the others in its group run for some minutes, then set it back in the Done tab: it is not first for a long time, it starts like a new task. The same in a group where it has a hardlink.
+
+## A place too many after a sync (by hand, two phones, 7.98.32)
+
+1. Both phones offline. Phone A: put a hardlink of Read into Evening. Phone B: move Read itself to Evening. Sync: Read is in Evening once, on both phones.
+2. Offline again. A: a hardlink of group X into group Y. B: a hardlink of Y into X. Sync: only the older one is left, both groups are shown on both phones.

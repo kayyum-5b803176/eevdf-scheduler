@@ -3,6 +3,14 @@
 Covers the 6.0.0 line. Newest first. Each entry corresponds to one exported
 zip; the zip filename is that change's diff, this file is the summary.
 
+## 7.98.32 — after a sync, a hardlink too many goes, never a task
+
+`versionName` 7.98.31 → 7.98.32, `versionCode` untouched. No database change. Bug 17.
+
+- **Two phones, each did one half:** a task could be twice in one group, or a group inside itself through a hardlink. Now the extra hardlink is removed after every sync and when the app starts. The home stays, and of two hardlinks the older one, so every phone keeps the same.
+- **Who says what is too many** is the place box, with the same question as before a hardlink is made (`link.place.check`).
+- **Checked:** 200 random trees with wrong places, each in two orders: every place rule holds afterwards, no task is lost, both orders keep the same.
+
 ## 7.98.31 — a task that is set back to not done starts like a new one
 
 `versionName` 7.98.30 → 7.98.31, `versionCode` untouched. No database change. Bug 16.

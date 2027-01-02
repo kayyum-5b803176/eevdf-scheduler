@@ -373,6 +373,8 @@ class TaskRepository @Inject constructor(
      * Groups that are inside each other are shown nowhere: one of each such loop goes back to the top list, with all that is in it (7.98.14).
      * They come from a sync (two phones, each moved one into the other) or from before 7.98.13. Every device takes the same one and, with
      * the same event, makes the same move of its VRT.
+     *
+     * Then the links that are too many go, never a task (7.98.32): two phones, each did one half, and a task is in a group twice or inside itself.
      */
     suspend fun openLoops(): Int = withContext(Dispatchers.IO) {
         val out = place.loops().mapNotNull { dao.getTaskById(it) }
@@ -380,7 +382,12 @@ class TaskRepository @Inject constructor(
             android.util.Log.w("TaskRepository", "${task.id} was inside itself; it goes to the top list")
             save(task.copy(parentId = null), moveEvent = 0L)
         }
-        out.size
+        val surplus = place.surplus()
+        for (link in surplus) {
+            android.util.Log.w("TaskRepository", "${link.task} has a place too many in ${link.group}; it goes")
+            deleteHardlink(link.id)
+        }
+        out.size + surplus.size
     }
 
     /**

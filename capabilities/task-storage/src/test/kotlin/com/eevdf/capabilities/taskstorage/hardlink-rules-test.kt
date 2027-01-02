@@ -81,6 +81,35 @@ class HardlinkRulesTest {
         } finally { db.close() }
     }
 
+    /** Bug 17: whatever two phones did, after a sync every rule about places holds, no task is lost, and both phones keep the same. */
+    @Test
+    fun `places that are too many go, and no task`() = runBlocking {
+        var surplus = 0
+        for (seed in 1..200) {
+            val random = Random(seed.toLong())
+            fun id(n: Int) = "t$n"
+            val tasks = (0 until 7).map { Task(id = id(it), name = id(it), priority = 4, timeSliceSeconds = 60L, isGroup = it < 5, parentId = if (random.nextInt(3) == 0) null else id(random.nextInt(5)).takeIf { up -> up != id(it) }) }
+            val links = (0 until random.nextInt(7)).map { TaskMembership("h$it", id(random.nextInt(7)), id(random.nextInt(5)), createdAt = random.nextInt(3).toLong()) }
+            val left = listOf(tasks to links, tasks.reversed() to links.reversed()).map { (rows, more) ->
+                val db = database()
+                try {
+                    val steps = RandomSteps(db, random)
+                    rows.forEach { db.taskDao().insert(it) }
+                    more.forEach { db.taskMembershipDao().insert(it) }
+                    steps.repo.openLoops()
+                    val after = steps.places()
+                    assertEquals("seed $seed", emptyMap<LinkRule, String>(), after.broken())
+                    assertEquals("seed $seed", tasks.map { it.id }.toSet(), after.reachable(emptySet()))
+                    assertEquals("seed $seed: a second look finds nothing", 0, steps.repo.openLoops())
+                    after.hardlinks.map { it.id }.toSet() to after.tasks.associate { it.id to it.parentId }
+                } finally { db.close() }
+            }
+            assertEquals("seed $seed", left[0], left[1])
+            surplus += links.size - left[0].first.size
+        }
+        check(surplus > 100) { "only $surplus places were too many" }
+    }
+
     private fun database() =
         Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), TaskDatabase::class.java).allowMainThreadQueries().build()
 

@@ -58,13 +58,12 @@ Decided by the owner of the app on 2027-01-01: a feature (sleep, timer, counting
 
 ## Bugs
 
-A number is never used again; repaired are 1 and 2 (7.98.13), 8, 9 and 15 (7.98.14), 3 (7.98.22), 4 (7.98.24), 10, 13 and 14 (7.98.25), 18 (7.98.27), 6 (7.98.30), 16 (7.98.31). 11 was no bug: the card of an arrow shows the time of its target; only the unused column `task_links.totalRunTime` is 0. 5 was none either: the sum it was about was worked out and never shown; the time on a card comes from the history, which follows the path of each run. Found on 2027-01-01 by random steps on the real repository with a real database and by 3,000 random trees in the real list builder.
+A number is never used again; repaired are 1 and 2 (7.98.13), 8, 9 and 15 (7.98.14), 3 (7.98.22), 4 (7.98.24), 10, 13 and 14 (7.98.25), 18 (7.98.27), 6 (7.98.30), 17 (7.98.32), 16 (7.98.31). 11 was no bug: the card of an arrow shows the time of its target; only the unused column `task_links.totalRunTime` is 0. 5 was none either: the sum it was about was worked out and never shown; the time on a card comes from the history, which follows the path of each run. Found on 2027-01-01 by random steps on the real repository with a real database and by 3,000 random trees in the real list builder.
 
 | | What you see | Why | Fixed in |
 |---|---|---|---|
 | **7** | After sleep a hardlink is first, or last, for a long time | a hardlink has no saved lag | step 6, database |
 | **12** | A hardlink with hidden children becomes the home: the hidden ones are shown again | a home cannot hide anything | open, a decision for step 4 |
-| **17** | After a sync a task can be twice in one group, or a group inside itself through a hardlink, when two phones did one half each | only loops of homes are opened | open, to be decided |
 
 ## The test
 
